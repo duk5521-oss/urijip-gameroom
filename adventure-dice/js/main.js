@@ -9,6 +9,7 @@ import { createAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const storage = (() => { try { return window.localStorage; } catch { return null; } })() ?? { getItem: () => null, setItem() {}, removeItem() {} };
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // 아이폰 무음 스위치를 켜도 나레이션이 들리게(iOS 16.4+)
 const SPEED = new URLSearchParams(location.search).has('fast') ? 8 : 1; // 자동 검증용
 const wait = s => new Promise(r => setTimeout(r, s * 1000 / SPEED));
 const ICONS = ['lava', 'bridge', 'quicksand', 'pit', 'trampoline', 'vine', 'balloon', 'cannon', 'rocket', 'shield', 'boots', 'quake', 'rainbow', 'twister', 'start', 'trophy', 'golddice', 'magnet', 'portal', 'freeze'];
@@ -25,6 +26,8 @@ let view, fx, director, scale = 1;
 function resize() {
   const f = fit(window.innerWidth, window.innerHeight); scale = f.scale;
   stage.style.transform = `translate(${f.ox}px,${f.oy}px) scale(${f.scale})`;
+  document.body.classList.toggle('port', f.port); document.body.classList.toggle('tall', f.port && f.h >= 1800);
+  stage.style.width = f.w + 'px'; stage.style.height = f.h + 'px'; $('hud').style.height = f.port ? (f.h - 1000) + 'px' : '';
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(W * f.scale * dpr); canvas.height = Math.round(H * f.scale * dpr);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
@@ -53,6 +56,7 @@ const tintCache = new Map();
 function charSrc(id, color, tint) {
   if (!tint) return `img/char-${id}.webp`;
   const k = id + color;
+  if (!IMG['char-' + id]) return `img/char-${id}.webp`;
   if (!tintCache.has(k)) tintCache.set(k, tinted(IMG['char-' + id], COLOR_HEX[color]).toDataURL());
   return tintCache.get(k);
 }
@@ -78,6 +82,7 @@ $('btn-start').onclick = async () => {
   if (!$('title').hidden) toCount();
 };
 $('btn-resume').onclick = () => {
+  if (state) return;                                  // 두 번 눌러도 한 판만
   audio.unlock(); audio.bgm('adventure');
   const s = load(storage); if (!s) return toCount();
   startGame(s, true);
@@ -143,10 +148,14 @@ async function startGame(s, resumed) {
   view.setState(state, true); view.setTurn(shownTurn);
   show('game'); renderDice(1); renderHud(); setDiceReady(false);
   lock.hold();
-  await sayAndWait(resumed ? 'resume' : 'go');
-  const p = state.players[shownTurn];
-  await sayAndWait(`turn-${p.color}-${p.char}`);
-  setDiceReady(true); lock.release();
+  try {
+    await sayAndWait(resumed ? 'resume' : 'go');
+    if (state !== s) return;
+    const p = state.players[shownTurn];
+    await sayAndWait(`turn-${p.color}-${p.char}`);
+    if (state !== s) return;
+    setDiceReady(true);
+  } finally { if (state === s || !state) lock.release(); }
 }
 
 // ---- 가운데 큰 주사위 ----
@@ -174,23 +183,25 @@ async function showRoll(face, gold) {
 
 $('dice').onclick = async () => {
   if (!state || state.winner != null || !lock.tryRoll()) return;
-  audio.unlock(); audio.hush(); setDiceReady(false); rolls++;
-  audio.sfx('dice');
-  const gold = !!state.players[state.turn].gold;
-  const face = rollFace(Math.random, gold);
-  await showRoll(face, gold);
-  renderDice(face);
-  const prev = state, r = takeTurn(state, face);
-  state = r.state; view.setState(state);
-  await director.play(r.steps, state);
-  shownTurn = state.turn; view.setTurn(shownTurn); renderHud();
-  if (state.winner != null) { clear(storage); return toWin(); }
-  save(storage, state); void prev;
-  setDiceReady(true); lock.release();
+  try {                                               // 중간에 무슨 일이 나도 주사위가 영영 잠기지 않게
+    audio.unlock(); audio.hush(); setDiceReady(false); rolls++;
+    audio.sfx('dice');
+    const gold = !!state.players[state.turn].gold;
+    const face = rollFace(Math.random, gold);
+    await showRoll(face, gold);
+    renderDice(face);
+    const r = takeTurn(state, face);
+    state = r.state; view.setState(state);
+    await director.play(r.steps, state);
+    shownTurn = state.turn; view.setTurn(shownTurn); renderHud();
+    if (state.winner != null) { clear(storage); return toWin(); }
+    save(storage, state);
+    setDiceReady(true);
+  } finally { lock.release(); }
 };
 
 $('btn-mute').onclick = () => { audio.setMuted(!audio.muted()); $('btn-mute').textContent = audio.muted() ? '🔇' : '🔊'; };
-$('btn-exit').onclick = () => { if (director.busy()) return; audio.hush(); toTitle(); };
+$('btn-exit').onclick = () => { if (director.busy() || lock.locked()) return; audio.hush(); toTitle(); };   // 굴리는 중, 설명 중엔 못 나감(옛 판이 새 판에 끼어들지 않게)
 
 // ---- 우승 ----
 function toWin() {

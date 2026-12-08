@@ -20,7 +20,9 @@ export function linkCurve(from, to) {
 }
 
 export function tinted(img, hex) {
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const c = document.createElement('canvas');
+  if (!img) { c.width = c.height = 1; return c; }   // 그림을 못 불러왔어도 멈추지 않게
+  c.width = img.width; c.height = img.height;
   const g = c.getContext('2d');
   g.drawImage(img, 0, 0);
   g.globalCompositeOperation = 'color'; g.globalAlpha = 0.75; g.fillStyle = hex; g.fillRect(0, 0, c.width, c.height);

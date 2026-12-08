@@ -104,8 +104,21 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .podium .pd img{filter:drop-shadow(0 10px 12px #000)}
 .podium .pd b{display:grid;place-items:center;border-radius:20px 20px 0 0;width:150px;font-size:44px;color:#3b1d00;background:linear-gradient(#fff3b0,#ffc93c)}
 .top-left{position:absolute;left:18px;top:18px;z-index:20;padding:12px 22px;border-radius:20px;background:#00000066;color:#fff;font-size:26px;text-decoration:none}
-#rotate{position:fixed;inset:0;z-index:100;display:none;place-items:center;text-align:center;background:#120c26;color:#ffe082;font-size:7vw;padding:8vw}
-@media (orientation:portrait) and (max-aspect-ratio:4/5){#rotate{display:grid}}
+/* 세로 화면(아이패드, 휴대폰 세로): 판은 위, 차례·주사위·순서는 아래 띠 */
+body.port #hud{left:0;top:1000px;width:1190px;height:450px;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:28px;padding:20px 24px;background:#07031af2;border-top:4px solid #ffd54f55}
+body.port #hud .tools{position:absolute;right:18px;top:18px;flex-direction:column}
+body.port #now{width:230px}
+body.port .dicebox{display:flex;flex-direction:column;align-items:center;gap:26px}
+body.port #order{width:430px;margin-top:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body.port #order .op img{height:46px}
+body.port #roll .rays{left:calc(50% - 450px)}
+body.port #roll .scene{left:calc(50% - 150px)}
+body.port #roll .halo{left:calc(50% - 210px)}
+body.port #roll-num,body.port #roll-tag{left:50%}
+body.port .counts{flex-wrap:wrap;justify-content:center;max-width:1000px}
+body.port.tall #hud{flex-wrap:wrap;align-content:center;row-gap:40px}
+body.port.tall #now,body.port.tall .dicebox,body.port.tall #order{zoom:1.4}
+#dice{flex-shrink:0}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:48px;z-index:50;background:#120c26}
 </style>
 </head>
@@ -137,8 +150,8 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
   <div id="hud" hidden>
     <div class="tools"><button id="btn-mute" aria-label="소리">🔊</button><button id="btn-exit" aria-label="처음으로">🏠</button></div>
     <div id="now"><img id="now-img" alt=""><b id="now-name"></b><small id="now-pos"></small></div>
-    <button id="dice" aria-label="주사위 굴리기"></button>
-    <div id="dice-hint">톡! 눌러 굴려요</div>
+    <div class="dicebox"><button id="dice" aria-label="주사위 굴리기"></button>
+    <div id="dice-hint">톡! 눌러 굴려요</div></div>
     <div id="order"></div>
   </div>
 
@@ -152,7 +165,6 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 
   <div id="loading">모험 준비 중...</div>
 </div>
-<div id="rotate">📱↻<br>휴대폰을 옆으로 돌려 주세요</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

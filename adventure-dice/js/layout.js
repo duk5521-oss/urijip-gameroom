@@ -21,7 +21,12 @@ export function fanOffsets(k) {
   });
 }
 
+// 세로 화면: 판(왼쪽 1190)은 위, 오른쪽 HUD는 아래 띠로 옮겨 1190x1450 무대
+export const PW = 1190, PH = 1450;
+export const isPortrait = (vw, vh) => vw / vh < 1.13;
 export function fit(vw, vh) {
-  const scale = Math.min(vw / W, vh / H);
-  return { scale, ox: (vw - W * scale) / 2, oy: (vh - H * scale) / 2 };
+  // 길쭉한 휴대폰 세로는 남는 아래 공간만큼 HUD를 키운다
+  const port = isPortrait(vw, vh), w = port ? PW : W, h = port ? Math.round(Math.min(2100, Math.max(PH, PW * vh / vw))) : H;
+  const scale = Math.min(vw / w, vh / h);
+  return { scale, ox: (vw - w * scale) / 2, oy: (vh - h * scale) / 2, port, w, h };
 }
