@@ -35,7 +35,7 @@ export const MAGNET_SCENES = [
       ${[170, 400, 630].map((x, k) => `<g transform="translate(${x} 175)"><g class="mi near${k}"><image href="${img('glove')}" x="-45" y="-45" width="90" height="92"/></g></g>`).join('')}
       ${item(img, 'coin', 170, 375, 80, 80, 'shake')}${item(img, 'can-alu', 400, 375, 60, 100, 'shake')}${item(img, 'key-gold', 630, 375, 130, 60, 'shake')}
       ${tag(170, 300, '?', 'd2', '#ffd23f')}${tag(400, 260, '?', 'd2', '#ffd23f')}${tag(630, 300, '?', 'd2', '#ffd23f')}
-      ${label(400, 60, '반짝여도 쇠가 아니면 안 붙어요', '금속이지만 철이 아님', 'd3', 380)}
+      ${label(400, 60, '반짝여도 쇠가 아니면 안 붙어요', '금속이지만 철이 아님', 'd3', 450)}
     </svg>`,
   },
   { // 3. N극 S극: 다른 극은 당기고 같은 극은 밀어냄
@@ -48,7 +48,7 @@ export const MAGNET_SCENES = [
       ${tag(300, 250, '밀어내요!', 'd2', '#e24b4a')}
       <g transform="translate(640 380)"><g class="lead d3"><image href="${img('mag-pad')}" x="-80" y="-100" width="160" height="100"/></g></g>
       ${tag(640, 255, '그래서 붕!', 'd3', '#ffd23f')}
-      ${label(400, 50, '같은 극은 밀고, 다른 극은 당겨요', 'N극과 S극', 'd3', 380)}
+      ${label(400, 50, '같은 극은 밀고, 다른 극은 당겨요', 'N극과 S극', 'd3', 480)}
     </svg>`,
   },
 ];

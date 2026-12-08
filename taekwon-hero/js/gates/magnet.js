@@ -45,7 +45,9 @@ const TABLE_Y = 300, HOME = { x: 290, y: 95 }, BASKET = { x: 95, y: 395 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const W_OF = { 'key-iron': 100, 'key-wood': 100, 'key-gold': 100, pencil: 110, clip: 80, nail: 66, ball: 58, coin: 58, 'can-alu': 44, 'can-tin': 62 };
 
-export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
+export function mount(el, { say: speak, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
+  // 기다리는 대사는 소리가 안 나는 상황(아이패드 소리 잠김 등)에서도 영영 멈추지 않게 최대 9초
+  const say = k => Promise.race([speak(k), wait(9000)]);
   let st = initMagnet(), alive = true, busy = false, idle = 0, basketN = 0;
   el.innerHTML = `
   <div class="gate magnet">
@@ -115,12 +117,14 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     if (r.result === 'nope' || r.result === 'trick') {
       sfx('bump');
       const wob = node.querySelector('.wob'); wob.classList.remove('nope'); void wob.getBBox(); wob.classList.add('nope');
-      say(r.result === 'trick' ? 's2-trick' : 's2-no');
+      const said = say(r.result === 'trick' ? 's2-trick' : 's2-no');
       await moveGlove(HOME, 420);
+      await said;                                   // 설명을 다 들은 다음에 다음 물건(중간에 끊기지 않게)
+      if (!alive) return;
       busy = false; return;
     }
     // 쇠: 착! 물건이 장갑에 붙어 따라옴
-    sfx('cling'); say('s2-yes');
+    sfx('cling'); const yes = say('s2-yes');
     const w = W_OF[name] || 70;
     const carry = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     carry.innerHTML = `<image href="${img(name)}" x="${-w / 2}" y="-8" width="${w}" height="60" preserveAspectRatio="xMidYMin meet"/>`;
@@ -141,11 +145,12 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       h.setAttribute('width', 46); h.setAttribute('height', 40); $('.heap').appendChild(h); basketN++;
     }
     await moveGlove(HOME, 450);
+    await yes;                                      // "착!" 대사가 끝난 다음에 다음 말
     if (!alive) return;
-    if (r.result === 'key') { await wait(300); say('more-iron'); }
+    if (r.result === 'key') { await wait(300); await say('more-iron'); if (!alive) return; }
     if (r.result === 'level') {
-      $('.hero-img').setAttribute('href', img('hero-cheer')); sfx('pop'); say('lock-open');
-      await wait(1700); if (!alive) return;
+      $('.hero-img').setAttribute('href', img('hero-cheer')); sfx('pop');
+      await Promise.all([say('lock-open'), wait(1700)]); if (!alive) return;   // 다 듣고 다음 판으로
       st = reduceMagnet(st, { type: 'next' }).state;
       $('.hero-img').setAttribute('href', img('hero-stand'));
       drawLevel();
@@ -169,7 +174,8 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   }
 
   drawLevel();
-  say('s2-intro');
+  busy = true;                                      // 처음 설명을 다 듣고 나서 물건을 누를 수 있음
+  say('s2-intro').then(() => { if (alive) busy = false; });
   const timer = setInterval(() => { if (busy || st.won) return; if (++idle === 10) { say('s2-hint'); showHint(); idle = 0; } }, 1000);
   return { destroy() { alive = false; clearInterval(timer); el.innerHTML = ''; } };
 }

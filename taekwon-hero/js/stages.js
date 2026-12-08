@@ -85,11 +85,11 @@ export const STAGES = [
     sprites: ['rail-iron', 'beam-wood', 'mag-pad', 'knight1', 'knight2', 'drawbridge', 'portcullis', 'arch',
       'glove', 'key-iron', 'key-wood', 'key-gold', 'ball', 'coin', 'can-alu', 'nail', 'can-tin', 'clip', 'pencil', 'basket', 'iron-door', 'iron-door-open', 'lock', 'lock-open'],
     course: {
-      gateX: 36, bgFixed: true, theme: 'castle',
+      gateX: 36.8, bgFixed: true, theme: 'castle',     // 다리를 건넌 뒤 "휴, 살았다" 대사가 끝날 만큼 달리고 관문
       ground: [G(-1, 9.2), G(10.8, 13.8), G(13.8, 20.5, 0.62),            // 성 앞(쇠창살, 나무 천장), 쇠 천장 밑 구덩이, 성벽
         G(20.5, 22.9), G(22.9, 26.0, 0.62), G(26.0, 31.2), G(33.4, 38)],     // 내려와서 다시 성벽, 추격 길, 해자(도개교), 성 안
       ceils: [{ x0: 6.3, x1: 7.6, y: 0.7, kind: 'wood' }, { x0: 8.85, x1: 11.0, y: 0.7, kind: 'iron' }],
-      pads: [{ x: 13.4 }, { x: 22.5 }],
+      pads: [{ x: 13.68 }, { x: 22.78 }],   // 벽 바로 앞: 점프로 발판을 건너뛰어도 벽 앞에 멈춘 자리가 발판 위라서 갇히지 않음
       portcullis: [{ x: 3.4, phase: 0 }, { x: 15.4, phase: 1.1 }, { x: 18.3, phase: 2.2 }],
       chase: { x0: 27.0, bridge: { x0: 31.2, x1: 33.4, h: 0 } },
       moats: [{ x0: 31.2, x1: 33.4 }],
