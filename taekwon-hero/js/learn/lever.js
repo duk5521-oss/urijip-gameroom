@@ -1,8 +1,8 @@
 // 지렛대 과학 카드 장면 3개 (SVG 800x450). 이름표: 쉬운 말 크게 + 교과서 용어 작게
 const GROUND = 372, BAR_Y = 268, L = 140, R = 660;
-const label = (x, y, big, small, cls = '') => `
+const label = (x, y, big, small, cls = '', w = 164) => `
   <g transform="translate(${x} ${y})"><g class="lbl ${cls}">
-    <rect x="-82" y="-34" width="164" height="62" rx="16" fill="#fff" stroke="#1f2a5c" stroke-width="4"/>
+    <rect x="${-w / 2}" y="-34" width="${w}" height="62" rx="16" fill="#fff" stroke="#1f2a5c" stroke-width="4"/>
     <text y="-4" text-anchor="middle" class="lbl-big">${big}</text>
     <text y="19" text-anchor="middle" class="lbl-small">${small}</text>
   </g></g>`;
@@ -60,7 +60,7 @@ export const LEVER_SCENES = [
         <image href="${img('hero-sit')}" x="568" y="196" width="111" height="143"/>
       </g>
       <circle cx="400" cy="300" r="10" fill="#ffd267" stroke="#1f2a5c" stroke-width="4"/>
-      ${label(150, 60, '시소도 지렛대', '생활 속 지렛대', 'd1')}
+      ${label(160, 60, '시소도 지렛대', '생활 속 지렛대', 'd1', 210)}
       <g transform="translate(470 120)"><g class="ok d3"><circle r="40" fill="#3fb37f" stroke="#fff" stroke-width="6"/><path d="M-18 0 l13 14 l24 -28" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></g>
       <text class="d3 bal" x="560" y="134">균형!</text>
     </svg>`,

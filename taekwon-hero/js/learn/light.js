@@ -58,7 +58,7 @@ export const LIGHT_SCENES = [
         <path d="M-60 -30 l20 -36 h56 l24 36" fill="#ffb4b4" stroke="#1f2a5c" stroke-width="4"/>
         <ellipse cx="-86" cy="-24" rx="18" ry="12" fill="#9fe3ff" stroke="#1f2a5c" stroke-width="4"/>
         <text x="0" y="86" text-anchor="middle" class="ptag small">자동차 거울</text></g></g>
-      ${label(400, 70, '거울로 담 너머를 봐요', '잠망경', 'd3', 270)}
+      ${label(400, 70, '거울로 담 너머를 봐요', '잠망경', 'd3', 310)}
     </svg>`,
   },
 ];

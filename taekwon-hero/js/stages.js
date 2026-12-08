@@ -23,7 +23,7 @@ export const STAGES = [
       hazards: [H(2.5, 'spike'), H(7.5, 'spike'), H(12.8, 'spike'), H(17.8, 'barrel'), H(21, 'spike'), H(25.6, 'barrel'), H(28.5, 'spike')],
       bolts: [B(1.5, 0.1), B(4.5, 0.38), B(10, 0.34), B(11.8, 0.74, true), B(11.72, 0.8, true), B(11.88, 0.8, true),
         B(15, 0.48), B(17, 0.52), B(18.9, 0.3), B(21, 0.45)],
-      prompts: [{ x: 8.3, voice: 'jump1' }, { x: 10.6, voice: 'neol' }, { x: 18.0, voice: 'jump2' }, { x: 22.5, voice: 'bridge' }],
+      prompts: [{ x: 8.3, voice: 'jump1' }, { x: 9.8, voice: 'neol' }, { x: 18.0, voice: 'jump2' }, { x: 21.0, voice: 'bridge' }],   // 설명이 끝난 뒤에 널뛰기, 다리에 닿게(2026-12-09)
     } },
   { id: 2, name: '강가 다리', principle: '뜨고 가라앉기', gate: 'float', bgm: 'run2', gateSprite: 'none', bg: 'bg-2',
     learn: { title: '뜨고 가라앉기의 비밀', scenes: FLOAT_SCENES },
@@ -60,7 +60,7 @@ export const STAGES = [
       bolts: [{ x: 2.4, y0: 0.05, y1: 0.55, period: 3, basket: true }, B(3.6, 0.66), B(7.38, 0.55), B(7.38, 0.95),
         { x: 13.2, y0: 0.65, y1: 1.15, period: 3.4, basket: true }, B(9.22, 1.09), B(19.58, 1.15), B(19.58, 1.5),
         { x: 25.2, y0: 1.25, y1: 1.75, period: 3, basket: true }, B(21.12, 1.67)],
-      prompts: [{ x: 6.7, voice: 'lift' }, { x: 8.3, voice: 'jump1' }, { x: 13.9, voice: 'handle' }, { x: 20.2, voice: 'jump2' }],
+      prompts: [{ x: 5.3, voice: 'lift' }, { x: 13.9, voice: 'handle' }, { x: 21.0, voice: 'jump2' }],   // 승강기 설명은 타기 전에 끝까지. 승강기 위에서 나오던 '뛰어!'는 뺌, '점프!'는 둘째 그네 바로 앞(2026-12-09)
     } },
   { id: 4, name: '빛의 동굴', principle: '빛 반사', gate: 'light', bgm: 'run4', gateSprite: 'none', bg: 'bg-4', bgFixed: true,
     learn: { title: '빛 반사의 비밀', scenes: LIGHT_SCENES },
@@ -78,7 +78,7 @@ export const STAGES = [
       hazards: [H(1.8, 'spike'), H(4.2, 'bat'), H(5.6, 'stalactite'), H(8.2, 'spider'), H(16.4, 'stalactite'), H(19.6, 'stalactite'),
         H(26.3, 'spike'), H(29.6, 'spider'), H(30.6, 'stalactite'), H(31.8, 'bat'), H(33.3, 'spike')],
       bolts: [B(3.0, 0.35), B(4.9, 0.5), B(10.5, 0.45), B(13.4, 0.35), B(14.9, 0.55), B(16.9, 0.35), B(17.9, 0.6), B(20.7, 0.55), B(28.2, 0.45), B(32.8, 0.5)],
-      prompts: [{ x: 8.9, voice: 'mirror' }, { x: 11.6, voice: 'cart' }, { x: 24.6, voice: 'mirror2' }],
+      prompts: [{ x: 8.9, voice: 'mirror' }, { x: 11.9, voice: 'cart' }, { x: 24.6, voice: 'mirror2' }],   // '빛이 튕겨서 다리가 생겼다'가 끝난 뒤 수레
     } },
   { id: 5, name: '철문 성', principle: '자석', gate: 'magnet', bgm: 'run5', gateSprite: 'none', bg: 'bg-5', bgFixed: true,
     learn: { title: '자석의 비밀', scenes: MAGNET_SCENES },
@@ -95,6 +95,6 @@ export const STAGES = [
       moats: [{ x0: 31.2, x1: 33.4 }],
       hazards: [H(1.6, 'spike'), H(5.0, 'spike'), H(12.2, 'spike'), H(16.8, 'spike'), H(21.5, 'spike'), H(24.6, 'spike'), H(28.6, 'spike'), H(30.0, 'spike'), H(34.6, 'spike')],
       bolts: [B(2.5, 0.35), B(4.4, 0.5), B(9.8, 0.5), B(10.5, 0.5), B(13.75, 1.05), B(17.6, 0.95), B(19.6, 1.0), B(22.85, 1.1), B(29.3, 0.45), B(32.3, 0.5)],
-      prompts: [{ x: 2.4, voice: 'gate-drop' }, { x: 5.6, voice: 'wood-ceil' }, { x: 8.0, voice: 'iron-ceil' }, { x: 12.7, voice: 'pad' }],
+      prompts: [{ x: 2.4, voice: 'gate-drop' }, { x: 5.6, voice: 'wood-ceil' }, { x: 8.6, voice: 'iron-ceil' }, { x: 12.7, voice: 'pad' }],
     } },
 ];

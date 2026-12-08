@@ -162,7 +162,8 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   mov.addEventListener('click', attach); $('.mov-hint').addEventListener('click', attach); $('.mov-hit').addEventListener('click', attach);   // 작은 화면에서도 누르기 쉽게 넓은 판정
   mov.style.cursor = 'pointer';
   render();
-  say('s3-intro');
+  busy = true;                                          // 처음 설명이 끝나야 당기기 시작
+  Promise.race([say('s3-intro'), wait(9000)]).then(() => { if (alive) busy = false; });
   const timer = setInterval(() => { if (busy || st.won || holding) return; if (++idle === 12) { say(st.movable ? 's3-intro' : 's3-hint'); if (!st.movable) $('.mov-hint').setAttribute('opacity', 1); idle = 0; } }, 1000);
   return { destroy() { alive = false; cancelAnimationFrame(raf); clearInterval(timer); el.innerHTML = ''; } };
 }

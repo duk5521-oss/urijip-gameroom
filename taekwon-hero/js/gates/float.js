@@ -163,7 +163,8 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   }
 
   for (const b of el.querySelectorAll('.item-btn')) b.addEventListener('click', () => { if (!busy) test(b.dataset.id, b); });
-  say('s5-intro');
+  busy = true;                                          // 처음 설명이 끝나야 물건을 고를 수 있음
+  Promise.race([say('s5-intro'), wait(9000)]).then(() => { if (alive) busy = false; });
   const timer = setInterval(() => { if (busy || st.won) return; if (++idle === 14) { say('s5-intro'); idle = 0; } }, 1000);
   return { destroy() { alive = false; cancelAnimationFrame(raf); clearInterval(timer); el.innerHTML = ''; } };
 }

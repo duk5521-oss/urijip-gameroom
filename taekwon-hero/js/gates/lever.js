@@ -131,16 +131,18 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       await wait(400);
       if (alive) onWin();
     } else {
-      say(r.say);
+      const said = Promise.race([say(r.say), wait(9000)]);
       const top = r.lift;                                              // 가까울수록 조금 더 들썩
       await tween(500, k => rideBeam(top * Math.sin(Math.PI * k) * (1 + 0.15 * Math.sin(k * 30))));
       rideBeam(0);
       await jumpOff();
+      await said; if (!alive) return;                   // 설명을 다 듣고 다시 누를 수 있음(연타로 끊기지 않게)
       busy = false; btn.disabled = false;
     }
   });
 
-  say('s1-intro');
+  btn.disabled = true;                                  // 처음 설명이 끝나야 밟기 버튼이 켜짐
+  Promise.race([say('s1-intro'), wait(9000)]).then(() => { if (alive && !busy) btn.disabled = false; });
   const timer = setInterval(() => { if (busy || st.won) return; if (++idle === 10) say('s1-hint'); if (idle > 20) idle = 0; }, 1000);
   return { destroy() { alive = false; clearInterval(timer); el.innerHTML = ''; } };
 }

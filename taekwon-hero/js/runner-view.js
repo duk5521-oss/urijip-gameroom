@@ -29,7 +29,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   const cave = (c.beams?.length || c.cart) ? createCave(g, img) : null;
   const castle = (c.ceils?.length || c.chase) ? createCastle(g, img) : null;
   let stompT = 0, saidWood = false, portPrev = [];
-  let rumbleT = 0, lookedUp = false, heroOff = null;
+  let rumbleT = 0, lookedUp = false, heroOff = null, liftSaid = false;
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -65,7 +65,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'buoy') { audio?.sfx('pop'); river?.splash(st.x, 10, 0.8); }
       if (ev === 'buoystrong') audio?.say('buoy-ok');
       if (ev === 'lift') audio?.sfx('creak');
-      if (ev === 'lifttop') audio?.say('lift-ok');
+      if (ev === 'lifttop' && !liftSaid) { liftSaid = true; audio?.say('lift-ok'); }   // 처음 한 번만(둘째 승강기에선 '점프!'를 들려줌)
       if (ev === 'handle') audio?.sfx('creak');
       if (ev === 'grab') audio?.sfx('creak');
       if (ev === 'release') audio?.sfx('jump');
