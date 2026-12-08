@@ -1,0 +1,580 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><title>천자문 대모험 · 별빛 탐험대</title><style>
+*{box-sizing:border-box} :root{--ink:#30365b;--cream:#fff8e8;--shadow:#30365b;--gold:#ffd267}html{min-height:100%;background:#f9eac8}body{margin:0;color:var(--ink);font-family:ui-rounded,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:radial-gradient(circle at 12% 15%,#fff8dc 0,transparent 33%),repeating-linear-gradient(45deg,#fff2d9 0 12px,#faedcf 12px 24px);min-height:100vh;min-height:100dvh}button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:3px solid var(--ink);border-radius:17px;background:#fffdf5;box-shadow:0 4px 0 var(--shadow);font-weight:850}button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--shadow)}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:4px solid #468bcb;outline-offset:3px}button svg{pointer-events:none}.wrap{max-width:1230px;margin:auto;padding:max(12px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}.top{display:flex;align-items:center;gap:13px;justify-content:space-between;margin-bottom:12px}.brand{display:flex;align-items:center;gap:8px;flex:1}.brand .logo{width:66px;height:66px;filter:drop-shadow(0 3px 0 #30365b22)}.brand strong{display:block;font-size:clamp(20px,3vw,32px);font-weight:1000;letter-spacing:-1.5px;color:#30365b;line-height:1.1}.brand small{display:block;color:#947247;font-weight:800;font-size:12px;letter-spacing:.8px;margin-top:4px}.top button,.starbox{display:flex;align-items:center;gap:7px;padding:8px 13px;white-space:nowrap;font-size:15px}.starbox{background:#fff7d9;border:3px solid var(--ink);border-radius:18px;box-shadow:0 4px 0 #30365b33;font-weight:900}.top svg.ico,.starbox svg{width:26px;height:26px}.trail{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#fffdf6;border:2px solid var(--ink);border-radius:18px;margin-bottom:12px}.trail .world{font-size:12px;font-weight:900;white-space:nowrap;color:#917047}.trail .dots{flex:1;display:flex;gap:5px;justify-content:space-between}.dot{width:100%;max-width:34px;height:11px;border-radius:99px;background:#e7dfce;border:0;box-shadow:none;padding:0;min-width:9px}.dot.done{background:#73c49d}.dot.current{background:#ffb948;outline:2px solid var(--ink);outline-offset:1px}.trail .count{font-weight:900;font-size:12px;white-space:nowrap}.heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0 12px}.eyebrow{font-size:11px;font-weight:900;letter-spacing:1.3px;color:#a06c35}.heading h1{font-size:clamp(24px,3.5vw,38px);line-height:1.12;margin:3px 0 0;letter-spacing:-1px}.heading h1 span{font-size:.55em;color:#796f92;margin-left:12px}.heading button{display:flex;align-items:center;gap:7px;background:#ffe18a;padding:10px 15px}.ico{width:24px;height:24px;flex-shrink:0;vertical-align:middle}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.char{position:relative;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;align-items:center;min-width:0;padding:12px 9px 9px;background:var(--card);border-radius:23px;border-width:3px;box-shadow:0 5px 0 var(--ink);min-height:145px}.char:before{content:'';position:absolute;inset:5px;border:1.5px dashed #ffffffb0;border-radius:16px;pointer-events:none}.char .pic{display:block;width:100%;align-self:center}.char .pic svg{width:100%;height:auto;display:block;max-height:100px;overflow:visible}.han{font-family:'AppleMyungjo','Noto Serif CJK KR','Batang','Apple SD Gothic Neo',serif;font-weight:700;line-height:1.1;font-size:clamp(39px,6vw,75px);text-align:center}.reading{grid-column:1/-1;display:flex;justify-content:center;align-items:baseline;gap:6px;margin-top:5px;font-size:clamp(15px,2.2vw,23px);white-space:nowrap;font-weight:800}.reading strong{font-size:1.16em;color:#30365b}.char .sound{position:absolute;right:8px;top:7px;width:23px;height:23px;border-radius:50%;background:#ffffffb0;display:grid;place-items:center}.char .sound svg{width:16px;height:16px}.char.heard .sound{background:#c1e9ce}.char.bounce .pic{animation:bounce .35s ease-out}@keyframes bounce{40%{transform:scale(1.15) rotate(-6deg)}80%{transform:scale(.98)}}.main{display:grid;grid-template-columns:1.55fr 1fr;gap:15px;margin-top:17px}.story,.mission{background:#fffdf6;border:3px solid var(--ink);border-radius:24px;overflow:hidden;box-shadow:0 5px 0 var(--ink)}.scene{position:relative;line-height:0;overflow:hidden;background:#c8dbed}.scene>svg{display:block;width:100%;height:auto;aspect-ratio:2.45/1;object-fit:cover}.scene .tag{position:absolute;top:9px;left:10px;background:#fff9e8;border:2px solid var(--ink);border-radius:99px;padding:7px 11px;font-size:11px;font-weight:900;line-height:1;letter-spacing:.6px}.storybody{padding:12px 15px 14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center}.storybody h2{margin:0;font-size:21px;font-weight:950}.storybody p{grid-column:1/-1;margin:3px 0;font-size:16px;line-height:1.48;word-break:keep-all}.listen{grid-column:2;grid-row:1;display:flex;align-items:center;gap:6px;background:#d9edff;padding:7px 11px;font-size:13px}.mission{position:relative;padding:12px 15px 14px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,#fff8de,#fffdf6 60%)}.mascot{display:flex;gap:10px;align-items:center}.mascot svg{width:75px;height:70px;flex-shrink:0}.speech{background:#fff;border:2px solid var(--ink);border-radius:16px;padding:8px 12px;flex:1;position:relative;font-weight:900;font-size:15px}.speech:before{content:'';position:absolute;left:-8px;top:23px;width:12px;height:12px;background:white;border-left:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg)}.speech small{display:block;color:#8f7958;font-size:11px;margin-top:3px}.question{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:900;min-height:52px}.question svg{width:57px;height:50px;flex-shrink:0}.question button{padding:4px;box-shadow:none;border-width:2px;margin-left:auto}.answers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.answers button{min-height:55px;font-family:'AppleMyungjo','Noto Serif CJK KR','Batang',serif;font-weight:700;font-size:35px;background:#fff;line-height:1;border-radius:13px;padding:5px}.answers button.good{background:#bbebcb;animation:bounce .35s}.answers button.bad{background:#ffccc2;animation:shake .3s}@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}.feedback{min-height:34px;font-size:14px;font-weight:800;line-height:1.4;color:#777086}.nextq{padding:9px;background:#ffdc77;margin-top:auto}.bottom{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}.bottom button{display:flex;align-items:center;gap:8px;padding:11px 18px;font-size:18px;min-width:110px;justify-content:center}.bottom .next{background:#ffbe5f}.bottom .status{font-size:12px;font-weight:800;color:#977749;text-align:center}.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#30365bb3;z-index:20;padding:20px}.modal.open{display:flex}.navpanel{width:min(820px,100%);max-height:88vh;overflow:auto;background:#fff8e8;border:4px solid var(--ink);border-radius:27px;box-shadow:0 8px 0 var(--ink);padding:18px}.navhead{display:flex;align-items:center;justify-content:space-between;gap:12px}.navhead h2{margin:0;font-size:26px}.navhead button{padding:7px 12px}.mapgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:14px}.mapgrid button{padding:8px 5px;background:#fffdf7;display:flex;flex-direction:column;align-items:center;font-size:13px;gap:3px}.mapgrid svg{width:90%;max-width:82px;height:55px}.mapgrid button.current{background:#ffe18a}.mapgrid button.done{background:#ceecd0}.mapgrid strong{font-size:17px}.worlds{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.worlds span{background:#e8e3d9;border-radius:9px;padding:8px;text-align:center;color:#8d8790;font-size:11px}.worlds span:first-child{background:#ffe18a;color:var(--ink);font-weight:900}.navpanel p{font-size:14px;line-height:1.5}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#30365b;color:white;padding:12px 16px;border-radius:99px;display:none;z-index:30;font-weight:800;max-width:90%;text-align:center}.toast.on{display:block}.note{margin:20px 0 0;font-size:11px;color:#977749;line-height:1.5}.note a{color:inherit}.confetti{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}.confetti i{position:absolute;top:-15px;width:12px;height:18px;animation:fall 1.3s ease-in forwards;border:2px solid #30365b;border-radius:4px}@keyframes fall{to{transform:translateY(105vh) rotate(460deg);opacity:0}}@media(max-width:760px){.wrap{padding:12px}.top{gap:7px}.brand .logo{width:46px;height:46px}.brand strong{font-size:20px}.brand small{font-size:9px}.top button,.starbox{padding:7px 9px;font-size:12px}.top svg.ico,.starbox svg{width:19px;height:19px}.cards{gap:7px}.char{grid-template-columns:1fr;grid-template-rows:auto auto auto;min-height:0;padding:8px 4px;border-radius:16px}.char .pic svg{max-height:63px}.han{font-size:clamp(34px,9vw,58px)}.reading{font-size:13px;gap:3px}.char .sound{width:17px;height:17px;right:5px;top:5px}.char .sound svg{width:12px}.main{grid-template-columns:1fr;gap:14px}.heading h1 span{display:none}.heading button{font-size:12px;padding:8px}.bottom button{font-size:15px;min-width:80px;padding:10px}.mapgrid{grid-template-columns:repeat(2,1fr)}.storybody p{font-size:15px}.bottom .status{font-size:10px}}@media(min-width:761px) and (max-height:900px){.wrap{padding-top:8px}.top{margin-bottom:8px}.brand .logo{width:50px;height:50px}.trail{margin-bottom:7px;padding:6px 10px}.heading{margin:6px 0 9px}.char{min-height:115px;padding:7px}.char .pic svg{max-height:76px}.main{margin-top:12px}.scene>svg{aspect-ratio:2.7/1}.bottom{margin-top:12px}.storybody{padding:9px 12px}.storybody p{font-size:15px}.mission{padding:9px 12px}.mascot svg{height:52px;width:59px}.question{min-height:38px}.question svg{height:40px;width:45px}.answers button{min-height:46px}.note{margin-top:13px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.question button svg.ico{width:24px;height:24px}.question button{width:39px;height:36px;display:grid;place-items:center}.question>svg{height:48px;width:55px}@media(min-width:761px) and (max-height:900px){.scene>svg{height:clamp(150px,29vh,245px);width:100%;object-fit:cover}.char{min-height:115px}.question>svg{height:40px;width:48px}.feedback{min-height:28px}.note{margin-top:10px}}
+
+.game-room-link{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;margin-bottom:8px;background:#fffdf5;border:2px solid var(--ink);border-radius:14px;color:var(--ink);font-size:14px;font-weight:850;text-decoration:none;touch-action:manipulation}
+.game-room-link:focus-visible{outline:3px solid #468bcb;outline-offset:3px}
+
+.adventure-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.adventure-tools .game-room-link{margin:0}
+.journal-tools{display:flex;gap:7px;flex-wrap:wrap}
+.journal-tools button,.journal-actions button{min-height:44px;padding:0 10px;border-width:2px;border-radius:14px;font-size:14px}
+.journal-tools #album{background:#ffe193}
+#storageStatus[data-error]{color:#9b332e;font-weight:850}
+.journal-dialog{color:var(--ink);max-height:85vh;max-height:85dvh;width:min(790px,calc(100% - 24px));margin:auto}
+.journal-dialog::backdrop{background:#30365bb3}
+.journal-dialog p{font-size:16px}
+.album-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.album-group{min-width:0;padding:10px;text-align:left;background:#fffdf6;border-width:2px}
+.album-group.collected{background:#fff2c7}
+.album-title{display:block;margin-bottom:7px;font-size:15px}
+.album-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;text-align:center}
+.album-card{display:grid;justify-items:center;align-content:center;min-height:72px;background:#f2eee5;border-radius:9px;font-weight:800}
+.collected .album-card{background:var(--card)}
+.album-card svg{width:36px;height:30px}
+.album-han{font-family:'AppleMyungjo','Noto Serif CJK KR','Batang',serif;font-size:23px}
+.album-reading{font-size:12px;word-break:keep-all}
+.journal-actions{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}
+.journal-actions #saveNow{background:#ffe193}
+#importStatus{min-height:1.5em;margin-bottom:0;font-weight:800}
+.answers button.wrong-answer:disabled,.answers button.good:disabled{opacity:1}
+@media(max-width:510px){.album-groups{grid-template-columns:1fr}}
+</style></head><body><div class="wrap"><div class="adventure-tools">
+  <a class="game-room-link" href="../index.html">게임방으로</a>
+  <div class="journal-tools">
+    <button id="album" type="button">한자 도감</button>
+    <button id="journal" type="button">저장·불러오기</button>
+  </div>
+</div><header class="top"><div class="brand"><div class="logo" id="logo"></div><div><strong>천자문 대모험</strong><small>별빛 탐험대 · 하늘과 자연</small></div></div><div class="starbox" id="stars"></div><button id="nav"></button></header><div class="trail"><span class="world">제1세계 · 하늘과 자연</span><div class="dots" id="dots"></div><span class="count" id="count"></span></div><div class="heading"><div><div class="eyebrow" id="where"></div><h1 id="title"></h1></div><button id="all"></button></div><section class="cards" id="cards" aria-label="한자 카드"></section><section class="main"><article class="story"><div class="scene" id="scene"></div><div class="storybody"><h2 id="phrase"></h2><button class="listen" id="storyVoice"></button><p id="meaning"></p></div></article><article class="mission"><div class="mascot"><div id="dragon"></div><div class="speech">마법 글자를 찾아줘!<small id="qnum"></small></div></div><div class="question" id="question"></div><div class="answers" id="answers"></div><div class="feedback" id="feedback" aria-live="polite"></div><button class="nextq" id="nextq" hidden></button></article></section><footer class="bottom"><button id="prev">← 이전</button><span class="status">그림 카드를 눌러 소리를 들어요.<br>네 글자를 찾으면 별이 반짝!</span><button class="next" id="next">다음 →</button></footer><div class="note">체험판 1~10구(40자) · 총 250구 중 첫 세계만 제공 · 그림은 뜻을 기억하기 위한 상징이며, 전통적인 훈음은 판본별로 차이가 있을 수 있습니다. 음성은 Supertonic 2로 제작한 한국어 AI 음원입니다. 재생에 API 결제나 계정 연결이 필요하지 않습니다.</div></div><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="navtitle"><div class="navpanel"><div class="navhead"><h2 id="navtitle">별빛 탐험 지도</h2><button id="close">닫기 ×</button></div><p>제1세계 · 하늘과 자연 | 원하는 이야기로 바로 떠나요.</p><div class="mapgrid" id="pages"></div><p>전체 25개 세계 · 나머지 세계는 아직 제작되지 않았어요.</p><div class="worlds" id="worlds"></div></div></div><dialog class="navpanel journal-dialog" id="albumDialog" aria-labelledby="albumTitle">
+  <form class="navhead" method="dialog">
+    <h2 id="albumTitle">별빛 한자 도감</h2><button aria-label="한자 도감 닫기">닫기 ×</button>
+  </form>
+  <p id="albumCount"></p>
+  <div class="album-groups" id="albumGroups"></div>
+</dialog>
+<dialog class="navpanel journal-dialog" id="journalDialog" aria-labelledby="journalTitle">
+  <form class="navhead" method="dialog">
+    <h2 id="journalTitle">탐험 기록</h2><button aria-label="탐험 기록 닫기">닫기 ×</button>
+  </form>
+  <p id="storageStatus"></p>
+  <p>다른 기기에서 이어 하려면 기록 파일을 저장하고, 그 기기에서 불러오세요. 모아 둔 카드와 별은 합쳐져요.</p>
+  <div class="journal-actions">
+    <button id="saveNow" type="button">지금 저장</button>
+    <button id="exportSave" type="button">기록 파일 저장</button>
+    <button id="importSave" type="button">기록 파일 불러오기</button>
+    <input id="backupFile" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p id="importStatus" role="status"></p>
+</dialog>
+<div class="toast" id="toast" role="status"></div><div class="confetti" id="confetti"></div><script>
+(() => {
+  'use strict';
+
+  const storageKey = 'cheon-adventure-demo';
+  const backupType = 'cheonjamun-adventure';
+  const version = 1;
+  const cardCount = 4;
+
+  function validIndex(value, upperBound) {
+    return Number.isInteger(value) && value >= 0 && value < upperBound;
+  }
+
+  function indices(values, upperBound) {
+    return [...new Set(Array.isArray(values) ? values.filter(value => validIndex(value, upperBound)) : [])];
+  }
+
+  function normalize(raw, lessonCount) {
+    const lessons = {};
+    for (let i = 0; i < lessonCount; i++) {
+      const entry = raw?.lessons?.[i];
+      if (!entry) continue;
+      const order = indices(entry.order, cardCount);
+      if (order.length !== cardCount) continue;
+      const step = Number.isInteger(entry.step) ? Math.max(0, Math.min(cardCount * 2, entry.step)) : 0;
+      lessons[i] = { order, step, heard: indices(entry.heard, cardCount) };
+    }
+    return {
+      page: validIndex(raw?.page, lessonCount) ? raw.page : 0,
+      earned: indices(raw?.earned, lessonCount),
+      lessons
+    };
+  }
+
+  function mergeLessons(local, incoming) {
+    if (!local || !incoming) return incoming || local;
+    const quiz = local.step > incoming.step ? local : incoming;
+    return { ...quiz, heard: [...new Set([...local.heard, ...incoming.heard])] };
+  }
+
+  function merge(local, incoming) {
+    const lessons = { ...local.lessons };
+    for (const [index, entry] of Object.entries(incoming.lessons)) {
+      lessons[index] = mergeLessons(lessons[index], entry);
+    }
+    return {
+      page: incoming.page,
+      earned: [...new Set([...local.earned, ...incoming.earned])],
+      lessons
+    };
+  }
+
+  function read(lessonCount) {
+    const raw = JSON.parse(localStorage.getItem(storageKey));
+    return normalize(raw, lessonCount);
+  }
+
+  function write(snapshot, lessonCount, changedLesson, restart = false) {
+    let previous;
+    try {
+      previous = read(lessonCount);
+    } catch {
+      previous = normalize(null, lessonCount);
+    }
+    const next = merge(previous, snapshot);
+    if (restart) {
+      next.lessons[changedLesson] = {
+        ...snapshot.lessons[changedLesson],
+        heard: next.lessons[changedLesson].heard
+      };
+    }
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    return next;
+  }
+
+  function encode(snapshot) {
+    return JSON.stringify({ type: backupType, version, ...snapshot }, null, 2);
+  }
+
+  function decode(text, lessonCount) {
+    const raw = JSON.parse(text);
+    if (raw?.type !== backupType || raw.version !== version ||
+        !validIndex(raw.page, lessonCount) || !Array.isArray(raw.earned) ||
+        !raw.lessons || typeof raw.lessons !== 'object' || Array.isArray(raw.lessons)) {
+      throw new Error('Invalid adventure backup');
+    }
+    return normalize(raw, lessonCount);
+  }
+
+  window.adventureJournal = { normalize, merge, mergeLessons, read, write, encode, decode };
+})();
+
+window.addEventListener("DOMContentLoaded", () => {
+const data=[
+['천지현황','하늘과 땅','天地玄黃',[['하늘','천','🌌'],['땅','지','🌏'],['검을','현','🌑'],['누를','황','🟡']],'하늘은 깊고 어두우며, 땅은 누런 흙빛이에요. 옛사람들은 이렇게 하늘과 땅의 모습을 표현했어요.','🌙 ✨ ⛰️','#303c75','#d8a64d'],
+['우주홍황','끝없는 우주','宇宙洪荒',[['집','우','🏠'],['집','주','🏡'],['넓을','홍','🌊'],['거칠','황','🏜️']],'우주는 아주 넓고 아득해요. 옛사람들은 우주를 공간과 시간으로 생각했답니다.','🪐 🌟 🚀','#3f3c79','#655d99'],
+['일월영측','해와 달','日月盈昃',[['날','일','☀️'],['달','월','🌙'],['찰','영','🌕'],['기울','측','🌇']],'해는 뜨고 서쪽으로 기울어요. 달은 점점 차올라 둥근 보름달이 되지요.','☀️ 🌕 🌇','#8cc9ea','#87c38c'],
+['진수열장','밤하늘 별자리','辰宿列張',[['별','진','⭐'],['별자리','수','🌌'],['벌일','렬','🔢'],['베풀','장','🎏']],'밤하늘에는 많은 별이 펼쳐져 있어요. 별들을 이어 보면 여러 별자리도 찾을 수 있답니다.','⭐ ✨ 🌌','#343d79','#566aa2'],
+['한래서왕','계절이 바뀌어요','寒來暑往',[['찰','한','🥶'],['올','래','👋'],['더울','서','🥵'],['갈','왕','👣']],'더위가 지나가면 추위가 찾아와요. 또 시간이 지나면 따뜻한 계절이 돌아온답니다.','☃️ 🍃 ☀️','#a7d9ef','#88c6a1'],
+['추수동장','가을과 겨울','秋收冬藏',[['가을','추','🍁'],['거둘','수','🌾'],['겨울','동','⛄'],['감출','장','📦']],'가을에는 잘 자란 곡식을 거두고, 겨울에 먹을 수 있도록 저장해 두어요.','🍂 🧺 🌾','#ffdb9d','#d1a05a'],
+['윤여성세','달력의 비밀','閏餘成歲',[['윤달','윤','📅'],['남을','여','➕'],['이룰','성','✅'],['해','세','🗓️']],'옛날 달력은 계절과 날짜가 조금씩 어긋날 수 있었어요. 그래서 윤달을 넣어 한 해를 맞추었답니다.','🌙 📅 ☀️','#c7d8fa','#a3c7ae'],
+['율려조양','소리와 조화','律呂調陽',[['법칙','률','📏'],['음률','려','🎵'],['고를','조','🎚️'],['볕','양','☀️']],'옛사람들은 소리의 높낮이를 정하고, 자연의 음과 양이 조화를 이루도록 생각했어요.','🎶 🪈 ☀️','#ffdda4','#a0c994'],
+['운등치우','구름과 비','雲騰致雨',[['구름','운','☁️'],['오를','등','⬆️'],['이를','치','🎯'],['비','우','🌧️']],'물이 증발해 올라가면 구름이 만들어질 수 있어요. 구름 속 물방울이 커지면 비가 내린답니다.','☁️ 🌧️ ☔','#9ebbd9','#82c39f'],
+['노결위상','하얀 서리','露結爲霜',[['이슬','로','💧'],['맺을','결','🪢'],['할','위','🛠️'],['서리','상','❄️']],'옛사람들은 이슬이 맺혀 서리가 된다고 표현했어요. 아주 추운 날에는 공기 속 수증기가 차가운 풀잎에 얼어 하얀 서리가 생길 수 있답니다.','💧 🌿 ❄️','#c1e1f0','#a3c8c1']
+];
+const I='#30365b', gold='#ffd66c', blue='#8bcce9', green='#86c994';
+const svg=(s,w=120,h=100)=>`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke="${I}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${s}</svg>`;
+const R=(x,y,w,h,f,r=0,st=I,sw=3)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" stroke="${st}" stroke-width="${sw}"/>`;
+const C=(x,y,r,f,st=I,sw=3)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${st}" stroke-width="${sw}"/>`;
+const E=(x,y,rx,ry,f,st=I,sw=3)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" stroke="${st}" stroke-width="${sw}"/>`;
+const P=(d,f='none',st=I,sw=3)=>`<path d="${d}" fill="${f}" stroke="${st}" stroke-width="${sw}"/>`;
+const G=(s,x=0,y=0,k=1)=>`<g transform="translate(${x} ${y}) scale(${k})">${s}</g>`;
+const L=(x,y,t,size=12,f=I)=>`<text x="${x}" y="${y}" fill="${f}" stroke="none" text-anchor="middle" font-size="${size}" font-weight="bold" font-family="sans-serif">${t}</text>`;
+function star(x,y,r=12,f=gold){let a=[];for(let j=0;j<10;j++){let q=(j%2?.46:1)*r,t=j*Math.PI/5-Math.PI/2;a.push(`${x+q*Math.cos(t)},${y+q*Math.sin(t)}`)}return `<polygon points="${a.join(' ')}" fill="${f}"/>`}
+const sparkle=(x,y,r=6)=>P(`M${x} ${y-r} Q${x} ${y} ${x+r} ${y} Q${x} ${y} ${x} ${y+r} Q${x} ${y} ${x-r} ${y} Q${x} ${y} ${x} ${y-r}`,'#fff3ba','none');
+const face=(x,y,k=1)=>G(C(-6,0,2,I,'none')+C(6,0,2,I,'none')+P('M-3 5 Q0 9 3 5','none',I,1.7)+E(-11,5,3,2,'#f9a0a0','none')+E(11,5,3,2,'#f9a0a0','none'),x,y,k);
+const cloud=(x,y,k=1,f='#fffdf4')=>G(P('M8 33 C-1 21 12 10 24 15 C24 -3 50 -6 58 12 C76 3 90 14 86 29 C97 40 82 47 69 45 H20 Q2 45 8 33Z',f),x,y,k);
+const sun=(x,y,r=23)=>{let s='';for(let j=0;j<12;j++){let a=j*Math.PI/6;s+=P(`M${x+Math.cos(a)*(r+5)} ${y+Math.sin(a)*(r+5)} L${x+Math.cos(a)*(r+12)} ${y+Math.sin(a)*(r+12)}`,'none','#e89a3c',3.5)}return s+C(x,y,r,gold)+face(x,y,1.1)};
+const moon=(x,y,r=25)=>P(`M${x+r*.35} ${y-r} A${r} ${r} 0 1 0 ${x+r} ${y+r*.55} A${r*.84} ${r*.84} 0 0 1 ${x+r*.35} ${y-r}Z`,'#ffe6a2')+face(x-8,y+8,.8);
+const hills=(w=120,h=100,f='#91cd97')=>P(`M0 ${h*.77} Q${w*.18} ${h*.36} ${w*.43} ${h*.79} Q${w*.72} ${h*.42} ${w} ${h*.72} V${h} H0Z`,f)+P(`M0 ${h*.9} Q${w*.37} ${h*.67} ${w*.63} ${h*.86} Q${w*.85} ${h*.72} ${w} ${h*.88} V${h} H0Z`,'#d3ba77');
+const tree=(x,y,k=1,f=green)=>G(R(-4,0,8,33,'#bd885d',3)+C(0,-7,21,f)+C(-13,1,12,f)+C(13,1,12,f)+P('M-8 -17 Q-3 -23 4 -19','none','#fff9',3),x,y,k);
+const drop=(x,y,k=1,f='#75c9ed')=>G(P('M0 -25 C-7 -12 -20 1 -20 13 A20 20 0 0 0 20 13 C20 1 7 -12 0 -25Z',f)+P('M-11 6 Q-14 14 -8 18','none','#fff',4)+face(1,11,.6),x,y,k);
+const snow=(x,y,k=1)=>G([0,60,120].map(a=>`<g transform="rotate(${a})">${P('M-23 0 H23 M-15 -6 L-9 0 -15 6 M15 -6 L9 0 15 6','none','#72add7',4)}</g>`).join(''),x,y,k);
+const arrow=(x,y,a=0,k=1,f='#f9b75e')=>`<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})">${P('M-27 -9 H4 V-22 L31 0 4 22 V9 H-27Z',f)}</g>`;
+const leaf=(x,y,k=1,f='#e89a55')=>G(P('M-25 4 Q-24 -27 28 -23 Q29 23 -25 4Z',f)+P('M-29 18 L16 -15 M-8 2 L-7 -10 M2 -6 L14 5','none','#9b653f',2.5),x,y,k);
+const house=(x,y,k=1,f='#ffd689')=>G(R(12,35,58,48,f,5)+P('M2 38 L41 4 81 38Z','#df806b')+R(35,55,18,28,'#af815d',3)+R(19,46,11,12,'#b9e4fa',2)+R(58,46,8,12,'#b9e4fa',2)+P('M55 13 V3 H65 V21','#d78a75'),x,y,k);
+const calendar=(x,y,k=1)=>G(R(7,12,76,69,'#fff9e6',9)+R(7,12,76,20,'#f58a7d',7)+P('M24 4 V19 M66 4 V19','none',I,5)+[0,1,2].map(r=>[0,1,2,3].map(c=>R(18+c*14,40+r*11,8,6,r===2&&c===3?gold:'#c9d9e8',1,'none')).join('')).join(''),x,y,k);
+const note=(x,y,k=1,f='#a99be3')=>G(P('M-5 20 V-23 L26 -30 V10','none',I,5)+P('M-5 -23 L26 -30 V-16 L-5 -9Z',f)+E(-15,22,13,9,f)+E(16,12,13,9,f),x,y,k);
+const wheat=(x,y,k=1)=>G(P('M0 38 V-35','none','#b48443',4)+[-26,-13,0,13].map((v,j)=>P(`M0 ${v+10} Q-25 ${v+6} -19 ${v-8} Q-5 ${v-8} 0 ${v+10}Z`,gold)+P(`M0 ${v+10} Q25 ${v+6} 19 ${v-8} Q5 ${v-8} 0 ${v+10}Z`,gold)).join('')+E(0,-34,6,12,gold),x,y,k);
+const basket=(x,y,k=1)=>G(P('M-23 -5 Q-23 -38 0 -38 Q23 -38 23 -5','none','#a67548',6)+P('M-34 -10 H34 L25 26 Q0 34 -25 26Z','#e9b778')+P('M-30 1 H30 M-27 12 H27 M-14 -8 L-9 27 M14 -8 L9 27','none','#b47d48',2.5),x,y,k);
+const globe=(x,y,k=1)=>G(C(0,0,34,'#83c9ed')+P('M-31 -11 L-19 -24 -5 -23 5 -13 -4 -5 -18 -6 -23 6 -32 1Z','#9acf91')+P('M11 -27 L29 -15 31 -3 17 3 20 15 9 28 -3 16 -5 5 4 -3Z','#9acf91')+P('M-23 18 L-10 23 -13 29Z','#9acf91'),x,y,k);
+function dragon(){return P('M69 65 Q103 52 109 72 Q103 90 82 83Z','#6fbd9d')+P('M24 54 L10 41 14 72 31 76Z','#94d8b4')+P('M74 53 L88 37 92 71 76 78Z','#94d8b4')+E(53,77,28,18,'#79c8a4')+E(54,80,17,12,'#ffe0a1')+E(32,91,12,6,'#7bcea9')+E(72,91,12,6,'#7bcea9')+P('M23 32 L20 10 Q30 6 39 24 M67 23 Q83 4 87 11 L82 34','#ffe0a1')+P('M39 23 L49 9 59 21 68 10 74 25','#f9c66a')+E(53,42,37,29,'#88d1ad')+E(53,56,22,14,'#b9e9c8')+E(37,39,8,11,'#fff')+E(68,39,8,11,'#fff')+C(39,40,4.7,I)+C(66,40,4.7,I)+C(40,38,1.7,'#fff','none')+C(67,38,1.7,'#fff','none')+C(47,52,1.7,I,'none')+C(58,52,1.7,I,'none')+P('M46 60 Q53 66 60 60','none',I,2)+E(25,51,6,3,'#f4a7a1','none')+E(81,51,6,3,'#f4a7a1','none')+star(94,17,10)}
+const icon=(n)=>svg(n==='star'?star(60,50,39):n==='sound'?P('M18 36 H39 L65 15 V85 L39 64 H18Z','#f8bd61')+P('M78 32 Q101 50 78 68 M91 18 Q125 50 91 82','none',I,6):P('M10 28 L41 15 79 30 110 17 V76 L79 89 41 74 10 87Z','#d3e9be')+P('M41 15 V74 M79 30 V89','none',I,3)+P('M19 65 Q37 45 55 63 T92 47','none','#cf8766',5)+star(91,43,10),120,100).replace('<svg ','<svg class="ico" ');
+function art(n){switch(n){
+case 0:return R(7,7,106,85,'#7599cc',16)+sun(88,29,13)+cloud(13,19,.62)+cloud(37,53,.65)+sparkle(22,76,8);
+case 1:return globe(60,50,1.2);
+case 2:return R(9,8,102,84,'#39436e',16)+moon(59,46,27)+star(86,21,9,'#fff2bf')+sparkle(28,21,5)+sparkle(89,76,6);
+case 3:return C(60,50,38,'#ffd25f')+C(48,36,10,'#ffeaa5','none')+face(61,54,1.5)+sparkle(102,18,9);
+case 4:return house(13,1,1.17);
+case 5:return R(11,17,99,68,'#d0e5f8',12)+house(36,27,.65)+sun(29,34,10)+P('M21 73 H101','none','#86c994',5)+arrow(86,20,0,.38);
+case 6:return R(8,16,104,70,'#bde9f6',12)+P('M9 53 Q22 31 37 53 T65 53 T94 53 T114 53 V83 H9Z','#71b8df')+P('M16 71 Q29 58 42 71 T68 71 T95 71','none','#fff',3)+arrow(60,31,0,.65,'#ffe399');
+case 7:return R(8,9,104,82,'#f7d8a2',15)+sun(87,26,13)+P('M8 81 L29 48 46 71 61 37 94 81 112 63 V91 H8Z','#d5a16d')+P('M25 84 L32 74 45 80 M70 81 L76 71 89 79','none','#a87751',2);
+case 8:return sun(60,50,27);
+case 9:return moon(60,48,33)+star(90,18,8)+sparkle(20,24,6);
+case 10:return C(60,50,36,'#ffdc87')+E(43,39,7,6,'#e8bd6b','none')+E(78,62,8,5,'#e8bd6b','none')+face(60,48,1.4);
+case 11:return P('M9 73 H111 V90 H9Z','#b9d4ae')+sun(86,61,20)+P('M12 72 H108','none',I,3)+arrow(38,29,50,.65);
+case 12:return star(60,50,38)+face(60,48,1.25)+sparkle(105,19,7);
+case 13:return R(7,7,106,86,'#455180',13)+P('M25 65 L43 29 70 48 93 22 M43 29 L28 19','none','#e7e1d7',2)+[[25,65],[43,29],[70,48],[93,22],[28,19]].map(([x,y])=>star(x,y,9)).join('');
+case 14:return [0,1,2].map(i=>star(25+i*35,51,15,['#ffcc6c','#9cdbb8','#b7c6f6'][i])).join('')+P('M15 80 H105','none','#9184be',3);
+case 15:return P('M15 72 Q28 20 60 20 Q92 20 105 72Z','#b1d9f5')+P('M15 72 H105 M60 20 V72','none',I)+star(60,39,13)+arrow(21,85,180,.4)+arrow(99,85,0,.4);
+case 16:return snow(60,50,1.45)+sparkle(96,22,7)+sparkle(24,75,6);
+case 17:return arrow(60,50,0,1.08,'#84d1a4')+P('M8 38 H23 M8 62 H23','none','#79a6c9',3);
+case 18:return sun(60,46,26)+drop(91,78,.32);
+case 19:return arrow(60,50,0,1.1,'#f4a77e')+P('M9 78 H28 M9 24 H28','none','#b58dbe',3);
+case 20:return leaf(57,45,1.3)+leaf(88,70,.53,'#edbd64');
+case 21:return wheat(42,40,.65)+wheat(72,38,.65)+basket(60,72,.85);
+case 22:return E(60,70,29,23,'#fff')+C(60,39,20,'#fff')+P('M54 40 L73 44 54 47Z','#f4a85b')+C(53,36,2,I)+C(65,36,2,I)+R(38,49,44,9,'#e68a88',4)+P('M40 57 L35 73 46 73 49 57Z','#e68a88')+snow(96,16,.43);
+case 23:return R(19,29,82,55,'#d5a777',6)+R(14,19,92,19,'#e8bc86',5)+R(50,36,20,20,'#ffdf79',3)+P('M60 43 V50','none',I,4);
+case 24:return calendar(9,4,1.06)+star(91,77,15);
+case 25:return [C(27,50,17,gold),C(60,50,17,gold),C(93,50,17,'#a0dbb4'),P('M86 50 H100 M93 43 V57','none',I,3)].join('');
+case 26:return C(60,50,36,'#a9dbb2')+P('M39 50 L55 65 83 35','none',I,8)+sparkle(102,17,8);
+case 27:return calendar(12,6,1)+sun(95,23,12);
+case 28:return R(12,29,96,39,'#f7d38a',6)+[0,1,2,3,4,5,6,7].map(i=>P(`M${24+i*10} 31 V${i%2?43:49}`,'none',I,2)).join('')+note(60,20,.4);
+case 29:return note(58,49,1.15)+sparkle(94,18,8)+sparkle(24,26,6);
+case 30:return P('M60 21 V74 M35 76 H85 M18 34 H102','none',I,4)+C(60,21,7,gold)+P('M27 34 L12 61 H42Z','#a5d7ed')+P('M93 34 L78 61 H108Z','#a5d7ed')+P('M12 61 Q27 79 42 61 M78 61 Q93 79 108 61','#ffdc80');
+case 31:return sun(60,49,29);
+case 32:return cloud(11,24,1.13)+face(60,57,1.1);
+case 33:return arrow(60,44,-90,1.04,'#8bd7ab')+cloud(19,68,.9);
+case 34:return C(60,50,37,'#f9b8a5')+C(60,50,25,'#fff9e8')+C(60,50,11,'#ffca66')+arrow(91,26,140,.65,'#83cba1');
+case 35:return cloud(15,8,1.05,'#b0c1d9')+[0,1,2].map(i=>drop(30+30*i,76,.38)).join('');
+case 36:return leaf(55,75,1.1,'#85c88b')+drop(60,32,.78);
+case 37:return P('M9 67 C27 67 32 23 55 23 C91 23 87 74 62 74 C32 74 39 34 76 34 L109 34','none',I,13)+P('M9 67 C27 67 32 23 55 23 C91 23 87 74 62 74 C32 74 39 34 76 34 L109 34','none','#e9ad69',8);
+case 38:return drop(27,49,.62)+arrow(59,50,0,.49)+snow(94,50,.76);
+case 39:return P('M14 83 Q25 46 44 83 Q52 32 62 83 Q82 46 99 83','none','#89b892',6)+snow(60,39,1.2)+snow(25,66,.45)+snow(94,62,.45);
+}}
+function scene(p){let s='',night=[0,1,3].includes(p);const sky=['#4a568c','#414875','#96d2ed','#465387','#b9def0','#f8daa2','#bfd7ee','#f8deb1','#b2cce4','#c8e2ee'][p];s+=R(0,0,600,245,sky,0,'none');if(night){for(let i=0;i<24;i++){let x=(i*137+32)%590+4,y=(i*39+13)%150+7;s+=i%4===0?star(x,y,5,'#fff0ae'):sparkle(x,y,3)}}else{s+=cloud(25,20,.7,'#fff9ed')+cloud(410,15,.95,'#fff9ed')}
+if(p===0){s+=moon(474,60,37)+P('M0 185 Q105 67 205 180 Q320 54 416 180 Q530 90 600 164 V245 H0Z','#c99357')+P('M0 200 Q130 143 260 211 Q390 122 600 197 V245 H0Z','#eac27b')+P('M0 227 Q160 173 300 234 Q440 179 600 224 V245 H0Z','#f8da92')+G(dragon(),240,133,.94)+tree(100,184,1.15,'#91bb85')+tree(535,180,.8,'#91bb85')+P('M151 218 l12 -4 12 3 M393 224 l12 -5 14 3','none','#b98c58',2)}
+if(p===1){s+=C(147,96,51,'#b9a7e7')+P('M80 119 Q130 76 221 85 Q233 102 167 126 Q97 151 80 119Z','none','#f0c688',8)+globe(434,100,1.35)+P('M0 219 Q190 170 300 213 T600 208 V245 H0Z','#8d81b3')+G(dragon(),249,145,.84)+star(315,48,16)}
+if(p===2){s+=R(300,0,300,245,'#8c87b7',0,'none')+sun(143,79,42)+moon(456,73,40)+hills(600,245,'#9acb9d')+P('M300 0 V158','none','#fff8',2)+G(dragon(),247,150,.8)+P('M111 139 Q147 164 183 139 M422 136 Q456 160 490 136','none','#fff',3)}
+if(p===3){s+=P('M100 112 L174 49 242 106 327 39 416 88 496 49','none','#e3e5f4',3)+[[100,112],[174,49],[242,106],[327,39],[416,88],[496,49]].map(([x,y])=>star(x,y,14)).join('')+hills(600,245,'#7791a5')+G(dragon(),238,144,.9)}
+if(p===4){s+=R(300,0,300,245,'#fbe3a0',0,'none')+sun(475,57,28)+P('M0 157 Q132 105 300 161 V245 H0Z','#e8f6fa')+P('M300 161 Q450 108 600 156 V245 H300Z','#a6d19a')+tree(490,150,1.45)+tree(100,152,1.3,'#e2edf1')+snow(169,62,.95)+snow(67,98,.55)+arrow(300,75,0,.85)+G(dragon(),245,151,.82)}
+if(p===5){s+=sun(489,57,27)+P('M0 153 Q140 116 300 162 T600 150 V245 H0Z','#d9b374')+P('M0 220 Q260 165 600 213 V245 H0Z','#edce8c')+tree(84,124,1.38,'#df9f60')+house(439,79,1.25,'#edcb93')+[0,1,2,3].map(i=>wheat(145+i*28,173,.79)).join('')+basket(385,195,1.25)+G(dragon(),255,149,.83)}
+if(p===6){s+=sun(103,65,26)+moon(501,62,25)+hills(600,245,'#a7cbb4')+calendar(229,25,1.65)+star(366,146,21)+G(dragon(),250,151,.85)+arrow(170,118,0,.62)+arrow(420,118,180,.62)}
+if(p===7){s+=sun(482,63,30)+hills(600,245,'#b0d19b')+P('M98 150 L130 90 270 90 307 150Z','#c28b63')+[0,1,2,3,4,5].map(i=>R(129+i*24,92,14,51,'#f4d2a0',2)).join('')+P('M100 151 L92 193 M305 151 L313 193','none',I,6)+note(339,60,1.1)+note(404,97,.75,'#eda8ad')+G(dragon(),381,150,.88)}
+if(p===8){s+=cloud(177,30,2.6,'#8fa6c9')+[0,1,2,3,4,5,6].map(i=>drop(195+i*34,120+(i%2)*25,.37)).join('')+hills(600,245,'#9bcba4')+E(115,216,75,12,'#92cce6')+arrow(108,112,-90,.75,'#e3d994')+G(dragon(),440,147,.83)+P('M442 151 Q481 102 520 151Z','#f6cd76')+P('M481 151 V185 Q481 198 469 194','none',I,3)}
+if(p===9){s+=moon(486,55,26)+P('M0 173 Q132 115 300 174 T600 168 V245 H0Z','#d7e9ea')+[0,1,2,3,4,5,6].map(i=>{let x=i*85+22;return P(`M${x} 245 Q${x-20} 193 ${x-25} 179 M${x} 245 Q${x+12} 192 ${x+29} 168`,'none','#86b79f',6)+snow(x+13,184,.55)}).join('')+drop(120,79,.8)+arrow(205,80,0,.8)+snow(292,79,1.3)+G(dragon(),368,151,.85)}return svg(s,600,245)}
+const $=id=>document.getElementById(id);
+const journal=window.adventureJournal;
+let snapshot=journal.normalize(null,data.length);
+let storageAvailable=true;
+try {
+  snapshot=journal.read(data.length);
+} catch {
+  storageAvailable=false;
+}
+let page=snapshot.page;
+let earned=new Set(snapshot.earned);
+let mission;
+const colors=['#d6ebff','#d8f0d9','#e7defb','#ffe4a0'];
+
+function save(restart=false) {
+  // Write only the active lesson so another tab can advance other lessons independently.
+  const update={page,earned:[...earned],lessons:{[page]:mission}};
+  snapshot=restart
+    ? {...journal.merge(snapshot,update),lessons:{...snapshot.lessons,[page]:mission}}
+    : journal.merge(snapshot,update);
+  try {
+    snapshot=journal.write(update,data.length,page,restart);
+    earned=new Set(snapshot.earned);
+    storageAvailable=true;
+  } catch {
+    storageAvailable=false;
+  }
+  updateSaveStatus();
+}
+function shuffle(values) {
+  const shuffled=[...values];
+  for(let i=shuffled.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+  }
+  return shuffled;
+}
+function newMission(heard=[]) {
+  return {heard,order:shuffle([0,1,2,3]),step:0};
+}
+function updateSaveStatus() {
+  const status=$('storageStatus');
+  status.toggleAttribute('data-error',!storageAvailable);
+  status.textContent=storageAvailable
+    ? '같은 기기와 브라우저에서 다시 열면 마지막 구절과 미션 문제를 이어서 할 수 있어요.'
+    : '이 브라우저에 자동 저장할 수 없어요. 기록 파일을 저장해 두세요.';
+}
+let toastTimer;
+function toast(message) {
+  $('toast').textContent=message;
+  $('toast').classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>$('toast').classList.remove('on'),3000);
+}
+const voiceFiles={"card-0-0":"audio/card-0-0.wav","card-0-1":"audio/card-0-1.wav","card-0-2":"audio/card-0-2.wav","card-0-3":"audio/card-0-3.wav","all-0":"audio/all-0.wav","story-0":"audio/story-0.wav","card-1-0":"audio/card-1-0.wav","card-1-1":"audio/card-1-1.wav","card-1-2":"audio/card-1-2.wav","card-1-3":"audio/card-1-3.wav","all-1":"audio/all-1.wav","story-1":"audio/story-1.wav","card-2-0":"audio/card-2-0.wav","card-2-1":"audio/card-2-1.wav","card-2-2":"audio/card-2-2.wav","card-2-3":"audio/card-2-3.wav","all-2":"audio/all-2.wav","story-2":"audio/story-2.wav","card-3-0":"audio/card-3-0.wav","card-3-1":"audio/card-3-1.wav","card-3-2":"audio/card-3-2.wav","card-3-3":"audio/card-3-3.wav","all-3":"audio/all-3.wav","story-3":"audio/story-3.wav","card-4-0":"audio/card-4-0.wav","card-4-1":"audio/card-4-1.wav","card-4-2":"audio/card-4-2.wav","card-4-3":"audio/card-4-3.wav","all-4":"audio/all-4.wav","story-4":"audio/story-4.wav","card-5-0":"audio/card-5-0.wav","card-5-1":"audio/card-5-1.wav","card-5-2":"audio/card-5-2.wav","card-5-3":"audio/card-5-3.wav","all-5":"audio/all-5.wav","story-5":"audio/story-5.wav","card-6-0":"audio/card-6-0.wav","card-6-1":"audio/card-6-1.wav","card-6-2":"audio/card-6-2.wav","card-6-3":"audio/card-6-3.wav","all-6":"audio/all-6.wav","story-6":"audio/story-6.wav","card-7-0":"audio/card-7-0.wav","card-7-1":"audio/card-7-1.wav","card-7-2":"audio/card-7-2.wav","card-7-3":"audio/card-7-3.wav","all-7":"audio/all-7.wav","story-7":"audio/story-7.wav","card-8-0":"audio/card-8-0.wav","card-8-1":"audio/card-8-1.wav","card-8-2":"audio/card-8-2.wav","card-8-3":"audio/card-8-3.wav","all-8":"audio/all-8.wav","story-8":"audio/story-8.wav","card-9-0":"audio/card-9-0.wav","card-9-1":"audio/card-9-1.wav","card-9-2":"audio/card-9-2.wav","card-9-3":"audio/card-9-3.wav","all-9":"audio/all-9.wav","story-9":"audio/story-9.wav","correct":"audio/correct.wav","retry":"audio/retry.wav","question":"audio/question.wav"};
+
+// Fixed Korean audio: Supertonic 2, Olivia, Korean, 10 steps, speed 1.0. Cards trimmed after the first phrase.
+// No API keys, runtime TTS services, analytics, or model downloads are used.
+const recordedPlayer=new Audio();recordedPlayer.preload='auto';
+let voiceRun=0,voicePause=null;
+function stopSpeech(){
+ voiceRun++;clearTimeout(voicePause);voicePause=null;
+ recordedPlayer.onended=null;recordedPlayer.onerror=null;recordedPlayer.pause();
+ try{recordedPlayer.currentTime=0}catch(e){}
+}
+function playVoice(ids){
+ stopSpeech();const run=voiceRun;const queue=Array.isArray(ids)?ids:[ids];
+ function play(index){
+  if(run!==voiceRun||index>=queue.length)return;
+  const source=voiceFiles[queue[index]];
+  if(!source){toast('음원 파일을 찾지 못했어요. 파일을 다시 열어 주세요.');return}
+  recordedPlayer.onended=()=>{if(run===voiceRun)voicePause=setTimeout(()=>play(index+1),180)};
+  recordedPlayer.onerror=()=>{if(run!==voiceRun)return;stopSpeech();toast('음원을 열지 못했어요. 배포 파일을 확인해 주세요.')};
+  recordedPlayer.src=source;recordedPlayer.playbackRate=1;
+  const result=recordedPlayer.play();
+  if(result&&result.catch)result.catch(()=>{if(run!==voiceRun)return;stopSpeech();toast('듣기 버튼을 다시 눌러 주세요.')});
+ }
+ play(0);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech()});
+window.addEventListener('pagehide',stopSpeech);
+let ac;function chime(win=false){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=ac||new A();if(ac.state==='suspended')ac.resume().catch(()=>{});[523,659,784,...(win?[1046]:[])].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.09;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.09,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)})}catch(e){}}function celebrate(){const el=$('confetti');el.innerHTML='';for(let i=0;i<34;i++){let b=document.createElement('i');b.style.left=(i*37%100)+'%';b.style.background=['#f5a19a','#ffe18a','#8ed3af','#91c6f2','#bcacee'][i%5];b.style.animationDelay=(i%8)*.06+'s';el.append(b)}setTimeout(()=>el.innerHTML='',2000)}function progress() {
+  $('stars').innerHTML=icon('star')+`<span>${earned.size} / ${data.length}</span>`;
+  $('stars').setAttribute('aria-label',`모은 별 ${earned.size}개, 전체 ${data.length}개`);
+  $('count').textContent=`${page+1} / ${data.length}`;
+  $('dots').replaceChildren();
+  data.forEach((d,i)=>{
+    const b=document.createElement('button');
+    b.className='dot '+(earned.has(i)?'done ':'')+(i===page?'current':'');
+    b.setAttribute('aria-label',`${i+1}번째 ${d[0]}`);
+    b.onclick=()=>go(i);
+    $('dots').append(b);
+  });
+}
+
+function render() {
+  const d=data[page];
+  mission=snapshot.lessons[page]||newMission();
+  $('where').textContent=`구절 ${page+1} / ${data.length}`;
+  $('title').innerHTML=`${d[1]} <span>${d[0]}</span>`;
+  $('phrase').textContent=d[2]+' · '+d[0];
+  $('meaning').textContent=d[4];
+  $('scene').innerHTML=scene(page)+'<div class="tag">그림 이야기</div>';
+  $('cards').replaceChildren();
+  d[3].forEach((x,i)=>{
+    const b=document.createElement('button');
+    b.className=mission.heard.includes(i)?'char heard':'char';
+    b.style.setProperty('--card',colors[i]);
+    b.setAttribute('aria-label',`${x[0]} ${x[1]} 듣기`);
+    b.innerHTML=`<span class="pic">${svg(art(page*4+i))}</span><span class="han" lang="ko">${Array.from(d[2])[i]}</span><span class="reading">${x[0]} <strong>${x[1]}</strong></span><span class="sound">${icon('sound')}</span>`;
+    b.onclick=()=>{
+      if(!mission.heard.includes(i)){
+        mission={...mission,heard:[...mission.heard,i]};
+        save();
+        b.classList.add('heard');
+      }
+      b.classList.remove('bounce');
+      void b.offsetWidth;
+      b.classList.add('bounce');
+      playVoice('card-'+page+'-'+i);
+    };
+    $('cards').append(b);
+  });
+  $('prev').disabled=page===0;
+  $('next').textContent=page===data.length-1?'지도 보기 →':'다음 →';
+  progress();
+  renderQ();
+}
+
+function renderQ(choices=shuffle([0,1,2,3])) {
+  const d=data[page];
+  const qi=Math.floor(mission.step/2);
+  const answered=mission.step%2===1;
+  $('answers').replaceChildren();
+  $('nextq').hidden=true;
+  $('feedback').textContent='';
+  if(qi>=4){
+    $('qnum').textContent='미션 완료!';
+    $('question').innerHTML=svg(star(60,50,40)+face(60,49,1.4))+'<span>한자 카드 네 장을 모았어요!</span>';
+    $('feedback').textContent='한자 도감에서 모은 카드를 볼 수 있어요.';
+    $('nextq').textContent='다시 도전';
+    $('nextq').hidden=false;
+    return;
+  }
+  const target=mission.order[qi],x=d[3][target];
+  $('qnum').textContent=`미션 ${qi+1} / 4`;
+  $('question').innerHTML=svg(art(page*4+target))+`<span>${x[0]} ${x[1]}을 찾아요!</span><button aria-label="문제 듣기">${icon('sound')}</button>`;
+  $('question').querySelector('button').onclick=()=>playVoice(['card-'+page+'-'+target,'question']);
+  choices.forEach(i=>{
+    const b=document.createElement('button');
+    b.textContent=Array.from(d[2])[i];
+    if(answered){
+      b.disabled=true;
+      b.classList.add(i===target?'good':'wrong-answer');
+    }
+    b.onclick=()=>{
+      if(i!==target){
+        b.classList.add('bad');
+        $('feedback').textContent='그림 카드를 보고 다시 찾아볼까요?';
+        playVoice('retry');
+        setTimeout(()=>b.classList.remove('bad'),450);
+        return;
+      }
+      const finished=qi===3;
+      const fresh=finished&&!earned.has(page);
+      if(finished)earned.add(page);
+      mission={...mission,step:mission.step+(finished?2:1)};
+      save();
+      progress();
+      renderQ(choices);
+      if(fresh)celebrate();
+      chime(fresh);
+      playVoice('correct');
+      $('nextq').focus({preventScroll:true});
+    };
+    $('answers').append(b);
+  });
+  if(answered){
+    $('feedback').textContent='정답! 멋진 탐험가예요!';
+    $('nextq').textContent='다음 문제 →';
+    $('nextq').hidden=false;
+  }
+}
+
+function go(i) {
+  if(i<0||i>=data.length)return;
+  stopSpeech();
+  try {
+    if(storageAvailable)snapshot=journal.merge(snapshot,journal.read(data.length));
+  } catch {}
+  page=i;
+  earned=new Set(snapshot.earned);
+  render();
+  save();
+  window.scrollTo(0,0);
+}
+function openNav() {
+  stopSpeech();
+  $('pages').replaceChildren();
+  data.forEach((d,i)=>{
+    const b=document.createElement('button');
+    b.className=(earned.has(i)?'done ':'')+(page===i?'current':'');
+    b.innerHTML=`${svg(art(i*4))}<strong>${String(i+1).padStart(2,'0')} · ${d[0]}</strong><span>${d[1]}${earned.has(i)?' ★':''}</span>`;
+    b.onclick=()=>{
+      $('modal').classList.remove('open');
+      go(i);
+      $('nav').focus({preventScroll:true});
+    };
+    $('pages').append(b);
+  });
+  $('modal').classList.add('open');
+  $('close').focus();
+}
+
+function openAlbum() {
+  stopSpeech();
+  $('albumCount').textContent=`한자 카드 ${earned.size*4} / ${data.length*4}장 · 미션을 마치면 카드 네 장이 열려요.`;
+  $('albumGroups').replaceChildren();
+  data.forEach((lesson,index)=>{
+    const collected=earned.has(index);
+    const b=document.createElement('button');
+    b.type='button';
+    b.className=collected?'album-group collected':'album-group';
+    const cards=lesson[3].map(([meaning,reading],card)=>{
+      if(!collected)return '<span class="album-card" aria-hidden="true">?</span>';
+      return `<span class="album-card" style="--card:${colors[card]}">${svg(art(index*4+card))}<span class="album-han">${Array.from(lesson[2])[card]}</span><span class="album-reading">${meaning} ${reading}</span></span>`;
+    }).join('');
+    b.innerHTML=`<span class="album-title">${collected?'★':'☆'} ${lesson[1]} · ${collected?'4장':'미션 도전'}</span><span class="album-cards">${cards}</span>`;
+    b.onclick=()=>{
+      $('albumDialog').close();
+      go(index);
+    };
+    $('albumGroups').append(b);
+  });
+  $('albumDialog').showModal();
+}
+
+function exportSave() {
+  save();
+  const blob=new Blob([journal.encode(snapshot)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='cheonjamun-save.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60_000);
+  $('importStatus').textContent='다운로드에서 cheonjamun-save.json을 찾을 수 있어요.';
+}
+
+async function importSave(file) {
+  let imported;
+  try {
+    if(file.size>1_000_000)throw new Error('Backup file too large');
+    imported=journal.decode(await file.text(),data.length);
+  } catch {
+    $('importStatus').textContent='이 파일을 읽을 수 없어요. 천자문 게임에서 저장한 기록 파일을 골라 주세요.';
+    return;
+  }
+  try {
+    if(storageAvailable)snapshot=journal.merge(snapshot,journal.read(data.length));
+  } catch {}
+  snapshot=journal.merge(snapshot,imported);
+  page=snapshot.page;
+  earned=new Set(snapshot.earned);
+  mission=snapshot.lessons[page]||newMission();
+  snapshot.lessons[page]=mission;
+  try {
+    snapshot=journal.write(snapshot,data.length);
+    earned=new Set(snapshot.earned);
+    storageAvailable=true;
+  } catch {
+    storageAvailable=false;
+  }
+  stopSpeech();
+  render();
+  updateSaveStatus();
+  $('journalDialog').close();
+  window.scrollTo(0,0);
+  toast(storageAvailable?'탐험 기록을 불러왔어요!':'탐험 기록을 열었어요. 이 브라우저에서는 자동 저장이 꺼져 있어요.');
+}
+
+for(let i=1;i<=25;i++){
+  const item=document.createElement('span');
+  item.textContent=i===1?'세계 1 · 탐험 중':'세계 '+i+' · 준비 중';
+  $('worlds').append(item);
+}
+$('close').onclick=()=>{
+  $('modal').classList.remove('open');
+  $('nav').focus();
+};
+$('modal').onclick=e=>{if(e.target===$('modal'))$('close').click()};
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('modal').classList.contains('open'))$('close').click();
+});
+$('nav').onclick=openNav;
+$('album').onclick=openAlbum;
+$('journal').onclick=()=>{
+  stopSpeech();
+  updateSaveStatus();
+  $('importStatus').textContent='';
+  $('journalDialog').showModal();
+};
+$('saveNow').onclick=()=>{
+  save();
+  $('importStatus').textContent=storageAvailable?'이 브라우저에 저장했어요.':'자동 저장을 사용할 수 없어요. 기록 파일 저장을 눌러 주세요.';
+};
+$('exportSave').onclick=exportSave;
+$('importSave').onclick=()=>$('backupFile').click();
+$('backupFile').onchange=e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(file)importSave(file);
+};
+$('prev').onclick=()=>go(page-1);
+$('next').onclick=()=>page===data.length-1?openNav():go(page+1);
+$('all').onclick=()=>playVoice('all-'+page);
+$('storyVoice').onclick=()=>playVoice('story-'+page);
+$('nextq').onclick=()=>{
+  stopSpeech();
+  const restart=mission.step===8;
+  mission=restart?newMission(mission.heard):{...mission,step:mission.step+1};
+  save(restart);
+  renderQ();
+  $('answers').querySelector('button')?.focus({preventScroll:true});
+};
+$('logo').innerHTML=svg(dragon());
+$('dragon').innerHTML=svg(dragon());
+$('nav').innerHTML=icon('map')+' 탐험 지도';
+$('all').innerHTML=icon('sound')+' 네 글자 듣기';
+$('storyVoice').innerHTML=icon('sound')+' 이야기 듣기';
+render();
+save();
+});
+</script></body></html>

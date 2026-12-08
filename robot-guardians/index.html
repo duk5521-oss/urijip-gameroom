@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13244a">
+<title>로봇 가디언즈: 우리 마을을 지켜라!</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=4">
+<script type="module" src="game.js?v=4"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h4v-6h5v6h4V10"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="4"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M8 4l13 8-13 8z" fill="currentColor"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3 9 3v6c0 5-3 8-9 11-6-3-9-6-9-11V5c3 0 6-1 9-3zM8 12l3 3 5-6"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8L20 10h-7z" fill="currentColor"/></symbol>
+<symbol id="heart" viewBox="0 0 24 24"><path d="M12 21S2 15 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 7-10 13-10 13z" fill="currentColor"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 4 2 2v3l3 3 3-1 3 2 4-2 1-3 2-2-1-4-3-1-2-3z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="core" viewBox="0 0 24 24"><path d="M12 2 21 7v10l-9 5-9-5V7zM12 7l4 5-4 5-4-5z"/></symbol>
+<symbol id="dash" viewBox="0 0 24 24"><path d="M3 7h6m-7 5h7m-4 5h4m2-11 8 6-8 6m6-12 5 6-5 6"/></symbol>
+<symbol id="aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
+</defs>
+</svg>
+<main id="app" data-mode="menu">
+<section id="menu" aria-label="로봇 선택">
+<header class="menu-top">
+<a class="glass icon-text" href="../index.html"><svg><use href="#home"/></svg>게임방</a>
+<button class="glass sound" aria-label="소리 끄기"><svg><use href="#sound"/></svg></button>
+</header>
+<div class="menu-main">
+<div class="branding">
+<div class="crest"><svg><use href="#shield"/></svg></div>
+<h1>로봇 가디언즈<span>우리 마을을 지켜라!</span></h1>
+</div>
+<div id="roster" class="roster" aria-label="가디언 선택"></div>
+<div class="launch"><button class="primary" id="start"><svg><use href="#play"/></svg> 출동!</button></div>
+</div>
+</section>
+<section id="game" aria-label="마을 전장" hidden>
+<div id="arena" tabindex="-1">
+<div class="battlefield"></div>
+<div class="stage">
+<div id="move-marker" class="move-marker" aria-hidden="true" hidden></div>
+<div id="station" class="station" aria-hidden="true">
+<svg viewBox="0 0 220 184" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="station-plate" x1="0" x2=".3" y1="0" y2="1"><stop stop-color="#8cc9e9"/><stop offset=".42" stop-color="#446eaa"/><stop offset="1" stop-color="#24375e"/></linearGradient>
+<linearGradient id="station-shell" x1="0" x2="1" y1="0" y2=".9"><stop stop-color="#6e91bb"/><stop offset=".48" stop-color="#385581"/><stop offset="1" stop-color="#152b53"/></linearGradient>
+<linearGradient id="station-core" x1="0" x2=".82" y1="0" y2="1"><stop stop-color="#eeffff"/><stop offset=".35" stop-color="#85fcff"/><stop offset="1" stop-color="#268cdf"/></linearGradient>
+</defs>
+<ellipse cx="110" cy="160" rx="100" ry="20" fill="#14254a" opacity=".47" stroke="none"/>
+<path d="M6 151 30 126h160l24 25-16 20H22z" fill="url(#station-shell)" stroke="#142343" stroke-width="5"/>
+<path d="M8 150h204l-16 11H24z" fill="#294b7c" stroke="#1b335d" stroke-width="3"/>
+<path d="M23 147 48 119h124l26 28-16 10H39z" fill="url(#station-plate)" stroke="#152b53" stroke-width="4"/>
+<path d="M43 131 32 119V82l14-21 24 12v44zm134 0 11-12V82l-14-21-24 12v44z" fill="url(#station-shell)" stroke="#12294d" stroke-width="4"/>
+<path d="m33 84 14-15 16 8v34l-18 13-8-8zm154 0-14-15-16 8v34l18 13 8-8z" fill="url(#station-plate)" stroke="#34598c" stroke-width="3"/>
+<path d="M43 87v22m134-22v22M29 149l11-9m151 9-11-9" stroke="#95efff" stroke-width="4"/>
+<path d="m68 133-14-22 7-57 22-26h54l22 26 7 57-14 22-42 13z" fill="url(#station-shell)" stroke="#12294d" stroke-width="5"/>
+<path d="m64 96 1-36 20-25h50l20 25 1 36-20 30H84z" fill="#244670" stroke="#9ec9ed" stroke-width="4"/>
+<path d="M84 43 70 63v32l15 23h50l15-23V63l-14-20z" fill="#164b72" stroke="#62d9f3" stroke-width="3"/>
+<path class="station-crystal" d="M110 8 140 60l-7 34-23 25-23-25-7-34z" fill="url(#station-core)" stroke="#e5ffff" stroke-width="3"/>
+<path d="M110 12 98 60l12 54 13-50z" fill="#d6ffff" opacity=".72" stroke="none"/>
+<path d="m82 61 28 4 28-4m-40 0 12-49m13 52-13 50" fill="none" stroke="#e5ffff" stroke-width="1.6"/>
+<path d="M71 119 86 134h48l15-15m-65 32h52" fill="none" stroke="#63ddfb" stroke-width="3"/>
+<path d="M101 134h18l4 5-13 8-13-8z" fill="#c8faff" stroke="#315888" stroke-width="2"/>
+</svg>
+</div>
+<div id="station-panel" class="station-panel">
+<div class="station-title"><strong>마을 발전소</strong><span id="station-value" aria-hidden="true">100%</span></div>
+<div id="station-hp" class="bar station-health" role="meter" aria-label="발전소 체력" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div>
+</div>
+<div id="hazards" aria-hidden="true"></div>
+<div id="hero" class="hero"></div>
+<div id="targets"></div>
+<div id="enemy-shots" aria-hidden="true"></div>
+<div id="effects" aria-hidden="true"></div>
+</div>
+</div>
+<header class="hud">
+<div class="status glass">
+<div class="bar-row"><svg class="heart"><use href="#heart"/></svg><div id="hp" class="bar health" role="meter" aria-label="체력" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+<div class="bar-row"><svg class="core-icon"><use href="#core"/></svg><div id="core-hp" class="bar core-health" role="meter" aria-label="마을 발전소 내구도" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+<div class="bar-row"><svg class="bolt"><use href="#bolt"/></svg><div id="energy" class="bar energy" role="meter" aria-label="에너지" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+</div>
+<div class="mission glass"><strong id="wave">웨이브 1 / 9</strong><span id="wave-name">마을 입구</span></div>
+<div class="hud-actions">
+<button class="glass sound" aria-label="소리 끄기"><svg><use href="#sound"/></svg></button>
+<button class="glass" id="pause-btn" aria-label="일시정지"><svg><use href="#pause"/></svg></button>
+</div>
+</header>
+<div class="message-stack"><div id="warning" class="warning" hidden></div><div id="cue" class="cue" role="status"></div></div>
+<div id="countdown" class="countdown" role="status" hidden>
+<span id="countdown-label"></span><strong id="countdown-number"></strong>
+</div>
+<div class="controls">
+<div class="combat-controls">
+<button id="dash-btn" class="action dash" aria-keyshortcuts="Shift"><svg><use href="#dash"/></svg><span>회피</span></button>
+<button id="guard" class="action guard" aria-keyshortcuts="E"><svg><use href="#shield"/></svg><span>방패</span></button>
+<button id="power" class="action power" aria-keyshortcuts="Q" disabled><svg><use href="#bolt"/></svg><span id="power-label">변신</span></button>
+<button id="attack" class="action attack" aria-keyshortcuts="Space"><svg><use href="#aim"/></svg><span>공격</span></button>
+</div>
+</div>
+</section>
+<dialog id="modal">
+<div class="modal-box">
+<div id="medal" class="medal"><svg><use href="#shield"/></svg></div>
+<h2 id="modal-title"></h2>
+<p id="modal-note" hidden></p>
+<div id="reward" hidden></div>
+<div class="modal-buttons">
+<button class="primary" id="modal-main"></button>
+<button class="glass" id="modal-home">로봇 선택</button>
+<a class="glass icon-text" href="../index.html"><svg><use href="#home"/></svg>게임방</a>
+</div>
+</div>
+</dialog>
+</main>
+</body>
+</html>

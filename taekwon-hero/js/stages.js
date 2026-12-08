@@ -1,0 +1,100 @@
+import { LEVER_SCENES } from './learn/lever.js';
+import { FLOAT_SCENES } from './learn/float.js';
+import { PULLEY_SCENES } from './learn/pulley.js';
+import { LIGHT_SCENES } from './learn/light.js';
+import { MAGNET_SCENES } from './learn/magnet.js';
+// 스테이지 정의. 지도 길 순서(산, 강 다리, 탑, 동굴, 성)를 따른다. 시연 범위: 1번만 관문이 있고 2-5는 준비 중
+const G = (x0, x1, h = 0) => ({ x0, x1, h });
+const H = (x, kind) => ({ x, kind });
+const B = (x, y, box = false) => (box ? { x, y, box } : { x, y });
+const F = (x0, x1, kind) => ({ x0, x1, kind });
+const BOTTLE = x => ({ x, y: -0.02, bottle: true });
+export const STAGES = [
+  { id: 1, name: '바위 산길', principle: '지렛대', gate: 'lever', gateSprite: 'rock', bg: 'bg-1',
+    learn: { title: '지렛대의 비밀', scenes: LEVER_SCENES },
+    course: {
+      gateX: 30,
+      ground: [G(-1, 3.5), G(3.5, 6, 0.04), G(6.25, 9, 0.04), G(9, 11, 0.22), G(11, 13.5), G(13.5, 14.1, 0.18),
+        G(14.1, 16, 0.36), G(16, 18.5, 0.1), G(19.35, 22.94), G(22.94, 23, 0.2), G(23.9, 23.96, 0.2), G(23.96, 26, 0.05),
+        G(26, 27, 0.2), G(27, 31.5)],
+      platforms: [G(18.7, 19.1, 0.16)],
+      seesaw: { x0: 11, x1: 11.8, base: 0, lift: 0.16, box: { x: 11.8, y: 0.74 } },          // 널뛰기
+      bridge: { x0: 23, x1: 23.9, h: 0.2, tip: 0.35, rise: 0.14 },                            // 지렛대 다리
+      hazards: [H(2.5, 'spike'), H(7.5, 'spike'), H(12.8, 'spike'), H(17.8, 'barrel'), H(21, 'spike'), H(25.6, 'barrel'), H(28.5, 'spike')],
+      bolts: [B(1.5, 0.1), B(4.5, 0.38), B(10, 0.34), B(11.8, 0.74, true), B(11.72, 0.8, true), B(11.88, 0.8, true),
+        B(15, 0.48), B(17, 0.52), B(18.9, 0.3), B(21, 0.45)],
+      prompts: [{ x: 8.3, voice: 'jump1' }, { x: 10.6, voice: 'neol' }, { x: 18.0, voice: 'jump2' }, { x: 22.5, voice: 'bridge' }],
+    } },
+  { id: 2, name: '강가 다리', principle: '뜨고 가라앉기', gate: 'float', bgm: 'run2', gateSprite: 'none', bg: 'bg-2',
+    learn: { title: '뜨고 가라앉기의 비밀', scenes: FLOAT_SCENES },
+    sprites: ['lily', 'raft', 'buoy', 'bottle', 'fish', 'crab', 'bush', 'frog',
+      'item-big-log', 'item-bottle', 'item-apple', 'item-iron-bowl', 'item-pebble', 'item-brick', 'item-iron-ball', 'raft-done'],   // 관문 그림도 미리
+    course: {
+      gateX: 30, water: true,
+      ground: [G(-1, 3.2), G(7.32, 8.3, 0.2), G(8.3, 9.6, 0.24), G(14.0, 15.4), G(15.4, 16.0, 0.18), G(16.0, 16.7, 0.36),
+        G(17.55, 20.4, 0.56), G(20.4, 21.0, 0.36), G(21.0, 21.6, 0.16), G(24.7, 30.6)],
+      floats: [F(3.33, 3.85, 'lily'), F(4.0, 4.5, 'lily'), F(4.65, 5.9, 'raft'), F(6.05, 6.55, 'lily'), F(6.7, 7.25, 'lily'),   // 첫 강
+        F(9.78, 10.28, 'lily'), F(10.43, 10.93, 'lily'), F(11.08, 11.58, 'lily'), F(11.73, 13.85, 'raft'),                         // 둘째 강: 연잎 리듬 + 긴 뗏목
+        F(16.95, 17.3, 'buoy'),                                                                                                   // 부표 점프
+        F(21.75, 22.25, 'lily'), F(22.4, 23.9, 'raft'), F(24.05, 24.55, 'lily')],                                                  // 셋째 강
+      hazards: [H(1.8, 'bush'), H(9.0, 'crab'), H(13.2, 'fish'), H(14.7, 'crab'), H(19.2, 'bush'), H(23.4, 'fish'), H(27.6, 'bush')],
+      bolts: [B(1.8, 0.42), B(3.92, 0.38), BOTTLE(5.3), B(7.3, 0.62), B(10.35, 0.38), BOTTLE(12.4),
+        B(17.42, 1.22), B(17.58, 1.28), B(17.74, 1.2), BOTTLE(22.9)],
+      frogs: [{ x: 11.3 }, { x: 24.3 }],
+      prompts: [{ x: 2.9, voice: 'lily' }, { x: 16.2, voice: 'buoy' }],
+    } },
+  { id: 3, name: '도르래 탑', principle: '도르래', gate: 'pulley', bgm: 'run3', gateSprite: 'none', bg: 'bg-3',
+    learn: { title: '도르래의 비밀', scenes: PULLEY_SCENES },
+    sprites: ['pulley', 'sandbag', 'lift', 'portcullis', 'handle', 'bucket', 'gear', 'swingbag', 'tower-door', 'pulley-fixed', 'pulley-move', 'rope', 'arch'],
+    course: {
+      gateX: 31, bgFixed: true,          // 탑을 오르는 길: 배경은 화면에 고정, 땅만 올라감
+      ground: [G(-1, 3.0), G(3.0, 4.2, 0.22), G(4.36, 6.6, 0.22), G(6.6, 7.0, 0.22), G(7.45, 8.6, 0.84), G(9.42, 10.2, 0.84),       // 출발 → 첫 승강기
+        G(10.2, 11.6, 0.6), G(11.76, 16.5, 0.6),                                                                // 내려와서 손잡이 문
+        G(16.5, 19.2, 0.8), G(19.65, 20.5, 1.42), G(21.32, 22.6, 1.42),                                                              // 둘째 승강기
+        G(22.6, 24.0, 1.2), G(24.16, 26.0, 1.2), G(26.0, 33, 1.38)],                                            // 꼭대기 문 앞
+      lifts: [{ x0: 7.0, x1: 7.45, h0: 0.22, h1: 0.84 }, { x0: 19.2, x1: 19.65, h0: 0.8, h1: 1.42 }],
+      handles: [{ x0: 14.3, x1: 14.6, top: 0.96, bot: 0.64, gx: 14.64 }],
+      swings: [{ x: 9.22, base: 0.84 }, { x: 21.12, base: 1.42 }],                                           // 줄 그네로 넓은 구덩이 건너기
+      hazards: [H(1.6, 'spike'), H(6.3, 'gear'), H(12.7, 'spike'), H(17.4, 'spike'), H(18.2, 'gear'),
+        H(22.2, 'spike'), H(23.4, 'spike'), H(25.6, 'spike'), H(27.3, 'spike')],
+      bolts: [{ x: 2.4, y0: 0.05, y1: 0.55, period: 3, basket: true }, B(3.6, 0.66), B(7.38, 0.55), B(7.38, 0.95),
+        { x: 13.2, y0: 0.65, y1: 1.15, period: 3.4, basket: true }, B(9.22, 1.09), B(19.58, 1.15), B(19.58, 1.5),
+        { x: 25.2, y0: 1.25, y1: 1.75, period: 3, basket: true }, B(21.12, 1.67)],
+      prompts: [{ x: 6.7, voice: 'lift' }, { x: 8.3, voice: 'jump1' }, { x: 13.9, voice: 'handle' }, { x: 20.2, voice: 'jump2' }],
+    } },
+  { id: 4, name: '빛의 동굴', principle: '빛 반사', gate: 'light', bgm: 'run4', gateSprite: 'none', bg: 'bg-4', bgFixed: true,
+    learn: { title: '빛 반사의 비밀', scenes: LIGHT_SCENES },
+    sprites: ['cart', 'boulder', 'mirror', 'bat', 'spider', 'stalactite', 'mirror-top', 'lantern', 'gem', 'cave-door', 'rock-top', 'cave-door-open'],
+    course: {
+      gateX: 34, bgFixed: true, theme: 'cave',
+      ground: [G(-1, 3.2), G(3.2, 6.5, 0.1), G(6.65, 10.0, 0.1),                   // 입구, 작은 구덩이, 빛다리 1 앞
+        G(11.0, 14.6, 0.1), G(14.95, 17.6, 0.1), G(17.95, 20.4, 0.1), G(20.75, 27.6, 0.1),   // 수레 레일(끊긴 곳 3), 빛다리 2 앞
+        G(28.7, 31.0, 0.1), G(31.0, 36)],
+      beams: [
+        { mirrors: [{ x: 9.55, y: 0.72 }], bridge: { x0: 10.0, x1: 11.0, h: 0.1 }, src: { x: 10.9, y: 1.3 } },
+        { mirrors: [{ x: 25.2, y: 0.72 }, { x: 27.15, y: 0.72 }], bridge: { x0: 27.6, x1: 28.7, h: 0.1 }, src: { x: 24.0, y: 1.3 } },
+      ],
+      cart: { x0: 12.0, x1: 22.6 },
+      hazards: [H(1.8, 'spike'), H(4.2, 'bat'), H(5.6, 'stalactite'), H(8.2, 'spider'), H(16.4, 'stalactite'), H(19.6, 'stalactite'),
+        H(26.3, 'spike'), H(29.6, 'spider'), H(30.6, 'stalactite'), H(31.8, 'bat'), H(33.3, 'spike')],
+      bolts: [B(3.0, 0.35), B(4.9, 0.5), B(10.5, 0.45), B(13.4, 0.35), B(14.9, 0.55), B(16.9, 0.35), B(17.9, 0.6), B(20.7, 0.55), B(28.2, 0.45), B(32.8, 0.5)],
+      prompts: [{ x: 8.9, voice: 'mirror' }, { x: 11.6, voice: 'cart' }, { x: 24.6, voice: 'mirror2' }],
+    } },
+  { id: 5, name: '철문 성', principle: '자석', gate: 'magnet', bgm: 'run5', gateSprite: 'none', bg: 'bg-5', bgFixed: true,
+    learn: { title: '자석의 비밀', scenes: MAGNET_SCENES },
+    sprites: ['rail-iron', 'beam-wood', 'mag-pad', 'knight1', 'knight2', 'drawbridge', 'portcullis', 'arch',
+      'glove', 'key-iron', 'key-wood', 'key-gold', 'ball', 'coin', 'can-alu', 'nail', 'can-tin', 'clip', 'pencil', 'basket', 'iron-door', 'iron-door-open', 'lock', 'lock-open'],
+    course: {
+      gateX: 36, bgFixed: true, theme: 'castle',
+      ground: [G(-1, 9.2), G(10.8, 13.8), G(13.8, 20.5, 0.62),            // 성 앞(쇠창살, 나무 천장), 쇠 천장 밑 구덩이, 성벽
+        G(20.5, 22.9), G(22.9, 26.0, 0.62), G(26.0, 31.2), G(33.4, 38)],     // 내려와서 다시 성벽, 추격 길, 해자(도개교), 성 안
+      ceils: [{ x0: 6.3, x1: 7.6, y: 0.7, kind: 'wood' }, { x0: 8.85, x1: 11.0, y: 0.7, kind: 'iron' }],
+      pads: [{ x: 13.4 }, { x: 22.5 }],
+      portcullis: [{ x: 3.4, phase: 0 }, { x: 15.4, phase: 1.1 }, { x: 18.3, phase: 2.2 }],
+      chase: { x0: 27.0, bridge: { x0: 31.2, x1: 33.4, h: 0 } },
+      moats: [{ x0: 31.2, x1: 33.4 }],
+      hazards: [H(1.6, 'spike'), H(5.0, 'spike'), H(12.2, 'spike'), H(16.8, 'spike'), H(21.5, 'spike'), H(24.6, 'spike'), H(28.6, 'spike'), H(30.0, 'spike'), H(34.6, 'spike')],
+      bolts: [B(2.5, 0.35), B(4.4, 0.5), B(9.8, 0.5), B(10.5, 0.5), B(13.75, 1.05), B(17.6, 0.95), B(19.6, 1.0), B(22.85, 1.1), B(29.3, 0.45), B(32.3, 0.5)],
+      prompts: [{ x: 2.4, voice: 'gate-drop' }, { x: 5.6, voice: 'wood-ceil' }, { x: 8.0, voice: 'iron-ceil' }, { x: 12.7, voice: 'pad' }],
+    } },
+];

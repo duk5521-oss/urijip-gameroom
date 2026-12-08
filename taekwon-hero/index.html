@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f2a5c">
+<title>태권 번개 과학 대모험</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1f2a5c;color:#fff;font-family:ui-rounded,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:0}
+[hidden]{display:none!important}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.top-left{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));z-index:20;display:inline-flex;align-items:center;min-height:56px;padding:0 16px;border-radius:16px;background:#ffffffe0;color:#1f2a5c;font-weight:800;text-decoration:none}
+#mute{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:30;width:56px;height:56px;border-radius:50%;background:#ffffffe0;font-size:26px}
+.big-btn{min-height:72px;min-width:200px;padding:0 34px;border-radius:24px;background:#ffd267;color:#3b2300;font-size:30px;font-weight:900;box-shadow:0 6px 0 #c48a1c}
+.big-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #c48a1c}
+/* 시작 */
+#title{background:radial-gradient(circle at 50% 35%,#4a63c9 0,#1f2a5c 70%);gap:10px}
+#title .hero-big{height:min(52vh,62vw);max-width:80vw;object-fit:contain;filter:drop-shadow(0 8px 18px #0006)}
+#title h1{margin:0;font-size:clamp(30px,6vw,56px);font-weight:900;letter-spacing:-1px;text-shadow:0 4px 0 #0005;text-align:center}
+#title h1 small{display:block;font-size:.5em;color:#ffd267;letter-spacing:0}
+@media (orientation:landscape){#title{flex-direction:row;gap:4vw}#title .col{display:flex;flex-direction:column;align-items:center;gap:18px}}
+@media (orientation:portrait){#title .col{display:flex;flex-direction:column;align-items:center;gap:18px}}
+/* 지도 */
+#map{background:#36a9ec;padding:0}
+#world-area{position:absolute;inset:0}
+.world{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.world-box{position:relative;width:min(100vw,calc(100vh * 16 / 9));aspect-ratio:16/9}
+@media (orientation:portrait){.world{display:block;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-top:max(84px,env(safe-area-inset-top))}.world::-webkit-scrollbar{display:none}.world-box{width:auto;height:min(62vh,calc(100vw * 1.6));aspect-ratio:16/9}}
+.world-map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;background:none;min-width:64px;min-height:64px;padding:0;z-index:2}
+.n-dot{display:grid;place-items:center;width:clamp(44px,6.5vw,72px);aspect-ratio:1;border-radius:50%;background:#e24b4a;color:#fff;font-size:clamp(20px,3vw,34px);font-weight:900;border:4px solid #fff;box-shadow:0 5px 0 #8f2120,0 0 0 4px #1f2a5c33}
+.node.done .n-dot{background:#3fb37f;box-shadow:0 5px 0 #1f7a52}
+.node.locked .n-dot{background:#8e93b5;box-shadow:0 5px 0 #5c6185;font-size:clamp(16px,2.4vw,26px)}
+.node.next .n-dot{animation:pulse 1s ease-in-out infinite}
+.n-name{font-size:clamp(12px,1.7vw,18px);font-weight:900;color:#fff;white-space:nowrap;padding:2px 8px;border-radius:10px;background:#1f2a5cd0}
+.n-badge{display:flex;align-items:center;gap:3px;font-size:clamp(12px,1.6vw,17px);font-weight:900;color:#3b2300;background:#ffd267;border-radius:10px;padding:1px 8px;white-space:nowrap}
+.n-badge b{color:#c48a1c}.n-badge i{width:11px;height:15px;background:linear-gradient(#fffbe0,#ffd84a 50%,#ff9d1a);clip-path:polygon(60% 0,10% 55%,45% 55%,30% 100%,90% 40%,55% 40%)}
+.node.shake{animation:nshake .35s}
+@keyframes nshake{25%{transform:translate(-56%,-50%)}75%{transform:translate(-44%,-50%)}}
+.world-hero{position:absolute;width:clamp(48px,7.5%,110px);margin-top:-5.5%;z-index:3;pointer-events:none;filter:drop-shadow(0 6px 0 #0003)}
+.world-hero.idle{animation:bob 1.2s ease-in-out infinite}
+@keyframes bob{50%{margin-top:-6px}}
+.world-card{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 12px 10px 14px;border-radius:26px;background:#fff;color:#1f2a5c;box-shadow:0 8px 0 #0003;z-index:5;animation:cardin .35s cubic-bezier(.2,1.5,.4,1)}
+@keyframes cardin{from{transform:translate(-50%,40px);opacity:0}}
+.wc-num{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#e24b4a;color:#fff;font-size:26px;font-weight:900}
+.wc-txt{display:flex;flex-direction:column}.wc-name{font-size:22px}.wc-pr{font-size:15px;color:#5a5f86;font-weight:800}
+.wc-go{min-width:150px}
+#to-ending{position:absolute;right:16px;bottom:16px;z-index:6}
+.wc-name,.wc-pr{white-space:nowrap}
+@media (orientation:landscape) and (max-height:520px){.world-card{left:auto;right:max(10px,env(safe-area-inset-right));transform:none;padding:6px 8px 6px 10px;gap:8px;animation:none}.wc-num{width:40px;height:40px;font-size:20px}.wc-name{font-size:18px}.wc-go{min-width:110px;min-height:56px;font-size:22px;padding:0 16px}.world-box{width:min(100vw,calc((100vh - 70px) * 16 / 9))}.world{justify-content:flex-start}}
+#loading{position:absolute;inset:0;display:grid;place-items:center;margin:0;font-size:26px;font-weight:900;color:#fff;background:#1f2a5c;z-index:5}
+/* 스테이지 */
+#stage{padding:0;background:#000}
+#run-area,#gate-area{position:absolute;inset:0;touch-action:none}
+.run-canvas{display:block}
+.gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:16px;background:#2b3a78;padding:max(70px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+@media (orientation:portrait){.gate{flex-direction:column}}
+.gate-scene{width:100%;height:100%;max-height:100%;min-height:0;flex:1;touch-action:none}
+.gate-scene .fulcrum{cursor:grab}
+.beam.anim{transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
+.hero.pushing{transform:translateY(10px)}
+.push-btn{flex:none;min-width:150px;min-height:88px;padding:0 24px;border-radius:26px;background:#e24b4a;color:#fff;font-size:26px;font-weight:900;box-shadow:0 6px 0 #8f2120}
+.push-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #8f2120}
+.push-btn:disabled{background:#3fb37f;box-shadow:0 6px 0 #1f7a52}
+.pulley .tap-t{font-size:30px;font-weight:900;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:7px}
+.pulley .mov-hint .ring{animation:ringpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ringpulse{50%{transform:scale(1.12);opacity:.6}}
+.pulley .gauge-t{font-size:26px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
+.pulley .gauge-s{font-size:18px;font-weight:800;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:5px}
+.pulley .count{font-size:22px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
+.pull-btn{touch-action:none;user-select:none;-webkit-user-select:none}
+.shelf{flex:none;display:grid;grid-template-columns:repeat(2,88px);gap:10px;align-content:center}
+@media (orientation:portrait){.shelf{grid-template-columns:repeat(4,78px)}}
+.item-btn{position:relative;width:100%;aspect-ratio:1;min-height:78px;border-radius:20px;background:#fff6dc;box-shadow:0 5px 0 #c9a45a;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;gap:2px;transition:transform .15s,opacity .2s}
+.item-btn img{width:76%;height:62%;object-fit:contain;pointer-events:none}
+.item-btn span{font-size:12px;font-weight:800;color:#5b3a16;white-space:nowrap}
+.item-btn:active{transform:translateY(3px);box-shadow:0 2px 0 #c9a45a}
+.item-btn:disabled{opacity:.55}
+.item-btn.picked{opacity:.25}
+.item-btn.done{opacity:.2;background:#d6f5e4;box-shadow:0 5px 0 #7cc49c}
+.item-btn.sank::after{content:'';position:absolute;right:6px;top:6px;width:16px;height:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1ca6f6;border:2px solid #fff}
+/* 격파 */
+.break{position:absolute;inset:0;overflow:hidden;background:radial-gradient(circle at 60% 45%,#ffd88a 0,#f08a3c 45%,#b8351f 100%)}
+.bk-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4vw}
+@media (orientation:portrait){.bk-stage{flex-direction:column-reverse;gap:2vh}}
+.bk-hero{height:min(46vh,40vw);object-fit:contain;transform:scaleX(1);transition:transform .28s cubic-bezier(.3,.1,.3,1);filter:drop-shadow(0 10px 0 #0003);z-index:2}
+.go .bk-hero{transform:translateX(min(14vw,140px)) translateY(-3vh) scale(1.08)}
+@media (orientation:portrait){.go .bk-hero{transform:translateY(max(-12vh,-110px)) scale(1.08)}}
+.cheer .bk-hero{transform:translateY(-2vh) scale(1.05);transition-duration:.4s}
+.bk-target{position:relative;width:min(34vw,34vh,250px);aspect-ratio:1;background:none;padding:0;animation:wobble 1.4s ease-in-out infinite}
+.bk-board{position:absolute;inset:0;filter:drop-shadow(0 8px 0 #6b3d16)}
+.bk-board .half{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.half.l{clip-path:polygon(0 0,52% 0,46% 28%,55% 52%,46% 78%,52% 100%,0 100%)}
+.half.r{clip-path:polygon(52% 0,100% 0,100% 100%,52% 100%,46% 78%,55% 52%,46% 28%)}
+.smash .bk-target{animation:none}
+.smash .half.l{animation:flyL .9s cubic-bezier(.2,.6,.4,1) forwards}
+.smash .half.r{animation:flyR .9s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes flyL{to{transform:translate(-170%,120%) rotate(-75deg);opacity:0}}
+@keyframes flyR{to{transform:translate(170%,110%) rotate(80deg);opacity:0}}
+.bk-burst{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:radial-gradient(circle,#fff 0,#fff6 45%,#fff0 70%);opacity:0}
+.smash .bk-burst{animation:burst .5s ease-out}
+@keyframes burst{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(60)}}
+.bk-chips i{position:absolute;left:50%;top:50%;width:14px;height:10px;margin:-5px -7px;background:#d9a05a;border:2px solid #7a4d22;border-radius:3px;opacity:0}
+.smash .bk-chips i{animation:chip .8s cubic-bezier(.2,.7,.4,1) forwards}
+@keyframes chip{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 120px)) rotate(var(--r))}}
+.smash .bk-stage{animation:shake .35s linear}
+@keyframes shake{20%{transform:translate(-8px,4px)}40%{transform:translate(7px,-5px)}60%{transform:translate(-5px,-3px)}80%{transform:translate(4px,3px)}}
+@keyframes wobble{50%{transform:scale(1.05) rotate(-2deg)}}
+.break .tip{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));margin:0;text-align:center;font-size:22px;font-weight:900;text-shadow:0 2px 0 #0006;transition:opacity .2s}
+.go .tip{opacity:0}
+/* 과학 카드 */
+.learn{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;justify-items:center;align-items:center;gap:8px;background:#1f2a5c;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.learn-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;padding:0 64px}
+.learn-top h2{margin:0;font-size:clamp(24px,4vw,38px);color:#ffd267;text-shadow:0 3px 0 #0006}
+.replay{min-height:52px;padding:0 18px;border-radius:18px;background:#ffffffe0;color:#1f2a5c;font-weight:900;font-size:18px}
+/* 과학 그림은 남는 공간을 꽉 채움(16:9 유지). 컨테이너 단위를 못 쓰는 브라우저는 폭 기준 */
+.learn-scene{width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;container-type:size}
+.learn-scene svg{display:block;width:100%;max-height:100%;aspect-ratio:16/9;border-radius:22px;background:#e9f4ff}
+@supports (width:1cqh){.learn-scene svg{width:min(100cqw,calc(100cqh * 16 / 9));height:auto;max-height:none}}
+.learn-cap{margin:0;max-width:min(1200px,96vw);text-align:center;font-size:clamp(17px,2.4vw,26px);font-weight:800;line-height:1.3;color:#fff;word-break:keep-all;animation:fadein .4s both}
+.learn-bottom{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap}
+.learn-dots{display:flex;gap:10px}.learn-dots i{width:14px;height:14px;border-radius:50%;background:#ffffff44}.learn-dots i.on{background:#ffd267}
+.go-break{min-height:72px;min-width:220px;padding:0 34px;border-radius:24px;background:#e24b4a;color:#fff;font-size:28px;font-weight:900;box-shadow:0 6px 0 #8f2120}
+.go-break:disabled{background:#6b7196;box-shadow:0 6px 0 #474c6b;color:#e4e6f3;font-size:22px}
+.go-break.pulse{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+.ls text{font-family:ui-rounded,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-weight:900}
+.ls .lbl-big{font-size:26px;fill:#1f2a5c}.ls .lbl-small{font-size:16px;fill:#5a5f86}
+.ls .lbl,.ls .lead,.ls .ok,.ls .bal{opacity:0;animation:fadein .4s forwards}
+.ls .d1{animation-delay:.3s}.ls .d2{animation-delay:1.2s}.ls .d3{animation-delay:2.1s}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ls .lbl,.ls .ok{transform-box:fill-box}
+.ls-near .slide{animation:slide 1s .2s cubic-bezier(.3,.1,.3,1) both}
+@keyframes slide{from{transform:translateX(86px)}to{transform:none}}
+.ls-near .arm,.ls-near .arm-txt{opacity:0;animation:show .4s 1.4s forwards}
+.ls-near .arm-txt{font-size:32px}.ls-near .arm-txt.long{fill:#1f8a5a}.ls-near .arm-txt.short{fill:#d9621c}
+.ls-near .push{opacity:0;animation:show .3s 2.3s forwards}.ls-near text.push{font-size:24px;fill:#e24b4a}
+.ls-near .tilt{transform-box:view-box;transform-origin:244px 268px;animation:tilt 1.6s 2.6s ease-in-out forwards}
+@keyframes tilt{to{transform:rotate(14deg)}}
+.ls-near .up{opacity:0;animation:show .3s 3.6s forwards}.ls-near text.up{font-size:34px;fill:#1f8a5a}
+.ls-seesaw .plank{transform-box:view-box;transform-origin:400px 300px;transform:rotate(-12deg);animation:level 1.8s 1.2s ease-in-out forwards}
+@keyframes level{to{transform:rotate(0)}}
+.ls-seesaw .dad-move{transform:translateX(-150px);animation:slideDad 1.8s 1.2s ease-in-out forwards}
+@keyframes slideDad{to{transform:none}}
+.ls-seesaw .d3{animation-delay:3.1s}
+.ls-seesaw .bal{font-size:34px;fill:#fff;paint-order:stroke;stroke:#1f8a5a;stroke-width:8px}
+@keyframes show{to{opacity:1}}
+.ls .tag{opacity:0;animation:fadein .4s forwards;transform-box:fill-box;font-size:30px;paint-order:stroke;stroke:#fff;stroke-width:7px}
+.ls .ok-t{fill:#1f8a5a}.ls .no-t{fill:#d23b3b}
+.lf-push .ball{animation:push 4.6s .4s ease-in-out both}
+@keyframes push{0%{transform:none}20%{transform:translateY(112px)}45%{transform:translateY(112px)}55%{transform:translateY(-92px)}66%{transform:translateY(12px)}76%{transform:translateY(-6px)}100%{transform:none}}
+.lf-push .press{opacity:0;animation:press 4.6s .4s both}
+@keyframes press{0%{opacity:0}5%{opacity:1}45%{opacity:1}52%{opacity:0}100%{opacity:0}}
+.lf-push .press-t{font-size:40px;fill:#e24b4a}
+.lf-push .push-up{opacity:0;animation:show .3s 2.4s forwards}
+.lf-push .pop-t{opacity:0;font-size:46px;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:8px;animation:show .2s 2.9s forwards}
+.lf-push .d3{animation-delay:3.6s}
+.lf-lily .bob,.lf-iron .bob2{animation:bob 2.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(5px)}}
+.lf-lily .sink{animation:sink 3s 2.6s ease-in forwards}
+@keyframes sink{to{transform:translateY(74px)}}
+.lf-lily .w1{opacity:0;animation:show .3s 1s forwards}.lf-lily .w2{opacity:0;animation:show .3s 2.2s forwards}
+.lf-lily .no-t{animation-delay:4.6s}
+.lf-iron .drop{animation:drop 1.5s .7s ease-in forwards}
+@keyframes drop{to{transform:translateY(128px)}}
+.lf-iron .ship{opacity:0;animation:show .4s 3.6s forwards}
+.lf-iron .d3{animation-delay:3.9s}
+.ls .rp{transform-box:fill-box;transform-origin:50% 0}
+.ls .ptag{font-size:26px;font-weight:900;paint-order:stroke;stroke:#fff;stroke-width:7px;opacity:0;animation:fadein .4s forwards}
+.ls .ptag.big{font-size:42px}.ls .ptag.small{font-size:18px;opacity:1;animation:none;fill:#1f2a5c}
+@keyframes sh1{to{transform:scaleY(.58)}}@keyframes shA{to{transform:scaleY(.716)}}@keyframes shB{to{transform:scaleY(.667)}}
+@keyframes up80{to{transform:translateY(-80px)}}@keyframes up50{to{transform:translateY(-50px)}}
+@keyframes grow{from{transform:scaleY(.01);opacity:0}8%{opacity:1}to{transform:scaleY(1);opacity:1}}
+.lp-fix .shrink1{animation:sh1 2.4s 1.2s ease-in-out forwards}.lp-fix .load1{animation:up80 2.4s 1.2s ease-in-out forwards}
+.lp-fix .tail1{transform:scaleY(.01);opacity:0;animation:grow 2.4s 1.2s ease-in-out forwards}
+.lp-fix .a-down,.lp-fix .a-up{opacity:0;animation:show .3s 1.2s forwards}
+.lp-fix .d3{animation-delay:3.8s}
+.lp-move .shrinkA,.lp-len .shrinkA{animation:shA 2.6s 1.6s ease-in-out forwards}.lp-move .shrinkB,.lp-len .shrinkB{animation:shB 2.6s 1.6s ease-in-out forwards}
+.lp-move .load2,.lp-len .load2{animation:up50 2.6s 1.6s ease-in-out forwards}
+/* 자석 관문 */
+.magnet .it{cursor:pointer}
+.magnet .wob{transform-box:fill-box;transform-origin:50% 100%}
+.magnet .wob.nope{animation:nope .45s ease-in-out}
+@keyframes nope{20%{transform:rotate(-12deg)}45%{transform:rotate(10deg)}70%{transform:rotate(-6deg)}100%{transform:rotate(0)}}
+.magnet .tap-t{font-size:30px;font-weight:900;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:7px}
+.magnet .hint .ring{animation:ringpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.magnet .lv{font-size:26px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
+.magnet .lk.popped{animation:pulse .5s ease-in-out 2;transform-box:fill-box;transform-origin:center}
+.magnet .glow{animation:pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+/* 자석 과학 카드 */
+.lm-iron .mi,.lm-trick .mi,.lm-poles .mi{transform-box:fill-box}
+.lm-iron .pull{animation:mpull .45s ease-in forwards}.lm-iron .p1{animation-delay:1s}.lm-iron .p2{animation-delay:1.5s}.lm-iron .p3{animation-delay:2s}
+@keyframes mpull{to{transform:translate(var(--dx),var(--dy))}}
+.lm-trick .mi[class*=near]{animation:mnear .6s ease-in-out forwards}.lm-trick .near0{animation-delay:.6s!important}.lm-trick .near1{animation-delay:1.2s!important}.lm-trick .near2{animation-delay:1.8s!important}
+@keyframes mnear{to{transform:translateY(80px)}}
+.lm-trick .shake{transform-origin:50% 100%;animation:nope .45s ease-in-out 2.6s 2}
+.lm-poles .attract{animation:mattract .5s ease-in .8s forwards}@keyframes mattract{to{transform:translateX(-60px)}}
+.lm-poles .repel{animation:mrepel .7s cubic-bezier(.2,1.6,.4,1) 2.4s forwards}@keyframes mrepel{to{transform:translateX(110px)}}
+.ls .pole{font-size:30px;font-weight:900;fill:#fff}
+/* 빛 관문 */
+.light .mir{cursor:pointer}.light .spin{transform-box:view-box}
+.light .tap-t{font-size:30px;font-weight:900;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:7px}
+.light .hint .ring{animation:ringpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.light .lv{font-size:26px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
+.light .gem-g.lit{animation:pulse .6s ease-in-out 3}
+/* 빛 과학 카드: 빛줄기가 그려지듯 뻗음 */
+.ll-straight .ray path,.ll-reflect .ray path,.ll-scope .ray path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s ease-in-out forwards}
+.ll-straight .r1 path{animation-delay:.4s}.ll-reflect .r1 path{animation-delay:.4s;animation-duration:1s}.ll-reflect .r2 path{animation-delay:1.4s;animation-duration:1s}
+.ll-scope .r1 path{animation-delay:.6s;animation-duration:2s}
+.ls .fade{opacity:0;animation:show .4s forwards}.ll-reflect .fade{animation-delay:1.2s}
+.ll-reflect .d3{animation-delay:2.6s}.ll-scope .d3{animation-delay:3s}
+@keyframes draw{to{stroke-dashoffset:0}}
+.lp-move .tail2,.lp-len .tail2{transform:scaleY(.01);opacity:0;animation:grow 2.6s 1.6s ease-in-out forwards}
+.lp-move .ptag.big{animation:fadein .4s .6s forwards,tagpulse 1s 1.2s ease-in-out 4}
+@keyframes tagpulse{50%{font-size:52px}}
+.lp-len .bar1{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(.01);opacity:0;animation:grow 2.6s 1.6s ease-in-out forwards}
+.lp-len .bar2{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(.01);opacity:0;animation:grow 2.6s 1.6s ease-in-out forwards}
+.lp-len .d2{animation-delay:3.4s}
+.lp-len .icons{opacity:0;animation:show .4s 4.2s forwards}
+.lp-len .flag{animation:flagup 1.4s 4.4s ease-out both}
+@keyframes flagup{from{transform:translateY(190px)}to{transform:none}}
+/* 클리어, 엔딩 */
+#clear,#ending{background:radial-gradient(circle,#5e7cf0 0,#1f2a5c 75%);gap:16px;text-align:center}
+.star-big{font-size:min(30vh,30vw);line-height:1;color:#ffd267;animation:pop .8s cubic-bezier(.2,1.6,.4,1);text-shadow:0 8px 0 #c48a1c}
+@keyframes pop{0%{transform:scale(.2) rotate(-30deg);opacity:0}100%{transform:none;opacity:1}}
+#clear h2,#ending h2{margin:0;font-size:clamp(28px,5vw,46px)}
+.bolt-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:92vw}
+.bolt-row i{display:inline-block;width:30px;height:38px;background:#4a548a;clip-path:polygon(60% 0,10% 55%,45% 55%,30% 100%,90% 40%,55% 40%);opacity:.6}
+.bolt-row i.on{background:linear-gradient(#fffbe0,#ffd84a 50%,#ff9d1a);opacity:1;filter:drop-shadow(0 0 8px #ffd84a);animation:boltpop .45s cubic-bezier(.2,1.6,.4,1) backwards}
+@keyframes boltpop{from{transform:scale(0) rotate(-40deg)}to{transform:none}}
+.bolt-text{margin:0;font-size:22px;font-weight:900;color:#ffd267}
+#toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;background:#1f2a5cf0;padding:14px 22px;border-radius:99px;font-weight:800;font-size:18px}
+/* 동작 줄이기 설정이 켜져 있어도 과학 카드 그림, 이름표, 별은 보여야 해서 애니메이션을 끄지 않는다 */
+</style>
+</head>
+<body>
+<button id="mute" type="button"></button>
+
+<section class="screen" id="title">
+  <a class="top-left" href="../index.html">게임방으로</a>
+  <img class="hero-big" src="assets/img/hero-stand.webp" alt="태권 번개">
+  <div class="col">
+    <h1>태권 번개<small>과학 대모험</small></h1>
+    <button class="big-btn" id="go" type="button">출동!</button>
+  </div>
+</section>
+
+<section class="screen" id="map" hidden>
+  <a class="top-left" href="../index.html">게임방으로</a>
+  <div id="world-area"></div>
+  <button class="big-btn" id="to-ending" type="button" hidden>엔딩 보기</button>
+</section>
+
+<section class="screen" id="stage" hidden>
+  <div id="run-area"></div>
+  <p id="loading" hidden>준비 중...</p>
+  <div id="gate-area" hidden></div>
+</section>
+
+<section class="screen" id="clear" hidden>
+  <div class="star-big">★</div>
+  <h2 id="clear-title"></h2>
+  <div class="bolt-row" id="clear-bolts" aria-hidden="true"></div>
+  <p class="bolt-text" id="clear-bolt-text"></p>
+  <button class="big-btn" id="clear-next" type="button">지도로</button>
+</section>
+
+<section class="screen" id="ending" hidden>
+  <div class="star-big">★★★★★</div>
+  <h2>모든 과학 관문 통과!<br>번개 히어로 최고!</h2>
+  <button class="big-btn" id="end-map" type="button">지도로</button>
+</section>
+
+<div id="toast" role="status" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
