@@ -487,16 +487,14 @@ const sfx={
 };
 
 /* 목소리: 문장 단위로 읽고, 다 읽어야 끝 */
-let voice=null;
-function pickVoice(){const vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];const ko=vs.filter(v=>/^ko/i.test(v.lang));
-  voice=ko.find(v=>/yuna|유나|sunhi|선희|google/i.test(v.name))||ko[0]||null;}
-if(window.speechSynthesis){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
+// 기기 내장 음성은 쓰지 않음: 녹음 파일을 못 불러오면 글자만 보여 주고 읽는 시간만큼 기다림
 const VO={"나는 대구의 서상돈이에요.": [0.0, 3.6], "우리나라가 일본에 큰 빚을 져서 나라를 빼앗길 위기였어요.": [3.85, 5.88], "그래서 \"모두 석 달만 담배를 끊고, 그 돈으로 나랏빚을 갚자!\"고 외쳤지요.": [9.98, 8.352], "여자들은 반지를 내놓고, 아이들도 힘을 보탰어요.": [18.582, 5.76], "나는 이승훈이에요.": [24.592, 2.928], "원래 장사를 하던 사람이었는데, 안창호 선생님의 연설을 듣고 마음이 뜨거워졌어요.": [27.77, 7.752], "그래서 고향 정주에 오산학교를 세웠어요.": [35.772, 4.512], "나라를 되찾으려면 공부하는 사람을 길러야 하니까요!": [40.534, 4.992], "나는 도산 안창호예요.": [45.776, 3.12], "\"나라를 구하려면 먼저 사람을 길러야 한다!\"": [49.146, 4.296], "나는 이렇게 믿었어요.": [53.692, 3.096], "그래서 평양에 대성학교를 세워, 학생들에게 나라 사랑과 실력을 가르쳤어요.": [57.038, 7.2], "나는 안중근이에요.": [64.488, 2.976], "1909년 가을, 우리나라를 빼앗는 데 앞장선 일본의 이토 히로부미가 하얼빈역에 왔어요.": [67.714, 7.896], "나는 용감하게 맞서 그를 쓰러뜨리고, 대한 만세를 외쳤어요.": [75.86, 6.048], "나는 이상룡이에요.": [82.158, 3.096], "안동의 커다란 옛집 임청각에서 살았어요.": [85.504, 4.656], "하지만 나라를 빼앗기자, 재산을 모두 정리하고 온 가족과 함께 만주로 떠났어요.": [90.41, 7.92], "나중에는 임시정부를 이끄는 국무령이 되었답니다.": [98.58, 5.04], "나는 이회영이에요.": [103.87, 3.0], "우리 여섯 형제는 집과 땅을 모두 팔아 만주로 갔어요.": [107.12, 5.4], "그리고 독립군을 기르는 신흥무관학교를 세웠지요.": [112.77, 4.8], "이 학교에서 2천 명이 넘는 독립군이 자라났어요.": [117.82, 5.136], "나는 안희제예요.": [123.206, 2.688], "부산에 백산상회라는 가게를 열었어요.": [126.144, 4.248], "겉으로는 쌀과 건어물을 파는 가게였지만, 사실은 독립운동 자금을 몰래 모으는 비밀 기지였어요!": [130.642, 8.544], "모은 돈은 나중에 상하이 임시정부로도 보냈어요.": [139.436, 4.704], "1919년 3월 1일, 손병희 선생님을 비롯한 민족대표 33인이 \"우리나라는 독립한 나라다!\"라고 선언했어요.": [144.39, 9.216], "같은 날 탑골공원에서는 학생과 시민들이 독립선언서를 읽고 \"대한 독립 만세!\"를 외쳤어요.": [153.856, 7.632], "만세 소리는 곧 온 나라로 퍼졌어요.": [161.738, 3.6], "나는 학생 김장환이에요.": [165.588, 2.832], "서울 탑골공원에서 만세운동을 보고, 독립선언서를 몰래 숨겨 고향 제주로 왔어요.": [168.67, 6.408], "3월 21일, 조천 마을 사람들과 태극기를 들고 \"대한 독립 만세!\"를 외쳤어요.": [175.328, 6.72], "나는 유관순이에요.": [182.298, 2.208], "서울에서 만세운동에 함께한 뒤, 고향 천안으로 내려왔어요.": [184.756, 4.968], "4월 1일 장날, 아우내장터에 모인 사람들에게 태극기를 나눠 주며 함께 만세를 외쳤어요.": [189.974, 6.888], "나는 백범 김구예요.": [197.112, 3.168], "1919년, 중국 상하이에 대한민국 임시정부가 세워졌어요.": [200.53, 6.36], "나라를 빼앗겼지만 우리 정부를 다시 만든 거예요!": [207.14, 5.088], "나는 이곳에서 오랫동안 임시정부를 지키며 독립운동을 이끌었어요.": [212.478, 6.12], "나는 홍범도 장군이에요.": [218.848, 3.528], "1920년 여름, 만주 봉오동 골짜기로 일본군을 끌어들인 뒤 독립군과 함께 크게 물리쳤어요.": [222.626, 9.576], "독립군이 거둔 첫 큰 승리였어요!": [232.452, 4.104], "나는 김좌진 장군이에요.": [236.806, 3.408], "1920년 가을, 청산리의 깊은 숲에서 독립군이 여러 날 동안 싸워 일본군을 크게 이겼어요.": [240.464, 8.808], "홍범도 장군의 부대도 함께 싸웠고, 신흥무관학교에서 배운 젊은이들도 힘을 보탰어요.": [249.522, 7.848], "1929년, 기차로 학교에 다니던 우리 여학생을 일본 학생이 괴롭힌 일이 있었어요.": [257.62, 7.224], "11월 3일, 광주의 학생들이 \"차별을 멈춰라!\"라고 외치며 일어섰어요.": [265.094, 6.096], "이 운동은 전국의 학교로 퍼져 나갔어요.": [271.44, 3.744], "나는 윤봉길이에요.": [275.434, 2.328], "1932년 4월, 상하이 훙커우공원에서 일본군이 큰 행사를 열었어요.": [278.012, 6.384], "나는 김구 선생님과 약속하고, 그곳에서 용감하게 맞섰어요.": [284.646, 5.592], "온 세계가 한국 사람의 독립 의지를 알게 되었어요.": [290.488, 4.344], "드디어 1945년 8월 15일!": [295.082, 3.696], "우리나라는 빼앗겼던 나라를 되찾았어요.": [299.028, 3.696], "많은 사람들이 오랫동안 힘을 모은 덕분이에요.": [302.974, 3.936], "다 함께 외쳐요, 대한 독립 만세!": [307.16, 3.576], "독립운동 정보를 알아냈어요!": [310.986, 2.928], "한 번 더 굴려요.": [314.164, 2.304], "태극기를 몰래 전달했어요!": [316.718, 2.784], "두 칸 앞으로 가요.": [319.752, 2.232], "앗, 일본 경찰에게 들켰어요!": [322.234, 3.336], "두 칸 뒤로 가요.": [325.82, 2.184], "비밀 편지가 도착했어요!": [328.254, 2.808], "모임이 강제로 흩어졌어요.": [331.312, 2.808], "한 칸 뒤로 가요.": [334.37, 2.208], "만세 소리가 퍼져요!": [336.828, 2.424], "한 칸 앞으로 가요.": [339.502, 2.28], "서대문형무소에 갇혔어요.": [342.032, 2.736], "많은 독립운동가들이 갇혔던 감옥이에요.": [345.018, 3.744], "독립자금이 도착했어요!": [349.012, 2.64], "독립신문 배달 성공!": [351.902, 2.736], "비밀 모임이 들켰어요!": [354.888, 2.496], "모두 힘을 모았어요!": [357.634, 2.304], "한국광복군이 출발했어요!": [360.188, 2.904], "이승훈은 안창호의 연설을 듣고 학교를 세웠어요": [363.342, 4.464], "김장환이 독립선언서를 제주로 가져갔어요": [368.056, 4.08], "이상룡도 만주로 가서 신흥무관학교를 함께 세웠어요": [372.386, 4.584], "신흥무관학교에서 배운 독립군이 청산리에서 싸웠어요": [377.22, 4.848], "백산상회의 독립자금이 임시정부로 갔어요": [382.318, 4.08], "김구와 윤봉길이 함께 계획했어요": [386.648, 3.384], "홍범도 장군은 두 싸움에 모두 함께했어요": [390.282, 4.104], "주사위를 굴려 칸을 움직여요.": [394.636, 3.0], "파란 장소 칸에 서면 그곳의 독립운동가를 만나고, 지도에 내 깃발을 꽂아요.": [397.886, 6.528], "로봇 친구보다 깃발을 많이 꽂으면 이겨요!": [404.664, 3.672], "번갈아 주사위를 굴려요.": [408.586, 2.64], "깃발을 더 많이 꽂은 사람이 이겨요!": [411.476, 3.216], "내 차례!": [414.942, 1.872], "빨강 차례!": [417.064, 1.92], "파랑 차례!": [419.234, 1.872], "로봇 친구 차례!": [421.356, 2.112], "1!": [423.718, 1.872], "2!": [425.84, 1.872], "3!": [427.962, 1.872], "4!": [430.084, 1.872], "5!": [432.206, 1.872], "6!": [434.328, 1.872], "이미 깃발을 꽂은 곳이에요!": [436.45, 2.76], "나 도착!": [439.46, 1.872], "빨강 도착!": [441.582, 1.896], "파랑 도착!": [443.728, 1.872], "로봇 친구 도착!": [445.85, 2.184], "나도 광복까지 가 봐요!": [448.284, 2.688], "빨강도 광복까지 가 봐요!": [451.222, 2.832], "파랑도 광복까지 가 봐요!": [454.304, 2.856], "로봇 친구도 광복까지 가 봐요!": [457.41, 3.168], "내가 이겼어요!": [460.828, 2.04], "로봇 친구가 이겼어요! 다시 도전해 봐요.": [463.118, 4.632], "빨강 승리!": [468.0, 1.896], "파랑 승리!": [470.146, 1.872], "똑같아요! 둘 다 최고!": [472.268, 3.744], "로봇 친구가 깃발을 꽂았어요!": [476.262, 3.0], "연결!": [479.512, 1.872], "여기는 대구!": [481.634, 2.136], "국채보상운동이 시작된 곳이에요.": [484.02, 3.216], "여기는 정주 오산학교예요.": [487.486, 2.808], "여기는 평양 대성학교예요.": [490.544, 2.832], "여기는 중국 하얼빈역이에요.": [493.626, 3.0], "여기는 안동 임청각이에요.": [496.876, 2.856], "여기는 만주 신흥무관학교예요.": [499.982, 3.192], "여기는 부산 백산상회예요.": [503.424, 3.024], "여기는 서울 탑골공원이에요.": [506.698, 3.12], "여기는 제주 조천 만세동산이에요.": [510.068, 3.432], "여기는 천안 아우내장터예요.": [513.75, 3.048], "여기는 중국 상하이, 대한민국 임시정부예요.": [517.048, 4.296], "여기는 만주 봉오동이에요.": [521.594, 2.832], "여기는 만주 청산리예요.": [524.676, 2.88], "여기는 광주!": [527.806, 2.136], "학생독립운동이 일어난 곳이에요.": [530.192, 3.144], "여기는 중국 상하이 훙커우공원이에요.": [533.586, 3.552], "도착!": [537.388, 1.872], "광복이에요!": [539.51, 1.944], "먼저 도착한 사람만 깃발을 꽂을 수 있어요.": [541.704, 3.912], "휴, 내가 먼저 꽂은 곳이라 로봇 친구는 못 꽂아요!": [545.866, 4.608], "앗, 로봇 친구가 먼저 깃발을 꽂은 곳이에요!": [550.724, 4.08], "앗, 빨강이 먼저 깃발을 꽂은 곳이에요!": [555.054, 3.816], "앗, 파랑이 먼저 깃발을 꽂은 곳이에요!": [559.12, 3.72], "일본은 학교에서 우리말 대신 일본말을 쓰게 했어요.": [563.09, 4.656], "조선어학회 선생님들은 우리말을 지키려고 한글 맞춤법을 정하고, 우리말 사전을 만들었어요.": [567.996, 7.344], "1942년 일본은 선생님들을 붙잡아 갔지만, 사전 원고는 광복 뒤 서울역 창고에서 다시 발견됐어요.": [575.59, 8.712], "덕분에 우리는 지금도 한글을 쓰고 배울 수 있어요.": [584.552, 4.464], "여기는 서울 조선어학회예요.": [589.266, 3.0], "비밀 모임 덕분에 한 번 더 굴려요!": [592.516, 3.288], "1907년, 안창호 선생님과 이승훈 선생님 같은 분들이 신민회라는 비밀 모임을 만들었어요.": [596.054, 7.488], "학교를 세우고, 만주에 독립군 기지를 만들 계획을 몰래 세웠지요.": [603.792, 5.688], "신문이 진실을 알렸어요!": [609.73, 2.688], "대한매일신보는 영국 사람 베델과 양기탁 선생님이 함께 만든 신문이에요.": [612.668, 6.096], "일본의 잘못을 사람들에게 알리고, 국채보상운동도 널리 알렸어요.": [619.014, 5.64], "우리 군대가 해산됐어요.": [624.904, 2.688], "1907년, 일본은 대한제국의 군대를 강제로 해산시켰어요.": [627.842, 5.664], "군인들은 의병이 되어 산과 들에서 일본군에 맞서 싸웠어요.": [633.756, 4.992], "나라 밖에서도 힘을 보태요!": [638.998, 2.736], "나라 밖에 사는 우리 동포들도 독립을 도왔어요.": [641.984, 4.44], "1910년, 미국에 사는 한국 사람들이 대한인국민회를 만들어 독립운동을 도왔어요.": [646.674, 7.056], "많은 사람이 붙잡혔어요.": [653.98, 2.712], "1911년, 일본은 신민회 사람들을 붙잡으려고 거짓 사건을 꾸몄어요.": [656.942, 6.432], "105명이 억울하게 벌을 받았고, 신민회는 흩어지고 말았어요.": [663.624, 5.256], "태극기가 퍼져요!": [669.13, 2.232], "3·1운동 때 사람들은 밤새 몰래 태극기를 그려서 이웃에게 나누어 주었어요.": [671.612, 6.336], "진관사라는 절에서는 그때 숨겨 둔 태극기가 90년 만에 발견되기도 했어요.": [678.198, 6.264], "서대문형무소는 일본이 독립운동가들을 가둔 감옥이에요.": [684.712, 4.92], "유관순, 김구 같은 많은 분들이 이곳에서 고생했어요.": [689.882, 4.992], "지금은 역사관이 되어 그날을 기억하고 있어요.": [695.124, 3.984], "임시정부는 연통제라는 비밀 연락망을 만들었어요.": [699.358, 4.536], "나라 안과 밖이 몰래 편지와 소식을 주고받으며 독립운동을 이어 갔어요.": [704.144, 5.688], "1919년, 상하이 임시정부는 독립신문을 만들었어요.": [710.082, 5.448], "독립운동 소식을 전해서 사람들에게 용기를 주었지요.": [715.78, 4.464], "일본 경찰이 감시해요!": [720.494, 2.664], "1925년, 일본은 치안유지법이라는 법을 만들었어요.": [723.408, 5.352], "독립을 이야기하기만 해도 붙잡아 갈 수 있는 무서운 법이었어요.": [729.01, 5.064], "용감한 사람들이 모였어요!": [734.324, 2.664], "1931년, 김구 선생님은 한인애국단을 만들었어요.": [737.238, 5.256], "나라를 위해 목숨을 걸고 싸울 용감한 사람들이 모였고, 윤봉길도 그중 한 명이었어요.": [742.744, 6.936], "광복군이 작전을 준비해요.": [749.93, 2.904], "1940년, 임시정부는 우리 군대인 한국광복군을 만들었어요.": [753.084, 6.024], "광복군은 나라 안으로 들어가 싸울 작전을 열심히 준비했어요.": [759.358, 5.088]};   // 문장 → [시작초, 길이초] (voices.mp3 한 파일 안)
-let SPR=null, sprP=null, cur=null;
-function getAC(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){}return AC;}
+let SPR=null, sprP=null, cur=null, sprFail=0;
+try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}   // 아이폰 무음 스위치를 켜도 나레이션이 들리게(iOS 16.4+)
+function getAC(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume();}catch(e){}return AC;}   // 아이폰은 통화, 백그라운드 뒤 'interrupted'
 function loadSprite(){
   if(sprP)return sprP;
-  sprP=fetch('voices.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>getAC().decodeAudioData(b,ok,no))).then(buf=>{SPR=buf;return buf;}).catch(()=>{sprP=null;return null;});
+  sprP=fetch('voices.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>getAC().decodeAudioData(b,ok,no))).then(buf=>{SPR=buf;return buf;}).catch(()=>{sprFail=Date.now();sprP=null;return null;});
   return sprP;
 }
 let unlocked=false;
@@ -516,31 +514,29 @@ function sayOne(text){
     const seg=VO[text];
     if(seg){
       g=setTimeout(fin,(seg[1]+3)*1000+4000);
-      const buf=SPR||await Promise.race([loadSprite(),sleep(6000).then(()=>null)]);
+      const buf=SPR||(Date.now()-sprFail<20000?null:await Promise.race([loadSprite(),sleep(6000).then(()=>null)]));   // 방금 실패했으면 문장마다 6초씩 기다리지 않음
       if(done)return;
       if(buf){const ac=getAC();const src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.onended=()=>{if(cur===src)fin();};cur=src;
         clearTimeout(g);g=setTimeout(fin,(seg[1]+1.5)*1000);src.start(0,seg[0],seg[1]+.05);return;}
     }
-    const est=Math.max(1200,text.length*150);
-    if(!window.speechSynthesis){clearTimeout(g);g=setTimeout(fin,est);return;}
-    const u=new SpeechSynthesisUtterance(text);u.lang='ko-KR';if(voice)u.voice=voice;u.rate=.95;u.pitch=1.1;u.onend=fin;u.onerror=fin;
-    clearTimeout(g);g=setTimeout(fin,est*2.2+3000);speechSynthesis.speak(u);
+    const est=Math.max(1200,text.length*150);   // 소리 없이 글자 읽는 시간
+    clearTimeout(g);g=setTimeout(fin,est);
   });
 }
 function splitSent(t){const out=[];const re=/[.!?]["”]?(?=\s|$)/g;let last=0,m;while((m=re.exec(t))){out.push(t.slice(last,m.index+m[0].length).trim());last=m.index+m[0].length;}if(t.slice(last).trim())out.push(t.slice(last).trim());return out;}
 let speakToken=0;
 async function narrate(text, spans){
-  const my=++speakToken; if(window.speechSynthesis)speechSynthesis.cancel(); if(curDone)curDone();
+  const my=++speakToken; if(curDone)curDone();
   const parts=splitSent(text);
   for(let i=0;i<parts.length;i++){
     if(my!==speakToken)return false;
-    if(spans){spans.forEach((s,j)=>{s.classList.toggle('now',j===i);s.classList.toggle('done',j<i)});}
+    if(spans){spans.forEach((s,j)=>{s.classList.toggle('now',j===i);s.classList.toggle('done',j<i)});try{spans[i]?.scrollIntoView({block:'nearest',behavior:'smooth'});}catch(e){}}   // 휴대폰 세로: 읽는 문장이 화면 밖이면 따라 내려감
     await sayOne(parts[i]);
   }
   if(spans&&my===speakToken)spans.forEach(s=>{s.classList.remove('now');s.classList.remove('done')});
   return my===speakToken;
 }
-function stopTalk(){speakToken++;if(window.speechSynthesis)speechSynthesis.cancel();if(curDone)curDone();}
+function stopTalk(){speakToken++;if(curDone)curDone();}
 
 /* ---------------- 저장(도감) ---------------- */
 function loadDex(){try{return new Set(JSON.parse(localStorage.getItem('indep-dex')||'[]'))}catch(e){return new Set()}}
@@ -838,7 +834,7 @@ function placeCard(P, opts={}){
     if(opts.auto){let skipped=false;const sb=o.querySelector('#skipBtn');if(sb)sb.onclick=()=>{skipped=true;stopTalk();};const fin=await narrate((ANNOUNCE[P.id]?ANNOUNCE[P.id]+' ':'')+P.text,spans);if(fin&&!skipped)await sleep(1100);closeOverlay();return res();}
     const ok=o.querySelector('#ok');const ag=o.querySelector('#again');
     const full=(ANNOUNCE[P.id]?ANNOUNCE[P.id]+' ':'')+P.text;
-    let pid=0;const play=async()=>{const me=++pid;if(!opts.skip){ok.disabled=true;ag.disabled=true;}await narrate(full,spans);if(me===pid){ok.disabled=false;ag.disabled=false;}};
+    let pid=0;const play=async()=>{const me=++pid;if(!opts.skip){ok.disabled=true;ag.disabled=true;}await narrate(full,spans);if(me===pid){ok.disabled=false;ag.disabled=false;try{ok.scrollIntoView({block:'nearest',behavior:'smooth'});}catch(e){}}};
     ag.onclick=()=>play();ok.onclick=()=>{closeOverlay();res();};
     play();if(opts.skip){ok.disabled=false;ag.disabled=false;}
   });
@@ -861,14 +857,14 @@ function infoCard(t,auto){
     const spans=[...o.querySelectorAll('.story span')];
     if(auto){const fin=await narrate(full,spans);if(fin)await sleep(900);closeOverlay();return res();}
     const ok=o.querySelector('#ok');ok.onclick=()=>{closeOverlay();res();};
-    await narrate(full,spans);ok.disabled=false;
+    await narrate(full,spans);ok.disabled=false;try{ok.scrollIntoView({block:'nearest',behavior:'smooth'});}catch(e){}
   });
 }
 async function fxCard(t,cpu,pos){
   if(t.info&&!G.heardFx.has(pos)){G.heardFx.add(pos);return infoCard(t,cpu);}
   return effectCard(t,cpu);
 }
-function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.hidden=false;t.style.animation='none';void t.offsetWidth;t.style.animation='';clearTimeout(toast.t);return new Promise(r=>{toast.t=setTimeout(()=>{t.hidden=true;r()},ms)});}
+function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.hidden=false;t.style.animation='none';void t.offsetWidth;t.style.animation='';clearTimeout(toast.t);if(toast.r)toast.r();return new Promise(r=>{toast.r=r;toast.t=setTimeout(()=>{t.hidden=true;toast.r=null;r()},ms)});}   // 새 알림이 와도 앞 알림을 기다리던 쪽이 멈추지 않게
 async function collect(k,id){
   const p=G.players[k];const P=PLACES[id];
   const owner=G.players.findIndex(q=>q.blocks.has(id));const had=owner===k, taken=owner!==-1&&owner!==k;
@@ -944,8 +940,8 @@ $('#soloBtn').onclick=()=>{unlockAudio();newGame('solo')};
 $('#duoBtn').onclick=()=>{unlockAudio();newGame('duo')};
 $('#dexBtn').onclick=()=>{unlockAudio();showDex()};
 $('#dexBack').onclick=()=>showTitle();
-$('#homeBtn').onclick=()=>{if(confirmHome())showTitle()};
-function confirmHome(){return true}
+// 게임 중에 처음으로: 굴리기, 이동, 로봇 차례 같은 진행 중인 흐름이 새 게임에 끼어들지 않게 페이지를 새로 엶(도감은 기기에 저장돼 있음)
+$('#homeBtn').onclick=()=>{if(G&&!G.over){stopTalk();location.reload();return;}showTitle()};
 $('#dice').onclick=()=>{if(!G||G.over)return;const p=G.players[G.turn];if(p.cpu||G.busy)return;roll()};
 function setMute(m){muted=m;try{localStorage.setItem('indep-mute',m?'1':'0')}catch(e){};$('#muteBtn').textContent=m?'🔇':'🔊';if(m)stopTalk();}
 $('#muteBtn').onclick=()=>setMute(!muted);setMute(muted);
