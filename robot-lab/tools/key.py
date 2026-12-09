@@ -2,6 +2,7 @@
 
 사용:
   python key.py in.png out.png [--webp]
+  python key.py --convert in.png out.webp   (이미 투명한 RGBA 그림을 다시 키잉하지 않고 webp로만 바꿈)
   python key.py --placeholder <id> out.webp [--label 글자] [--size 가로 세로] [--webp]
 --webp: 품질 88, 투명 유지.
 """
@@ -44,7 +45,7 @@ def placeholder(label, size=(320, 320)):
 
 def save(img, path, webp):
     if webp:
-        img.save(path, "WEBP", quality=88, method=6)
+        img.convert("RGBA").save(path, "WEBP", quality=88, method=6, exact=True)
     else:
         img.save(path)
     print(path, img.size)
@@ -53,7 +54,9 @@ def save(img, path, webp):
 def main(a):
     webp = "--webp" in a
     a = [x for x in a if x != "--webp"]
-    if a and a[0] == "--placeholder":
+    if a and a[0] == "--convert":
+        save(Image.open(a[1]).convert("RGBA"), a[2], True)
+    elif a and a[0] == "--placeholder":
         pid, out = a[1], a[2]
         label = a[a.index("--label") + 1] if "--label" in a else pid[:1]
         size = (int(a[a.index("--size") + 1]), int(a[a.index("--size") + 2])) if "--size" in a else (320, 320)

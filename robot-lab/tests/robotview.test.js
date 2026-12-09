@@ -46,3 +46,19 @@ test('bounds가 모든 조각을 감쌈', () => {
     ok(p.x >= b.x - 1e-9 && p.y >= b.y - 1e-9 && p.x + p.w <= b.x + b.w + 1e-9 && p.y + p.h <= b.y + b.h + 1e-9);
   }
 });
+
+// 진짜 그림 6개는 투명 배경이어야 한다(구석 알파 0, 가운데 어딘가 알파 255)
+test('진짜 파츠 그림은 투명 배경', async () => {
+  for (const id of ['core', 'tread', 'screw', 'propeller', 'claw', 'lamp']) {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error(id + ' 그림 못 불러옴')); img.src = PARTS[id].img; }); // test.html 기준 상대 경로
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    eq(g.getImageData(0, 0, 1, 1).data[3], 0, id + ' 왼쪽 위 알파');
+    let max = 0;
+    const d = g.getImageData(c.width >> 2, c.height >> 2, c.width >> 1, c.height >> 1).data;
+    for (let i = 3; i < d.length; i += 4) max = Math.max(max, d[i]);
+    eq(max, 255, id + ' 가운데 알파');
+  }
+});
