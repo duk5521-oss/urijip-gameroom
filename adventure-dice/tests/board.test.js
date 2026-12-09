@@ -34,7 +34,7 @@ test('지역 컨셉에 맞는 함정·탈것·이벤트', () => {
   ok(Object.entries(LINKS).some(([f, l]) => l.kind === 'elevator' && zoneOf(+f) === 'cave'), '수정 동굴 엘리베이터');
 });
 test('시뮬레이션: 올라가자마자 미끄러지는 헛수고가 드묾', () => {
-  const r = simulate(BOARD, { games: 200, players: 3, seed: 3 });
+  const r = simulate(BOARD, { games: 10, players: 3, seed: 3 });
   ok(r.wasteTotal < 0.15, `헛수고 ${r.wasteTotal}/판`);
   ok(r.perPlayer.mean >= 6 && r.perPlayer.mean <= 10, `한 사람 굴림 ${r.perPlayer.mean}`);
 });

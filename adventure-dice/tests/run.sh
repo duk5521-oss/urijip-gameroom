@@ -5,7 +5,7 @@ set -u
 Q=""; [ $# -ge 1 ] && Q="&t=$1"
 URL="http://localhost:8765/adventure-dice/test.html?v=$RANDOM$Q"
 PROF="${TMPDIR:-/tmp}/ad-edge-$$-$RANDOM"; trap 'rm -rf "$PROF"' EXIT
-OUT=$("/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --disable-gpu --no-first-run --user-data-dir="$PROF" --autoplay-policy=no-user-gesture-required --virtual-time-budget=${VTB:-120000} --dump-dom "$URL" 2>/dev/null)
+OUT=$("/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --mute-audio --disable-gpu --no-first-run --user-data-dir="$PROF" --autoplay-policy=no-user-gesture-required --virtual-time-budget=${VTB:-120000} --dump-dom "$URL" 2>/dev/null)
 R=$(printf '%s' "$OUT" | grep -o 'RESULT {.*}' | head -1)
 [ -z "$R" ] && { echo "NO RESULT (테스트가 끝나지 않음)"; printf '%s' "$OUT" | grep -o '<li class="f">[^<]*' | head; exit 1; }
 printf '%s' "$OUT" | grep -o '<li class="f">[^<]*' | sed 's/<li class="f">//' | head -40
