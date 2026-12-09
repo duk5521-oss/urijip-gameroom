@@ -357,7 +357,7 @@ export function drawWorld(ctx, s, v, images, now) {
   for (const [, draw] of list) draw();
   // 배경 생명·흙먼지(물빛·어둠 아래)
   const cam = { ox, oy, Z, w: v.w, h: v.h };
-  if (v.fx && v.fx.draw) v.fx.draw(ctx, cam, 'under');
+  fxDraw(ctx, v, cam, 'under');
 
   // 3) 물속은 파랗게 일렁이고(빛 줄기가 천천히 흐른다), 깜깜한 곳은 로봇 둘레만 보인다
   if (water) {
@@ -391,5 +391,11 @@ export function drawWorld(ctx, s, v, images, now) {
     if (it.type === 'creature' && s.found.has(it.id) && inView(it.x, it.y)) creature(ctx, sx(it.x), sy(it.y), Z, now);
   }
   // 빛나는 연출(빛줄기·불꽃·빛 기둥·글자)은 어둠 위에
-  if (v.fx && v.fx.draw) v.fx.draw(ctx, cam, 'over');
+  fxDraw(ctx, v, cam, 'over');
+}
+
+// 연출 그리기가 실패해도 지도는 계속 그린다
+function fxDraw(ctx, v, cam, layer) {
+  if (!v.fx || !v.fx.draw) return;
+  try { v.fx.draw(ctx, cam, layer); } catch (err) { console.error(err); }
 }

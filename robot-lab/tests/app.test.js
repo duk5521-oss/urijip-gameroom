@@ -329,3 +329,15 @@ test('탐험 연출: 이벤트를 받으면 fx가 알갱이를 내고 1.5초 뒤
   eq(W.fx.count(), 0, '1.5초 뒤에도 남음');
   eq(W.fx.pose().rot, 0, '공중제비가 안 끝남');
 });
+
+test('탐험: 연출이 오류를 내도 화면은 계속 돌고 complete는 앱에 전해진다', async () => {
+  const w = await openWorld('town', 'core,wheel,claw,lamp');
+  const W = w.__rl.world, s = W.state;
+  const boom = () => { throw new Error('연출 고장(일부러)'); };
+  W.fx.spawn = boom; W.fx.update = boom; W.fx.draw = boom; W.fx.pose = boom;
+  const t0 = s.t;
+  W.fire([{ type: 'land' }, { type: 'complete' }]);
+  await sleep(250);
+  ok(s.t > t0 + 0.05, `프레임이 멈춤 ${t0} → ${s.t}`);
+  eq(w.__rl.completes, ['town']);
+});

@@ -134,10 +134,12 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       lines(o.x + d[0] * 0.45, o.y + d[1] * 0.3, 6, { c: [C.white, C.yellow], z: 0.4, spd: [1.5, 3], up: [-1, 2], life: [0.15, 0.3] });
       ring(o.x + d[0] * 0.45, o.y + d[1] * 0.3, { r0: 0.1, r1: 0.6, dur: 0.3, c: C.white, glow: true, w: 0.05, z: 0.4 });
       poseSet('nudge', { dur: 0.25, dx: -d[0], dy: -d[1] });
+      shake(2, 120);
     },
     bounceBack(o) {
       ring(o.x, o.y + 0.25, { r1: 0.9, dur: 0.4 });
       dots(o.x, o.y + 0.25, 6, { spd: [0.8, 1.6], grow: 1.8, drag: 2 });
+      shake(2, 150);
     },
     noDrop(o) {
       dots(o.x, o.y + 0.25, 4, { spd: [0.3, 0.8], grow: 1.5, r: 0.08, life: [0.3, 0.4] });
@@ -453,22 +455,29 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     const { Z, ox, oy, w, h } = cam;
     const sx = x => x * Z + ox, sy = y => y * Z + oy;
     ctx.save();
-    if (layer === 'under') {
-      if (region && region.medium === 'water') snow(ctx, cam);
-      for (const c of critters) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h);
-      for (const p of parts) if (!p.over && p.t >= 0) drawPart(ctx, p, sx, sy, Z, cam);
-    } else {
-      for (const p of parts) if (p.over && !p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, cam);
-      ctx.globalCompositeOperation = 'lighter';   // 빛은 더해서 어두운 화면에서 환하게
-      for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, cam);
-      ctx.globalCompositeOperation = 'source-over';
-      for (const f of flashes) {
-        ctx.globalAlpha = f.a * (1 - f.t / f.dur);
-        ctx.fillStyle = `rgb(${f.c})`;
-        ctx.fillRect(0, 0, w, h);
+    try {
+      if (layer === 'under') {
+        if (region && region.medium === 'water') snow(ctx, cam);
+        for (const c of critters) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h);
+        for (const p of parts) if (!p.over && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
+      } else {
+        for (const p of parts) if (p.over && !p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
+        // 빛 알갱이 밑에 어두운 테두리를 먼저 깐다: 밝은 바닥(주방 타일·얼음·잔디)에서도 반짝이가 보이게
+        for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, true);
+        ctx.globalCompositeOperation = 'lighter';   // 빛은 더해서 어두운 화면에서 환하게
+        for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
+        ctx.globalCompositeOperation = 'source-over';
+        for (const f of flashes) {
+          ctx.globalAlpha = f.a * (1 - f.t / f.dur);
+          ctx.fillStyle = `rgb(${f.c})`;
+          ctx.fillRect(0, 0, w, h);
+        }
       }
+    } finally {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // 물속에 떠다니는 작은 알갱이(화면 기준, 시간으로만 움직인다)
@@ -496,56 +505,63 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
   };
 }
 
-// 연출 종류 이름(테스트용)
-export const KINDS = createFx().kinds();
+// 연출 종류 이름(테스트용. createFx의 RECIPES와 같아야 한다 — fx.test.js가 확인)
+export const KINDS = ['takeoff', 'land', 'jump', 'rocket', 'dive', 'dash', 'blocked', 'bounceBack', 'noDrop', 'link', 'grab', 'drop', 'bat',
+  'deliver', 'found', 'box', 'lamp', 'funny', 'plated', 'pan', 'tooHeavy', 'push', 'dig', 'goal', 'complete', 'tool', 'open', 'firework',
+  'toy', 'fun', 'sandJet', 'sandShed', 'burble'];
 
-// ── 알갱이 하나 그리기 ──
-function drawPart(ctx, p, sx, sy, Z, cam) {
+const SHADE = 'rgb(25,15,5)';   // 빛 알갱이 밑 테두리 색
+
+// ── 알갱이 하나 그리기 ── sh: 밑 테두리 단계(어두운 색, 조금 크게, 빔·글자·기둥은 건너뜀)
+function drawPart(ctx, p, sx, sy, Z, sh) {
   const f = Math.min(1, p.t / p.dur);
-  const x = sx(p.x), y = sy(p.y) - (p.z || 0) * Z;
+  const ex = sh ? Math.max(1.5, Z * 0.022) : 0, am = sh ? 0.55 : 1, col = sh ? SHADE : p.fs;
+  const x = sx(p.x), y = sy(p.y) - (p.z || 0) * Z + ex * 0.5;
   switch (p.k) {
     case 'dot': {
       const r = Z * p.r * (1 + (p.grow - 1) * f);
       if (r <= 0.2) return;
-      ctx.globalAlpha = p.a * (p.glow || p.grow === 1 ? (f < 0.6 ? 1 : (1 - f) / 0.4) : 1 - f);   // 흙먼지(커지는 것)는 처음부터 옅어진다
-      ctx.fillStyle = p.fs;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = am * p.a * (p.glow || p.grow === 1 ? (f < 0.6 ? 1 : (1 - f) / 0.4) : 1 - f);   // 흙먼지(커지는 것)는 처음부터 옅어진다
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(x, y, r + ex, 0, TAU); ctx.fill();
       break;
     }
     case 'chip': {   // 돌·얼음 조각, 꽃가루, 잎: 빙글빙글 도는 네모
-      ctx.globalAlpha = p.a * (f < 0.7 ? 1 : (1 - f) / 0.3);
-      ctx.fillStyle = p.fs;
+      ctx.globalAlpha = am * p.a * (f < 0.7 ? 1 : (1 - f) / 0.3);
+      ctx.fillStyle = col;
       const s = Z * p.r;
       ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.rot * 1.7) * 0.6 + 0.4 || 0.1);
-      ctx.fillRect(-s, -s * 0.6, s * 2, s * 1.2);
+      ctx.fillRect(-s - ex, -s * 0.6 - ex, s * 2 + ex * 2, s * 1.2 + ex * 2);
       ctx.restore();
       break;
     }
     case 'bubble': {
-      ctx.globalAlpha = p.a * (f < 0.8 ? 1 : (1 - f) / 0.2);
+      ctx.globalAlpha = am * p.a * (f < 0.8 ? 1 : (1 - f) / 0.2);
       const r = Z * p.r * (1 + f * 0.5), wx = x + Math.sin(p.t * 9 + p.rot) * Z * 0.04;
-      ctx.strokeStyle = p.fs; ctx.lineWidth = Math.max(1.5, r * 0.3);
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, r * 0.3) + ex * 2;
       ctx.beginPath(); ctx.arc(wx, y, r, 0, TAU); ctx.stroke();
+      if (sh) break;
       ctx.fillStyle = 'rgb(255,255,255)';
       ctx.beginPath(); ctx.arc(wx - r * 0.35, y - r * 0.35, r * 0.28, 0, TAU); ctx.fill();
       break;
     }
     case 'line': {   // 불꽃·속도선: 지나온 쪽으로 꼬리
-      ctx.globalAlpha = p.a * (f < 0.5 ? 1 : (1 - f) / 0.5);
+      ctx.globalAlpha = am * p.a * (f < 0.5 ? 1 : (1 - f) / 0.5);
       const k = p.tail || 0.06, tx = x - (p.vx || 0) * Z * k, ty = y - ((p.vy || 0) - (p.vz || 0)) * Z * k;
-      ctx.strokeStyle = p.fs; ctx.lineWidth = Math.max(2, Z * p.r); ctx.lineCap = 'round';
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, Z * p.r) + ex * 2; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
-      if (p.head) { ctx.fillStyle = 'rgb(255,255,255)'; ctx.beginPath(); ctx.arc(x, y, Z * p.r * 0.8, 0, TAU); ctx.fill(); }   // 불꽃 머리
+      if (p.head && !sh) { ctx.fillStyle = 'rgb(255,255,255)'; ctx.beginPath(); ctx.arc(x, y, Z * p.r * 0.8, 0, TAU); ctx.fill(); }   // 불꽃 머리
       break;
     }
     case 'ring': {
-      ctx.globalAlpha = p.a * (1 - f);
+      ctx.globalAlpha = am * p.a * (1 - f);
       const e = 1 - (1 - f) * (1 - f), r = Z * (p.r0 + (p.r1 - p.r0) * e);
-      ctx.strokeStyle = p.fs; ctx.lineWidth = Math.max(2, Z * p.w * (1 - f * 0.7));
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, Z * p.w * (1 - f * 0.7)) + ex * 2;
       ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.4, 0, 0, TAU); ctx.stroke();
       break;
     }
     case 'beam': {   // 빛줄기·물줄기: 굵은 바깥 빛 + 하얀 심, 끝이 번쩍
+      if (sh) break;
       const a = f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85;
       const x1 = sx(p.x1), y1 = sy(p.y1) - Z * 0.35, x2 = sx(p.x2), y2 = sy(p.y2) - Z * 0.3;
       const wob = 1 + Math.sin(p.t * 60) * 0.15;
@@ -566,6 +582,7 @@ function drawPart(ctx, p, sx, sy, Z, cam) {
       break;
     }
     case 'shot': {   // 작은 로켓: 끝 점까지 포물선으로 날아간다
+      if (sh) break;
       const xx = sx(p.x1 + (p.x2 - p.x1) * f), yy = sy(p.y1 + (p.y2 - p.y1) * f) - Z * (0.35 + Math.sin(f * Math.PI) * 0.4);
       ctx.globalAlpha = 1;
       ctx.fillStyle = 'rgb(255,176,46)'; ctx.beginPath(); ctx.arc(xx, yy, Z * 0.12, 0, TAU); ctx.fill();
@@ -573,6 +590,7 @@ function drawPart(ctx, p, sx, sy, Z, cam) {
       break;
     }
     case 'emoji': {   // 그림 글자가 솟아오르며 사라진다
+      if (sh) break;
       ctx.globalAlpha = f < 0.7 ? 1 : (1 - f) / 0.3;
       const s = Z * p.size * (f < 0.15 ? 0.5 + f / 0.3 : 1);
       ctx.font = `${Math.round(s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -581,6 +599,7 @@ function drawPart(ctx, p, sx, sy, Z, cam) {
       break;
     }
     case 'pillar': {   // 상자 빛 기둥: 땅에서 화면 위까지
+      if (sh) break;
       const a = p.a * (f < 0.15 ? f / 0.15 : f > 0.6 ? (1 - f) / 0.4 : 1);
       const wd = Z * p.w * (f < 0.15 ? f / 0.15 : 1 - f * 0.4);
       const g = ctx.createLinearGradient(x - wd, 0, x + wd, 0);
@@ -780,79 +799,126 @@ const BACK = {
   town: ['#16233a', '#2c4060', '#5c9a48', '#477a38'],
 };
 
-// canvas 크기를 부모에 맞추고 5초 장면을 보여 준 뒤 resolve. opts: nextFrame(cb)(테스트), rand, reduced
+// 웃긴 장면을 canvas에 5초 보여 주고 resolve한다. 절대 reject하거나 바로 throw하지 않는다(그림이 실패해도 resolve).
+// opts: signal(AbortSignal: abort하면 바로 멈추고 resolve — Task 12는 화면을 떠날 때 abort한다),
+//       nextFrame(cb)(테스트), rand, reduced(없으면 기기 설정)
+// canvas 크기는 매 프레임 부모 크기에 맞춘다. 부모 크기가 0이면 그리지 않고 시간만 흘려 제때 끝낸다.
+// 화면이 멈춰도(백그라운드, nextFrame이 안 불림) 6.5초 뒤에는 끝난다.
 export function playFunny(canvas, kind, robot, images, opts = {}) {
+  return new Promise(resolve => {
+    let done = false, timer = null;
+    const signal = opts.signal;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      if (signal && signal.removeEventListener) signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    try {
+      if (signal && signal.aborted) { finish(); return; }
+      if (signal && signal.addEventListener) signal.addEventListener('abort', finish);
+      timer = setTimeout(finish, (SCENE + 1.5) * 1000);
+      const run = funnyScene(canvas, kind, robot, images, opts);
+      const nextFrame = opts.nextFrame || (cb => requestAnimationFrame(cb));
+      const frame = ts => {
+        if (done) return;
+        let end = true;
+        try { end = run(ts); } catch (err) { console.error(err); }
+        if (end) finish(); else nextFrame(frame);
+      };
+      nextFrame(frame);
+    } catch (err) { console.error(err); finish(); }
+  });
+}
+
+// 장면 하나: 매 프레임 부르는 함수를 돌려준다(끝나면 true)
+function funnyScene(canvas, kind, robot, images, opts) {
   const [place, what] = String(kind).split('.');
   const ctx = canvas.getContext('2d');
-  const box = canvas.parentElement || canvas;
-  const w = box.clientWidth || canvas.clientWidth || 800, h = box.clientHeight || canvas.clientHeight || 600;
-  const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const rand = opts.rand || Math.random;
   const reduced = opts.reduced ?? reducedMotion();
-  const fx = createFx({ rand: opts.rand || Math.random, reduced });
+  const calm = reduced ? 0.2 : 1;                 // 동작 줄이기: 흔들림을 줄인다
+  const fx = createFx({ rand, reduced });
   if (place === 'sea') fx.setRegion({ medium: 'water' });
-  const nextFrame = opts.nextFrame || (cb => requestAnimationFrame(cb));
-  const Z = Math.min(w, h) / 5;
-  const scale = Z * 0.9;
-  const bounds = robotBounds(layoutRobot(robot));
-  const tall = bounds.h * scale;                 // 로봇 키(px)
+  const unit = robotBounds(layoutRobot(robot)).h; // 로봇 키(몸통 폭 = 1)
   const powder = place === 'kitchen' ? C.flour : C.sand;
   const SURF = 6;                                 // 프로펠러 장면: 물 위까지 높이(칸)
-  let t = 0, last = 0, done = false, bz = 0, camZ = 0, splash1 = false, splash2 = false, landed = false, popped = false, sink = 0, pile = 0;
+  let w = 0, h = 0, Z = 1, scale = 1, tall = 1;
+  let t = 0, last = 0, bz = 0, camZ = 0, splash1 = false, splash2 = false, landed = false, popped = false, sink = 0, pile = 0;
+  const acc = {};
+  // 1초에 rate개씩(프레임 빠르기와 상관없이)
+  const every = (key, rate, dt) => { acc[key] = (acc[key] || 0) + rate * dt; const n = Math.floor(acc[key]); acc[key] -= n; return n; };
 
-  return new Promise(resolve => {
-    const finish = () => { if (!done) { done = true; resolve(); } };
-    // 혹시 화면이 멈춰도(백그라운드) 끝은 난다
-    if (!opts.nextFrame) setTimeout(finish, (SCENE + 1.5) * 1000);
+  // canvas를 부모 크기에 맞춘다. 크기가 0이면 false
+  function fit() {
+    const box = canvas.parentElement || canvas;
+    const cw = box.clientWidth, ch = box.clientHeight;
+    if (!cw || !ch) return false;
+    if (cw !== w || ch !== h) {
+      w = cw; h = ch;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      Z = Math.min(w, h) / 5; scale = Z * 0.9; tall = unit * scale;
+    }
+    return true;
+  }
 
-    function frame(ts) {
-      if (done) return;
-      const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
-      last = ts; t += dt;
-      let rot = 0, jx = 0, show = true;
-      if (place === 'sea' && what === 'wheel') {
-        // 바퀴가 헛돌며 거품만 뽀글뽀글, 모래 속으로 조금씩 가라앉는다
-        bz = Math.max(0, 0.3 - t * 1.2);
-        if (t > 0.25 && !landed) { landed = true; fx.spawn('land', { x: 0, y: -0.25 }); }
-        if (t > 0.5 && t < 4) {
-          sink = Math.min(0.3, (t - 0.5) * 0.09);
-          rot = Math.sin(t * 40) * 0.05; jx = Math.sin(t * 31) * 0.03;
-          if (Math.random() < 0.5) fx.spawn('burble', { x: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.2), y: 0 });
-          if (Math.random() < 0.3) fx.spawn('sandShed', { x: 0, y: 0, z: 0.1, c: C.sand });
-          if (Math.random() < 0.25) fx.spawn('push', { x: (Math.random() - 0.5), y: -0.2 });
-        } else if (t >= 4) rot = 0.12;
-        if (t > 2.4 && !popped) { popped = true; fx.spawn('bat', { x: 0, y: -1 }); fx.spawn('open', { x: 0, y: -1.2, tile: 'x' }); }
-      } else if (place === 'sea') {
-        // 프로펠러가 돌자 바다 위로 솟구쳐 퐁! 하늘까지 갔다가 풍덩
-        if (t < 0.8) { rot = Math.sin(t * 30) * 0.04; fx.spawn('burble', { x: 0, y: 0, z: tall / Z }); }
-        else if (t < 2.6) { const k = t - 0.8; bz = 0.5 * 3.7 * k * k; rot = Math.sin(t * 25) * 0.05; fx.spawn('burble', { x: 0, y: 0, z: bz }); fx.spawn('burble', { x: 0, y: 0, z: bz + tall / Z }); }
-        else {
-          const k = t - 2.6; bz = SURF + 6 * k - 3.75 * k * k;
-          rot = k * 6;
-          if (!splash1) { splash1 = true; splash(-SURF); fx.flash('255,255,255', 180, 0.4); fx.shake(6, 250); }
-          if (bz < SURF) { show = false; if (!splash2) { splash2 = true; splash(-SURF); } }
-        }
-        camZ += (Math.min(bz, SURF + 1.5) - camZ) * Math.min(1, dt * 6);
+  return function frame(ts) {
+    const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
+    last = ts; t += dt;
+    const shown = fit();
+    const th = tall / Z;   // 로봇 키(칸)
+    let rot = 0, jx = 0, show = true;
+    if (place === 'sea' && what === 'wheel') {
+      // 바퀴가 헛돌며 거품만 뽀글뽀글, 모래 속으로 조금씩 가라앉는다
+      bz = Math.max(0, 0.3 - t * 1.2);
+      if (t > 0.25 && !landed) { landed = true; fx.spawn('land', { x: 0, y: -0.25 }); }
+      if (t > 0.5 && t < 4) {
+        sink = Math.min(0.3, (t - 0.5) * 0.09);
+        rot = Math.sin(t * 40) * 0.05 * calm; jx = Math.sin(t * 31) * 0.03 * calm;
+        for (let i = every('b', 30, dt); i > 0; i--) fx.spawn('burble', { x: (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 0.2), y: 0 });
+        for (let i = every('s', 18, dt); i > 0; i--) fx.spawn('sandShed', { x: 0, y: 0, z: 0.1, c: C.sand });
+        for (let i = every('p', 15, dt); i > 0; i--) fx.spawn('push', { x: rand() - 0.5, y: -0.2 });
+      } else if (t >= 4) rot = 0.12;
+      if (t > 2.4 && !popped) { popped = true; fx.spawn('bat', { x: 0, y: -1 }); fx.spawn('open', { x: 0, y: -1.2, tile: 'x' }); }
+    } else if (place === 'sea') {
+      // 프로펠러가 돌자 바다 위로 솟구쳐 퐁! 하늘까지 갔다가 풍덩
+      if (t < 0.8) { rot = Math.sin(t * 30) * 0.04 * calm; for (let i = every('b', 40, dt); i > 0; i--) fx.spawn('burble', { x: 0, y: 0, z: th }); }
+      else if (t < 2.6) {
+        const k = t - 0.8; bz = 0.5 * 3.7 * k * k; rot = Math.sin(t * 25) * 0.05 * calm;
+        for (let i = every('b', 120, dt); i > 0; i--) fx.spawn('burble', { x: 0, y: 0, z: bz + rand() * th });
       } else {
-        // 땅 위 스크루: 쿵 착지하자 모래(밀가루)가 분수처럼 솟고, 뿅 튀어나와 털어 낸다
-        if (t < 0.6) bz = 4 * (1 - (t / 0.6) ** 2);
-        else if (!landed) { landed = true; bz = 0; fx.spawn('land', { x: 0, y: -0.25 }); fx.shake(7, 260); }
-        if (t >= 0.6 && t < 2.6) {
-          sink = Math.min(0.45, (t - 0.6) * 0.3);
-          rot = Math.sin(t * 45) * 0.06;
-          fountain(t < 1 ? 2 : 4);
-        } else if (t >= 2.6 && t < 3.3) {
-          const k = (t - 2.6) / 0.7; bz = Math.sin(k * Math.PI) * 1.3; sink = 0.45 * (1 - k); pile = 1;
-          if (!popped) { popped = true; fx.spawn('dig', { x: 0, y: 0 }); }
-        } else if (t >= 3.3) {
-          bz = 0; sink = 0;
-          if (t < 4.2) { rot = Math.sin(t * 35) * 0.16; pile = Math.max(0, 1 - (t - 3.3) / 0.9); if (Math.random() < 0.7) shed(); }
-          else pile = 0;
-        }
+        const k = t - 2.6; bz = SURF + 6 * k - 3.75 * k * k;
+        rot = reduced ? 0 : k * 6;   // 하늘에서 데굴데굴(동작 줄이기면 안 돈다)
+        if (!splash1) { splash1 = true; splash(-SURF); fx.flash('255,255,255', 180, 0.4); fx.shake(6, 250); }
+        if (bz < SURF) { show = false; if (!splash2) { splash2 = true; splash(-SURF); } }
       }
-      fx.update(dt);
-      // 그리기
+      const target = Math.min(bz, SURF + 1.5);
+      // 카메라: 로봇을 부드럽게 따라간다. 동작 줄이기면 바다 속·바다 위 두 장면으로 끊어 보여 준다
+      camZ = reduced ? (bz < SURF - 2 ? 0 : SURF + 1.5) : camZ + (target - camZ) * Math.min(1, dt * 6);
+    } else {
+      // 땅 위 스크루: 쿵 착지하자 모래(밀가루)가 분수처럼 솟고, 뿅 튀어나와 털어 낸다
+      if (t < 0.6) bz = 4 * (1 - (t / 0.6) ** 2);
+      else if (!landed) { landed = true; bz = 0; fx.spawn('land', { x: 0, y: -0.25 }); fx.shake(7, 260); }
+      if (t >= 0.6 && t < 2.6) {
+        sink = Math.min(0.45, (t - 0.6) * 0.3);
+        rot = Math.sin(t * 45) * 0.06 * calm;
+        for (let i = every('j', t < 1 ? 120 : 240, dt); i > 0; i--) fx.spawn('sandJet', { x: (rand() - 0.5) * 0.5, y: 0, c: powder });
+      } else if (t >= 2.6 && t < 3.3) {
+        const k = (t - 2.6) / 0.7; bz = Math.sin(k * Math.PI) * 1.3; sink = 0.45 * (1 - k); pile = 1;
+        if (!popped) { popped = true; fx.spawn('dig', { x: 0, y: 0 }); }
+      } else if (t >= 3.3) {
+        bz = 0; sink = 0;
+        if (t < 4.2) {
+          rot = Math.sin(t * 35) * 0.16 * calm; pile = Math.max(0, 1 - (t - 3.3) / 0.9);
+          for (let i = every('s', 40, dt); i > 0; i--) fx.spawn('sandShed', { x: 0, y: 0, z: th * 0.9, c: powder });   // 몸을 털 때 옆으로 튀는 모래
+        } else pile = 0;
+      }
+    }
+    fx.update(dt);
+    if (shown) {
       const off = fx.offset(), oy = h * 0.7 + camZ * Z * 0.85;
       const cam = { ox: w / 2 + off.x, oy: oy + off.y, Z, w, h };
       scene(cam);
@@ -863,80 +929,69 @@ export function playFunny(canvas, kind, robot, images, opts = {}) {
         ctx.fillRect(0, Math.max(0, cam.oy - SURF * Z), w, h);
       }
       fx.draw(ctx, cam, 'over');
-      if (t >= SCENE) { finish(); return; }
-      nextFrame(frame);
     }
+    return t >= SCENE;
+  };
 
-    // 모래 분수
-    function fountain(n) {
-      for (let i = 0; i < n; i++) {
-        fx.spawn('sandJet', { x: (Math.random() - 0.5) * 0.5, y: 0, c: powder });
-      }
-    }
-    // 로봇이 몸을 털 때 옆으로 튀는 모래
-    function shed() { fx.spawn('sandShed', { x: 0, y: 0, z: tall / Z * 0.9, c: powder }); }
-    function splash(y) {
-      fx.spawn('toy', { x: 0, y, kind: 'fountain' });
-      fx.spawn('toy', { x: 0, y, kind: 'geyser' });
-    }
+  function splash(y) {
+    fx.spawn('toy', { x: 0, y, kind: 'fountain' });
+    fx.spawn('toy', { x: 0, y, kind: 'geyser' });
+  }
 
-    function scene(cam) {
-      const [top, bottom, ground, dark] = BACK[place] || BACK.mars;
-      const gy = cam.oy;   // 땅(y=0) 화면 높이
-      const g = ctx.createLinearGradient(0, 0, 0, gy);
-      g.addColorStop(0, top); g.addColorStop(1, bottom);
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, Math.max(0, gy));
-      if (place === 'sea' && what === 'propeller') {   // 물 위 하늘과 물결
-        const sy = gy - SURF * cam.Z;
-        if (sy > 0) {
-          const k = ctx.createLinearGradient(0, 0, 0, sy);
-          k.addColorStop(0, '#2b5f9e'); k.addColorStop(1, '#8cc4f0');
-          ctx.fillStyle = k; ctx.fillRect(0, 0, w, sy);
-          ctx.strokeStyle = '#d8f2ff'; ctx.lineWidth = Math.max(3, cam.Z * 0.05);
-          ctx.beginPath();
-          for (let x = 0; x <= w; x += 12) ctx.lineTo(x, sy + Math.sin(x * 0.03 + t * 3) * cam.Z * 0.06);
-          ctx.stroke();
-        }
-      }
-      if (place === 'sea') {   // 물빛 일렁임
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < 4; i++) {
-          const x = ((i * 0.31 + t * 0.05) % 1) * w * 1.4 - w * 0.2;
-          ctx.fillStyle = 'rgba(120,200,255,0.05)';
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + w * 0.12, 0); ctx.lineTo(x - w * 0.1, gy); ctx.lineTo(x - w * 0.18, gy); ctx.fill();
-        }
-        ctx.globalCompositeOperation = 'source-over';
-      }
-      ctx.fillStyle = ground; ctx.fillRect(0, gy, w, h - gy);
-      ctx.fillStyle = dark;
-      if (place === 'kitchen') {
-        for (let x = 0; x < w; x += cam.Z * 0.8) for (let y = gy; y < h; y += cam.Z * 0.8) if ((Math.floor(x / (cam.Z * 0.8)) + Math.floor((y - gy) / (cam.Z * 0.8))) % 2) ctx.fillRect(x, y, cam.Z * 0.8, cam.Z * 0.8);
-      } else {
-        for (let i = 0; i < 40; i++) ctx.fillRect((Math.sin(i * 12.9) * 0.5 + 0.5) * w, gy + (Math.sin(i * 7.7) * 0.5 + 0.5) * (h - gy), 4 + (i % 3) * 3, 3 + (i % 2) * 2);
+  function scene(cam) {
+    const [top, bottom, ground, dark] = BACK[place] || BACK.mars;
+    const gy = cam.oy;   // 땅(y=0) 화면 높이
+    const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, gy));
+    g.addColorStop(0, top); g.addColorStop(1, bottom);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, Math.max(0, gy));
+    if (place === 'sea' && what === 'propeller') {   // 물 위 하늘과 물결
+      const sy = gy - SURF * cam.Z;
+      if (sy > 0) {
+        const k = ctx.createLinearGradient(0, 0, 0, sy);
+        k.addColorStop(0, '#2b5f9e'); k.addColorStop(1, '#8cc4f0');
+        ctx.fillStyle = k; ctx.fillRect(0, 0, w, sy);
+        ctx.strokeStyle = '#d8f2ff'; ctx.lineWidth = Math.max(3, cam.Z * 0.05);
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 12) ctx.lineTo(x, sy + Math.sin(x * 0.03 + t * 3) * cam.Z * 0.06);
+        ctx.stroke();
       }
     }
-
-    function bot(cam, rot, jx) {
-      const x = cam.ox + jx * cam.Z, foot = cam.oy - bz * cam.Z + sink * tall * 0.5;
-      // 그림자
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      const k = Math.max(0.3, 1 - bz * 0.12);
-      ctx.beginPath(); ctx.ellipse(cam.ox, cam.oy, scale * 0.45 * k, scale * 0.15 * k, 0, 0, TAU); ctx.fill();
-      ctx.save();
-      ctx.beginPath(); ctx.rect(0, 0, w, cam.oy + (sink > 0 ? 0 : h)); ctx.clip();   // 모래에 묻힌 아래쪽은 안 보이게
-      ctx.translate(x, foot - tall / 2); ctx.rotate(rot); ctx.translate(0, tall / 2);
-      drawRobot(ctx, robot, 0, 0, scale, images, {});
-      if (pile > 0) {   // 머리 위 모래 더미
-        ctx.fillStyle = `rgb(${powder})`;
-        ctx.beginPath(); ctx.ellipse(0, -tall * 0.98, scale * 0.42 * pile, scale * 0.2 * pile, 0, Math.PI, 0); ctx.fill();
+    if (place === 'sea') {   // 물빛 일렁임
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(120,200,255,0.05)';
+      for (let i = 0; i < 4; i++) {
+        const x = ((i * 0.31 + t * 0.05) % 1) * w * 1.4 - w * 0.2;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + w * 0.12, 0); ctx.lineTo(x - w * 0.1, gy); ctx.lineTo(x - w * 0.18, gy); ctx.fill();
       }
-      ctx.restore();
-      if (sink > 0) {   // 파묻힌 자리 둘레 모래 둔덕
-        ctx.fillStyle = `rgb(${powder})`;
-        ctx.beginPath(); ctx.ellipse(cam.ox, cam.oy, scale * 0.62, scale * 0.14, 0, 0, TAU); ctx.fill();
-      }
+      ctx.globalCompositeOperation = 'source-over';
     }
+    ctx.fillStyle = ground; ctx.fillRect(0, gy, w, h - gy);
+    ctx.fillStyle = dark;
+    if (place === 'kitchen') {
+      const c = cam.Z * 0.8;
+      for (let x = 0; x < w; x += c) for (let y = gy; y < h; y += c) if ((Math.floor(x / c) + Math.floor((y - gy) / c)) % 2) ctx.fillRect(x, y, c, c);
+    } else {
+      for (let i = 0; i < 40; i++) ctx.fillRect((Math.sin(i * 12.9) * 0.5 + 0.5) * w, gy + (Math.sin(i * 7.7) * 0.5 + 0.5) * (h - gy), 4 + (i % 3) * 3, 3 + (i % 2) * 2);
+    }
+  }
 
-    nextFrame(frame);
-  });
+  function bot(cam, rot, jx) {
+    const x = cam.ox + jx * cam.Z, foot = cam.oy - bz * cam.Z + sink * tall * 0.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';   // 그림자
+    const k = Math.max(0.3, 1 - bz * 0.12);
+    ctx.beginPath(); ctx.ellipse(cam.ox, cam.oy, scale * 0.45 * k, scale * 0.15 * k, 0, 0, TAU); ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, w, cam.oy + (sink > 0 ? 0 : h)); ctx.clip();   // 모래에 묻힌 아래쪽은 안 보이게
+    ctx.translate(x, foot - tall / 2); ctx.rotate(rot); ctx.translate(0, tall / 2);
+    drawRobot(ctx, robot, 0, 0, scale, images, {});
+    if (pile > 0) {   // 머리 위 모래 더미
+      ctx.fillStyle = `rgb(${powder})`;
+      ctx.beginPath(); ctx.ellipse(0, -tall * 0.98, scale * 0.42 * pile, scale * 0.2 * pile, 0, Math.PI, 0); ctx.fill();
+    }
+    ctx.restore();
+    if (sink > 0) {   // 파묻힌 자리 둘레 모래 둔덕
+      ctx.fillStyle = `rgb(${powder})`;
+      ctx.beginPath(); ctx.ellipse(cam.ox, cam.oy, scale * 0.62, scale * 0.14, 0, 0, TAU); ctx.fill();
+    }
+  }
 }

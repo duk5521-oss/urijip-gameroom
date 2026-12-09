@@ -177,3 +177,66 @@ test('웃긴 장면 4가지: 4~6초 안에 끝나고 resolve한다', async () =>
     wrap.remove();
   }
 });
+
+test('KINDS 목록은 연출 목록과 같다, 막힘·되튐은 살짝 흔든다', () => {
+  eq([...KINDS].sort(), fresh().kinds().sort());
+  for (const k of ['blocked', 'bounceBack']) {
+    const fx = fresh();
+    fx.spawn(k, { x: 1, y: 1, dir: [1, 0] });
+    fx.update(0.016);
+    ok(Math.abs(fx.offset().x) + Math.abs(fx.offset().y) > 0, `${k}: 안 흔들림`);
+  }
+});
+
+const sceneBot = { body: 'core', move: 'wheel', left: null, right: null };
+function fakeFrames() {
+  const f = { n: 0, now: 0 };
+  f.next = cb => setTimeout(() => { f.n++; cb(f.now += 50); }, 0);
+  return f;
+}
+
+test('웃긴 장면: canvas·로봇이 없어도 throw 없이 resolve한다', async () => {
+  let thrown = null, p;
+  try { p = playFunny(null, 'sea.wheel', sceneBot, new Map(), { nextFrame: fakeFrames().next }); } catch (e) { thrown = e; }
+  eq(thrown, null, '바로 throw함');
+  ok(p instanceof Promise, 'Promise가 아님');
+  await p;
+  const cv = document.createElement('canvas');
+  await playFunny(cv, 'mars.screw', null, new Map(), { nextFrame: fakeFrames().next });
+});
+
+test('웃긴 장면: abort하면 바로 끝나고 더 그리지 않는다', async () => {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:-2000px;top:0;width:400px;height:300px';
+  const cv = document.createElement('canvas');
+  wrap.append(cv); document.body.append(wrap);
+  const ac = new AbortController(), f = fakeFrames();
+  const next = cb => f.next(ts => { if (f.n === 20) ac.abort(); cb(ts); });
+  await playFunny(cv, 'sea.propeller', sceneBot, new Map(), { nextFrame: next, signal: ac.signal });
+  const at = f.n;
+  ok(at <= 21, `abort 뒤에도 ${at}프레임`);
+  await new Promise(r => setTimeout(r, 60));
+  eq(f.n, at, 'abort 뒤에도 그림');
+  // 이미 abort된 signal이면 바로 끝난다
+  const g = fakeFrames();
+  await playFunny(cv, 'sea.wheel', sceneBot, new Map(), { nextFrame: g.next, signal: AbortSignal.abort() });
+  eq(g.n, 0);
+  wrap.remove();
+});
+
+test('웃긴 장면: 부모 크기가 0이면 늘려 그리지 않고 제때 끝난다, 크기가 바뀌면 다시 맞춘다', async () => {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:-2000px;top:0;width:0;height:0';
+  const cv = document.createElement('canvas');
+  wrap.append(cv); document.body.append(wrap);
+  const f = fakeFrames();
+  await playFunny(cv, 'kitchen.screw', sceneBot, new Map(), { nextFrame: f.next });
+  eq([cv.width, cv.height], [300, 150], '크기 0인데 canvas를 바꿈');
+  ok(f.n * 0.05 >= 4 && f.n * 0.05 <= 6, `${f.n * 0.05}초`);
+  // 장면 도중에 부모가 커지면 그 크기로
+  const g = fakeFrames();
+  const next = cb => g.next(ts => { if (g.n === 10) wrap.style.cssText = 'position:fixed;left:-2000px;top:0;width:320px;height:200px'; cb(ts); });
+  await playFunny(cv, 'mars.screw', sceneBot, new Map(), { nextFrame: next });
+  eq(cv.width, Math.round(320 * Math.min(2, devicePixelRatio || 1)));
+  wrap.remove();
+});

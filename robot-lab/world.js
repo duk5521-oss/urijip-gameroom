@@ -110,9 +110,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
     snap = false;
   }
 
+  // 연출이 실패해도 게임은 멈추지 않고, 이벤트는 꼭 앱(onEvent)에 전한다
+  let errs = 0;   // 같은 고장이 매 프레임 나도 기록은 몇 번만
+  const safe = (fn, ...a) => { try { return fn(...a); } catch (err) { if (errs++ < 5) console.error(err); return undefined; } };
   function handle(evs) {
     for (const e of evs) {
-      effect(e);
+      safe(effect, e);
       if (hooks.onEvent) { try { hooks.onEvent(e); } catch (err) { console.error(err); } }   // 연출 실패로 멈추지 않게
     }
   }
@@ -124,12 +127,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
     else if (e.type === 'pan' && PAN_SOUND[e.state]) sfx(PAN_SOUND[e.state]);
     else if (e.type === 'toy') sfx(e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop');
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
-    fxEvent(fx, e, state, pre);
+    safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
   }
 
-  function draw() { drawWorld(ctx, state, v, images, now); }
+  function draw() { safe(drawWorld, ctx, state, v, images, now); }
 
   function frame(ts) {
     if (!alive) return;
@@ -139,7 +142,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     last = ts; now += dt;
     pre = null;
     handle(step(state, input.read(), dt));
-    fx.update(dt, state);
+    safe(() => fx.update(dt, state));
     hud();
     // 기울기: 가로로 움직이는 쪽으로
     const mx = dt ? (state.x - px) / dt : 0;
@@ -147,8 +150,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
     v.tilt += (tt - v.tilt) * Math.min(1, dt * 10);
     px = state.x;
     v.light += (sight(state) - v.light) * Math.min(1, dt * 6);   // 조명을 켜고 끌 때 부드럽게
-    v.pose = fx.pose();
-    const o = fx.offset();
+    v.pose = safe(() => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
+    const o = safe(() => fx.offset()) || { x: 0, y: 0 };
     v.shakeX = o.x; v.shakeY = o.y;
     aimCamera(dt);
     draw();

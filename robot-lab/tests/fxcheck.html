@@ -66,6 +66,8 @@ const S = [
   { id: 'deliver', label: '배달(목표)', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'deliver', id: 'parcel1' }, { type: 'goal', done: 1, total: 3 }] },
   { id: 'found', label: '빛나는 생물 찾기', region: 'sea', robot: 'core,screw,claw,lamp', at: [9.5, 24.5], prep: s => { s.lampOn = true; s.found.add('glow1'); }, ev: () => [{ type: 'found', id: 'glow1' }] },
   { id: 'dig', label: '붉은 돌 캐기', region: 'mars', robot: 'core,wheel,drill,lamp', at: [8.5, 9.5], ev: s => [{ type: 'dig', id: s.items[0].id }] },
+  { id: 'kitchen', label: '주방 반짝이(밝은 바닥)', region: 'kitchen', robot: 'core,wheel,water,lamp', at: [4.5, 9.5],
+    ev: s => [{ type: 'deliver', id: '-' }, { type: 'goal', done: 1, total: 3 }, { type: 'tool', part: 'water', to: [s.x + 3, s.y] }, { type: 'firework', x: s.x + 2.5, y: s.y - 1 }, { type: 'toy', id: '-', kind: 'dishes', by: 'touch' }] },
   { id: 'complete', label: '미션 완료', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'complete' }] },
 ];
 // 놀거리 16가지와 즐길거리 5가지: 그 종류가 있는 지역의 첫 번째 것 옆에서
