@@ -1,8 +1,12 @@
-// 로봇랩 시작: 저장을 불러오고 랩을 연다. (탐험·출동 연출은 다음 작업에서 붙인다)
+// 로봇랩 시작: 저장을 불러오고 랩을 연다. (출동 연출과 화면 흐름은 다음 작업에서 붙인다)
 import { load, save, setRobot } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted } from './sound.js';
-import { say, sayOnce, busy, _setTimeScale } from './nova.js';
+import { say, sayOnce, busy, hush, _setTimeScale } from './nova.js';
+import { REGIONS } from './regions.js';
+import { createPlay } from './play.js';
+import { startWorld } from './world.js';
+import { loadPartImages } from './robotview.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
 let progress = load();
@@ -33,4 +37,63 @@ const lab = initLab(document.getElementById('lab'), {
   onSound() { progress = { ...progress, muted: !progress.muted }; save(progress); setMuted(progress.muted); },
 });
 
-if (TEST) window.__rl = { ready: true, lab, getProgress: () => progress, launches };
+// ── 탐험 화면 ──
+const labEl = document.getElementById('lab'), worldEl = document.getElementById('world');
+// 못 가는 땅 → 노바 한마디
+const BLOCKED = { w: 'water', p: 'pit', g: 'gap', r: 'rock', '#': 'wall', i: 'ice', I: 'ice2', b: 'boulder', v: 'vine', x: 'grease' };
+const tools = [];      // 누른 팔 도구 버튼(도구 동작은 다음 작업, 테스트에서 확인)
+let world = null, images = null;
+
+// 노바 말풍선을 보이는 화면으로 옮긴다(노바는 #nova를 id로 찾는다)
+function moveNova(toWorld) {
+  const n = document.getElementById('nova');
+  if (!n) return;
+  if (toWorld) worldEl.append(n);
+  else labEl.querySelector('#stage').before(n);
+}
+
+async function enterWorld(regionId, robot = progress.robot) {
+  const region = REGIONS[regionId];
+  if (!region) return null;
+  exitWorld();
+  images = images || await loadPartImages();
+  hush();
+  labEl.hidden = true;
+  worldEl.hidden = false;
+  moveNova(true);
+  const state = createPlay(region, robot, progress);
+  const h = startWorld(worldEl.querySelector('canvas'), state, images, {
+    onEvent(e) {
+      if (e.type === 'blocked' && BLOCKED[e.tile] && !busy()) say(`blocked.${BLOCKED[e.tile]}`, { wait: false });
+    },
+    onTool(side) { tools.push(side); },
+    onExit: exitWorld,
+    // 헤드리스 테스트(가상 시간)에서는 requestAnimationFrame이 돌지 않아 setTimeout으로 돌린다
+    nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
+  });
+  world = { state, ...h };
+  if (window.__rl) window.__rl.world = world;
+  return world;
+}
+
+function exitWorld() {
+  if (!world) return;
+  world.stop();
+  world = null;
+  if (window.__rl) window.__rl.world = null;
+  hush();
+  moveNova(false);
+  worldEl.hidden = true;
+  labEl.hidden = false;
+}
+
+if (TEST) {
+  window.__rl = { ready: true, lab, getProgress: () => progress, launches, enterWorld, world: null, tools };
+  // ?world=mars&robot=core,wheel,,claw 로 바로 탐험 화면을 연다(화면 확인용)
+  const q = new URLSearchParams(location.search), wr = q.get('world');
+  if (wr) {
+    const [body, move, left, right] = (q.get('robot') || '').split(',');
+    const robot = q.get('robot') ? { body: body || 'core', move: move || null, left: left || null, right: right || null } : progress.robot;
+    enterWorld(wr, robot);
+  }
+}

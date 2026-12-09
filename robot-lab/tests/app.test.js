@@ -169,3 +169,80 @@ test('파츠를 처음 집으면 노바가 말풍선으로 설명하고 다 말�
   eq(JSON.parse(localStorage.getItem(KEY)).seen.filter(s => s === 'part.lamp').length, 1);
   ok(!seen.slice(1).includes(LINES['part.lamp']), '두 번째에도 설명함');
 });
+
+// ── 탐험 화면 ──
+// ?world=로 바로 탐험을 연다. 크기는 iframe 크기
+async function openWorld(region = 'mars', robot = 'core,wheel,,claw', size = [1366, 1024]) {
+  localStorage.setItem(KEY, JSON.stringify(fresh()));
+  if (frame) frame.remove();
+  frame = document.createElement('iframe');
+  frame.style.cssText = `width:${size[0]}px;height:${size[1]}px;position:fixed;left:-3000px;top:0;border:0`;
+  frame.src = `index.html?test=1&world=${region}&robot=${robot}&v=${Date.now()}`;
+  document.body.append(frame);
+  for (let i = 0; i < 400; i++) {
+    await sleep(25);
+    const w = frame.contentWindow;
+    if (w && w.__rl && w.__rl.world) { await sleep(100); return w; }
+  }
+  throw new Error('탐험 화면이 안 열림');
+}
+const touch = (w, el, type, pid, p) => el.dispatchEvent(new w.PointerEvent(type, {
+  bubbles: true, cancelable: true, pointerId: pid, pointerType: 'touch', isPrimary: pid === 1, clientX: p.x, clientY: p.y,
+}));
+
+test('탐험: 조이스틱을 끌면서 팔 버튼을 누르면 이동과 도구가 둘 다 된다', async () => {
+  const w = await openWorld();
+  const d = w.document;
+  ok(d.querySelector('#lab').hidden && !d.querySelector('#world').hidden, '탐험 화면으로 안 바뀜');
+  const stick = d.querySelector('#world .stick'), right = d.querySelector('#world .tool[data-side="right"]');
+  ok(d.querySelector('#world .tool[data-side="left"]').hidden, '빈 왼팔 버튼이 보임');
+  ok(!right.hidden && right.querySelector('img').src.includes('claw'), '오른팔 버튼에 집게 그림이 없음');
+  ok(!d.querySelector('#world .sp').hidden, '바퀴 특수 버튼이 없음');
+  const s = w.__rl.world.state, x0 = s.x, y0 = s.y;
+  const c = center(stick);
+  touch(w, stick, 'pointerdown', 1, c);
+  touch(w, stick, 'pointermove', 1, { x: c.x + 90, y: c.y + 4 });
+  await sleep(100);
+  touch(w, right, 'pointerdown', 2, center(right));
+  touch(w, right, 'pointerup', 2, center(right));
+  await sleep(300);
+  ok(s.x > x0 + 0.5, `오른쪽으로 안 감 ${x0}→${s.x}`);
+  eq(s.y, y0, '8방향: 오른쪽이면 y는 그대로');
+  eq(w.__rl.tools, ['right']);
+  touch(w, stick, 'pointerup', 1, c);
+  await sleep(50);
+  const x1 = s.x;
+  await sleep(150);
+  eq(s.x, x1, '손을 뗐는데 계속 감');
+});
+
+test('탐험: 가로→세로로 돌리면 canvas가 새 크기, 로봇은 가운데쯤, 버튼은 아래 띠', async () => {
+  const w = await openWorld();
+  frame.style.width = '1024px';
+  frame.style.height = '1366px';
+  await sleep(300);
+  const d = w.document, cv = d.querySelector('#world canvas');
+  const r = cv.getBoundingClientRect();
+  eq([r.width, r.height], [1024, 1366]);
+  eq([cv.width, cv.height], [1024, 1366].map(n => Math.round(n * Math.min(2, w.devicePixelRatio || 1))));
+  const p = w.__rl.world.robotScreen();
+  ok(Math.abs(p.x - 512) <= 1024 * 0.25 && Math.abs(p.y - 683) <= 1366 * 0.25, `로봇이 가운데에서 멂 ${JSON.stringify(p)}`);
+  const ctl = [...d.querySelectorAll('#world .stick, #world .tool, #world .sp')].filter(b => !b.hidden);
+  eq(ctl.length, 3);
+  for (const b of ctl) {
+    const br = b.getBoundingClientRect();
+    ok(br.top >= 1366 * 0.7 && br.bottom <= 1366, `${b.className} 버튼이 아래 30% 밖 top=${br.top}`);
+    ok(br.width >= 64 && br.height >= 64, `${b.className} 버튼이 64px보다 작음`);
+  }
+});
+
+test('탐험: [랩으로] → 탐험이 멈추고 랩이 다시 보임', async () => {
+  const w = await openWorld();
+  const d = w.document;
+  ok(d.querySelector('#world #nova'), '노바 말풍선이 탐험 화면에 없음');
+  d.querySelector('#world .back').click();
+  ok(!d.querySelector('#lab').hidden && d.querySelector('#world').hidden, '랩으로 안 돌아옴');
+  eq(w.__rl.world, null);
+  ok(!d.querySelector('#world .ctl'), '조종 버튼이 남음');
+  ok(d.querySelector('#lab #nova'), '노바가 랩으로 안 돌아옴');
+});

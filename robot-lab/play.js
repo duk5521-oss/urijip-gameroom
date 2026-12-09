@@ -1,0 +1,198 @@
+// 탐험 움직임: DOM·타이머 없는 순수 모듈. 시간은 모두 dt(초)로 받는다.
+// 좌표는 칸 단위이고 (x+0.5, y+0.5)가 칸 가운데다. alt는 높이(0 = 땅).
+import { speedOn, AIR } from './rules.js';
+import { abilities } from './assembly.js';
+import { PARTS } from './parts.js';
+
+export const RADIUS = 0.35;   // 로봇 반지름(칸)
+const BASE = 3;               // 기본 속도: 3칸/초 × speedOn
+const BOOST = 0.6;            // 대시·잠수 돌진: 0.6초 동안 ×2
+const RISE = 0.4;             // 날기: 0→1까지 0.4초
+const HOP = {                 // 점프·로켓: 바라보는 쪽으로 dist칸, 가장 높을 때 peak
+  jump: { dur: 0.6, dist: 2, peak: 1 },
+  rocket: { dur: 1.0, dist: 3, peak: 1.6 },
+};
+const BACK = { dur: 0.35, peak: 0.3 };   // 못 내려앉아 출발 칸으로 돌아가는 작은 뜀
+const BLOCK_GAP = 2;          // 같은 땅 blocked는 2초에 한 번
+const LOW = ['p', 'w', 'g', 'x'];   // 점프로 위를 지날 수는 있는 낮은 땅(넘지 못하면 돌아온다)
+
+export function createPlay(region, robot, progress) {
+  const opened = new Set((progress && progress.boxes) || []);
+  return {
+    region, robot, ab: abilities(robot),
+    x: region.start[0] + 0.5, y: region.start[1] + 0.5,
+    facing: [0, 1], alt: 0, air: null,
+    tiles: region.map.slice(),
+    items: (region.items || []).map(i => ({ ...i })),
+    boxesLeft: (region.boxes || []).filter(b => !opened.has(b.id)).map(b => ({ ...b })),
+    carrying: [], lampOn: false, found: new Set(), cooked: 0, delivered: 0, events: [],
+    // 안에서만 쓰는 값
+    t: 0, boost: 0, held: false, lastBlock: {},
+  };
+}
+
+const light = s => s.ab.body === 'light';
+const special = s => (s.ab.move && PARTS[s.ab.move] && PARTS[s.ab.move].special) || null;
+export const tileAt = (s, x, y) => (y >= 0 && y < s.tiles.length && x >= 0 && x < s.tiles[y].length ? s.tiles[y][x] : '#');
+const airTiles = s => (AIR[s.region.medium] && AIR[s.region.medium][s.ab.move]) || [];
+// 이 칸을 지나갈 수 있나. high: 높이 떠 있음(alt≥0.5)이면 AIR 칸도 된다
+const passable = (s, t, high) => speedOn(s.ab.move, t, s.region.medium) > 0 || (high && airTiles(s).includes(t));
+
+// 원(반지름 RADIUS)이 닿는 칸 중 막힌 칸 글자. 다 지나갈 수 있으면 null
+export function blockedAt(s, x, y, high) {
+  for (let ty = Math.floor(y - RADIUS); ty <= Math.floor(y + RADIUS - 1e-9); ty++) {
+    for (let tx = Math.floor(x - RADIUS); tx <= Math.floor(x + RADIUS - 1e-9); tx++) {
+      const t = tileAt(s, tx, ty);
+      if (!passable(s, t, high)) return t;
+    }
+  }
+  return null;
+}
+
+export function step(s, input, dt) {
+  const ev = [];
+  s.t += dt;
+  const dx = input.dx || 0, dy = input.dy || 0, hold = !!input.special;
+  const press = hold && !s.held;   // 막 누름
+  s.held = hold;
+  if (dx || dy) s.facing = [dx, dy];
+  const sp = special(s);
+
+  if (!s.air && press) startSpecial(s, sp, ev);
+  if (s.air) { hop(s, dt, ev); s.events = ev; return ev; }   // 점프·로켓 중에는 조종하지 않는다
+  if (sp === 'fly') fly(s, hold, dt, ev);
+
+  let mx = dx, my = dy;
+  if (s.boost > 0 && !mx && !my) [mx, my] = s.facing;      // 대시는 손을 떼도 앞으로
+  if (mx || my) {
+    const v = speedHere(s) * dt;
+    move(s, mx * v, my * v, ev);
+  }
+  s.boost = Math.max(0, s.boost - dt);
+  s.events = ev;
+  return ev;
+}
+
+function speedHere(s) {
+  const med = s.region.medium, mv = s.ab.move;
+  // 공중에서 AIR 칸 위를 지날 때는 평지 속도
+  const v = speedOn(mv, tileAt(s, Math.floor(s.x), Math.floor(s.y)), med) || speedOn(mv, '.', med) || 1;
+  return BASE * v * (light(s) ? 1.2 : 1) * (s.boost > 0 ? 2 : 1);
+}
+
+function startSpecial(s, sp, ev) {
+  if (sp === 'dash') { s.boost = BOOST; ev.push({ type: 'dash' }); }
+  else if (sp === 'dive') {
+    const wet = s.region.medium === 'water' || tileAt(s, Math.floor(s.x), Math.floor(s.y)) === 'w';
+    if (wet) { s.boost = BOOST; ev.push({ type: 'dive' }); }
+  } else if (sp === 'jump' || sp === 'rocket') startHop(s, sp, ev);
+}
+
+// 날기: 누르는 동안 떠오르고, 떼면 내려온다. 갈 수 없는 칸 위에서는 내려오지 않는다.
+function fly(s, hold, dt, ev) {
+  const top = light(s) ? 1.25 : 1, rate = 1 / RISE;
+  if (hold) {
+    if (s.alt === 0) ev.push({ type: 'takeoff' });
+    s.alt = Math.min(top, s.alt + rate * dt);
+  } else if (s.alt > 0 && !blockedAt(s, s.x, s.y, false)) {
+    s.alt = Math.max(0, s.alt - rate * dt);
+    if (s.alt === 0) ev.push({ type: 'land' });
+  }
+}
+
+function startHop(s, kind, ev) {
+  const h = HOP[kind], k = light(s) ? 1.25 : 1;
+  const n = Math.hypot(s.facing[0], s.facing[1]) || 1;
+  const ux = s.facing[0] / n, uy = s.facing[1] / n;
+  let dist = h.dist * k, bad = false;
+  // 지나는 칸 검사: 벽처럼 높은 것은 그 앞까지만 날고, 못 넘는 낮은 것(구덩이·물·턱)은 착지 때 돌아온다.
+  // rules.js의 도달 검사와 같게 공중에서는 AIR 칸만 넘는다.
+  const air = airTiles(s);
+  for (let d = 0.05; d <= dist; d += 0.05) {
+    const t = tileAt(s, Math.floor(s.x + ux * d), Math.floor(s.y + uy * d));
+    if (passable(s, t, false) || air.includes(t)) continue;
+    if (LOW.includes(t)) { bad = true; continue; }
+    dist = d - 0.05;
+    break;
+  }
+  s.air = { kind, t: 0, dur: h.dur, from: [s.x, s.y], to: [s.x + ux * dist, s.y + uy * dist], peak: h.peak * k, bad };
+  ev.push({ type: kind });
+}
+
+function hop(s, dt, ev) {
+  const a = s.air;
+  a.t = Math.min(a.dur, a.t + dt);
+  const p = a.t / a.dur;
+  s.x = a.from[0] + (a.to[0] - a.from[0]) * p;
+  s.y = a.from[1] + (a.to[1] - a.from[1]) * p;
+  s.alt = a.peak * 4 * p * (1 - p);
+  if (p < 1) return;
+  s.air = null; s.alt = 0;
+  [s.x, s.y] = a.to;
+  if (a.kind === 'back') { ev.push({ type: 'land' }); return; }
+  const tx = Math.floor(s.x), ty = Math.floor(s.y);
+  if (a.bad || !passable(s, tileAt(s, tx, ty), false)) {
+    // 착지 칸이 갈 수 없는 칸이거나 넘지 못하는 땅을 지났으면 출발 칸으로 돌아간다
+    s.air = { kind: 'back', t: 0, dur: BACK.dur, from: [s.x, s.y], to: a.from, peak: BACK.peak };
+    s.alt = 0.001;
+    ev.push({ type: 'bounceBack' });
+    return;
+  }
+  // 몸이 옆 칸에 걸치면 착지 칸 가운데 쪽으로 당긴다(칸 가운데는 늘 설 수 있다)
+  const cx = tx + 0.5, cy = ty + 0.5, x0 = s.x, y0 = s.y;
+  for (let k = 0; blockedAt(s, s.x, s.y, false) && k < 10; k++) {
+    s.x = x0 + (cx - x0) * (k + 1) / 10;
+    s.y = y0 + (cy - y0) * (k + 1) / 10;
+  }
+  ev.push({ type: 'land' });
+}
+
+// 축 하나로 움직여 본다. 막히면 막힌 데까지 바짝 붙고 막은 칸 글자를 돌려준다
+function tryAxis(s, ddx, ddy) {
+  const high = s.alt >= 0.5;
+  const hit = blockedAt(s, s.x + ddx, s.y + ddy, high);
+  if (!hit) { s.x += ddx; s.y += ddy; return null; }
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 10; i++) {
+    const m = (lo + hi) / 2;
+    if (blockedAt(s, s.x + ddx * m, s.y + ddy * m, high)) hi = m; else lo = m;
+  }
+  s.x += ddx * lo; s.y += ddy * lo;
+  return hit;
+}
+
+// 좁은 길 입구에서 살짝 비껴 서 있으면 길 가운데로 당겨 준다(조이스틱이 8방향이라 맞추기 어렵다)
+// axis 0: x로 가다 막힘 → y를 맞춘다. 1: y로 가다 막힘 → x를 맞춘다
+function assist(s, axis, dir, amt) {
+  const high = s.alt >= 0.5;
+  const side = axis ? s.x : s.y, fwd = axis ? s.y : s.x;
+  const ahead = Math.floor(fwd + dir * (RADIUS + 0.02));
+  const lanes = [Math.floor(side - RADIUS), Math.floor(side + RADIUS - 1e-9)];
+  if (lanes[0] === lanes[1]) return false;
+  let best = null;
+  for (const l of lanes) {
+    const t = axis ? tileAt(s, l, ahead) : tileAt(s, ahead, l);
+    if (passable(s, t, high) && (best === null || Math.abs(l + 0.5 - side) < Math.abs(best + 0.5 - side))) best = l;
+  }
+  if (best === null) return false;
+  const c = best + 0.5, d = Math.sign(c - side) * Math.min(amt, Math.abs(c - side));
+  if (!d) return false;
+  return !(axis ? tryAxis(s, d, 0) : tryAxis(s, 0, d));
+}
+
+function move(s, ddx, ddy, ev) {
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(ddx), Math.abs(ddy)) / 0.2));   // 한 번에 0.2칸씩
+  let hit = null;
+  for (let i = 0; i < n; i++) {
+    const sx = ddx / n, sy = ddy / n;
+    let hx = sx ? tryAxis(s, sx, 0) : null;
+    let hy = sy ? tryAxis(s, 0, sy) : null;
+    if (hx && !sy && assist(s, 0, Math.sign(sx), Math.abs(sx))) hx = null;
+    if (hy && !sx && assist(s, 1, Math.sign(sy), Math.abs(sy))) hy = null;
+    hit = hit || hx || hy;
+  }
+  if (hit && s.t - (s.lastBlock[hit] ?? -Infinity) >= BLOCK_GAP - 1e-6) {
+    s.lastBlock[hit] = s.t;
+    ev.push({ type: 'blocked', tile: hit });
+  }
+}
