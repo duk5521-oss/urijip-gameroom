@@ -1,32 +1,53 @@
-// 논리 좌표 1440x1000. 왼쪽 아래 출발대(0)에서 10칸씩 지그재그로 5줄 올라가 맨 위 50.
-export const W = 1440, H = 1000;
-export const BOARD = { x: 40, y: 20, w: 1140, h: 960 };
-export const CELL_R = 46;
-const X0 = 207, DX = 102, Y0 = 920, DY = 180;
+// 판 배치. 가로 화면은 판 1190x1000(오른쪽 250은 HUD)에 10칸x5줄, 세로 화면은 폭 1190에 5칸x10줄.
+// 칸은 같은 간격의 지그재그: 1번 줄은 왼→오, 다음 줄은 오→왼 … 50은 맨 위.
+// W, H, CELL 등은 live binding이라 setLayout()을 부르면 이 값을 import한 모든 모듈이 새 값을 본다.
+export let W = 1440, H = 1000, PORT = false;
+export let CELL = { w: 99, h: 104 }, CELL_R = 49.5;
+let G = null;   // { cols, x0, dx, y0, dy, start }
+
+// 세로 화면: 판(폭 1190)은 위, HUD는 아래 띠
+export const PW = 1190, PH = 1450, HUD_MIN = 450, BOARD_MAX = 1600;
+export const isPortrait = (vw, vh) => vw / vh < 1.13;
+
+export function setLayout(port, stageH = PH) {
+  PORT = !!port;
+  if (!PORT) {
+    W = 1440; H = 1000;
+    CELL = { w: 99, h: 104 };
+    G = { cols: 10, dx: 110, x0: 145, y0: 890, dy: 180, start: { x: 50, y: 890 } };
+  } else {
+    W = PW; H = Math.round(stageH - hudHeight(stageH));
+    const top = 115, bottom = H - 75, dy = (bottom - top) / 9;
+    const dx = 216, h = Math.round(dy * 0.88), w = Math.min(Math.round(dx * 0.9), Math.round(h * 1.45));
+    CELL = { w, h };
+    G = { cols: 5, dx, x0: 100 + w / 2, y0: bottom, dy, start: { x: 50, y: bottom } };
+  }
+  CELL_R = Math.min(CELL.w, CELL.h) / 2;
+}
+const hudHeight = stageH => Math.max(HUD_MIN, stageH - BOARD_MAX);
 
 export function cellPos(n) {
-  if (n <= 0) return { x: 92, y: Y0 + 10 };
-  const i = Math.min(n, 50) - 1, r = Math.floor(i / 10), k = i % 10;
-  const c = r % 2 === 0 ? k : 9 - k;
-  // 줄마다 물결치는 길: 가운데가 살짝 솟았다 내려앉는다
-  return { x: X0 + c * DX, y: Y0 - r * DY - 30 * Math.sin((c / 9) * Math.PI) * (r % 2 ? -1 : 1) };
+  if (n <= 0) return { ...G.start };
+  const i = Math.min(n, 50) - 1, r = Math.floor(i / G.cols), k = i % G.cols;
+  const c = r % 2 === 0 ? k : G.cols - 1 - k;
+  return { x: G.x0 + c * G.dx, y: G.y0 - r * G.dy };
 }
+export const boardRect = () => (PORT ? { x: 0, y: 0, w: W, h: H } : { x: 0, y: 0, w: 1190, h: 1000 });
 
 export function fanOffsets(k) {
   if (k <= 1) return [{ dx: 0, dy: 0 }];
-  const R = 24;
+  const R = CELL_R * 0.5;
   return Array.from({ length: k }, (_, i) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / k;
     return { dx: R * Math.cos(a), dy: R * Math.sin(a) };
   });
 }
 
-// 세로 화면: 판(왼쪽 1190)은 위, 오른쪽 HUD는 아래 띠로 옮겨 1190x1450 무대
-export const PW = 1190, PH = 1450;
-export const isPortrait = (vw, vh) => vw / vh < 1.13;
 export function fit(vw, vh) {
-  // 길쭉한 휴대폰 세로는 남는 아래 공간만큼 HUD를 키운다
-  const port = isPortrait(vw, vh), w = port ? PW : W, h = port ? Math.round(Math.min(2100, Math.max(PH, PW * vh / vw))) : H;
+  // 길쭉한 휴대폰 세로는 남는 높이를 판이 가진다(판 최대 1600, 나머지는 HUD)
+  const port = isPortrait(vw, vh), w = port ? PW : 1440, h = port ? Math.round(Math.min(2100, Math.max(PH, PW * vh / vw))) : 1000;
   const scale = Math.min(vw / w, vh / h);
-  return { scale, ox: (vw - w * scale) / 2, oy: (vh - h * scale) / 2, port, w, h };
+  return { scale, ox: (vw - w * scale) / 2, oy: (vh - h * scale) / 2, port, w, h, hudH: port ? hudHeight(h) : 0 };
 }
+
+setLayout(false);

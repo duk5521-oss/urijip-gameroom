@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>테스트 중…</title>
+<style>body{font:14px system-ui;background:#111;color:#eee}.p{color:#7d7}.f{color:#f77}</style></head>
+<body><h1>함정 모험 주사위 테스트</h1><ul id="out"></ul><pre id="result"></pre>
+<script type="module">
+import { run } from './tests/harness.js';
+const ALL = ['layout'];
+const only = new URLSearchParams(location.search).get('t');
+const list = only ? only.split(',') : ALL;
+try {
+  for (const n of list) await import(`./tests/${n}.test.js?v=${Date.now()}`);
+} catch (e) {
+  document.getElementById('result').textContent = 'RESULT ' + JSON.stringify({ pass: 0, fail: 1, failures: [{ name: 'import', msg: String(e) }] });
+  document.title = 'FAIL import'; throw e;
+}
+await run();
+</script></body></html>
