@@ -1,6 +1,6 @@
 // 라이온즈 야구장 규칙 엔진 — DOM 없음. 상태를 받아 새 상태와 이벤트 목록을 돌려준다.
 // 팀 번호: 0 = 원정, 1 = 삼성(홈). half 0 = 초(원정 공격), half 1 = 말(삼성 공격).
-import { CLOSER } from './data.js';
+import { CLOSER, ODDS, PLAYERS, LINEUP, PITCHERS, AWAY } from './data.js';
 
 export function newGame({ innings = 3, starter = 'hurado' } = {}) {
   return {
@@ -25,7 +25,11 @@ function stealFrom(s) {
   return 0;
 }
 
-const clone = s => structuredClone(s);
+// 빠른 복사(상태는 숫자·문자열·배열·작은 객체뿐)
+const clone = s => ({
+  ...s, bases: s.bases.map(r => r && { ...r }), score: [...s.score], line: [s.line[0].slice(), s.line[1].slice()],
+  hits: [...s.hits], hr: [...s.hr], order: [...s.order],
+});
 const done = (s, events) => ({ state: s, events });
 
 // 득점 기록
@@ -202,4 +206,104 @@ export function applySteal(s0, ok) {
   }
   afterPlay(s, ev, false);
   return done(s, ev);
+}
+
+// ---------------- 랜덤 투구 ----------------
+export function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const KINDS = ['fastball', 'slider', 'curve', 'changeup'];
+function pickW(rng, obj) {
+  const keys = Object.keys(obj); let x = rng() * keys.reduce((a, k) => a + obj[k], 0);
+  for (const k of keys) { x -= obj[k]; if (x < 0) return k; }
+  return keys[keys.length - 1];
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+function batterOf(s) {
+  const idx = s.order[s.half];
+  return s.half === 1 ? PLAYERS[LINEUP[idx]] : AWAY.batters[idx];
+}
+function pitcherOf(s) { return s.half === 0 ? PITCHERS[s.pitcher] : AWAY.pitcher; }
+
+const OUT_POS = { ground: [[6, 26], [4, 22], [5, 20], [3, 14], [1, 8], [2, 2]], fly: [[8, 30], [7, 25], [9, 25], [6, 7], [4, 7], [5, 6]], line: [[6, 16], [4, 14], [5, 12], [8, 18], [7, 14], [9, 14], [3, 8], [1, 4]] };
+const HIT_POS = [[7, 1], [8, 1], [9, 1]];
+const pickPos = (rng, list) => { let x = rng() * list.reduce((a, p) => a + p[1], 0); for (const [p, w] of list) { x -= w; if (x < 0) return p; } return list[0][0]; };
+
+// 인플레이 타구 결과
+function batted(s, rng, k, bat, pit) {
+  const B = ODDS.batted, T = s.half === 1 ? ODDS.team.home : ODDS.team.away;
+  const pHit = clamp(B.hit + k.hitMod + T.hit + B.con * (bat.con - 3) - B.stuff * (pit.stuff - 3), 0.12, 0.55);
+  const u = rng();
+  const type = u < k.gb ? 'ground' : u < k.gb + k.fb ? 'fly' : 'line';
+  if (rng() < pHit) {
+    const pHr = clamp(B.hr * k.power * T.hr * (1 + B.powHr * (bat.pow - 3)), 0.01, 0.6);
+    const p3 = B.triple * (1 + 0.4 * (bat.spd - 3));
+    const p2 = B.double * (1 + 0.15 * (bat.pow - 3));
+    const v = rng();
+    let hit = 1;
+    if (v < pHr) hit = 4; else if (v < pHr + p3) hit = 3; else if (v < pHr + p3 + p2) hit = 2;
+    const t = hit === 4 ? 'fly' : hit >= 2 && type === 'ground' ? 'line' : type;
+    return applyInPlay(s, { type: t, pos: pickPos(rng, HIT_POS), hit });
+  }
+  return applyInPlay(s, { type, pos: pickPos(rng, OUT_POS[type]), hit: 0 });
+}
+
+function joinEv(head, r) { return { state: r.state, events: [head, ...r.events] }; }
+
+// 한 구 던지기. 초: choice = 구종(삼성 투수). 말: choice = 'swing'|'take'|'bunt'(삼성 타자)
+export function pitch(s, choice, rng) {
+  if (s.over) return done(s, []);
+  const bat = batterOf(s), pit = pitcherOf(s);
+  const kind = s.half === 0 ? choice : pickW(rng, ODDS.awayMix);
+  const k = ODDS.defense[kind];
+  const zone = rng() < clamp(k.zone + 0.03 * (pit.control - 3), 0.2, 0.85);
+  const head = { t: 'pitch', kind, zone };
+  // 타자의 행동
+  let act;
+  if (s.half === 0) {
+    const two = s.strikes === 2 ? ODDS.countSwing : 0;
+    const p = zone ? k.swingZone + two : k.swingOut * (1 - 0.12 * (bat.eye - 3)) + two;
+    act = rng() < p ? 'swing' : 'take';
+  } else act = choice;
+
+  if (act === 'take') {
+    if (zone) return joinEv(head, applyCall(s, 'strike'));
+    if (rng() < k.hbp) return joinEv(head, applyCall(s, 'hbp'));
+    return joinEv(head, applyCall(s, 'ball'));
+  }
+  if (act === 'bunt') {
+    const O = ODDS.offense.bunt;
+    if (!zone && rng() < O.pullBack) return joinEv(head, applyCall(s, rng() < k.hbp ? 'hbp' : 'ball'));
+    if (rng() >= (zone ? O.contactZone : O.contactOut)) return joinEv(head, applyCall(s, 'swingMiss'));
+    if (rng() < O.foulShare) return joinEv(head, applyCall(s, 'buntFoul'));
+    const hit = rng() < O.hit + O.spdHit * (bat.spd - 3) ? 1 : 0;
+    const pos = pickPos(rng, [[1, 35], [5, 35], [3, 25], [2, 5]]);
+    return joinEv(head, applyInPlay(s, { type: 'bunt', pos, hit }));
+  }
+  // 스윙
+  const chase = s.half === 1 && !zone ? ODDS.offense.swing.chase : 0;
+  const pc = clamp((zone ? k.contactZone : k.contactOut) + chase + 0.03 * (bat.con - 3) - 0.03 * (pit.stuff - 3), 0.15, 0.97);
+  if (rng() >= pc) return joinEv(head, applyCall(s, 'swingMiss'));
+  if (rng() < k.foulShare) return joinEv(head, applyCall(s, 'foul'));
+  return joinEv(head, batted(s, rng, k, bat, pit));
+}
+
+// 도루 시도(빠른 주자일수록 성공)
+export function steal(s, rng) {
+  if (!canSteal(s)) return done(s, []);
+  const from = stealFrom(s);
+  const r = s.bases[from - 1];
+  const spd = PLAYERS[LINEUP[r.idx]].spd;
+  const S = ODDS.steal;
+  const p = clamp(S.base + S.spd * (spd - 3) + (from === 2 ? S.third : 0), 0.15, 0.92);
+  return applySteal(s, rng() < p);
 }

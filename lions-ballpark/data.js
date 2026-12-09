@@ -44,8 +44,37 @@ export const AWAY = {
     B('4', 3, 4, 1, 2), B('5', 3, 3, 2, 3), B('6', 2, 3, 2, 2),
     B('7', 3, 2, 3, 2), B('8', 2, 2, 2, 2), B('9', 3, 1, 3, 2),
   ],
-  pitcher: { stuff: 3, control: 3 },
+  pitcher: { stuff: 3, control: 1 },
 };
 
-// 확률표 — Task 3에서 채운다
-export const ODDS = {};
+// 확률표. 시뮬레이션(tests/odds.test.js)으로 승률 약 66%, 삼성 홈런 3회 경기 약 1.2개에 맞춤.
+// 점수에 따라 몰래 바뀌는 보정은 없다 — 이 표와 선수 능력치가 전부.
+// defense[구종]: zone 스트라이크 존에 들어갈 확률, swingZone/swingOut 타자가 휘두를 확률,
+//   contactZone/contactOut 맞힐 확률, foulShare 맞힌 공 중 파울, hbp 존 밖 공 중 몸에 맞는 공,
+//   hitMod 안타 확률 가감, power 장타 배율, gb/fb 땅볼·뜬공 비율(나머지 라인드라이브)
+export const ODDS = {
+  defense: {
+    fastball: { zone: 0.60, swingZone: 0.72, swingOut: 0.30, contactZone: 0.84, contactOut: 0.60, foulShare: 0.42, hbp: 0.02, hitMod: 0.02, power: 1.10, gb: 0.35, fb: 0.35 },
+    slider:   { zone: 0.48, swingZone: 0.70, swingOut: 0.34, contactZone: 0.80, contactOut: 0.50, foulShare: 0.38, hbp: 0.02, hitMod: -0.02, power: 0.90, gb: 0.55, fb: 0.22 },
+    curve:    { zone: 0.42, swingZone: 0.68, swingOut: 0.30, contactZone: 0.76, contactOut: 0.38, foulShare: 0.36, hbp: 0.03, hitMod: -0.01, power: 0.85, gb: 0.45, fb: 0.30 },
+    changeup: { zone: 0.48, swingZone: 0.70, swingOut: 0.33, contactZone: 0.76, contactOut: 0.46, foulShare: 0.38, hbp: 0.02, hitMod: -0.01, power: 0.95, gb: 0.30, fb: 0.50 },
+  },
+  // 원정 투수가 던지는 구종 비율
+  awayMix: { fastball: 25, slider: 25, curve: 30, changeup: 20 },
+  offense: {
+    swing: { chase: -0.06 },            // 삼성 타자: 맞힐 확률은 defense[구종].contact*, 존 밖 공은 chase만큼 더 어려움
+    take: {},                            // 휘두르지 않음
+    bunt: { pullBack: 0.75, contactZone: 0.80, contactOut: 0.55, foulShare: 0.30, hit: 0.38, spdHit: 0.06 },
+  },
+  batted: {
+    hit: 0.30,      // 인플레이 타구가 안타일 기본 확률
+    con: 0.03,      // 정확도 1당
+    stuff: 0.025,   // 투수 구위 1당(빼기)
+    hr: 0.30,       // 안타 중 홈런 기본 비율
+    powHr: 0.30,    // 힘 1당 홈런 배율 증가
+    double: 0.22, triple: 0.035,
+  },
+  team: { home: { hit: 0.065, hr: 1.5 }, away: { hit: 0.06, hr: 0.6 } },
+  steal: { base: 0.75, spd: 0.06, third: -0.05 },
+  countSwing: 0.15, // 2스트라이크면 원정 타자가 더 휘두름
+};
