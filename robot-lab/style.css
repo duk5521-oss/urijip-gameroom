@@ -126,7 +126,7 @@ img { -webkit-user-drag: none; }
 .rg:active { transform: scale(.96); }
 
 /* ── 노바(빛 고리 + 말풍선). 말하는 동안(.talking) 빛이 출렁인다 ── */
-#nova { grid-area: nova; justify-self: end; align-self: start; }
+#nova { grid-area: nova; justify-self: end; align-self: start; pointer-events: none; }   /* 노바는 누르는 것이 아니다(말풍선이 버튼을 덮어도 톡이 지나간다) */
 #lab > #nova { z-index: 30; }   /* 말풍선이 지도·진열대 위에 뜬다 */
 #nova .orb {
   position: relative; width: clamp(46px, 8.5vmin, 92px); aspect-ratio: 1; border-radius: 50%;
@@ -489,3 +489,21 @@ body.flowing #lab { pointer-events: none; }
   #card ul, #card .like { justify-self: start; text-align: left; }
   #card .close { justify-self: start; }
 }
+
+/* ── 시작: 어두운 랩에 [랩 불 켜기] 버튼 하나(누르면 소리가 풀리고 불이 켜진다) ── */
+#start { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(16px, 4vmin, 44px); padding: 24px; background: radial-gradient(ellipse 60% 50% at 50% 50%, #0c1a30f2, #02050bfa 70%); }
+#start[hidden] { display: none !important; }
+#start .ttl { margin: 0; font-size: clamp(24px, 4.6vmin, 50px); color: #9fdcee; letter-spacing: .08em; text-shadow: 0 0 16px #36e6ff88; }
+#start button {
+  display: inline-flex; align-items: center; gap: .4em; min-height: clamp(76px, 13vmin, 140px); padding: 0 1.1em; border-radius: 999px;
+  font-size: clamp(28px, 5.6vmin, 60px); color: #2a1a00; white-space: nowrap;
+  background: radial-gradient(circle at 50% 30%, #fff8d6, #ffd23f 55%, #f0a51c); border: 4px solid #fff3c4;
+  box-shadow: 0 0 40px #ffd23faa, 0 0 100px #ffb30055, inset 0 -6px 0 #0003; animation: startGlow 1.8s ease-in-out infinite;
+}
+#start button .ic { font-size: 1.15em; }
+#start button:active { transform: scale(.95); }
+@keyframes startGlow { 50% { box-shadow: 0 0 70px #ffe27aee, 0 0 140px #ffb30088, inset 0 -6px 0 #0003; transform: scale(1.04); } }
+
+/* 축하하는 동안 [랩으로]는 흐리게(눌러도 안 된다) */
+#world.ending .back { opacity: .3; pointer-events: none; }

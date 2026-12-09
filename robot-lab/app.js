@@ -6,6 +6,7 @@ import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx } from './sound.js';
 import { say, sayOnce, busy, hush, _setTimeScale, LINES } from './nova.js';
 import { REGIONS } from './regions.js';
+import { START_PARTS } from './parts.js';
 import { launchCheck } from './rules.js';
 import { createPlay } from './play.js';
 import { startWorld } from './world.js';
@@ -38,6 +39,7 @@ let screen = 'lab';
 
 // ── 흐름 잠금: 흐름(출동, 복귀, 완료…)이 도는 동안 버튼을 또 눌러도 무시한다 ──
 let locked = false;
+let revealing = null;   // 지금 진열 중인 새 파츠
 async function run(fn) {
   if (locked) return false;
   locked = true;
@@ -48,7 +50,7 @@ async function run(fn) {
 }
 // 지금 대사를 끊고 새로 시작한다. 첫 안내는 flow가 바뀌면 멈춘다
 let flow = 0;
-function cut() { flow++; hush(); }
+function cut() { flow++; if (introRunning) seeIntro(); hush(); }   // 안내 중에 아이가 뭔가 하면 안내는 본 것으로 친다
 
 const lab = initLab(labEl, {
   getProgress,
@@ -64,16 +66,17 @@ const lab = initLab(labEl, {
   onMission(id) { if (locked) return; cut(); say(`brief.${id}`, { wait: false }); },
   onNoMove() { if (locked) return; cut(); say('launch.noMove', { wait: false }); },
   onLaunch,
+  hidden: () => pending(),
   onSound() { progress = { ...progress, muted: !progress.muted }; save(progress); setMuted(progress.muted); },
 });
 
 // ── 화면 바꾸기 ──
 let world = null, images = null, entering = 0, funnyStop = null;
-let ownedBefore = new Set(progress.owned);   // 이번 탐험 전에 가진 파츠(새 파츠 소개용)
 function show(name) {
   cut();
   if (name !== 'world') stopWorld();
   if (name !== 'funny' && funnyStop) { funnyStop.abort(); funnyStop = null; }
+  worldEl.classList.remove('ending');
   ui.show(name);
   screen = name;
   if (name === 'lab') lab.refresh();
@@ -126,6 +129,7 @@ async function launchTo(id, robot) {
   if (!w) return;
   w.fire([{ type: 'land' }]);
   // 땅 위 지역에 스크루로 오면: 착지하자 모래(밀가루)가 분수처럼 솟는다. 한 번 보여 주고 그대로 진행
+  // (강 마을 town은 스크루로 강을 헤엄치는 곳이라 모래 분수 장면이 일부러 없다 — LINES에 scene.town.screw가 없다)
   const scene = `scene.${id}.screw`;
   if (robot.move === 'screw' && REGIONS[id].medium === 'land' && scene in LINES) {
     const s = w.state, c = id === 'kitchen' ? '245,240,228' : undefined;
@@ -166,7 +170,6 @@ async function enterWorld(regionId, robot = progress.robot) {
   images = images || await loadPartImages();
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
-  ownedBefore = new Set(progress.owned);
   const state = createPlay(region, robot, progress);
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) { worldEvent(e, regionId); },
@@ -214,9 +217,13 @@ function goBack() {
 }
 
 // 미션 성공: 저장 → 축하 → done → 진짜 로봇 카드 → 랩(새 파츠 진열)
+// 이미 성공한 지역을 또 해내면 카드는 다시 보여 주지 않고 짧게 칭찬만 하고 계속 탐험한다(남은 상자 찾기)
 function missionDone(regionId) {
   completes.push(regionId);
+  const again = !!progress.missions[regionId];
   progress = finishMission(progress, regionId);   // 흐름이 막혀도 성공은 꼭 저장한다
+  if (again) { if (!locked) say('done.again', { wait: false }); return; }
+  worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
     cut();
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
@@ -228,14 +235,21 @@ function missionDone(regionId) {
   });
 }
 
-// 이번 탐험에서 얻은 파츠를 하나씩: 조명을 받으며 진열대에 올라가고 노바가 소개한다
+// 상자에서 얻었지만 아직 소개하지 않은 파츠(seen에 newpart.<id>가 없음). 소개 전에는 진열대에서 잠가 둔다
+function pending() {
+  return progress.owned.filter(id => !START_PARTS.includes(id) && id !== revealing && !progress.seen.includes(`newpart.${id}`));
+}
+// 하나씩: 조명을 받으며 진열대에 올라가고 노바가 소개한다. 끝까지 소개해야 seen에 저장(끊기면 다음에 다시)
 async function revealNew() {
-  const fresh = progress.owned.filter(id => !ownedBefore.has(id));
-  ownedBefore = new Set(progress.owned);
-  for (const id of fresh) {
+  for (let id = pending()[0]; id; id = pending()[0]) {
+    revealing = id;
     sfx('chime');
-    await Promise.all([lab.showNewPart(id), say(`newpart.${id}`)]);
+    const [, told] = await Promise.all([lab.showNewPart(id), sayOnce(`newpart.${id}`, getProgress, setProgress)]);
+    revealing = null;
+    if (!told) break;
   }
+  revealing = null;
+  if (screen === 'lab') lab.refresh();
 }
 
 // ── 처음 켤 때: 랩 불이 켜지며 인사하고, 조립을 손가락으로 한 번 안내한다 ──
@@ -247,23 +261,61 @@ async function intro() {
   labEl.classList.add('lights');
   try {
     await say('hello');
+    if (!live()) return;
+    seeIntro();   // 인사를 다 들었으면 본 것으로 저장(안내 중에 지도를 눌러도 다음엔 다시 안 나온다)
+    // 세로 화면은 진열대가 탭이라, 가리킬 칸이 보이게 이동 탭을 연다
     const steps = [
       ['intro.1', () => ui.hint($('.shelf .cell[data-part="propeller"]'), $('#stage'))],
-      ['intro.2', () => ui.hint($('.shelf .cell[data-part="lamp"]'))],
+      ['intro.2', () => ui.hint($('.shelf .cell[data-part="screw"]'))],
       ['intro.3', () => ui.hint($('#map'), $('#go'))],
     ];
     for (const [key, point] of steps) {
       if (!live()) return;
+      lab.setTab('move');
       point();
       await say(key);
     }
-    if (!live()) return;
-    progress = { ...progress, introSeen: true };
-    save(progress);
   } finally {
     ui.clearHints();
     introRunning = false;
   }
+}
+
+function seeIntro() {
+  if (progress.introSeen) return;
+  progress = { ...progress, introSeen: true };
+  save(progress);
+}
+
+// 다시 켤 때: 인사하고, 소개 못 한 새 파츠가 있으면 진열한다
+let greeting = false;
+async function greetBack() {
+  greeting = true;
+  try { await say('hello.back'); } finally { greeting = false; }
+  if (pending().length) run(revealNew);
+}
+
+// ── 시작: 어두운 랩에 [랩 불 켜기] 버튼 하나. 누르면 소리 잠금을 풀고(아이패드) 불이 켜지며 인사한다 ──
+// 누르기 전에는 노바가 말하지 않는다(아이패드는 터치 전에 소리가 안 나서 대사가 조용히 지나가 버린다)
+const startEl = document.getElementById('start');
+let started = false;
+function begin() {
+  if (started) return;
+  started = true;
+  unlock();
+  startEl.hidden = true;
+  lightsOn();
+  if (!progress.introSeen) intro();
+  else greetBack();
+}
+startEl.querySelector('button').addEventListener('click', begin);
+// 랩 불 켜기 연출(한 번 끝나면 class를 떼어 다시 랩에 올 때 또 깜빡이지 않게)
+function lightsOn() {
+  labEl.classList.add('lights');
+  const off = () => { labEl.classList.remove('lights'); labEl.removeEventListener('animationend', end); };
+  const end = e => { if (e.animationName === 'lightsOn') off(); };
+  labEl.addEventListener('animationend', end);
+  setTimeout(off, 2000);
 }
 
 const q = new URLSearchParams(location.search);
@@ -272,7 +324,8 @@ if (TEST) {
     ready: true, lab, launches, entered, tools, completes, enterWorld, world: null,
     getProgress: () => progress,
     screen: () => screen,
-    idle: () => !locked && !busy() && !introRunning,
+    idle: () => started && !locked && !busy() && !introRunning && !greeting,
+    tapStart: begin,
     skipSay(on) { pace = on ? 0 : 0.05; _setTimeScale(pace); },
   };
 }
@@ -280,6 +333,7 @@ if (TEST) {
 if (TEST && q.get('world')) {
   const [body, move, left, right] = (q.get('robot') || '').split(',');
   const robot = q.get('robot') ? { body: body || 'core', move: move || null, left: left || null, right: right || null } : progress.robot;
+  started = true;
+  startEl.hidden = true;
   enterWorld(q.get('world'), robot);
-} else if (!progress.introSeen) intro();
-else say('hello.back', { wait: false });
+}

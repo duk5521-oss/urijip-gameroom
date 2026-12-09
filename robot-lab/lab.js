@@ -45,7 +45,7 @@ function cellHTML(id) {
 function markup() {
   const regions = REGION_ORDER.map(id => {
     const r = REGIONS[id];
-    return `<button class="rg" data-region="${id}"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="bx"><span class="w">상자 </span><b></b></span></span><span class="star">★</span></button>`;
+    return `<button class="rg" data-region="${id}"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="bx"><span class="w">찾은 상자 </span><b></b></span></span><span class="star">★</span></button>`;
   }).join('');
   const shelves = SHELVES.map(s =>
     `<section class="shelf" id="shelf-${s.kind}" data-kind="${s.kind}"><h2>${s.title}</h2><div class="grid">${s.ids.map(cellHTML).join('')}</div></section>`).join('');
@@ -65,6 +65,7 @@ ${shelves}
 
 export function initLab(root, opts) {
   const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop } = opts;
+  const hidden = opts.hidden || (() => []);   // 가졌지만 아직 소개 전이라 진열대에서 잠가 둘 파츠
   root.innerHTML = markup();
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const stage = $('#stage'), rig = $('#rig'), fig = $('#fig'), bot = fig.firstElementChild, hits = $('#hits'), go = $('#go');
@@ -119,9 +120,9 @@ export function initLab(root, opts) {
 
   function refresh() {
     const p = getProgress(), r = p.robot;
-    const on = new Set(SLOTS.map(s => r[s]).filter(Boolean));
+    const on = new Set(SLOTS.map(s => r[s]).filter(Boolean)), later = hidden();
     for (const c of $$('.shelf .cell')) {
-      const id = c.dataset.part, own = p.owned.includes(id);
+      const id = c.dataset.part, own = p.owned.includes(id) && !later.includes(id);
       c.classList.toggle('locked', !own);
       c.disabled = !own;
       c.setAttribute('aria-label', own ? PARTS[id].name : '아직 못 찾은 파츠');
@@ -402,5 +403,5 @@ export function initLab(root, opts) {
     ro.observe(root); ro.observe(stage);
   } else window.addEventListener('resize', layout);
 
-  return { refresh, setRegion, showNewPart };
+  return { refresh, setRegion, showNewPart, setTab };
 }

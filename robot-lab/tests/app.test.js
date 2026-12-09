@@ -8,27 +8,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let frame;
 
 // robot을 주면 그 로봇으로 저장해 두고 연다. 첫 안내는 본 것으로 하고(intro: true면 처음 켠 것처럼),
-// 인사가 끝나 조용해질 때까지 기다린다
-async function open(robot, { intro = false } = {}) {
-  const p = fresh();
+// [랩 불 켜기]를 누르고(start: false면 안 누름) 인사가 끝나 조용해질 때까지 기다린다. patch: 저장에 덮어쓸 값
+async function open(robot, { intro = false, start = true, patch = {}, size } = {}) {
+  const p = { ...fresh(), ...patch };
   if (robot) p.robot = robot;
   p.introSeen = !intro;
   localStorage.setItem(KEY, JSON.stringify(p));
-  const w = await reopen();
-  if (!intro) await waitFor(() => w.__rl.idle(), 4000, '인사가 안 끝남');
+  const w = await reopen({ start: start && !intro, size });
+  if (start && !intro) await waitFor(() => w.__rl.idle(), 4000, '인사가 안 끝남');
   return w;
 }
-// 저장은 그대로 두고 앱을 다시 연다
-async function reopen() {
+// 저장은 그대로 두고 앱을 다시 연다. start면 [랩 불 켜기]를 누른다
+async function reopen({ start = true, size = [1366, 1024] } = {}) {
   if (frame) frame.remove();
   frame = document.createElement('iframe');
-  frame.style.cssText = 'width:1366px;height:1024px;position:fixed;left:-3000px;top:0;border:0';
+  frame.style.cssText = `width:${size[0]}px;height:${size[1]}px;position:fixed;left:-3000px;top:0;border:0`;
   frame.src = `index.html?test=1&v=${Date.now()}`;
   document.body.append(frame);
   for (let i = 0; i < 400; i++) {
     await sleep(25);
     const w = frame.contentWindow;
-    if (w && w.__rl && w.__rl.ready) { await sleep(50); return w; }
+    if (w && w.__rl && w.__rl.ready) {
+      await sleep(50);
+      if (start) w.document.querySelector('#start button').click();
+      return w;
+    }
   }
   throw new Error('랩 화면이 안 열림');
 }
@@ -372,23 +376,85 @@ const progressNow = () => JSON.parse(localStorage.getItem(KEY));
 const SEA_OK = { body: 'core', move: 'screw', left: 'lamp', right: 'claw' };     // 심해에 딱 맞는 로봇
 const SEA_NO_HAND = { body: 'core', move: 'screw', left: 'lamp', right: null };  // 집을 손이 없음
 
-test('흐름: 첫 실행 → 랩 불, 인사, 안내 화살표 뒤 introSeen 저장, 다시 열면 hello.back', async () => {
+test('흐름: 시작 화면 → [랩 불 켜기] 누르기 전엔 노바가 말하지 않음', async () => {
+  const w = await open(null, { start: false });
+  const said = record(w), st = w.document.querySelector('#start');
+  await sleep(400);
+  ok(!st.hidden && st.querySelector('button').textContent.includes('랩 불 켜기'), '시작 버튼이 없음');
+  eq(said, [], '누르기 전에 말함');
+  eq(w.document.querySelector('#nova .bubble').textContent, '');
+  ok(!w.__rl.idle(), '누르기 전인데 idle');
+  st.querySelector('button').click();
+  ok(st.hidden, '시작 화면이 안 사라짐');
+  ok(w.document.querySelector('#lab').classList.contains('lights'), '불 켜기 연출이 없음');
+  await waitFor(() => said.includes(LINES['hello.back']), 2000, 'hello.back이 없음');
+  await waitFor(() => !w.document.querySelector('#lab').classList.contains('lights'), 3000, '불 켜기 class가 안 떨어짐');
+});
+
+test('흐름: 첫 실행 → 불 켜기 → 인사, 안내 손가락, introSeen 저장, 다시 열면 hello.back', async () => {
   const w = await open(null, { intro: true });
   const said = record(w), hints = [];
   const mo = new w.MutationObserver(() => { if (w.document.querySelector('.hint')) hints.push(1); });
   mo.observe(w.document.body, { childList: true, subtree: true });
+  w.__rl.tapStart();
   ok(w.document.querySelector('#lab').classList.contains('lights'), '랩 불 켜기 연출이 없음');
-  await waitFor(() => progressNow().introSeen, 6000, 'introSeen이 저장 안 됨');
+  await waitFor(() => said.includes(LINES['intro.3']) && w.__rl.idle(), 6000, '안내가 안 끝남');
   mo.disconnect();
   const keys = ['hello', 'intro.1', 'intro.2', 'intro.3'].map(k => LINES[k]);
   eq(said.filter(t => keys.includes(t)), keys, '인사·안내 순서');
   ok(hints.length > 0, '안내 화살표가 안 나옴');
   ok(!w.document.querySelector('.hint'), '안내 화살표가 남음');
-  ok(w.__rl.getProgress().introSeen);
-  const w2 = await reopen();
+  ok(progressNow().introSeen && w.__rl.getProgress().introSeen);
+  const w2 = await reopen({ start: false });
   const said2 = record(w2);
-  await waitFor(() => said2.length > 0 || w2.document.querySelector('#nova .bubble').textContent, 2000, '다시 열었는데 인사가 없음');
-  eq(said2[0] || w2.document.querySelector('#nova .bubble').textContent, LINES['hello.back']);
+  w2.__rl.tapStart();
+  await waitFor(() => said2.length > 0, 2000, '다시 열었는데 인사가 없음');
+  eq(said2[0], LINES['hello.back']);
+});
+
+test('흐름: intro.3 중 지도 톡 → introSeen 저장, 다시 열면 hello.back', async () => {
+  const w = await open(null, { intro: true });
+  const said = record(w);
+  w.__rl.tapStart();
+  await waitFor(() => said.includes(LINES['intro.3']), 6000, 'intro.3이 안 나옴');
+  w.document.querySelector('.rg[data-region="mars"]').click();
+  await waitFor(() => said.includes(LINES['brief.mars']), 2000, '브리핑이 없음');
+  ok(progressNow().introSeen, 'introSeen이 저장 안 됨');
+  ok(!w.document.querySelector('.hint'), '안내 손가락이 남음');
+  const w2 = await reopen({ start: false });
+  const said2 = record(w2);
+  w2.__rl.tapStart();
+  await waitFor(() => said2.length > 0, 2000, '다시 열었는데 인사가 없음');
+  eq(said2[0], LINES['hello.back']);
+});
+
+test('흐름: 세로 화면, 다른 탭을 보고 있어도 안내 손가락이 세 번 다 나온다', async () => {
+  const w = await open(null, { intro: true, size: [390, 844] });
+  const d = w.document, said = record(w);
+  d.querySelector('.tab[data-tab="arm"]').click();
+  let n = 0;
+  const mo = new w.MutationObserver(ms => { for (const m of ms) for (const x of m.addedNodes) if (x.classList && x.classList.contains('hint')) n++; });
+  mo.observe(d.body, { childList: true });
+  w.__rl.tapStart();
+  await waitFor(() => said.includes(LINES['intro.3']) && w.__rl.idle(), 6000, '안내가 안 끝남');
+  mo.disconnect();
+  eq(n, 3, '안내 손가락 수');
+});
+
+test('흐름: 휴대폰 세로, 브리핑 말풍선이 떠 있어도 다른 미션을 톡 할 수 있다', async () => {
+  const w = await open(null, { size: [390, 844] });
+  const d = w.document, said = record(w);
+  d.querySelector('.rg[data-region="mars"]').click();
+  await waitFor(() => d.querySelector('#nova .bubble').textContent === LINES['brief.mars'], 2000, '브리핑 말풍선이 없음');
+  for (const id of ['sea', 'kitchen', 'town']) {
+    const c = center(d.querySelector(`.rg[data-region="${id}"]`));
+    const top = d.elementFromPoint(c.x, c.y);
+    ok(top && top.closest(`.rg[data-region="${id}"]`), `${id} 버튼이 가려짐: ${top && top.className}`);
+  }
+  const c = center(d.querySelector('.rg[data-region="town"]'));
+  d.elementFromPoint(c.x, c.y).click();
+  await waitFor(() => said.includes(LINES['brief.town']), 2000, '두 번째 브리핑이 없음');
+  ok(d.querySelector('.rg[data-region="town"]').classList.contains('sel'));
 });
 
 test('흐름: 미션 버튼 → 브리핑과 지역 선택, 이동 없이 출동 → launch.noMove만', async () => {
@@ -482,12 +548,29 @@ test('흐름: 탐험 중 상자 → 앱 다시 열기 → owned에 그 파츠, �
   const s = w.__rl.world.state;
   s.x = 35.5; s.y = 24.6;                    // 깊은 해구 바닥 상자(35,25) 바로 위
   await waitFor(() => progressNow().boxes.includes('sea-tough'), 2000, '상자가 저장 안 됨');
-  const w2 = await reopen();
+  const w2 = await reopen({ start: false });
   eq(w2.__rl.screen(), 'lab');
   ok(!w2.document.querySelector('#lab').hidden && w2.document.querySelector('#world').hidden, '랩 화면이 아님');
   ok(w2.__rl.getProgress().owned.includes('tough'), '튼튼한 몸통이 없음');
-  ok(!cell(w2, 'tough').classList.contains('locked'), '진열대에서 아직 잠김');
   eq(w2.__rl.getProgress().robot, SEA_OK);
+  ok(cell(w2, 'tough').classList.contains('locked'), '소개 전인데 진열대에 보임');
+  // 소개를 못 하고 앱을 닫았으니, 다시 켜면 인사 뒤에 진열하고 소개한다
+  w2.__rl.skipSay(true);
+  const said = record(w2);
+  w2.__rl.tapStart();
+  await waitFor(() => w2.__rl.idle(), 4000, '인사·소개가 안 끝남');
+  const bi = said.indexOf(LINES['hello.back']);
+  ok(bi >= 0 && said.indexOf(LINES['newpart.tough']) > bi, `인사 뒤 소개가 없음 ${JSON.stringify(said)}`);
+  ok(!cell(w2, 'tough').classList.contains('locked'), '소개 뒤에도 잠김');
+  ok(progressNow().seen.includes('newpart.tough'), '소개가 저장 안 됨');
+  // 또 열면 다시 소개하지 않는다
+  const w3 = await reopen({ start: false });
+  w3.__rl.skipSay(true);
+  const said3 = record(w3);
+  w3.__rl.tapStart();
+  await waitFor(() => w3.__rl.idle(), 4000, '인사가 안 끝남');
+  ok(!said3.includes(LINES['newpart.tough']), '또 소개함');
+  ok(!cell(w3, 'tough').classList.contains('locked'));
 });
 
 test('흐름: 탐험 중 [랩으로] → back 대사, 랩, 새 파츠 진열과 소개', async () => {
@@ -502,6 +585,7 @@ test('흐름: 탐험 중 [랩으로] → back 대사, 랩, 새 파츠 진열과 
   const back = d.querySelector('#world .back');
   back.click(); back.click();
   eq(w.__rl.screen(), 'lab');
+  ok(cell(w, 'tough').classList.contains('locked'), '소개 차례 전인데 진열대에 보임');
   await waitFor(() => w.__rl.idle(), 4000, '랩에서 흐름이 안 끝남');
   const bi = said.findIndex(t => t === LINES['back'] || t === LINES['back.1']);
   ok(bi >= 0, 'back 대사가 없음');
@@ -517,6 +601,9 @@ test('흐름: 미션 완료 → done → 카드 → [닫기](두 번 톡) → �
   d.querySelector('#go').click();
   await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 3000, '탐험 화면으로 안 감');
   w.__rl.world.fire([{ type: 'complete' }]);
+  const back = d.querySelector('#world .back');
+  eq(w.getComputedStyle(back).pointerEvents, 'none', '축하 중 [랩으로]가 눌림');
+  ok(parseFloat(w.getComputedStyle(back).opacity) < 0.5, '축하 중 [랩으로]가 흐리지 않음');
   await waitFor(() => w.__rl.screen() === 'card', 4000, '카드 화면이 안 나옴');
   eq(progressNow().missions.sea, true, '미션 성공이 저장 안 됨');
   ok(said.includes(LINES['done.sea']), 'done 대사가 없음');
@@ -542,4 +629,20 @@ test('카드: REAL에 네 지역, 모양이 맞음', async () => {
     ok(Array.isArray(c.photos) && Array.isArray(c.text) && c.text.length >= 1, `${id} 사진·글`);
     ok(typeof c.likeOurs === 'string' && ['rov', 'chefarm', 'rover', 'drone'].includes(c.anim), `${id} 닮은 점·애니`);
   }
+});
+
+test('흐름: 이미 성공한 지역을 또 해내면 카드 없이 짧게 칭찬하고 탐험 계속', async () => {
+  const w = await open(SEA_OK, { patch: { missions: { sea: true } } });
+  w.__rl.skipSay(true);
+  const d = w.document, said = record(w);
+  d.querySelector('.rg[data-region="sea"]').click();   // 성공한 곳은 처음에 선택되지 않는다
+  d.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 3000, '탐험 화면으로 안 감');
+  w.__rl.world.fire([{ type: 'complete' }]);
+  await waitFor(() => said.includes(LINES['done.again']), 2000, '짧은 칭찬이 없음');
+  await sleep(300);
+  eq(w.__rl.screen(), 'world');
+  ok(!said.includes(LINES['done.sea']) && !said.includes(LINES['real.sea']), 'done·카드를 또 함');
+  ok(w.__rl.idle(), '흐름이 잠김');
+  eq(w.getComputedStyle(d.querySelector('#world .back')).pointerEvents, 'auto');
 });

@@ -61,9 +61,15 @@ export function createScreens() {
   }
 
   // ── 첫 안내 손가락: from에서 to로 끌거나(to 없으면 from을 톡톡) ──
+  // 화면이 돌거나 크기가 바뀌면 같은 곳을 다시 가리킨다
+  let lastHint = null;
+  window.addEventListener('resize', () => { if (lastHint) hint(...lastHint); });
   function hint(from, to) {
     clearHints();
+    // 가리킬 진열대 칸이 안 보이면(세로 화면의 다른 탭) 그 탭 버튼을 가리킨다
+    if (from && !from.getClientRects().length && from.closest('.shelf')) from = el.lab.querySelector(`.tab[data-tab="${from.closest('.shelf').dataset.kind}"]`);
     if (!from || !from.getClientRects().length) return;
+    lastHint = [from, to];
     const h = document.createElement('div');
     h.className = 'hint';
     h.innerHTML = '<i class="ring"></i><span>👆</span>';
@@ -77,7 +83,7 @@ export function createScreens() {
     try { h.animate(frames, { duration: to ? 1700 : 1200, iterations: Infinity, easing: 'ease-in-out' }); }
     catch { Object.assign(h.style, at(x1, y1)); }
   }
-  function clearHints() { for (const h of document.querySelectorAll('.hint')) h.remove(); }
+  function clearHints() { lastHint = null; for (const h of document.querySelectorAll('.hint')) h.remove(); }
 
   // 웃긴 장면 위쪽에 지역 이름
   function where(region) { el.funny.querySelector('.where').textContent = `${region.emoji} ${region.name}`; }
