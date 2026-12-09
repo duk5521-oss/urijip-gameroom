@@ -1,4 +1,4 @@
-import { W, H, fit, cellPos } from './layout.js';
+import { W, H, PORT, fit, cellPos, setLayout } from './layout.js';
 import { createFx } from './fx.js';
 import { createView, tinted } from './view.js';
 import { createDirector } from './director.js';
@@ -26,11 +26,19 @@ let view, fx, director, scale = 1;
 function resize() {
   const f = fit(window.innerWidth, window.innerHeight); scale = f.scale;
   stage.style.transform = `translate(${f.ox}px,${f.oy}px) scale(${f.scale})`;
-  document.body.classList.toggle('port', f.port); document.body.classList.toggle('tall', f.port && f.h >= 1800);
-  stage.style.width = f.w + 'px'; stage.style.height = f.h + 'px'; $('hud').style.height = f.port ? (f.h - 1000) + 'px' : '';
+  document.body.classList.toggle('port', f.port); document.body.classList.toggle('tall', f.port && f.hudH >= 540);
+  stage.style.width = f.w + 'px'; stage.style.height = f.h + 'px';
+  $('hud').style.top = f.port ? (f.h - f.hudH) + 'px' : ''; $('hud').style.height = f.port ? f.hudH + 'px' : '';
+  applyLayout(f);
+}
+// 판 배치를 화면 방향에 맞춰 다시 계산하고, 캔버스·판 그림·카메라·말 위치를 새 배치로
+function applyLayout(f) {
+  setLayout(f.port, f.h);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(W * f.scale * dpr); canvas.height = Math.round(H * f.scale * dpr);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  view?.rebuild?.(); fx?.resetCamera();
+  if (view && state) view.setState(state, true);
 }
 window.addEventListener('resize', resize);
 
@@ -252,5 +260,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) audio
   $('loading').hidden = true;
   toTitle();
   requestAnimationFrame(t => { last = t; frame(t); });
+  window.__ad = { ready: true, layout: () => ({ W, H, port: PORT }), busy: () => director.busy() || lock.locked(), camera: () => fx.camera(), piece: i => view.piece?.(i) };
   window.__game = { fitText, showRoll, get state() { return state; }, get rolls() { return rolls; }, lock, director, cellPos, view };
 })();
