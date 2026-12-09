@@ -57,3 +57,20 @@ test('카드 사진이 모두 로드되고 credit이 비어 있지 않음', asyn
     }
   }
 });
+
+test('노바 대사가 모두 voice.json에 있고 voice.mp3 안에 들어감', async () => {
+  const { VOICE_KEYS } = await import('../nova.js');
+  const vo = await fetch('voice.json').then(r => r.json());
+  const buf = await fetch('voice.mp3').then(r => r.arrayBuffer());
+  // 고정 비트레이트 MP3: 첫 프레임 머리에서 비트레이트를 읽어 길이를 잰다(헤드리스에선 디코딩이 멈춤)
+  const h = new Uint8Array(buf, 0, 4);
+  ok(h[0] === 0xff && (h[1] & 0xe0) === 0xe0, 'voice.mp3 머리가 MP3가 아님');
+  const kbps = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320][h[2] >> 4];
+  const audio = { duration: buf.byteLength * 8 / (kbps * 1000) };
+  for (const k of VOICE_KEYS) {
+    const seg = vo[k];
+    ok(Array.isArray(seg) && seg.length === 2, k + ' 구간 없음');
+    ok(seg[1] > 0.5, `${k} 너무 짧음(${seg[1]}초)`);
+    ok(seg[0] + seg[1] <= audio.duration + 0.05, `${k} 파일 끝을 넘음`);
+  }
+});
