@@ -61,22 +61,18 @@ export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }
     return say(`${word}-${n}`);
   }
 
-  // 한 칸씩 뛰고 닿을 때 숫자를 말한다. 숫자를 다 말한 뒤에 다음 칸으로(목소리가 끊기지 않게)
+  // 칸을 쭉 이어 뛴다. 닿을 때마다 효과음 + 화면 숫자(목소리로 세지 않음: 주사위 숫자는 굴린 직후 한 번만 말한다)
   async function hop(s, pl) {
     const color = COLOR[pl[s.who].color] ?? '#fff';
-    for (let k = 0; k < s.path.length; k++) {
-      let v = null;
-      await anim.hop(s.who, [s.path[k]], T.hop, (_, cell) => {
-        const p = at(cell);
-        sound('hop'); v = say('n' + (k + 1));
-        fx.text(p.x, labelY(p, 80, 70), String(k + 1), { color: '#fff', size: 70, dur: 0.75, stroke: color });
-        fx.glowRing(p.x, p.y, color, { r1: 70, width: 8, dur: 0.5 });
-      });
-      await v;
-    }
+    await anim.hop(s.who, s.path, s.path.length * T.hop, (k, cell) => {
+      const p = at(cell);
+      sound('hop');
+      fx.text(p.x, labelY(p, 80, 70), String(k + 1), { color: '#fff', size: 70, dur: 0.75, stroke: color });
+      fx.glowRing(p.x, p.y, color, { r1: 70, width: 8, dur: 0.5 });
+    });
     const end = at(s.path.at(-1));
     fx.glowRing(end.x, end.y, color, { r1: 110, width: 12, dur: 0.7 });
-    await wait(0.3);
+    await wait(0.5);
   }
 
   async function step(s, state, next) {

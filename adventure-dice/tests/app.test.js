@@ -72,3 +72,15 @@ test('"톡! 눌러 굴려요"가 주사위 그림자에 가리지 않음 (가로
     ok(gap >= shadow, `${w}×${h} 글자와 주사위 사이 ${gap.toFixed(1)}px (그림자 ${shadow.toFixed(1)}px)`);
   }
 });
+test('주사위가 멈추면 나온 숫자를 한 번 말함("여섯!")', async () => {
+  const x = await open(1180, 820), d = x.document;
+  const drive = setInterval(() => x.__ad.tick(0.05), 20);
+  try {
+    for (let i = 0; i < 200 && x.__ad.busy(); i++) await sleep(50);
+    x.__ad.said.length = 0;
+    d.getElementById('dice').click();
+    for (let i = 0; i < 1200 && x.__ad.busy(); i++) await sleep(50);
+    const face = d.getElementById('roll-num').textContent, ns = x.__ad.said.filter(k => /^n\d$/.test(k));
+    ok(ns.length === 1 && ns[0] === 'n' + face, `주사위 ${face}, 숫자 목소리 ${ns.join()}`);
+  } finally { clearInterval(drive); }
+});

@@ -18,7 +18,8 @@ const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6,
 let loops = {}, sprite = {};
 const audio = createAudio({ storage, loops, sprite });
 // 목소리가 다 끝날 때까지 기다림 (길이는 목소리 묶음 표에서, 못 찾으면 넉넉히)
-const sayAndWait = (key, max) => Promise.race([audio.say(key), wait(max ?? ((sprite[key]?.[1] ?? 4) + 1))]);
+const said = [];   // 테스트용: 최근에 말한 키
+const sayAndWait = (key, max) => { said.push(key); if (said.length > 50) said.shift(); return Promise.race([audio.say(key), wait(max ?? ((sprite[key]?.[1] ?? 4) + 1))]); };
 
 // ---- 화면 맞추기 ----
 const stage = $('stage'), canvas = $('world');
@@ -191,7 +192,8 @@ async function showRoll(face, gold) {
   cube.style.transform = `rotateX(${f.x + 360 * spins}deg) rotateY(${f.y + 360 * (spins + 1)}deg) rotateZ(${360 * spins}deg)`;
   await wait(1.35);
   roll.classList.add('landed'); audio.sfx(gold ? 'shield' : 'sparkle');
-  await wait(0.9);
+  const v = sayAndWait('n' + face);   // 나온 숫자를 한 번 말한다("여섯!")
+  await wait(0.9); await v;
   roll.classList.remove('on');
   await wait(0.25); roll.hidden = true;
 }
@@ -271,6 +273,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) audio
   $('loading').hidden = true;
   toTitle();
   requestAnimationFrame(t => { last = t; frame(t); });
-  window.__ad = { ready: true, layout: () => ({ W, H, port: PORT }), busy: () => director.busy() || lock.locked(), camera: () => fx.camera(), piece: i => view.piece(i), state: () => state, cell: n => cellPos(n), tick };
+  window.__ad = { ready: true, layout: () => ({ W, H, port: PORT }), busy: () => director.busy() || lock.locked(), camera: () => fx.camera(), piece: i => view.piece(i), state: () => state, cell: n => cellPos(n), tick, said };
   window.__game = { fitText, showRoll, get state() { return state; }, get rolls() { return rolls; }, lock, director, cellPos, view };
 })();
