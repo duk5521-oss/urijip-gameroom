@@ -1,7 +1,7 @@
 // 지역 4곳 데이터: DOM 없는 순수 모듈.
 // map[y][x] 글자는 rules.js의 TILE과 같다(. 평지·바닷바닥 s 모래 r 돌밭·높은 바위 w 물 g 틈·턱·낮은 바위
 // p 구덩이·강·높은 단·해구 # 벽 i 얼음 I 두꺼운 얼음 b 바위벽 v 덩굴 x 기름때). 좌표는 [x, y].
-// zones: 놓는 자리(home = 시작 기지). items: 집는 물건. boxes: 숨은 상자(needs = 닿는 데 필요한 파츠 대안).
+// zones: 놓는 자리(home = 시작 기지). items: 집는 물건(crate는 튼튼한 몸통·무한궤도로 미는 나무 상자. 놀거리라 길을 막지 않는 곳에 둔다). boxes: 숨은 상자(needs = 닿는 데 필요한 파츠 대안).
 // areas: 바닥 무늬가 다른 구역. landmarks: 멀리서도 보이는 큰 볼거리(지도에서 #). toys: 건드리면 반응하는 놀거리.
 // fun: 이동 파츠별 즐길거리(바퀴 점프대, 프로펠러 바람, 다리 징검다리, 스크루 물살, 로켓 바위 꼭대기). ambient: 배경 생명.
 
@@ -56,6 +56,9 @@ const sea = {
     { id: 'glow2', type: 'creature', x: 21, y: 17 },
     { id: 'glow3', type: 'creature', x: 40, y: 12 },
     { id: 'clam', type: 'clam', x: 17, y: 4, to: 'home' },
+    { id: 'crate1', type: 'crate', x: 30, y: 3 },
+    { id: 'crate2', type: 'crate', x: 22, y: 11 },
+    { id: 'crate3', type: 'crate', x: 29, y: 15 },
   ],
   boxes: [
     { id: 'sea-laser', x: 27, y: 10, part: 'laser', needs: [['drill'], ['rocketgun']] },
@@ -155,6 +158,9 @@ const kitchen = {
     { id: 'plate1', type: 'plate', x: 23, y: 10, to: 'table' },
     { id: 'plate2', type: 'plate', x: 24, y: 10, to: 'table' },
     { id: 'plate3', type: 'plate', x: 25, y: 10, to: 'table' },
+    { id: 'crate1', type: 'crate', x: 26, y: 4 },
+    { id: 'crate2', type: 'crate', x: 32, y: 17 },
+    { id: 'crate3', type: 'crate', x: 21, y: 21 },
   ],
   boxes: [
     { id: 'kitchen-ladle', x: 39, y: 1, part: 'ladle', needs: [['propeller']] },
@@ -253,6 +259,9 @@ const mars = {
     { id: 'rock3', type: 'sample', x: 40, y: 20, to: 'home' },
     { id: 'buried1', type: 'buried', x: 2, y: 23 },
     { id: 'buried2', type: 'buried', x: 27, y: 26 },
+    { id: 'crate1', type: 'crate', x: 30, y: 6 },
+    { id: 'crate2', type: 'crate', x: 13, y: 20 },
+    { id: 'crate3', type: 'crate', x: 30, y: 21 },
   ],
   boxes: [
     { id: 'mars-tread', x: 21, y: 19, part: 'tread', needs: [['propeller'], ['rocket']] },
@@ -355,6 +364,9 @@ const town = {
     { id: 'parcel1', type: 'parcel', x: 33, y: 4, to: 'house1' },
     { id: 'parcel2', type: 'parcel', x: 34, y: 4, to: 'house2' },
     { id: 'parcel3', type: 'parcel', x: 36, y: 4, to: 'house3' },
+    { id: 'crate1', type: 'crate', x: 26, y: 21 },
+    { id: 'crate2', type: 'crate', x: 41, y: 13 },
+    { id: 'crate3', type: 'crate', x: 41, y: 23 },
   ],
   boxes: [
     { id: 'town-rocketgun', x: 5, y: 20, part: 'rocketgun', needs: [['laser'], ['water']] },

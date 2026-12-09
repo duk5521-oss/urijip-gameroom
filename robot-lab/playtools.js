@@ -27,6 +27,7 @@ const cx = o => o.x + 0.5, cy = o => o.y + 0.5;
 const dist = (s, o) => Math.hypot(cx(o) - s.x, cy(o) - s.y);
 const count = (s, id) => s.ab.tools[id] || 0;
 const inRect = (z, x, y) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
+const heavy = it => !!it.heavy || it.type === 'heavy';
 
 // createPlay가 상태에 더하는 값
 export function toolState() {
@@ -87,22 +88,27 @@ export function useTool(s, side) {
 }
 
 // 바라보는 쪽으로 range칸까지 지나는 칸들(로봇이 선 칸부터). d = 그 칸에 처음 들어선 거리
+// 대각선으로 벽 두 개가 맞닿은 모서리를 지나면 거기서 끊는다(틈으로 새어 나가지 않게). cut: 끊긴 거리
 function ray(s, range) {
   const n = Math.hypot(s.facing[0], s.facing[1]) || 1, ux = s.facing[0] / n, uy = s.facing[1] / n;
   const cells = [];
   for (let i = 0; i <= Math.round(range * 10); i++) {
     const d = i / 10, x = Math.floor(s.x + ux * d), y = Math.floor(s.y + uy * d);
     const last = cells[cells.length - 1];
-    if (!last || last.x !== x || last.y !== y) cells.push({ x, y, d });
+    if (last && last.x === x && last.y === y) continue;
+    if (last && last.x !== x && last.y !== y && STOP.includes(tileAt(s, x, last.y)) && STOP.includes(tileAt(s, last.x, y))) {
+      return { ux, uy, cells, cut: d };
+    }
+    cells.push({ x, y, d });
   }
-  return { ux, uy, cells };
+  return { ux, uy, cells, cut: null };
 }
 
 // 앞으로 쏘는 도구: 열 수 있는 칸은 모두 열고(.), 못 여는 벽에서 멈춘다. 끝 점과 지난 칸을 돌려준다
 function shoot(s, part, pair, range, ev) {
-  const { ux, uy, cells } = ray(s, range);
+  const { ux, uy, cells, cut } = ray(s, range);
   const opens = part === 'laser' && pair ? [...OPENS.laser, 'I'] : OPENS[part];
-  let end = range;
+  let end = cut == null ? range : Math.max(0.4, cut);
   const passed = [];
   for (const c of cells) {
     const t = tileAt(s, c.x, c.y);
@@ -128,8 +134,9 @@ function dig(s, cells, ev) {
 }
 
 // ── 들기: 집게 하나는 1개(무거운 것은 집게 둘), 택배 걸이는 2개 ──
+// 집게와 택배 걸이는 팬도 다룬다(반죽 그릇 기울이기, 뒤집기). 그래서 걸이만 단 로봇도 요리를 끝낼 수 있다
 function hand(s, part, ev) {
-  if (part === 'claw' && clawPan(s, ev)) return;
+  if (clawPan(s, ev)) return;
   if (platePan(s, ev)) return;
   if (s.carrying.length) {
     // 지금 선 곳이 제자리인 물건부터 내린다(택배 걸이로 두 개 들었을 때 맞는 집에 하나만)
@@ -155,14 +162,16 @@ function nearest(s, list) {
 function grab(s, ev) {
   const it = nearest(s, s.items.filter(i => loose(i) && !s.carrying.includes(i)));
   if (!it) return false;
-  if (it.heavy && count(s, 'claw') < 2) { ev.push({ type: 'tooHeavy', id: it.id }); return true; }
+  if (heavy(it) && count(s, 'claw') < 2) { ev.push({ type: 'tooHeavy', id: it.id }); return true; }
   s.carrying.push(it);
   ev.push({ type: 'grab', id: it.id });
   return true;
 }
 
 // 로봇 앞(바라보는 쪽 0.3칸)에 내려놓는다. 제자리인지는 로봇이 선 곳으로 본다
+// 떠 있을 때는 내려놓지 않는다(구덩이·물 위에 떨어져 못 줍게 되지 않게)
 function drop(s, list, ev) {
+  if (s.air || s.alt > 0) { ev.push({ type: 'noDrop' }); return; }
   const fx = s.x + s.facing[0] * 0.3, fy = s.y + s.facing[1] * 0.3;
   const ok = !NO_ITEM[s.region.medium === 'water' ? 'water' : 'land'].includes(tileAt(s, Math.floor(fx), Math.floor(fy)));
   for (const it of list) {
@@ -193,13 +202,13 @@ function batterReady(s, p) {
     || s.items.some(i => i.type === 'batter' && Math.hypot(cx(i) - cx(p), cy(i) - cy(p)) <= BATTER_NEAR);
 }
 
-// 집게로 팬 다루기: 붓기, 뒤집기(처음 한 번은 천장에 붙는다)
+// 집게·걸이로 팬 다루기: 붓기, 뒤집기(뒤집개가 없으면 처음 한 번은 천장에 붙는다)
 function clawPan(s, ev) {
   const p = nearPan(s);
   if (!p) return false;
   if (p.pan === 'empty' && batterReady(s, p)) { pour(p, ev); return true; }
   if (p.pan !== 'golden') return false;
-  if (!s.clawFlipTried) {
+  if (!s.clawFlipTried && !count(s, 'flipper')) {
     s.clawFlipTried = true;
     setPan(p, 'raw', null);
     ev.push({ type: 'funny', kind: 'flipfail' });
@@ -222,7 +231,7 @@ function platePan(s, ev) {
 function flipper(s, ev) {
   const p = nearPan(s);
   if (p) { if (p.pan === 'golden') setPan(p, 'flipped', ev); return; }
-  const it = nearest(s, s.items.filter(i => loose(i) && !i.heavy && !s.carrying.includes(i)));
+  const it = nearest(s, s.items.filter(i => loose(i) && !heavy(i) && !s.carrying.includes(i)));
   if (!it) return;
   const n = Math.hypot(s.facing[0], s.facing[1]) || 1, ux = s.facing[0] / n, uy = s.facing[1] / n;
   const bad = NO_ITEM[s.region.medium === 'water' ? 'water' : 'land'];

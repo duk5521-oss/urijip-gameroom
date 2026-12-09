@@ -148,7 +148,7 @@ test('처음 파츠로 모든 미션 가능', () => {
   eq(REGIONS.kitchen.items.filter((i) => i.type === 'plate').length, REGIONS.kitchen.goal.count);
   eq(REGIONS.mars.items.filter((i) => i.type === 'sample').length, REGIONS.mars.goal.count);
   eq(REGIONS.town.items.filter((i) => i.type === 'parcel').length, REGIONS.town.goal.count);
-  eq(new Set(REGIONS.town.items.map((i) => i.to)).size, 3, '택배는 서로 다른 집 3곳');
+  eq(new Set(REGIONS.town.items.filter((i) => i.type === 'parcel').map((i) => i.to)).size, 3, '택배는 서로 다른 집 3곳');
   for (const r of all()) {
     eq(r.goal.needsAny, ['claw', 'hook']);
     for (const s of SOLUTIONS[r.id]) eq(missing(r, s, mustReach(r)), [], `${r.id} ${s.move}`);
@@ -270,5 +270,29 @@ test('지름길: 상자 파츠 하나로 목표까지 30% 이상 짧아짐', () 
       }
     }
     ok(found.length >= 1, `${r.id} 지름길 없음`);
+  }
+});
+
+// 나무 상자(crate)는 튼튼한 몸통·무한궤도가 밀며 노는 것. 처음 자리에서 1.5칸 넘게는 안 밀린다(play.js).
+// 그래서 처음 자리 둘레 5×5칸을 모두 벽으로 막아도 목표·상자에 닿는 길이 그대로여야 한다(못 미는 로봇이 갇히지 않게).
+test('나무 상자: 지역마다 2~3개, 어디로 밀어도 목표·상자 길을 막지 않음', () => {
+  for (const r of all()) {
+    const crates = r.items.filter((i) => i.type === 'crate');
+    ok(crates.length >= 2 && crates.length <= 3, `${r.id} 나무 상자 ${crates.length}개`);
+    let map = r.map;
+    for (const c of crates) {
+      ok('.s'.includes(r.map[c.y][c.x]), `${r.id} ${c.id} 바닥이 아님`);
+      map = map.map((row, y) => (Math.abs(y - c.y) <= 2
+        ? [...row].map((t, x) => (Math.abs(x - c.x) <= 2 ? '#' : t)).join('') : row));
+    }
+    const walled = { ...r, map };
+    for (const s of [...SOLUTIONS[r.id], ...ALTERNATIVES[r.id]]) eq(missing(walled, s, mustReach(r)), [], `${r.id} ${s.move}`);
+    for (const b of r.boxes) for (const alt of b.needs) {
+      ok(altRobots(alt).some((rb) => reachable(walled, rb).has(key(b.x, b.y))), `${b.id}: 나무 상자 둘레를 막으면 ${alt.join('+')}로 못 감`);
+    }
+    for (const o of [...r.toys, ...r.fun]) {
+      const any = [...START_MOVES, o.move].filter(Boolean).some((m) => reachable(walled, bot(m)).has(key(o.x, o.y)));
+      ok(any, `${r.id} ${o.id || o.kind}: 나무 상자 둘레를 막으면 못 감`);
+    }
   }
 });

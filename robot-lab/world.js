@@ -10,7 +10,7 @@ const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'whoosh', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
   grab: 'pop', drop: 'clack', deliver: 'chime', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
-  funny: 'funny', plated: 'pop', dig: 'drill', lamp: 'clack', fun: 'whoosh', complete: 'fanfare',
+  funny: 'funny', plated: 'pop', lamp: 'clack', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump',
 };
 const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'whoosh' };
 const PAN_SOUND = { raw: 'splash', golden: 'chime', flipped: 'whoosh', done: 'chime' };
@@ -192,6 +192,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
       pop(x, y, '🥞', 0.7, 4, 1.2);
     } else if (e.type === 'plated') {
       pop(x, y, '🥞', 0.6, 0.6, 0.7);
+    } else if (e.type === 'noDrop') {
+      v.nudge = { t: 0, dx: 0, dy: 1 };   // 떠 있을 때는 못 내려놓는다: 살짝 흔들
     } else if (e.type === 'tooHeavy') {
       v.shake = Math.max(v.shake, 0.12);
       pop(x, y, '💦', 0.5, 0.8, 0.8);

@@ -22,11 +22,13 @@ const LOW = ['p', 'w', 'g', 'x'];   // 점프로 위를 지날 수는 있는 낮
 const PUSH = 0.5;             // 튼튼한 몸통·무한궤도가 나무 상자(crate)를 한 번에 미는 거리
 const PUSH_GAP = 0.2;         // 밀기 사이 간격(초)
 const EMPTY = ['.', 's'];     // 상자를 밀어 넣을 수 있는 칸
+const TETHER = 1.5;           // 나무 상자는 처음 자리에서 1.5칸까지만 밀린다(길을 막지 않게. regions 검사와 짝)
 
 export function createPlay(region, robot, progress) {
   const opened = new Set((progress && progress.boxes) || []);
   // 팬은 비어 있는 채로 시작한다(cook: 지금 상태로 지난 초)
-  const items = (region.items || []).map(i => (i.type === 'pan' ? { ...i, pan: 'empty', cook: 0 } : { ...i }));
+  const items = (region.items || []).map(i => (i.type === 'pan' ? { ...i, pan: 'empty', cook: 0 }
+    : i.type === 'crate' ? { ...i, home: [i.x, i.y] } : { ...i }));
   return {
     region, robot, ab: abilities(robot),
     x: region.start[0] + 0.5, y: region.start[1] + 0.5,
@@ -256,6 +258,7 @@ function pushCrate(s, ddx, ddy, ev) {
   const c = s.crates.find(o => onCrate(o, s.x + dx * 0.05, s.y + dy * 0.05));
   if (!c) return false;
   const nx = c.x + dx * PUSH, ny = c.y + dy * PUSH;
+  if (Math.abs(nx - c.home[0]) > TETHER + 1e-9 || Math.abs(ny - c.home[1]) > TETHER + 1e-9) return false;
   for (let ty = Math.floor(ny); ty <= Math.floor(ny + 1 - 1e-9); ty++) {
     for (let tx = Math.floor(nx); tx <= Math.floor(nx + 1 - 1e-9); tx++) if (!EMPTY.includes(tileAt(s, tx, ty))) return false;
   }

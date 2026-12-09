@@ -34,7 +34,7 @@ const REACT = {
   dishes: 'wobble', oldProbe: 'wobble', flowerbed: 'wobble',
 };
 const REACT_T = 0.7;
-const ITEM = { clam: '🐚', batter: '🥣', plate: '🍽️', sample: '🔴', parcel: '📦' };
+const ITEM = { clam: '🐚', batter: '🥣', plate: '🍽️', sample: '🔴', parcel: '📦', heavy: '🪨' };
 // 팬 위 팬케이크 색(상태별)
 const CAKE = { raw: '#f5e6b8', golden: '#e8a93a', flipped: '#c98428', done: '#b8741f' };
 const ZONE = { home: '기지', table: '손님 식탁', house1: '1번 집', house2: '2번 집', house3: '3번 집' };

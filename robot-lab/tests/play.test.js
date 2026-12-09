@@ -2,6 +2,7 @@
 import { test, eq, ok, near } from './harness.js';
 import { createPlay, step, useTool, goalProgress } from '../play.js';
 import { REGIONS } from '../regions.js';
+import { speedOn } from '../rules.js';
 
 const bot = (move, body = 'core') => ({ body, move, left: null, right: null });
 // 같은 줄을 세 번 쌓은 지도. 로봇은 가운데 줄(y=1)의 sx 칸에서 시작한다.
@@ -542,4 +543,124 @@ test('실제 지역(REGIONS.sea)에서 screw+claw+lamp로 스크립트 경로를
   eq(goalProgress(s), { done: 4, total: 4, complete: true });
   eq(pick(evs, 'complete').length, 1);
   eq(pick(evs, 'goal').map(e => e.done), [1, 2, 3, 4]);
+});
+
+// ── 고침 1차 ──
+// 지금 칸에서 (tx, ty)까지 칸 가운데를 잇는 길(넓이 우선). 나무 상자 칸은 피한다
+function route(s, tx, ty) {
+  const H = s.tiles.length, W = s.tiles[0].length, start = [Math.floor(s.x), Math.floor(s.y)];
+  const crate = new Set();
+  for (const c of s.crates) for (const dy of [0, 1]) for (const dx of [0, 1]) crate.add(`${Math.floor(c.x + dx * 0.999)},${Math.floor(c.y + dy * 0.999)}`);
+  const ok2 = (x, y) => x >= 0 && y >= 0 && x < W && y < H && speedOn(s.ab.move, s.tiles[y][x], s.region.medium) > 0 && !crate.has(`${x},${y}`);
+  const prev = new Map([[start.join(','), null]]), q = [start];
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    if (x === tx && y === ty) break;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = `${x + dx},${y + dy}`;
+      if (!prev.has(k) && ok2(x + dx, y + dy)) { prev.set(k, `${x},${y}`); q.push([x + dx, y + dy]); }
+    }
+  }
+  const out = [];
+  for (let k = `${tx},${ty}`; k; k = prev.get(k)) {
+    if (!prev.has(k)) throw new Error(`(${tx},${ty})로 가는 길 없음`);
+    out.unshift(k.split(',').map(Number));
+  }
+  return out;
+}
+const goTo = (s, tx, ty) => route(s, tx, ty).flatMap(([x, y]) => drive(s, x, y, `goTo ${tx},${ty}`));
+
+// 진짜 주방에서 팬케이크 세 장: 걸이(hook)로 반죽 그릇 기울이기·뒤집기·접시 나르기. flipSide가 있으면 그 팔로 뒤집는다
+function cookAll(robot, flipWith) {
+  const s = createPlay(REGIONS.kitchen, robot, { boxes: [] });
+  const evs = [];
+  const hookSide = robot.left === 'hook' ? 'left' : 'right';
+  const use = side => { const e = useTool(s, side); evs.push(...e); return e; };
+  const pan = s.items.find(i => i.id === 'pan1');
+  const waitFor = st => { for (let i = 0; i < 200 && pan.pan !== st; i++) evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); eq(pan.pan, st); };
+  evs.push(...goTo(s, 20, 6));
+  use(hookSide);
+  eq(s.carrying.map(i => i.id), ['batter']);
+  for (const n of [1, 2, 3]) {
+    evs.push(...goTo(s, 3, 3));
+    use(hookSide);
+    eq(pan.pan, 'raw', `${n}번째 붓기`);
+    if (s.carrying.length) use(hookSide);   // 그릇은 팬 옆에 내려놓는다
+    eq(s.carrying, []);
+    waitFor('golden');
+    use(flipWith(n));
+    if (pan.pan === 'raw') { waitFor('golden'); use(flipWith(n)); }   // 첫 뒤집기는 천장에 붙을 수 있다
+    eq(pan.pan, 'flipped', `${n}번째 뒤집기`);
+    waitFor('done');
+    const plate = s.items.find(i => i.type === 'plate' && !i.done && !i.full);
+    evs.push(...goTo(s, plate.x, plate.y));
+    use(hookSide);
+    eq(s.carrying.map(i => i.id), [plate.id]);
+    evs.push(...goTo(s, 3, 3));
+    eq(pick(use(hookSide), 'plated').length, 1, `${n}번째 담기`);
+    evs.push(...goTo(s, 25, 20));
+    eq(pick(use(hookSide), 'deliver').length, 1, `${n}번째 배달`);
+  }
+  eq(goalProgress(s), { done: 3, total: 3, complete: true });
+  eq(pick(evs, 'complete').length, 1);
+  return evs;
+}
+
+test('진짜 주방: 걸이+조명(집게·뒤집개·국자 없음)으로 팬케이크 3장 complete, 첫 뒤집기만 flipfail', () => {
+  const evs = cookAll(arms('wheel', 'lamp', 'hook'), () => 'right');
+  eq(pick(evs, 'funny'), [{ type: 'funny', kind: 'flipfail' }]);
+});
+
+test('진짜 주방: 걸이+뒤집개로 complete, 뒤집개가 있으면 걸이로 뒤집어도 flipfail 없음', () => {
+  const evs = cookAll(arms('wheel', 'flipper', 'hook'), n => (n === 1 ? 'right' : 'left'));
+  eq(pick(evs, 'funny'), []);
+});
+
+test('떠 있을 때는 내려놓지 않음(noDrop), 내려앉으면 놓음', () => {
+  const s = createPlay(row3('..........', { items: [{ id: 'cl', type: 'clam', x: 1, y: 1 }] }), arms('propeller', null, 'claw'));
+  put(s, 1.5, 1.5);
+  useTool(s, 'right');
+  eq(s.carrying.length, 1);
+  run(s, { dx: 0, dy: 0, special: true }, 5);
+  ok(s.alt > 0, '안 뜸');
+  const e = useTool(s, 'right');
+  eq(pick(e, 'noDrop'), [{ type: 'noDrop' }]);
+  eq(pick(e, 'drop'), []);
+  eq(s.carrying.length, 1, '떠서 놓아 버림');
+  run(s, { dx: 0, dy: 0, special: false }, 6);
+  eq(s.alt, 0);
+  eq(pick(useTool(s, 'right'), 'drop').length, 1);
+  eq(s.carrying, []);
+});
+
+test('대각선 빛줄기는 벽 두 개가 맞닿은 모서리를 못 지나감', () => {
+  const mk = r1 => area(['......', r1, '.#i...', '......']);
+  const s = createPlay(mk('..#...'), arms('wheel', 'laser', 'laser'));
+  put(s, 1.5, 1.5, [Math.SQRT1_2, Math.SQRT1_2]);
+  const e = useTool(s, 'left');
+  eq(s.tiles[2], '.#i...', '모서리 틈으로 얼음을 녹임');
+  eq(pick(e, 'open'), []);
+  // 한쪽이 트여 있으면 지나간다
+  const o = createPlay(mk('......'), arms('wheel', 'laser', 'laser'));
+  put(o, 1.5, 1.5, [Math.SQRT1_2, Math.SQRT1_2]);
+  useTool(o, 'left');
+  eq(o.tiles[2], '.#....');
+});
+
+test('type heavy도 무거운 것: 집게 둘이어야 듦', () => {
+  const mk = () => row3('........', { items: [{ id: 'hv', type: 'heavy', x: 3, y: 1 }] });
+  const one = createPlay(mk(), arms('wheel', 'hook', 'claw'));
+  put(one, 2.6, 1.5);
+  eq(pick(useTool(one, 'left'), 'tooHeavy'), [{ type: 'tooHeavy', id: 'hv' }]);
+  eq(one.carrying, []);
+  const two = createPlay(mk(), arms('wheel', 'claw', 'claw'));
+  put(two, 2.6, 1.5);
+  useTool(two, 'right');
+  eq(two.carrying.map(i => i.id), ['hv']);
+});
+
+test('나무 상자는 처음 자리에서 1.5칸까지만 밀림', () => {
+  const s = createPlay(row3('..............', { items: [{ id: 'cr', type: 'crate', x: 3, y: 1 }] }), arms('tread', null, null));
+  run(s, R, 60);
+  eq(item(s, 'cr').x, 4.5);
 });
