@@ -5,7 +5,7 @@ let frame;
 const SAVE = { players: [{ char: 'dino', color: 'red', tint: false, pos: 3, shield: false }, { char: 'bunny', color: 'blue', tint: false, pos: 14, shield: false }, { char: 'robo-a', color: 'green', tint: false, pos: 27, shield: false }], turn: 0, winner: null };
 async function open(w, h, save = SAVE) {
   if (frame) frame.remove();
-  try { localStorage.setItem('adventure-dice-save', JSON.stringify(save)); } catch {}
+  try { localStorage.setItem('adventure-dice-save', JSON.stringify(save)); localStorage.setItem('adventure-dice-mute', '1'); } catch {}   // 테스트는 소리 없이
   frame = document.createElement('iframe');
   frame.style.cssText = `width:${w}px;height:${h}px;position:fixed;left:-3000px;top:0;border:0`;
   frame.src = `index.html?v=${Date.now()}`;
@@ -40,4 +40,25 @@ test('iframe 1180×820: 가로 배치 1440×1000', async () => {
 test('세로 배치 후 카메라 중심 = (W/2, H/2)', async () => {
   const x = await open(412, 915), L = x.__ad.layout(), c = x.__ad.camera();
   near(c.x, L.W / 2, 1, 'x'); near(c.y, L.H / 2, 1, 'y'); near(c.scale, 1, 0.01, 'scale');
+});
+test('굴리는 중에 회전하면 끝난 뒤 세로 배치로, 말은 새 칸 위치에', async () => {
+  const x = await open(1180, 820), d = x.document;
+  const drive = setInterval(() => x.__ad.tick(0.05), 20);   // 화면 밖 iframe은 rAF가 거의 안 돌아서 직접 시간을 흘린다
+  try {
+  for (let i = 0; i < 200 && x.__ad.busy(); i++) await sleep(50);   // 시작 인사가 끝날 때까지
+  d.getElementById('dice').click();
+  await sleep(300);
+  ok(x.__ad.busy(), '굴리는 중이어야');
+  await resize(412, 915);
+  eq(x.__ad.layout().port, false, '바쁜 동안에는 배치를 바꾸지 않음');
+  for (let i = 0; i < 1200 && x.__ad.busy(); i++) await sleep(50);
+  ok(!x.__ad.busy(), '연출이 끝나지 않음');
+  await sleep(100);
+  eq(x.__ad.layout().port, true, '끝난 뒤 세로 배치');
+  const st = x.__ad.state(), i = st.turn === 0 ? st.players.length - 1 : st.turn - 1;   // 방금 굴린 사람
+  const pos = st.players[i].pos, alone = st.players.filter(p => p.pos === pos).length === 1;
+  const c = x.__ad.cell(pos), pc = x.__ad.piece(i);
+  ok(pc, 'piece 훅');
+  if (alone) { near(pc.x, c.x, 30, '말 x'); near(pc.y, c.y, 30, '말 y'); }
+  } finally { clearInterval(drive); }
 });

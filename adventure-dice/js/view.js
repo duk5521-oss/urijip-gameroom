@@ -409,5 +409,5 @@ export function createView(canvas, images, fx) {
     const g = c.getContext('2d'); g.drawImage(staticLayer, 0, 0); g.drawImage(tileLayer, 0, 0); g.drawImage(numLayer, 0, 0);
     return c;
   }
-  return { update, draw, anim, setState, ctx, rebuild, setTurn: t => { turn = t; }, setMode: m => { mode = m; }, shownPos: i => shown[i] ?? 0 };
+  return { update, draw, anim, setState, ctx, rebuild, setTurn: t => { turn = t; }, setMode: m => { mode = m; }, shownPos: i => shown[i] ?? 0, piece: i => (disp[i] ? { x: disp[i].x, y: disp[i].y } : null) };
 }
