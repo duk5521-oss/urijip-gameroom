@@ -87,7 +87,7 @@ test('병살, 희생 플라이, 희생 번트', () => {
   eq(D(s, applyInPlay(s, { type: 'bunt', pos: 5, hit: 1 })).calls[0], '번트 안타!');
 });
 test('타자·투수 소개', () => {
-  eq(introCalls(1, 3), ['4번 타자', '디아즈']); eq(introCalls(0, 3), ['원정팀', '4번 타자']);
+  eq(introCalls(1, 3), ['4번 타자', '디아즈']); eq(introCalls(0, 3), []);   // 원정 타자는 외치지 않음
   eq(pitcherCalls('won'), ['선발 투수', '원태인']); eq(pitcherCalls('kimjy'), ['마무리 투수', '김재윤']);
 });
 test('시뮬레이션 200판: 모든 calls 키가 VOICE_KEYS에 있고 msg는 30자 이하', () => {

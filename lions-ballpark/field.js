@@ -1,5 +1,5 @@
 // 위에서 본 야구장(SVG)과 애니메이션
-import { POS_NAMES, PLAYERS, LINEUP, PITCHERS } from './data.js';
+import { POS_NAMES, PLAYERS, LINEUP, PITCHERS, AWAY } from './data.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const BASE_POS = { H: [500, 845], '1B': [705, 640], '2B': [500, 435], '3B': [295, 640] };
@@ -10,7 +10,7 @@ export const FIELD_POS = {
 const BASE_KEYS = ['H', '1B', '2B', '3B', 'H'];
 const FENCE_R = 650; // 홈에서 담장까지
 
-let svg, layers, ball, ballShadow, batterTok, tokens = new Map(), speed = 1, cur = null;
+let svg, layers, ball, ballSpin, ballShadow, batterTok, tokens = new Map(), speed = 1, cur = null, spin = 0;
 
 const el = (tag, attrs = {}, parent) => {
   const e = document.createElementNS(NS, tag);
@@ -28,7 +28,8 @@ export function initField(root) {
       <rect width="80" height="80" fill="#2F8A3F"/><rect width="40" height="80" fill="#38974A"/></pattern>
     <pattern id="crowd" width="26" height="26" patternUnits="userSpaceOnUse">
       <rect width="26" height="26" fill="#14294B"/><circle cx="7" cy="8" r="4" fill="#2A4C86"/><circle cx="19" cy="18" r="4" fill="#1F3D70"/></pattern>
-    <radialGradient id="glow"><stop offset="0" stop-color="#FFE08A" stop-opacity=".9"/><stop offset="1" stop-color="#FFE08A" stop-opacity="0"/></radialGradient>`;
+    <radialGradient id="glow"><stop offset="0" stop-color="#FFE08A" stop-opacity=".9"/><stop offset="1" stop-color="#FFE08A" stop-opacity="0"/></radialGradient>
+    <radialGradient id="ballgrad" cx=".36" cy=".34" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#F1EFEA"/><stop offset="1" stop-color="#C9C6BE"/></radialGradient>`;
   const fan = (r) => {
     const a = Math.PI / 4, l = [H[0] - r * Math.sin(a), H[1] - r * Math.cos(a)], rt = [H[0] + r * Math.sin(a), H[1] - r * Math.cos(a)];
     return `M${H[0]} ${H[1]} L${l[0]} ${l[1]} A${r} ${r} 0 0 1 ${rt[0]} ${rt[1]} Z`;
@@ -62,17 +63,66 @@ export function initField(root) {
   for (let p = 1; p <= 9; p++) {
     const [x, y] = FIELD_POS[p];
     const g = el('g', { 'data-pos': p, class: 'fielder home', transform: `translate(${x} ${y})` }, layers.fielders);
-    el('circle', { r: 34, class: 'ring' }, g);
-    el('circle', { r: 19, class: 'dot' }, g);
-    el('text', { y: 50, class: 'lbl' }, g).textContent = POS_NAMES[p];
+    el('ellipse', { rx: 36, ry: 13, class: 'ring' }, g);
+    figure(g, { glove: true });
+    el('text', { y: 36, class: 'lbl' }, g).textContent = POS_NAMES[p];
   }
   batterTok = el('g', { class: 'batter-tok home' }, layers.runners);
-  el('circle', { r: 20 }, batterTok);
-  el('text', { y: 8, class: 'n' }, batterTok);
-  ballShadow = el('ellipse', { rx: 10, ry: 6, fill: '#000', opacity: 0 }, layers.ball);
-  ball = el('circle', { r: 11, fill: '#fff', stroke: '#C33', 'stroke-width': 2, opacity: 0 }, layers.ball);
+  figure(batterTok, { bat: true, num: true });
+  // 야구공: 흰 가죽 + 빨간 실밥 두 줄, 날아가며 돈다
+  ballShadow = el('ellipse', { rx: 10, ry: 5, fill: '#000', opacity: 0 }, layers.ball);
+  ball = el('g', { class: 'ball', opacity: 0 }, layers.ball);
+  ballSpin = el('g', {}, ball);
+  el('circle', { r: 13, fill: 'url(#ballgrad)', stroke: '#9A968C', 'stroke-width': 1 }, ballSpin);
+  for (const sx of [-1, 1]) {
+    el('path', { class: 'seam', d: `M${sx * 9} -9.5 C${sx * 3.5} -4 ${sx * 3.5} 4 ${sx * 9} 9.5`, fill: 'none', stroke: '#D62B2B', 'stroke-width': 1.6 }, ballSpin);
+    const st = [];
+    for (let k = 0; k < 5; k++) {
+      const t = (k + .5) / 5, y = -9.5 + 19 * t, x = sx * (9 - 5.5 * 4 * t * (1 - t) * 1.0);
+      st.push(`M${x - 2.2} ${y - 1.2} L${x + 2.2} ${y + 1.2}`);
+    }
+    el('path', { class: 'stitch', d: st.join(' '), stroke: '#D62B2B', 'stroke-width': 1.1, 'stroke-linecap': 'round' }, ballSpin);
+  }
   injectStyle();
 }
+
+// ---------- 사람 모양 선수 ----------
+// 발이 (0,0). 팔다리는 관절(엉덩이·어깨)을 원점으로 둔 g 안에 그려서 CSS rotate로 움직인다.
+function joint(parent, x, y, cls) { return el('g', { class: cls }, el('g', { transform: `translate(${x} ${y})` }, parent)); }
+function figure(parent, { glove = false, bat = false, num = false } = {}) {
+  el('ellipse', { rx: 15, ry: 5, cy: 1, class: 'shadow' }, parent);
+  const f = el('g', { class: 'fig' }, parent);
+  for (const [cls, x] of [['leg leg-l', -5], ['leg leg-r', 5]]) {
+    const j = joint(f, x, -31, cls);
+    el('rect', { x: -4, y: 0, width: 8, height: 23, rx: 3.5, class: 'pants' }, j);
+    el('rect', { x: -4, y: 19, width: 8, height: 8, class: 'sock' }, j);
+    el('ellipse', { cx: x < 0 ? -2 : 2, cy: 29, rx: 6, ry: 3.2, class: 'shoe' }, j);
+  }
+  el('rect', { x: -13, y: -59, width: 26, height: 31, rx: 8, class: 'body' }, f);
+  el('rect', { x: -13, y: -33, width: 26, height: 4, class: 'belt' }, f);
+  for (const [cls, x] of [['arm arm-l', -14], ['arm arm-r', 14]]) {
+    const j = joint(f, x, -55, cls);
+    el('rect', { x: -3.5, y: -2, width: 7, height: 22, rx: 3.5, class: 'sleeve' }, j);
+    el('circle', { cx: 0, cy: 22, r: 4, class: 'skin' }, j);
+    if (glove && x < 0) el('ellipse', { cx: 0, cy: 24, rx: 7.5, ry: 6.5, class: 'glove' }, j);
+  }
+  el('circle', { cx: 0, cy: -70, r: 10.5, class: 'skin head' }, f);
+  el('path', { d: 'M-11 -71 A11 11 0 0 1 11 -71 Z', class: 'cap' }, f);
+  el('ellipse', { cx: 0, cy: -71, rx: 14, ry: 3.2, class: 'cap brim' }, f);
+  if (bat) {
+    const j = joint(f, -6, -47, 'bat');   // 손 위치가 회전축
+    el('line', { x1: 0, y1: 0, x2: -20, y2: -44, class: 'batwood' }, j);
+  }
+  if (num) el('text', { x: 0, y: -38, class: 'num' }, parent);
+  return f;
+}
+// 잠깐 동작 하나(클래스)를 붙였다 뗀다
+function pose(node, cls, ms) {
+  if (!node) return;
+  node.classList.remove(cls); void node.getBoundingClientRect(); node.classList.add(cls);
+  if (ms) setTimeout(() => node.classList.remove(cls), ms * Math.max(speed, .3));
+}
+const fielderG = p => layers.fielders.querySelector(`[data-pos="${p}"]`);
 
 function arcOnly(r) {
   const a = Math.PI / 4;
@@ -83,17 +133,56 @@ function injectStyle() {
   if (document.getElementById('field-style')) return;
   const st = document.createElement('style'); st.id = 'field-style';
   st.textContent = `
-  .fielder .dot{stroke:#fff;stroke-width:4}
-  .fielder.home .dot{fill:#0754A8}.fielder.away .dot{fill:#7E8792}
+  .home{--jersey:#1F6FD1;--cap:#0B3D91;--pants:#F4F6FA;--sock:#0B3D91}
+  .away{--jersey:#9AA3AD;--cap:#3B4350;--pants:#D3D8DF;--sock:#3B4350}
+  .fig rect,.fig circle,.fig ellipse,.fig path{stroke:#0C1B33;stroke-width:1.6}
+  .fig .body,.fig .sleeve{fill:var(--jersey)}.fig .pants{fill:var(--pants)}.fig .sock{fill:var(--sock);stroke:none}
+  .fig .cap{fill:var(--cap)}.fig .belt{fill:#1C2536;stroke:none}.fig .shoe{fill:#20242C}
+  .fig .skin{fill:#F1C9A0}.fig .glove{fill:#9A5B2A}
+  .fig .batwood{stroke:#D9A55B;stroke-width:5.5;stroke-linecap:round}
+  .shadow{fill:#000;opacity:.3}
+  .num{font:15px Ssurround,sans-serif;fill:#fff;text-anchor:middle;pointer-events:none}
+  .fig .leg,.fig .arm,.fig .bat{transition:transform .12s ease-out}
+  .fig{transition:transform .2s ease-out}
+  /* 수비수 */
   .fielder .ring{fill:none;stroke:#FFD23F;stroke-width:6;opacity:0}
-  .fielder .lbl{font:28px Ssurround,sans-serif;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#0C1B33;stroke-width:7;opacity:.8}
+  .fielder .lbl{font:28px Ssurround,sans-serif;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#0C1B33;stroke-width:7;opacity:.85}
   .fielder.lit .ring{opacity:1;animation:ring .7s ease-out}
   .fielder.lit .lbl{font-size:40px;opacity:1;fill:#FFD23F}
-  .fielder.lit .dot{r:24}
-  @keyframes ring{from{r:70;opacity:0}to{r:34;opacity:1}}
-  .runner circle,.batter-tok circle{stroke:#fff;stroke-width:5}
-  .runner.home circle,.batter-tok.home circle{fill:#2F7CE0}.runner.away circle,.batter-tok.away circle{fill:#9AA3AD}
-  .runner text,.batter-tok text{font:24px Ssurround,sans-serif;fill:#fff;text-anchor:middle}
+  .fielder.lit .fig{transform:scale(1.2)}
+  @keyframes ring{from{opacity:0;stroke-width:22}to{opacity:1;stroke-width:6}}
+  .fielder[data-pos="2"] .fig{transform:scale(1,.86)}                          /* 포수는 살짝 앉은 자세 */
+  .fielder[data-pos="2"] .arm-l{transform:rotate(-70deg)}
+  /* 달리기 */
+  .run .leg-l{animation:stride .26s ease-in-out infinite alternate}
+  .run .leg-r{animation:stride .26s ease-in-out infinite alternate-reverse}
+  .run .arm-l{animation:swingArm .26s ease-in-out infinite alternate-reverse}
+  .run .arm-r{animation:swingArm .26s ease-in-out infinite alternate}
+  .run .fig{animation:bob .13s ease-in-out infinite alternate}
+  @keyframes stride{from{transform:rotate(32deg)}to{transform:rotate(-32deg)}}
+  @keyframes swingArm{from{transform:rotate(40deg)}to{transform:rotate(-40deg)}}
+  @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-4px)}}
+  /* 공 잡기, 던지기 */
+  .catch .arm-l{transform:rotate(155deg)}
+  .throw .arm-r{animation:throwArm .32s ease-in forwards}
+  @keyframes throwArm{0%{transform:rotate(0)}45%{transform:rotate(-200deg)}100%{transform:rotate(-320deg)}}
+  /* 투수: 다리 들고 팔 뒤로 → 던지기 */
+  .windup .leg-l{animation:kick .42s ease-in-out}
+  .windup .arm-r{animation:pitchArm .42s ease-in forwards}
+  .windup .arm-l{animation:pitchGlove .42s ease-in-out}
+  @keyframes kick{0%,100%{transform:rotate(0)}45%,70%{transform:rotate(-75deg)}}
+  @keyframes pitchArm{0%{transform:rotate(0)}55%{transform:rotate(-190deg)}80%{transform:rotate(-200deg)}100%{transform:rotate(-330deg)}}
+  @keyframes pitchGlove{0%,100%{transform:rotate(0)}50%{transform:rotate(-120deg)}}
+  /* 타자: 배트를 어깨 위에 → 스윙, 번트 */
+  .batter-tok .arm-l{transform:rotate(-40deg)}.batter-tok .arm-r{transform:rotate(55deg)}
+  .batter-tok.swing .bat{animation:swing .26s ease-in forwards}
+  .batter-tok.swing .fig{animation:twist .26s ease-in forwards}
+  @keyframes swing{0%{transform:rotate(0)}60%{transform:rotate(125deg)}100%{transform:rotate(200deg)}}
+  @keyframes twist{to{transform:skewX(-6deg)}}
+  .batter-tok.bunt .bat{transform:rotate(114deg)}
+  .batter-tok.run .bat{display:none}                                          /* 뛸 때는 배트를 놓고 */
+  .batter-tok.bunt .arm-l{transform:rotate(-80deg)}.batter-tok.bunt .arm-r{transform:rotate(80deg)}
+  @media (prefers-reduced-motion:reduce){.run .leg,.run .arm,.run .fig{animation:none}}
   .badge text{font:64px Ssurround,sans-serif;text-anchor:middle;paint-order:stroke;stroke:#0C1B33;stroke-width:12}
   .badge.out text{fill:#FF6A6A}.badge.safe text{fill:#5BE38A}.badge.big text{fill:#FFD23F;font-size:110px}.badge.call text{fill:#fff;font-size:52px}
   .trail{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:14 12;opacity:.7}
@@ -126,8 +215,11 @@ function place(node, [x, y]) {
   node.setAttribute('data-x', Math.round(x)); node.setAttribute('data-y', Math.round(y));
 }
 function setBall([x, y], h = 0) {
-  ball.setAttribute('cx', x); ball.setAttribute('cy', y - h);
-  ball.setAttribute('r', 11 + h * 0.06);
+  const px = +ball.getAttribute('data-x') || x, py = +ball.getAttribute('data-y') || y;
+  spin = (spin + Math.hypot(x - px, y - h - py) * 4) % 360;   // 굴러가는 만큼 돈다
+  ball.setAttribute('transform', `translate(${x} ${y - h}) scale(${1 + h * 0.0045})`);
+  ballSpin.setAttribute('transform', `rotate(${spin})`);
+  ball.setAttribute('data-x', Math.round(x)); ball.setAttribute('data-y', Math.round(y - h));
   ballShadow.setAttribute('cx', x); ballShadow.setAttribute('cy', y + 4);
 }
 function showBall(on) { ball.setAttribute('opacity', on ? 1 : 0); ballShadow.setAttribute('opacity', on ? .35 : 0); }
@@ -136,8 +228,8 @@ function showBall(on) { ball.setAttribute('opacity', on ? 1 : 0); ballShadow.set
 const rkey = r => `${r.team}-${r.idx}`;
 function makeRunner(r, at) {
   const g = el('g', { class: `runner ${r.team ? 'home' : 'away'}`, 'data-runner': rkey(r) }, layers.runners);
-  el('circle', { r: 22 }, g);
-  el('text', { y: 8 }, g).textContent = r.idx + 1;
+  figure(g, { num: true });
+  g.querySelector('.num').textContent = r.idx + 1;
   place(g, at); tokens.set(rkey(r), g);
   return g;
 }
@@ -155,8 +247,13 @@ export function setRunners(s) {
   });
   // 타자
   batterTok.classList.toggle('home', s.half === 1); batterTok.classList.toggle('away', s.half === 0);
-  batterTok.querySelector('text').textContent = s.order[s.half] + 1;
-  place(batterTok, [H[0] + (s.half === 1 ? -48 : 48), H[1] - 8]);
+  const idx = s.order[s.half];
+  batterTok.querySelector('.num').textContent = idx + 1;
+  // 우타자는 3루 쪽(왼쪽), 좌타자는 1루 쪽(오른쪽) 타석. 좌타자는 거울처럼 뒤집는다.
+  const lefty = (s.half === 1 ? PLAYERS[LINEUP[idx]].bats : AWAY.batters[idx].bats) === 'L';
+  batterTok.classList.remove('swing', 'bunt');
+  batterTok.querySelector('.fig').setAttribute('transform', lefty ? 'scale(-1 1)' : '');
+  place(batterTok, [H[0] + (lefty ? 52 : -52), H[1] - 4]);
   batterTok.style.display = s.over ? 'none' : '';
 }
 
@@ -172,6 +269,7 @@ function light(p) {
 }
 function clearLit() {
   layers.fielders.querySelectorAll('.lit').forEach(g => { g.classList.remove('lit'); g.querySelector('.lbl').textContent = POS_NAMES[g.dataset.pos]; });
+  layers.fielders.querySelectorAll('.run,.catch,.throw,.windup').forEach(g => g.classList.remove('run', 'catch', 'throw', 'windup'));
 }
 
 function badge(text, at, cls) {
@@ -189,19 +287,22 @@ function trail(a, b, cls = '') {
 
 // 주자 한 명을 베이스를 따라 from → to 로
 async function runPath(node, from, to, msPerBase = 420) {
+  node.classList.add('run');
   for (let b = from; b < to; b++) {
     const a = BASE_POS[BASE_KEYS[b]], c = BASE_POS[BASE_KEYS[b + 1]];
     await tween(msPerBase, t => place(node, lerp(a, c, t)));
   }
+  node.classList.remove('run');
 }
 
 // 공 날리기
-async function flyBall(a, b, ms, peak = 0, curve = [0, 0]) {
-  showBall(true);
+// h0·h1: 출발·도착 높이(손 높이에서 던지고 가슴 높이에서 받는다)
+async function flyBall(a, b, ms, peak = 0, curve = [0, 0], h0 = 0, h1 = 0) {
+  setBall(a, h0); showBall(true);
   await tween(ms, t => {
     const p = lerp(a, b, t);
     const bend = 4 * t * (1 - t);
-    setBall([p[0] + curve[0] * bend * t, p[1] + curve[1] * bend], peak * bend);
+    setBall([p[0] + curve[0] * bend * t, p[1] + curve[1] * bend], h0 + (h1 - h0) * t + peak * bend);
   });
 }
 
@@ -230,10 +331,17 @@ export async function playEvents(events, s, opts = {}) {
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.t === 'pitch') {
-      const k = PITCH[e.kind];
-      await flyBall(FIELD_POS[1], [H[0] + (e.zone ? 0 : 34), H[1] - 6], k.ms, 30, k.curve);
+      const k = PITCH[e.kind], nx = events[i + 1];
+      const bunt = (nx?.t === 'contact' && nx.type === 'bunt') || (nx?.t === 'call' && nx.call === 'buntFoul');
+      const swing = !bunt && (nx?.t === 'contact' || (nx?.t === 'call' && (nx.call === 'swingMiss' || nx.call === 'foul')));
+      if (bunt) batterTok.classList.add('bunt');
+      pose(fielderG(1), 'windup', 460);              // 투수 와인드업
+      await wait(330);
+      if (swing) setTimeout(() => pose(batterTok, 'swing', 700), k.ms * 0.62 * speed);
+      await flyBall(FIELD_POS[1], [H[0] + (e.zone ? 0 : 34), H[1] - 6], k.ms, 18, k.curve, 52, 30);
     } else if (e.t === 'call') {
       if (e.call === 'foul' || e.call === 'buntFoul') await flyBall(ballPos(), [H[0] + 260, H[1] + 120], 380, 120);
+      else pose(fielderG(2), 'catch', 500);          // 포수가 받음
       showBall(false);
       badge(CALL_TEXT[e.call], [H[0], H[1] - 90], 'call');
       await wait(450);
@@ -249,14 +357,16 @@ export async function playEvents(events, s, opts = {}) {
         const glow = svg.querySelector('#hrglow'); glow.setAttribute('cx', tgt[0]); glow.setAttribute('cy', tgt[1] + 60);
         tween(1500, t => glow.setAttribute('opacity', t < .7 ? t : (1 - t) * 2.3));
       }
-      await flyBall(H, tgt, ms, peak);
+      await flyBall(H, tgt, ms, peak, [0, 0], 30, e.type === 'ground' || e.type === 'bunt' ? 0 : 12);
       if (e.hit === 4) showBall(false);
     } else if (e.t === 'field') {
       fieldPos = e.pos; light(e.pos);
       if (lastContact && lastContact.hit !== 4) {
         // 수비수가 공 쪽으로 달려감
-        const g = layers.fielders.querySelector(`[data-pos="${e.pos}"]`), from = FIELD_POS[e.pos], to = ballPos();
+        const g = fielderG(e.pos), from = FIELD_POS[e.pos], to = ballPos();
+        g.classList.add('run');
         await tween(260, t => g.setAttribute('transform', `translate(${lerp(from, to, t * .7).join(' ')})`));
+        g.classList.remove('run'); pose(g, 'catch', 600);
         setTimeout(() => g.setAttribute('transform', `translate(${from.join(' ')})`), 1200 * speed);
       }
     } else if (e.t === 'throw') {
@@ -265,13 +375,26 @@ export async function playEvents(events, s, opts = {}) {
       const stealOut = events[i - 1]?.t === 'steal' && !events[i - 1].ok;
       // 도루 성공·희생 플라이: 주자와 공이 함께 움직이고, 주자가 먼저 도착(세이프)
       const together = events[i + 1]?.t === 'run' && ((events[i - 1]?.t === 'steal' && events[i - 1].ok) || (events[i - 1]?.t === 'out' && events[i - 1].how === 'sacFly'));
-      const p = flyBall(from, to, together ? 600 : 380, 40);
+      const thrower = fielderG(e.from === 2 ? 2 : e.from);
+      if (thrower) { thrower.classList.remove('catch'); pose(thrower, 'throw', 400); await wait(120); }
+      const p = flyBall(from, to, together ? 600 : 380, 40, [0, 0], 40, 34);
       if (together) { carry = p; continue; }
+      // 공과 같이 베이스로 뛰다가 아웃되는 주자(도루 실패, 포스·병살의 1루 주자, 1루 땅볼의 타자)
+      const outEv = events.slice(i + 1).find(x => x.t === 'out');
+      let chase = null;
       if (stealOut) {
-        const r = cur.bases[events[i - 1].from - 1];
-        const node = r && tokens.get(rkey(r));
-        if (node) { const a = BASE_POS[BASE_KEYS[events[i - 1].from]], b = BASE_POS[BASE_KEYS[events[i - 1].from + 1]]; await Promise.all([p, tween(380, t => place(node, lerp(a, b, t * .85)))]); }
-        else await p;
+        const f = events[i - 1].from, r = cur.bases[f - 1];
+        chase = [r && tokens.get(rkey(r)), BASE_POS[BASE_KEYS[f]], BASE_POS[BASE_KEYS[f + 1]]];
+      } else if (outEv && e.to === '2B' && (outEv.how === 'force' || outEv.how === 'dp') && cur.bases[0]) {
+        chase = [tokens.get(rkey(cur.bases[0])), BASE_POS['1B'], BASE_POS['2B']];
+      } else if (outEv && e.to === '1B' && ['ground', 'dp', 'sacBunt'].includes(outEv.how)) {
+        chase = [batterTok, [+batterTok.getAttribute('data-x'), +batterTok.getAttribute('data-y')], BASE_POS['1B']];
+      }
+      const node = chase && chase[0];
+      if (node) {
+        node.classList.add('run');
+        await Promise.all([p, tween(380, t => place(node, lerp(chase[1], chase[2], t * .85)))]);
+        node.classList.remove('run');
       } else await p;
     } else if (e.t === 'run') {
       const group = [e];
@@ -293,6 +416,7 @@ export async function playEvents(events, s, opts = {}) {
         const node = r && tokens.get(rkey(r)); if (node) { node.remove(); tokens.delete(rkey(r)); }
         if (e.pos) light(e.pos);
       }
+      if (['ground', 'dp', 'sacBunt'].includes(e.how)) batterTok.style.display = 'none';   // 타자는 1루에서 아웃
       if (e.how === 'dp' || e.how === 'force') { // 1루 주자는 2루에서 아웃
         const r = cur.bases[0], node = r && tokens.get(rkey(r)); if (node) { node.remove(); tokens.delete(rkey(r)); }
       }
@@ -319,4 +443,4 @@ export async function playEvents(events, s, opts = {}) {
   speed = 1;
 }
 
-function ballPos() { return [+ball.getAttribute('cx') || H[0], (+ball.getAttribute('cy') || H[1])]; }
+function ballPos() { return [+ball.getAttribute('data-x') || H[0], (+ball.getAttribute('data-y') || H[1])]; }

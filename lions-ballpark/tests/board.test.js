@@ -48,3 +48,8 @@ test('원정 타석 카드에 img 없음, 우리 투수 사진', () => {
   ok(!el.querySelector('.batter img')); ok(el.textContent.includes('3번 타자'));
   ok(el.querySelector('.pitcher img').getAttribute('src').includes('won'));
 });
+
+test('타석 카드에 좌타·우타 표시', () => {
+  const a = div(); renderCard(a, g({ half: 1, order: [0, 0], line: [[0], [0]] })); ok(a.textContent.includes('좌타'), a.textContent);   // 김지찬
+  const b = div(); renderCard(b, g({ half: 1, order: [0, 2], line: [[0], [0]] })); ok(b.textContent.includes('우타'), b.textContent);   // 박승규
+});

@@ -105,6 +105,10 @@ test('축하 중 다시 하기 → 에러 없음, 시작 화면 유지', async (
   await p; await sleep(50);
   eq(w.__lb.errors, []); ok(visible(w, '#title')); ok(!w.__lb.isBusy());
 });
+test('원정 타자가 나와도 "원정팀 N번 타자" 글자 없음', async () => {
+  const w = await open(); await w.__lb.newGame({ innings: 3, starter: 'hurado' });
+  ok(!/원정팀 \d+번 타자/.test(w.document.querySelector('#msg').textContent), w.document.querySelector('#msg').textContent);
+});
 test('처음으로 → 시작 화면, 이어 하기 보임', async () => {
   const w = await open(); await w.__lb.newGame({ innings: 3, starter: 'hurado' });
   await w.__lb.act('fastball');

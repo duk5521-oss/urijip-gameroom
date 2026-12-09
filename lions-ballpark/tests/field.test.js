@@ -58,15 +58,14 @@ test('도루 실패 → 주자 없어짐, 아웃 표시', async () => {
 async function arrivalOrder(s, r, baseKey, runnerKey) {
   const svg = mk(); setRunners(s);
   const target = BASE_POS[baseKey]; let tRunner = null, tBall = null, left = false; const t0 = performance.now();
-  const ball = svg.querySelector('circle[r]');
   const iv = setInterval(() => {
     const now = performance.now() - t0;
     const tok = svg.querySelector(`.runner[data-runner="${runnerKey}"]`);
     if (tRunner == null && (!tok || near(pos(tok), target, 12))) tRunner = now;
-    const b = [...svg.querySelectorAll('circle')].find(c => c.getAttribute('stroke') === '#C33');
-    const d = b && +b.getAttribute('opacity') > 0 ? Math.hypot(+b.getAttribute('cx') - target[0], +b.getAttribute('cy') - target[1]) : null;
+    const b = svg.querySelector('.ball'), sh = b && b.previousElementSibling;   // 그림자 = 공의 땅 위치
+    const d = b && +b.getAttribute('opacity') > 0 ? Math.hypot(+sh.getAttribute('cx') - target[0], +sh.getAttribute('cy') - 4 - target[1]) : null;
     if (d != null && d > 150) left = true;               // 공이 목표에서 멀어진 뒤에 도착한 것만 센다
-    if (tBall == null && left && d != null && d < 60) tBall = now;   // 거의 도착(마지막 프레임은 곧바로 숨겨질 수 있음)
+    if (tBall == null && left && d != null && d < 40) tBall = now;   // 거의 도착(마지막 프레임은 곧바로 숨겨질 수 있음)
   }, 5);
   await playEvents(r.events, r.state);
   clearInterval(iv); svg.remove();
@@ -81,4 +80,53 @@ test('희생 플라이: 3루 주자가 공보다 먼저 홈에', async () => {
   const s = g({ half: 1, line: [[0], [0]], bases: [null, null, R(1, 2)], order: [0, 3] });
   const { tRunner, tBall } = await arrivalOrder(s, applyInPlay(s, { type: 'fly', pos: 8, hit: 0 }), 'H', '1-2');
   ok(tRunner != null && tBall != null && tRunner < tBall, `주자 ${tRunner} 공 ${tBall}`);
+});
+
+// 사람 모양 선수, 좌우 타석, 실밥 있는 공
+test('수비수·주자·타자는 사람 모양(모자·머리·팔다리)', () => {
+  const svg = mk(); setRunners(g({ bases: [R(0, 1), null, null] }));
+  const f = svg.querySelector('[data-pos="6"]'), r = svg.querySelector('.runner'), b = svg.querySelector('.batter-tok');
+  for (const n of [f, r, b]) { eq(n.querySelectorAll('.leg').length, 2); eq(n.querySelectorAll('.arm').length, 2); ok(n.querySelector('.head') && n.querySelector('.cap')); }
+  ok(b.querySelector('.bat'), '타자 배트'); ok(f.querySelector('.glove'), '수비 글러브');
+  svg.remove();
+});
+test('좌타자는 1루 쪽, 우타자는 3루 쪽 타석', () => {
+  const svg = mk();
+  setRunners(g({ half: 1, line: [[0], [0]], order: [0, 0] }));   // 김지찬 좌타
+  const xL = pos(svg.querySelector('.batter-tok'))[0];
+  setRunners(g({ half: 1, line: [[0], [0]], order: [0, 2] }));   // 박승규 우타
+  const xR = pos(svg.querySelector('.batter-tok'))[0];
+  ok(xL > BASE_POS.H[0] && xR < BASE_POS.H[0], `좌 ${xL} 우 ${xR}`);
+  svg.remove();
+});
+test('공에 빨간 실밥 두 줄', () => { const svg = mk(); eq(svg.querySelectorAll('.ball .seam').length, 2); svg.remove(); });
+test('타격 때 타자가 스윙 동작', async () => {
+  const svg = mk(); const s = g({ order: [4, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'fly', pos: 8, hit: 0 });
+  let swung = false; const mo = new MutationObserver(() => { if (svg.querySelector('.batter-tok.swing')) swung = true; });
+  mo.observe(svg, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  await playEvents([{ t: 'pitch', kind: 'fastball', zone: true }, ...r.events], r.state, { fast: true }); mo.disconnect();
+  ok(swung); svg.remove();
+});
+test('주자는 달릴 때 run 동작', async () => {
+  const svg = mk(); const s = g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1] }); setRunners(s);
+  let ran = false; const mo = new MutationObserver(() => { if (svg.querySelector('.runner.run')) ran = true; });
+  mo.observe(svg, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  const r = applySteal(s, true); await playEvents(r.events, r.state, { fast: true }); mo.disconnect();
+  ok(ran); svg.remove();
+});
+
+test('땅볼 아웃: 송구 동안 타자가 1루 쪽으로 달림', async () => {
+  const svg = mk(); const s = g({ order: [4, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'ground', pos: 6, hit: 0 });
+  let maxX = 0; const iv = setInterval(() => { const b = svg.querySelector('.batter-tok'); if (b.style.display !== 'none') maxX = Math.max(maxX, +b.getAttribute('data-x')); }, 3);
+  await playEvents(r.events, r.state, { fast: true }); clearInterval(iv);
+  ok(maxX > 620, `타자 x 최대 ${maxX}`); svg.remove();
+});
+test('포스 아웃: 송구 동안 1루 주자가 2루 쪽으로 달림', async () => {
+  const svg = mk(); const s = g({ bases: [R(0, 0), null, null], order: [1, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'ground', pos: 6, hit: 0, gp: 'force' });
+  let minY = 9999; const iv = setInterval(() => { const t = svg.querySelector('.runner[data-runner="0-0"]'); if (t) minY = Math.min(minY, +t.getAttribute('data-y')); }, 3);
+  await playEvents(r.events, r.state, { fast: true }); clearInterval(iv);
+  ok(minY < 520, `주자 y 최소 ${minY}`); svg.remove();
 });

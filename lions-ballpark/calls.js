@@ -12,7 +12,7 @@ export function situationCalls(s) {
 export function situation(s) { return situationCalls(s).join(' '); }
 
 export function introCalls(team, idx) {
-  return team === 1 ? [`${idx + 1}번 타자`, PLAYERS[LINEUP[idx]].name] : ['원정팀', `${idx + 1}번 타자`];
+  return team === 1 ? [`${idx + 1}번 타자`, PLAYERS[LINEUP[idx]].name] : [];   // 원정 타자는 외치지 않음
 }
 export function pitcherCalls(id) {
   const p = PITCHERS[id];

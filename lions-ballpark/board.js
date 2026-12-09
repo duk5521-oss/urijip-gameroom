@@ -42,10 +42,10 @@ export function renderCard(el, s) {
   let batter;
   if (s.half === 1) {
     const p = PLAYERS[LINEUP[idx]];
-    batter = `<div class="batter home"><img src="${p.photo}" alt=""><div class="who"><span class="order">${idx + 1}번 타자</span><span class="name">${esc(p.name)}</span><span class="meta"><b class="num">${p.num}</b>${esc(p.pos)}</span></div></div>`;
+    batter = `<div class="batter home"><img src="${p.photo}" alt=""><div class="who"><span class="order">${idx + 1}번 타자</span><span class="name">${esc(p.name)}</span><span class="meta"><b class="num">${p.num}</b>${esc(p.pos)} · ${p.bats === 'L' ? '좌타' : '우타'}</span></div></div>`;
   } else {
     const b = AWAY.batters[idx];
-    batter = `<div class="batter away"><div class="sil" aria-hidden="true"><b>${b.num}</b></div><div class="who"><span class="order">${idx + 1}번 타자</span><span class="name">원정팀</span><span class="meta">회색 유니폼 ${b.num}번</span></div></div>`;
+    batter = `<div class="batter away"><div class="sil" aria-hidden="true"><b>${b.num}</b></div><div class="who"><span class="order">${idx + 1}번 타자</span><span class="name">원정팀</span><span class="meta">회색 유니폼 ${b.num}번 · ${b.bats === 'L' ? '좌타' : '우타'}</span></div></div>`;
   }
   let pitcher;
   if (s.half === 0) {

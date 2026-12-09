@@ -113,7 +113,7 @@ async function show(prev, r) {
 async function introBatter() {
   const { half: t, order } = state, idx = order[t];
   const calls = introCalls(t, idx);
-  msg(t === 1 ? `${idx + 1}번 타자 ${PLAYERS[LINEUP[idx]].name}` : `원정팀 ${idx + 1}번 타자`);
+  if (t === 1) msg(`${idx + 1}번 타자 ${PLAYERS[LINEUP[idx]].name}`);   // 원정 타자는 소개하지 않음(앞 상황 설명을 그대로 둠)
   els.card.classList.remove('enter'); void els.card.offsetWidth; els.card.classList.add('enter');
   await say(calls);
 }
