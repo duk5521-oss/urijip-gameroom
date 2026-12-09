@@ -5,7 +5,7 @@ body{margin:0;background:#12161f;color:#eee;font:14px system-ui}
 h2{margin:8px 12px;font-size:16px}
 #grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px}
 .cell{background:#1d2433;border-radius:8px;padding:6px;text-align:center}
-.cell .r{width:70%;margin:6px auto}
+.cell .r{width:90%;margin:4px auto}
 .cell small{display:block;color:#9ab}
 #one{position:relative;margin:20px auto;width:min(80vmin,700px)}
 #one img{width:100%;display:block}
@@ -15,18 +15,23 @@ h2{margin:8px 12px;font-size:16px}
 <script type="module">
 import { PARTS } from '../parts.js';
 import { renderRobotDOM } from '../robotview.js';
-const q = new URLSearchParams(location.search).get('part');
+const sp = new URLSearchParams(location.search);
+const q = sp.get('part'), one = sp.get('combo');  // ?combo=몸통,이동,왼팔,오른팔 : 조합 하나만 크게
 const app = document.getElementById('app');
 if (q && PARTS[q]) {
   const p = PARTS[q];
   app.innerHTML = `<h2>${p.id} · plug ${JSON.stringify(p.plug)}</h2><div id="one"><img src="../${p.img}"><i style="left:${p.plug[0]*100}%;top:${p.plug[1]*100}%"></i></div>`;
+} else if (one) {
+  const [body, move, left, right] = one.split(',').map(s => s || null);
+  app.innerHTML = `<h2>${one}</h2><div id="one"></div>`;
+  renderRobotDOM(document.getElementById('one'), { body, move, left, right }, { imgBase: '../' });
 } else {
   const combos = [
-    ['core','wheel',null,null],['core','tread',null,'claw'],['core','screw','lamp','claw'],['core','propeller',null,'claw'],
-    ['core','tread','lamp','claw'],['core','screw',null,'claw'],['core','propeller','lamp','claw'],['core','wheel','claw','claw'],
-    ['tough','legs','flipper','ladle'],['light','rocket','drill','hook'],['tough','tread','laser','rocketgun'],['light','propeller','water','claw'],
+    ['tough','wheel','drill','laser'],['light','legs','water','hook'],['core','rocket','rocketgun','flipper'],['tough','legs','ladle','claw'],
+    ['light','tread','laser','laser'],['core','wheel','hook','water'],['light','rocket','flipper','drill'],['tough','rocket','water','rocketgun'],
+    ['core','legs','drill','ladle'],['light','wheel','rocketgun','ladle'],['tough','tread','hook','flipper'],['core','propeller','laser','lamp'],
   ];
-  app.innerHTML = '<h2>대표 조합 12개 (?part=아이디 로 파츠 하나만 크게)</h2><div id="grid"></div>';
+  app.innerHTML = '<h2>대표 조합 12개 (?part=아이디 로 파츠 하나, ?combo=몸통,이동,왼팔,오른팔 로 조합 하나 크게)</h2><div id="grid"></div>';
   const g = document.getElementById('grid');
   for (const [body, move, left, right] of combos) {
     const c = document.createElement('div'); c.className = 'cell';
