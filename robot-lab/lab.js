@@ -64,7 +64,7 @@ ${shelves}
 }
 
 export function initLab(root, opts) {
-  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onMission = noop, onSound = noop } = opts;
+  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop } = opts;
   root.innerHTML = markup();
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const stage = $('#stage'), rig = $('#rig'), fig = $('#fig'), bot = fig.firstElementChild, hits = $('#hits'), go = $('#go');
@@ -256,6 +256,7 @@ export function initLab(root, opts) {
       root.classList.remove('need-move'); void root.offsetWidth; root.classList.add('need-move');
       clearTimeout(launch.t);
       launch.t = setTimeout(() => root.classList.remove('need-move'), 1600);
+      onNoMove();
       return;
     }
     onLaunch(region);

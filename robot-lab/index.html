@@ -17,6 +17,13 @@
 <body>
 <main id="lab" aria-label="로봇랩"></main>
 <main id="world" aria-label="탐험" hidden><canvas></canvas></main>
+<main id="funny" aria-label="웃긴 장면" hidden><canvas></canvas><p class="where"></p></main>
+<main id="card" aria-label="진짜 이런 로봇이 있어요" hidden></main>
+<div id="warn" role="dialog" aria-modal="true" aria-label="출동 점검" hidden>
+  <div class="box"><p class="ttl">잠깐만요, 대장님!</p><div class="need"></div>
+    <div class="acts" hidden><button data-act="rebuild">다시 조립</button><button data-act="anyway">그래도 출동</button></div></div>
+</div>
+<div id="pillar" aria-hidden="true"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
