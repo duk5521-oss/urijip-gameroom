@@ -5,7 +5,8 @@ import { PARTS } from './parts.js';
 import { startAnim } from './realanim.js';
 
 // regionId → { title, photos: [{src, credit, license?}], text: 짧은 줄 2~3개, likeOurs: 닮은 점 한 줄, parts: 닮은 파츠, anim }
-// 사진은 위키미디어 공용에서 아빠가 골랐다. license: CC BY-SA 사진의 라이선스 글 주소(출처 줄에 작은 링크로 보인다)
+// 사진은 위키미디어 공용에서 아빠가 골랐다. 화면에는 출처를 글자로만 적는다(링크를 누르면 홈 화면 앱에서 사파리로 빠져나가서).
+// license: CC BY-SA 사진의 라이선스 글 주소(화면에는 안 나온다). 저작자·라이선스·원본 주소 전체는 CREDITS.md
 export const REAL = {
   sea: {
     title: '심해 잠수정 딥 디스커버러',
@@ -43,14 +44,6 @@ export const REAL = {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// 출처 한 줄. CC 라이선스 이름은 라이선스 글로 가는 작은 링크(새 탭)
-function creditHTML(p) {
-  const m = p.license && /CC BY[-A-Z]* [\d.]+/.exec(p.credit);
-  if (!m) return esc(p.credit);
-  const [a, b] = [p.credit.slice(0, m.index), p.credit.slice(m.index + m[0].length)];
-  return `${esc(a)}<a href="${esc(p.license)}" target="_blank" rel="noopener noreferrer">${esc(m[0])}</a>${esc(b)}`;
-}
-
 // root(보이는 화면 칸)에 카드를 그리고, 노바가 다 읽으면 [닫기]를 보여 준다. [닫기]를 누르면 장면을 멈추고 끝난다.
 // opts: images(파츠 그림 Map), nextFrame(cb)(테스트용) — 장면(startAnim)에 그대로 넘긴다
 export function showCard(root, regionId, opts = {}) {
@@ -64,7 +57,7 @@ export function showCard(root, regionId, opts = {}) {
 <p class="kicker">진짜 이런 로봇이 있어요!</p>
 <h1>${esc(c.title)}</h1>
 <div class="photo"><div class="pic"><img src="${esc(p.src)}" alt="${esc(c.title)} 사진">
-  <p class="credit">${creditHTML(p)}</p></div></div>
+  <p class="credit">${esc(p.credit)}</p></div></div>
 <div class="anim"><canvas aria-hidden="true"></canvas></div>
 <ul>${c.text.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
 <p class="like">${icons ? `<span class="ic">${icons}</span>` : ''}<span>${esc(c.likeOurs)}</span></p>

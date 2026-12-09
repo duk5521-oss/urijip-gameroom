@@ -60,7 +60,7 @@ test('[닫기]를 누르면 카드가 닫히고 애니메이션 반복이 멈춤
   _setTimeScale(1);
 });
 
-test('사진 한 장과 출처 한 줄(CC BY-SA면 라이선스 링크, 퍼블릭 도메인이면 링크 없음)', async () => {
+test('사진 한 장과 출처 한 줄(글자만, 누르는 링크는 없음)', async () => {
   hush(); _setTimeScale(0.02);
   for (const id of ['town', 'mars']) {
     const root = stage(), f = frames();
@@ -70,11 +70,7 @@ test('사진 한 장과 출처 한 줄(CC BY-SA면 라이선스 링크, 퍼블�
     eq(imgs.length, 1, `${id} 사진 수`);
     eq(imgs[0].getAttribute('src'), REAL[id].photos[0].src);
     eq(card.querySelector('.credit').textContent, REAL[id].photos[0].credit);
-    const a = card.querySelector('.credit a');
-    if (REAL[id].photos[0].license) {
-      ok(a && a.target === '_blank' && a.rel.includes('noopener'), `${id} 라이선스 링크`);
-      eq(a.getAttribute('href'), REAL[id].photos[0].license);
-    } else ok(!a, `${id} 링크가 있음`);
+    ok(!card.querySelector('a'), `${id} 카드에 링크가 있음(홈 화면 앱에서 사파리로 빠져나감)`);
     hush();
     card.remove();
     await done;

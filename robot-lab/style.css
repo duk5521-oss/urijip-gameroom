@@ -475,7 +475,6 @@ body.flowing #lab { pointer-events: none; }
 /* 출처: 사진 오른쪽 아래 구석에 작게 */
 #card .credit { position: absolute; right: 0; bottom: 0; margin: 0; max-width: 100%; padding: 3px 10px 4px; border-top-left-radius: 12px;
   font-size: clamp(10px, 1.3vmin, 14px); line-height: 1.3; text-align: right; color: #ffffffd0; background: #020a16b8; }
-#card .credit a { color: #9feeff; text-decoration: underline; text-underline-offset: 2px; }
 /* 우리 그림체 장면 */
 #card .anim { grid-area: anim; --a: clamp(104px, 27vmin, 330px); width: var(--a); height: var(--a); container-type: size; display: grid; place-items: center; }
 #card .anim canvas { display: block; width: 100%; height: 100%; border-radius: 22px; border: 3px solid #36e6ff99;
