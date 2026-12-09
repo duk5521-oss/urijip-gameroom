@@ -188,7 +188,7 @@ showTitle();
 
 // 테스트용 손잡이
 window.__lb = {
-  ready: true, errors, act,
+  ready: true, errors, act, endGame,
   getState: () => state, isBusy: () => busy, pitches: () => pitches,
   newGame: opts => startGame(newGame(opts), true),
   setState: async s => { state = s; els.pad.dataset.key = ''; setRunners(s); render(); setPad(true); },
