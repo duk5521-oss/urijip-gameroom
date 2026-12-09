@@ -1,0 +1,49 @@
+import { test, eq, ok } from './harness.js';
+import { PARTS, START_PARTS, BODY_IDS, MOVE_IDS, ARM_IDS } from '../parts.js';
+
+test('파츠 18개, 자리별 3·6·9', () => {
+  eq(Object.keys(PARTS).length, 18);
+  eq(BODY_IDS.length, 3);
+  eq(MOVE_IDS.length, 6);
+  eq(ARM_IDS.length, 9);
+});
+
+test('처음 가진 파츠 7개', () => {
+  eq(START_PARTS, ['core', 'wheel', 'screw', 'propeller', 'claw', 'lamp', 'flipper']);
+  for (const id of START_PARTS) eq(PARTS[id].start, true, id);
+  const rest = Object.keys(PARTS).filter(id => !START_PARTS.includes(id));
+  eq(rest.length, 11);
+  for (const id of rest) eq(PARTS[id].start, false, id);
+});
+
+test('모든 파츠에 이름·설명·그림·비율', () => {
+  for (const [id, p] of Object.entries(PARTS)) {
+    eq(p.id, id);
+    ok(p.name && p.name.length > 0, id + ' name');
+    ok(p.desc && p.desc.length > 0 && p.desc.length <= 24, id + ' desc');
+    ok(p.img.startsWith('img/parts/'), id + ' img');
+    ok(typeof p.w === 'number' && typeof p.aspect === 'number', id + ' w/aspect');
+    ok(p.plug.length === 2 && p.plug.every(n => typeof n === 'number'), id + ' plug');
+  }
+});
+
+test('몸통은 자리 3곳 좌표가 0~1', () => {
+  for (const id of BODY_IDS) {
+    const s = PARTS[id].sockets;
+    for (const k of ['move', 'left', 'right']) {
+      ok(Array.isArray(s[k]) && s[k].length === 2, id + ' ' + k);
+      ok(s[k].every(n => n >= 0 && n <= 1), id + ' ' + k + ' 범위');
+    }
+  }
+});
+
+test('special 배정', () => {
+  eq(PARTS.wheel.special, 'dash');
+  eq(PARTS.screw.special, 'dive');
+  eq(PARTS.propeller.special, 'fly');
+  eq(PARTS.legs.special, 'jump');
+  eq(PARTS.rocket.special, 'rocket');
+  eq(PARTS.tread.special, undefined);
+  eq(PARTS.laser.fun, true);
+  eq(PARTS.rocketgun.fun, true);
+});
