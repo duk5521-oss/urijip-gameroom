@@ -54,8 +54,18 @@ export function renderRobotDOM(el, robot, opts = {}) {
   }
 }
 
+// 조각 → 자리 이름(body·move·left·right). 팔은 뒤집혔으면 왼팔
+const pieceKey = p => (p.slot === 'arm' ? (p.flip ? 'left' : 'right') : p.slot);
+// 조각 하나의 화면 자리(발 점 기준 px)와 붙는 점(plug)
+function pieceBox(p, b, scale) {
+  const x = (p.x - (b.x + b.w / 2)) * scale, y = (p.y - (b.y + b.h)) * scale;
+  const w = p.w * scale, h = p.h * scale, pl = PARTS[p.part].plug;
+  return { x, y, w, h, ax: x + (p.flip ? 1 - pl[0] : pl[0]) * w, ay: y + pl[1] * h };
+}
+
 // canvas에 그린다. scale = 몸통 폭 1이 차지하는 px. 로봇 맨 아래가 footY, 가로 가운데가 cx.
 // opts.tilt: 발 점 기준 회전(라디안). opts.alt는 월드가 처리하므로 여기선 무시.
+// opts.pose(key, piece): 파츠 하나만 움직일 때 { rot(라디안, 붙는 점 기준), dx, dy(몸통 폭 단위) } 또는 null
 export function drawRobot(ctx, robot, cx, footY, scale, images, opts = {}) {
   const pieces = layoutRobot(robot);
   const b = robotBounds(pieces);
@@ -65,8 +75,14 @@ export function drawRobot(ctx, robot, cx, footY, scale, images, opts = {}) {
   for (const p of pieces) {
     const img = images.get(p.part);
     if (!img || !img.complete || !img.naturalWidth) continue;
-    const x = (p.x - (b.x + b.w / 2)) * scale, y = (p.y - (b.y + b.h)) * scale;
-    const w = p.w * scale, h = p.h * scale;
+    const { x, y, w, h, ax, ay } = pieceBox(p, b, scale);
+    const pose = opts.pose && opts.pose(pieceKey(p), p);
+    if (pose) {
+      ctx.save();
+      ctx.translate(ax + (pose.dx || 0) * scale, ay + (pose.dy || 0) * scale);
+      if (pose.rot) ctx.rotate(pose.rot);
+      ctx.translate(-ax, -ay);
+    }
     if (p.flip) {
       ctx.save();
       ctx.translate(x + w, y);
@@ -74,8 +90,30 @@ export function drawRobot(ctx, robot, cx, footY, scale, images, opts = {}) {
       ctx.drawImage(img, 0, 0, w, h);
       ctx.restore();
     } else ctx.drawImage(img, x, y, w, h);
+    if (pose) ctx.restore();
   }
   ctx.restore();
+}
+
+// 파츠 하나(key: body·move·left·right) 그림 속 점(u, v: 0~1, 파츠 그림 그대로 = 오른쪽을 향한 그림 기준)이
+// drawRobot을 같은 값으로 불렀을 때 화면 어디에 오는지 [x, y]. 그 파츠가 없으면 null. opts는 drawRobot과 같다(tilt, pose)
+export function partPoint(robot, key, u, v, cx, footY, scale, opts = {}) {
+  const pieces = layoutRobot(robot), b = robotBounds(pieces);
+  const p = pieces.find(q => pieceKey(q) === key);
+  if (!p) return null;
+  const { x, y, w, h, ax, ay } = pieceBox(p, b, scale);
+  let px = x + (p.flip ? 1 - u : u) * w, py = y + v * h;
+  const pose = opts.pose && opts.pose(key, p);
+  if (pose) {
+    const r = pose.rot || 0, c = Math.cos(r), s = Math.sin(r), dx = px - ax, dy = py - ay;
+    px = ax + (pose.dx || 0) * scale + dx * c - dy * s;
+    py = ay + (pose.dy || 0) * scale + dx * s + dy * c;
+  }
+  if (opts.tilt) {
+    const c = Math.cos(opts.tilt), s = Math.sin(opts.tilt);
+    [px, py] = [px * c - py * s, px * s + py * c];
+  }
+  return [cx + px, footY + py];
 }
 
 // 파츠 그림 전부 불러오기. 못 불러온 그림은 Map에서 빠진다.

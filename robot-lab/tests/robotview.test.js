@@ -62,3 +62,23 @@ test('진짜 파츠 그림은 투명 배경', async () => {
     eq(max, 255, id + ' 가운데 알파');
   }
 });
+
+test('partPoint: 파츠 붙는 점은 몸통 자리, pose로 돌려도 붙는 점은 그대로', async () => {
+  const { partPoint } = await import('../robotview.js');
+  const r = { body: 'core', move: 'wheel', left: 'lamp', right: 'claw' };
+  const b = robotBounds(layoutRobot(r)), body = PARTS.core, s = 100;
+  // 몸통 오른쪽 자리(sockets.right)가 화면 어디인지: 가운데 cx=500, 맨 아래 footY=400
+  const sx = 500 + (body.sockets.right[0] - (b.x + b.w / 2)) * s, sy = 400 + (body.sockets.right[1] * body.aspect - (b.y + b.h)) * s;
+  const [px, py] = partPoint(r, 'right', ...PARTS.claw.plug, 500, 400, s);
+  near(px, sx, 1e-6); near(py, sy, 1e-6);
+  // 왼팔은 뒤집혀서 u가 거꾸로: 붙는 점이 왼쪽 자리
+  const lx = 500 + (body.sockets.left[0] - (b.x + b.w / 2)) * s;
+  near(partPoint(r, 'left', ...PARTS.lamp.plug, 500, 400, s)[0], lx, 1e-6);
+  // 붙는 점 기준으로 90도 돌리면, 붙는 점에서 오른쪽에 있던 점이 아래로 간다
+  const pose = k => (k === 'right' ? { rot: Math.PI / 2 } : null);
+  const [qx, qy] = partPoint(r, 'right', ...PARTS.claw.plug, 500, 400, s, { pose });
+  near(qx, sx, 1e-6); near(qy, sy, 1e-6);
+  const u = PARTS.claw.plug[0] + 0.5, [ax, ay] = partPoint(r, 'right', u, PARTS.claw.plug[1], 500, 400, s, { pose });
+  near(ax, sx, 1e-6); near(ay, sy + 0.5 * PARTS.claw.w * s, 1e-6);
+  eq(partPoint({ body: 'core', move: null, left: null, right: null }, 'right', 0.5, 0.5, 0, 0, s), null);
+});

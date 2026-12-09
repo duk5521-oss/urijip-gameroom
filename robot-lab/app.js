@@ -229,7 +229,8 @@ function missionDone(regionId) {
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
     await say(`done.${regionId}`);
     show('card');
-    await showCard(ui.el.card, regionId);
+    // 장면은 탐험에서 불러 둔 파츠 그림을 쓴다. 헤드리스 테스트는 requestAnimationFrame이 안 돌아 setTimeout으로
+    await showCard(ui.el.card, regionId, { images, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined });
     show('lab');
     await revealNew();
   });

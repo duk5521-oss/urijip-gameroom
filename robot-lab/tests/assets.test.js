@@ -40,3 +40,20 @@ test('파츠 비율(aspect)이 그림 비율과 같음', async () => {
     near(p.aspect, img.naturalHeight / img.naturalWidth, 0.01 * p.aspect, p.id);
   }
 });
+
+// 진짜 로봇 카드 사진: 게임 폴더 안 webp(긴 변 1200 이하), 출처 한 줄. CC BY 계열이면 라이선스 링크도 있어야 한다
+test('카드 사진이 모두 로드되고 credit이 비어 있지 않음', async () => {
+  const { REAL } = await import('../cards.js');
+  for (const [id, c] of Object.entries(REAL)) {
+    ok(c.photos.length === 1, `${id} 사진 수 ${c.photos.length}`);
+    for (const p of c.photos) {
+      ok(/^img\/real\/[a-z]+-\d\.webp$/.test(p.src), `${id} 사진 경로 ${p.src}`);
+      const img = await load(p.src);
+      ok(img, `${p.src}를 못 불러옴`);
+      const long = Math.max(img.naturalWidth, img.naturalHeight);
+      ok(long >= 600 && long <= 1200, `${p.src} 긴 변 ${long}px`);
+      ok(typeof p.credit === 'string' && p.credit.startsWith('사진: ') && p.credit.length > 8, `${p.src} 출처 "${p.credit}"`);
+      if (/CC BY/.test(p.credit)) ok(/^https:\/\/creativecommons\.org\/licenses\//.test(p.license || ''), `${p.src} 라이선스 링크`);
+    }
+  }
+});
