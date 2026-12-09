@@ -1,0 +1,112 @@
+// 소리: 미리 녹음한 외침(voice.mp3 + voice.json)과 Web Audio로 만든 효과음
+// 소리가 안 나는 상황(파일 실패, 아이패드 소리 잠김)에서도 게임이 멈추지 않게 모든 대기에 제한 시간을 둔다.
+
+let ctx = null, buf = null, VO = {}, muted = false;
+try { muted = localStorage.getItem('lions.mute') === '1'; } catch { /* 무시 */ }
+
+export function _reset() { buf = null; VO = {}; }
+function audio() {
+  if (ctx) return ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try { ctx = new AC(); } catch { ctx = null; }
+  return ctx;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const withTimeout = (p, ms) => Promise.race([p, sleep(ms)]);
+
+export async function initSound(base = '') {
+  const job = (async () => {
+    const [vo, data] = await Promise.all([
+      fetch(base + 'voice.json').then(r => (r.ok ? r.json() : null)),
+      fetch(base + 'voice.mp3').then(r => (r.ok ? r.arrayBuffer() : null)),
+    ]);
+    if (!vo || !data) return;
+    VO = vo;
+    const ac = audio(); if (!ac) return;
+    buf = await new Promise((res, rej) => {
+      const p = ac.decodeAudioData(data, res, rej);
+      if (p && p.then) p.then(res, rej);
+    });
+  })().catch(() => {});
+  await withTimeout(job, 8000);
+}
+
+// 첫 터치 때 불러서 소리 잠금을 푼다(아이패드)
+export function unlock() {
+  const ac = audio(); if (!ac) return;
+  if (ac.state === 'suspended') ac.resume().catch(() => {});
+  try { const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0); } catch { /* 무시 */ }
+}
+
+export function setMuted(b) { muted = !!b; try { localStorage.setItem('lions.mute', muted ? '1' : '0'); } catch { /* 무시 */ } }
+export const isMuted = () => muted;
+
+function playKey(k) {
+  const seg = VO[k];
+  if (muted || !buf || !seg || !ctx || ctx.state !== 'running') return sleep(400);
+  const [st, d] = seg;
+  return withTimeout(new Promise(res => {
+    try {
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const g = ctx.createGain(); g.gain.value = 1;
+      src.connect(g).connect(ctx.destination);
+      src.onended = res;
+      src.start(0, st, d);
+    } catch { res(); }
+  }), (d + 1.5) * 1000);
+}
+
+// 차례로 말하기. 하나가 끝나야 다음.
+export async function say(keys) {
+  for (const k of keys) await playKey(k);
+}
+
+// ---------- 효과음 ----------
+function noise(ac, sec) {
+  const b = ac.createBuffer(1, Math.max(1, Math.floor(ac.sampleRate * sec)), ac.sampleRate);
+  const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(); s.buffer = b; return s;
+}
+function env(ac, node, t, peak, attack, decay) {
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  node.connect(g).connect(ac.destination); return g;
+}
+function tone(ac, freq, t, dur, type = 'triangle', vol = 0.18) {
+  const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+  env(ac, o, t, vol, 0.01, dur); o.start(t); o.stop(t + dur + 0.05);
+}
+function crowd(ac, t, sec, vol) {
+  const n = noise(ac, sec); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.6;
+  n.connect(f);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + sec * 0.25);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
+  f.connect(g).connect(ac.destination); n.start(t); n.stop(t + sec);
+}
+
+export function sfx(name) {
+  if (muted) return;
+  const ac = audio(); if (!ac || ac.state !== 'running') return;
+  const t = ac.currentTime + 0.01;
+  try {
+    if (name === 'bat') {
+      const n = noise(ac, 0.12); const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800; n.connect(f);
+      env(ac, f, t, 0.9, 0.002, 0.1); n.start(t); n.stop(t + 0.13); tone(ac, 1200, t, 0.06, 'square', 0.12);
+    } else if (name === 'mitt') {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+      env(ac, o, t, 0.6, 0.003, 0.12); o.start(t); o.stop(t + 0.16);
+      const n = noise(ac, 0.05); env(ac, n, t, 0.25, 0.001, 0.04); n.start(t); n.stop(t + 0.05);
+    } else if (name === 'cheer') crowd(ac, t, 1.6, 0.35);
+    else if (name === 'bigCheer') { crowd(ac, t, 3.2, 0.6); crowd(ac, t + 0.2, 2.8, 0.35); }
+    else if (name === 'firework') {
+      const n = noise(ac, 0.5); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; n.connect(f);
+      env(ac, f, t, 0.5, 0.005, 0.45); n.start(t); n.stop(t + 0.5);
+    } else if (name === 'organ') {
+      [392, 523, 659, 784].forEach((fq, i) => tone(ac, fq, t + i * 0.14, 0.16, 'square', 0.08));
+      tone(ac, 1046, t + 0.6, 0.45, 'square', 0.09);
+    }
+  } catch { /* 소리 실패는 무시 */ }
+}
