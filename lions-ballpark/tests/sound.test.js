@@ -17,7 +17,7 @@ test('음소거면 say(3개)는 약 1.2초', async () => {
 });
 test('빈 목록 say는 바로 끝남', async () => { const t = await timeIt(() => say([])); ok(t < 0.1, `${t}초`); });
 test('효과음은 소리 없이도 에러 없음', () => { for (const n of ['bat', 'mitt', 'cheer', 'bigCheer', 'firework', 'organ']) sfx(n); });
-test('타구 효과음(부우웅·쉬익·통통)도 에러 없음', () => { sfx('fly', { dur: 1.2, peak: 300 }); sfx('liner', { dur: 0.8 }); sfx('bounce'); sfx('bat', { soft: true }); sfx('없는소리'); });
+test('타구 효과음(부우웅·쉬익·통통)도 에러 없음', () => { sfx('fly', { dur: 1.2, peak: 300 }); sfx('liner', { dur: 0.8 }); sfx('bounce'); sfx('bat', { soft: true }); sfx('없는소리'); sfx('homer'); });
 test('fireworks bursts:3 → 끝남', async () => {
   const c = cv(); const t = await timeIt(() => fireworks(c, { bursts: 3, fast: true })); ok(t < 3, `${t}초`); c.remove();
 });

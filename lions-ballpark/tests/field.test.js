@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { initField, playEvents, setRunners, FIELD_POS, BASE_POS } from '../field.js';
+import { initField, playEvents, setRunners, FIELD_POS, BASE_POS, hitTarget, foulTarget } from '../field.js';
 import { newGame, applyInPlay, applySteal, applyCall } from '../engine.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -189,4 +189,68 @@ test('도루: 투구가 날아가는 동안 주자가 먼저 뛰기 시작(포�
   }, 3);
   await playEvents(ev, r.state, { fast: true }); clearInterval(iv); svg.remove();
   ok(leftBeforeThrow);
+});
+
+// ---- 타구가 떨어지는 자리: 다양하게, 페어·파울 지역 지키기 ----
+const ang = p => Math.atan2(p[0] - BASE_POS.H[0], BASE_POS.H[1] - p[1]) * 180 / Math.PI;   // 0 = 정면, + = 1루 쪽
+const dist = p => Math.hypot(p[0] - BASE_POS.H[0], p[1] - BASE_POS.H[1]);
+test('안타·아웃 타구는 매번 다른 곳에, 항상 페어 지역(홈런 빼고 담장 안)', () => {
+  const plays = [];
+  for (const pos of [3, 4, 5, 6, 7, 8, 9]) for (const type of ['ground', 'fly', 'line']) for (const hit of [0, 1, 2, 3]) plays.push({ pos, type, hit });
+  for (const c of plays) {
+    const pts = Array.from({ length: 12 }, () => hitTarget(c));
+    for (const p of pts) { ok(Math.abs(ang(p)) <= 44, `${JSON.stringify(c)} 각도 ${ang(p)}`); ok(dist(p) < 640, `${JSON.stringify(c)} 거리 ${dist(p)}`); }
+    const spread = Math.max(...pts.map(p => Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1])));
+    ok(spread > 25, `${JSON.stringify(c)} 늘 같은 곳(${spread})`);
+  }
+});
+test('아웃 타구는 그 야수 근처, 안타는 야수에게서 떨어진 곳', () => {
+  for (const pos of [6, 7, 8, 9]) for (let n = 0; n < 20; n++) {
+    const f = FIELD_POS[pos];
+    const o = hitTarget({ pos, type: 'fly', hit: 0 }); ok(Math.hypot(o[0] - f[0], o[1] - f[1]) < 110, `아웃 ${pos} ${o}`);
+    const h = hitTarget({ pos, type: 'line', hit: 1 }); ok(Math.hypot(h[0] - f[0], h[1] - f[1]) > 50, `안타 ${pos} ${h}`);
+  }
+});
+test('파울은 파울 지역 여기저기(화면 안)', () => {
+  const pts = Array.from({ length: 60 }, () => foulTarget('foul'));
+  for (const p of pts) {
+    ok(Math.abs(ang(p)) > 45 || p[1] > BASE_POS.H[1], `페어 지역 ${p}`);
+    ok(p[0] >= 20 && p[0] <= 980 && p[1] >= 20 && p[1] <= 990, `화면 밖 ${p}`);
+  }
+  ok(pts.some(p => p[0] < 500) && pts.some(p => p[0] > 500) && pts.some(p => p[1] > BASE_POS.H[1]), '3루 쪽·1루 쪽·뒤쪽 모두');
+});
+test('뜬공 아웃: 야수가 공 떨어지는 자리까지 달려가 잡음', async () => {
+  const svg = mk(); const s = g({ order: [4, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'fly', pos: 7, hit: 0 });
+  const rnd = () => 0.97, land = hitTarget({ type: 'fly', pos: 7, hit: 0 }, rnd);   // 가장 멀리 떨어지게
+  ok(Math.hypot(land[0] - FIELD_POS[7][0], land[1] - FIELD_POS[7][1]) > 50, '제자리에서 못 잡는 공');
+  const fg = svg.querySelector('[data-pos="7"]'); let best = 1e9;
+  const iv = setInterval(() => {
+    const m = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(fg.getAttribute('transform'));
+    best = Math.min(best, Math.hypot(+m[1] - land[0], +m[2] - land[1]));
+  }, 3);
+  await playEvents(r.events, r.state, { fast: true, rnd });
+  clearInterval(iv); svg.remove();
+  ok(best < 30, `야수와 공 거리 ${best}`);
+});
+test('파울 판정은 공이 떨어진 자리에', async () => {
+  const svg = mk(); const s = g({ order: [4, 0] }); setRunners(s);
+  const r = applyCall(s, 'foul');
+  await playEvents([{ t: 'pitch', kind: 'fastball', zone: true }, ...r.events], r.state, { fast: true, rnd: () => 0.1 });
+  const b = [...svg.querySelectorAll('.badge')].find(x => x.textContent.includes('파울'));
+  ok(b, '파울 배지'); const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(b.getAttribute('transform'));
+  ok(Math.hypot(+m[1] - BASE_POS.H[0], +m[2] - (BASE_POS.H[1] - 135)) > 60, `홈 위가 아닌 낙구 지점에 ${m[1]},${m[2]}`); svg.remove();
+});
+test('홈런: 큰 축하(금색 홈런 글자, 반짝이 꼬리, 화면 흔들림, 나팔 소리)', async () => {
+  const svg = mk(); const s = g({ half: 1, line: [[0], [0]], order: [3, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'fly', pos: 8, hit: 4 });
+  const seen = { burst: false, spark: false, shake: false }; const sounds = [];
+  const iv = setInterval(() => {
+    if (document.querySelector('.hr-burst')) seen.burst = true;
+    if (svg.querySelector('.spark')) seen.spark = true;
+    if (svg.classList.contains('hr-shake')) seen.shake = true;
+  }, 3);
+  await playEvents(r.events, r.state, { fast: true, sfx: n => sounds.push(n) });
+  clearInterval(iv); svg.remove(); document.querySelectorAll('.hr-burst').forEach(x => x.remove());
+  ok(seen.burst && seen.spark && seen.shake, JSON.stringify(seen)); ok(sounds.includes('homer'), sounds.join());
 });

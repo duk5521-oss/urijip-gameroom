@@ -129,6 +129,17 @@ export function sfx(name, opts = {}) {
       whoosh(ac, t + 0.05, dur, 240, hi, 170, 0.09);
     } else if (name === 'liner') {
       whoosh(ac, t + 0.03, Math.max(0.25, opts.dur || 1), 700, 620, 300, 0.07);
+    } else if (name === 'homer') {
+      // 홈런 축하 나팔: 올라가는 화음 + 길게 끄는 마지막 음
+      const notes = [[523, 0, .12], [659, .13, .12], [784, .26, .12], [1047, .39, .32], [988, .74, .1], [1047, .86, .7]];
+      for (const [f, at, d] of notes) {
+        for (const det of [-6, 6]) {
+          const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t + at); o.detune.value = det;
+          const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; o.connect(lp);
+          env(ac, lp, t + at, 0.07, 0.02, d); o.start(t + at); o.stop(t + at + d + 0.06);
+        }
+      }
+      crowd(ac, t + 0.2, 2.4, 0.4);
     } else if (name === 'bounce') {
       // 땅에 튀는 "통"
       const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.08);

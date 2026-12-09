@@ -87,7 +87,7 @@ async function show(prev, r) {
   await playEvents(ev, r.state, { fast: TEST, sfx });   // 배트·글러브·공 소리는 장면에 맞춰 field가 낸다
   msg(d.msg);
   let fw = null;
-  if (hr) { sfx('bigCheer'); fw = fireworks(els.fx, { bursts: hr.grand ? 5 : 3, big: hr.grand || r.state.walkoff, fast: TEST }); }
+  if (hr) { sfx('bigCheer'); fw = fireworks(els.fx, { bursts: hr.grand ? 8 : 6, big: true, fast: TEST, onBurst: () => sfx('firework') }); }
   else if (ev.some(e => e.t === 'hit')) sfx('cheer');
   await tickScore(prev, r.state);
   renderBoard(els.board, r.state);

@@ -126,6 +126,17 @@ function pose(node, cls, ms) {
   node.classList.remove(cls); void node.getBoundingClientRect(); node.classList.add(cls);
   if (ms) setTimeout(() => node.classList.remove(cls), ms * Math.max(speed, .3));
 }
+// 홈런: 화면이 번쩍, 햇살 무늬 위로 커다란 금색 글자가 튀어나온다
+function hrBurst(grand) {
+  const box = svg.parentNode; if (!box) return;
+  box.querySelectorAll(':scope > .hr-burst').forEach(x => x.remove());
+  const d = document.createElement('div');
+  d.className = `hr-burst${grand ? ' grand' : ''}`;
+  d.style.setProperty('--sp', speed);
+  d.innerHTML = `<i class="rays"></i><b>${grand ? '만루 홈런!' : '홈런!'}</b>`;
+  box.append(d);
+  setTimeout(() => d.remove(), 2800 * speed);
+}
 const fielderG = p => layers.fielders.querySelector(`[data-pos="${p}"]`);
 
 function arcOnly(r) {
@@ -186,7 +197,29 @@ function injectStyle() {
   .batter-tok.bunt .bat{transform:rotate(114deg)}
   .batter-tok.run .bat{display:none}                                          /* 뛸 때는 배트를 놓고 */
   .batter-tok.bunt .arm-l{transform:rotate(-80deg)}.batter-tok.bunt .arm-r{transform:rotate(80deg)}
-  @media (prefers-reduced-motion:reduce){.run .leg,.run .arm,.run .fig{animation:none}}
+  .trail.foul{stroke-dasharray:10 12;opacity:.5}
+  .spark{fill:#FFE37A;opacity:.9;animation:spark .7s ease-out forwards}
+  @keyframes spark{to{opacity:0;r:2}}
+  .run.hr .arm-l,.run.hr .arm-r{animation:cheerArm .22s ease-in-out infinite alternate}
+  @keyframes cheerArm{from{transform:rotate(150deg)}to{transform:rotate(175deg)}}
+  .run.hr .arm-r{animation-direction:alternate-reverse}
+  svg.hr-shake{animation:shake .7s ease-out}
+  @keyframes shake{10%,50%,90%{transform:translate(-9px,5px)}30%,70%{transform:translate(9px,-5px)}100%{transform:none}}
+  .hr-burst{position:absolute;inset:0;overflow:hidden;display:grid;place-items:center;pointer-events:none;z-index:5}
+  .hr-burst::before{content:'';position:absolute;inset:0;background:#FFF6D0;animation:flash calc(.5s * var(--sp,1)) ease-out forwards}
+  @keyframes flash{from{opacity:.85}to{opacity:0}}
+  .hr-burst .rays{position:absolute;width:160%;aspect-ratio:1;border-radius:50%;
+    background:repeating-conic-gradient(rgba(255,210,63,.55) 0 9deg,transparent 9deg 22deg);
+    -webkit-mask:radial-gradient(closest-side,#000 25%,transparent);mask:radial-gradient(closest-side,#000 25%,transparent);
+    animation:rays calc(2.8s * var(--sp,1)) linear forwards}
+  @keyframes rays{0%{transform:scale(.2) rotate(0);opacity:0}15%{opacity:1}80%{opacity:1}100%{transform:scale(1) rotate(80deg);opacity:0}}
+  .hr-burst b{position:relative;font:clamp(64px,17vmin,190px)/1 Ssurround,sans-serif;color:#FFD23F;white-space:nowrap;
+    -webkit-text-stroke:6px #0C1B33;paint-order:stroke fill;text-shadow:0 8px 0 #B7791F,0 14px 30px rgba(0,0,0,.55);
+    animation:pop calc(2.8s * var(--sp,1)) cubic-bezier(.2,1.5,.4,1) forwards}
+  .hr-burst.grand b{font-size:clamp(52px,13vmin,150px);color:#FFE37A}
+  @keyframes pop{0%{transform:scale(0) rotate(-12deg)}18%{transform:scale(1.25) rotate(4deg)}28%{transform:scale(1) rotate(0)}
+    85%{transform:scale(1);opacity:1}100%{transform:scale(1.4);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.run .leg,.run .arm,.run .fig{animation:none}svg.hr-shake{animation:none}.hr-burst .rays{animation:none;opacity:.5}}
   .badge text{font:64px Ssurround,sans-serif;text-anchor:middle;paint-order:stroke;stroke:#0C1B33;stroke-width:12}
   .badge.out text{fill:#FF6A6A}.badge.safe text{fill:#5BE38A}.badge.big text{fill:#FFD23F;font-size:110px}.badge.call text{fill:#fff;font-size:52px}
   .trail{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:14 12;opacity:.7}
@@ -330,19 +363,57 @@ const PITCH = {
 };
 const CALL_TEXT = { ball: '볼', strike: '스트라이크', swingMiss: '헛스윙', foul: '파울', buntFoul: '파울' };
 
-function hitTarget(c) {
-  const f = FIELD_POS[c.pos];
-  const dir = [f[0] - H[0], f[1] - H[1]], len = Math.hypot(...dir), u = [dir[0] / len, dir[1] / len];
-  if (c.hit === 4) { const d = Math.min(FENCE_R + 120, (H[1] - 70) / -u[1]); return [H[0] + u[0] * d, H[1] + u[1] * d]; }   // 담장 너머, 화면 안
-  if (c.hit >= 2) return [H[0] + u[0] * (FENCE_R - 50), H[1] + u[1] * (FENCE_R - 50)];
-  if (c.hit === 1 && c.type !== 'bunt') return [f[0] + u[0] * 40 + (c.pos === 8 ? 60 : 0), f[1] + u[1] * 40 + 20];
-  return f;
+// ---------- 타구가 떨어지는 자리 ----------
+// 홈에서 본 각도(도: 0 = 정면, + = 1루 쪽)와 거리. 파울 라인은 ±45도.
+const polar = (deg, d) => [H[0] + d * Math.sin(deg * Math.PI / 180), H[1] - d * Math.cos(deg * Math.PI / 180)];
+const angOf = p => Math.atan2(p[0] - H[0], H[1] - p[1]) * 180 / Math.PI;
+const U = (rnd, a, b) => a + (b - a) * rnd();
+const FAIR = 43;
+const fairA = a => Math.max(-FAIR, Math.min(FAIR, a));
+// 같은 야수 쪽 타구라도 매번 다른 곳에: 아웃은 그 야수 근처, 안타는 야수 사이·앞, 장타는 외야 사이·선상 깊숙이
+export function hitTarget(c, rnd = Math.random) {
+  const f = FIELD_POS[c.pos], fa = angOf(f), fd = Math.hypot(f[0] - H[0], f[1] - H[1]);
+  const sgn = fa > 5 ? 1 : fa < -5 ? -1 : (rnd() < .5 ? -1 : 1);
+  const outfield = c.pos >= 7;
+  if (c.hit === 4) return polar(Math.max(-30, Math.min(30, fa * .8 + U(rnd, -12, 12))), FENCE_R + 120);   // 담장 너머, 화면 안
+  if (c.type === 'bunt') return c.pos === 2 ? [H[0] + U(rnd, -35, 35), H[1] - U(rnd, 30, 60)] : lerp(H, f, U(rnd, .35, .65));
+  if (c.pos === 2) return [H[0] + U(rnd, -70, 70), H[1] - U(rnd, 15, 70)];   // 포수 앞 뜬공
+  if (!c.hit) {
+    if (c.type === 'ground') return polar(fairA(fa + U(rnd, -7, 7)), fd + U(rnd, -15, 10));
+    return polar(fairA(fa + U(rnd, -6, 6)), Math.min(FENCE_R - 25, fd + (outfield ? U(rnd, -80, 60) : U(rnd, -45, 35))));
+  }
+  if (c.hit === 1) {
+    if (!outfield) return polar(fairA(fa + (rnd() < .5 ? -1 : 1) * U(rnd, 10, 17)), c.type === 'fly' ? U(rnd, 310, 380) : U(rnd, 400, 470));   // 내야수 사이로
+    return polar(fairA(fa + U(rnd, -16, 16)), fd - U(rnd, 70, 160));   // 외야수 앞에 뚝
+  }
+  if (c.hit === 2) {
+    const r = rnd();
+    return polar(r < .35 ? sgn * U(rnd, 37, FAIR) : r < .7 ? sgn * U(rnd, 13, 24) : fairA(fa + U(rnd, -10, 10)), FENCE_R - U(rnd, 35, 100));
+  }
+  return polar(sgn * U(rnd, 24, FAIR), FENCE_R - U(rnd, 20, 55));   // 3루타: 구석 깊숙이
+}
+// 파울: 뒤 그물, 1·3루 관중석, 선 바로 밖(아슬아슬). 번트 파울은 홈 옆으로 데굴데굴.
+export function foulTarget(kind = 'foul', rnd = Math.random) {
+  const s = rnd() < .5 ? -1 : 1, r = rnd();
+  let p;
+  if (kind === 'buntFoul') p = polar(s * U(rnd, 55, 85), U(rnd, 50, 130));
+  else if (r < .25) p = [H[0] + U(rnd, -150, 150), U(rnd, 940, 985)];
+  else if (r < .45) p = polar(s * U(rnd, 46.5, 49), U(rnd, 380, 600));
+  else p = polar(s * U(rnd, 52, 80), U(rnd, 160, 520));
+  return [Math.max(25, Math.min(975, p[0])), Math.max(25, Math.min(985, p[1]))];
+}
+// 가장 가까운 외야수(내야를 빠져나간 공을 주우러 감)
+function nearestOF(p) { return [7, 8, 9].sort((a, b) => Math.hypot(...FIELD_POS[a].map((v, i) => v - p[i])) - Math.hypot(...FIELD_POS[b].map((v, i) => v - p[i])))[0]; }
+function runTo(g, from, to, ms, then) {
+  g.classList.add('run');
+  return tween(ms, t => g.setAttribute('transform', `translate(${lerp(from, to, t).join(' ')})`)).then(() => { g.classList.remove('run'); if (then) then(); });
 }
 const OUT_AT = { ground: '1B', dp: '1B', sacBunt: '1B', force: '2B' };
 
 export async function playEvents(events, s, opts = {}) {
   speed = opts.fast ? 0.1 : 1;
   fx = opts.sfx || (() => {});
+  const rnd = opts.rnd || Math.random;
   let chased = null;   // 공을 따라 이미 달려간 수비수
   clearLit();
   layers.badges.innerHTML = ''; layers.trails.innerHTML = '';
@@ -368,16 +439,24 @@ export async function playEvents(events, s, opts = {}) {
       if (swing) setTimeout(() => pose(batterTok, 'swing', 700), k.ms * 0.62 * speed);
       await flyBall(FIELD_POS[1], [H[0] + (e.zone ? 0 : 34), H[1] - 6], k.ms, 18, k.curve, 52, 30);
     } else if (e.t === 'call') {
-      if (e.call === 'foul' || e.call === 'buntFoul') { fx('bat', { soft: e.call === 'buntFoul' }); fx('liner', { dur: .5 * speed }); await flyBall(ballPos(), [H[0] + 260, H[1] + 120], 500, 120); }
-      else { pose(fielderG(2), 'catch', 500); fx('mitt'); }   // 포수가 받음
+      let at = [H[0], H[1] - 90];
+      if (e.call === 'foul' || e.call === 'buntFoul') {
+        const bunt = e.call === 'buntFoul', tgt = foulTarget(e.call, rnd), far = Math.hypot(tgt[0] - H[0], tgt[1] - H[1]);
+        const ms = bunt ? 800 : 700 + far * 1.2, peak = bunt ? 0 : U(rnd, 120, 280);
+        fx('bat', { soft: bunt });
+        if (!bunt) fx(far > 300 ? 'fly' : 'liner', { dur: ms * speed / 1000, peak });
+        trail(H, tgt, 'foul');
+        await flyBall(ballPos(), tgt, ms, peak, [0, 0], 30, 0, bunt ? { bounces: 2, hop: 10, onBounce: () => fx('bounce') } : {});
+        at = tgt;   // 판정은 공이 떨어진 자리에
+      } else { pose(fielderG(2), 'catch', 500); fx('mitt'); }   // 포수가 받음
       showBall(false);
-      badge(CALL_TEXT[e.call], [H[0], H[1] - 90], 'call');
+      badge(CALL_TEXT[e.call] + (at[1] < H[1] - 100 ? '!' : ''), at, 'call');
       await wait(450);
     } else if (e.t === 'hbp') {
       showBall(false); badge('몸에 맞는 공', [H[0], H[1] - 90], 'call'); await wait(450);
     } else if (e.t === 'contact') {
       lastContact = e;
-      const tgt = hitTarget(e);
+      const tgt = hitTarget(e, rnd);
       // 타구마다 체공 시간과 높이(=공 크기)가 다르다. 아이가 따라 볼 수 있게 넉넉하게.
       const hr = e.hit === 4, ground = e.type === 'ground' || e.type === 'bunt';
       const ms = hr ? 3000 : e.type === 'fly' ? 2200 : e.type === 'line' ? (e.hit >= 2 ? 1300 : 1100) : e.type === 'bunt' ? 1100 : 1400;
@@ -393,23 +472,39 @@ export async function playEvents(events, s, opts = {}) {
       fx('bat', { soft: e.type === 'bunt' });
       if (hr || e.type === 'fly') fx('fly', { dur: ms * speed / 1000, peak });
       else if (e.type === 'line') fx('liner', { dur: ms * speed / 1000 });
+      let sparks = null;
+      if (hr) sparks = setInterval(() => {   // 홈런 공은 반짝이 꼬리를 남긴다
+        const c = el('circle', { cx: ballPos()[0], cy: ballPos()[1], r: 9 + rnd() * 7, class: 'spark' }, layers.trails);
+        setTimeout(() => c.remove(), 700 * speed);
+      }, 45 * speed);
       const flight = flyBall(H, tgt, ms, peak, [0, 0], 30, h1,
         ground ? { bounces: e.type === 'bunt' ? 2 : 3, hop: e.type === 'bunt' ? 12 : 36, onBounce: () => fx('bounce') } : {});
-      const fg = !hr && fielderG(e.pos);
+      const fg = !hr && fielderG(e.pos), from = FIELD_POS[e.pos];
       if (fg && e.hit) {
-        // 안타: 수비수가 공을 쫓아 함께 달린다
-        chased = e.pos; const from = FIELD_POS[e.pos], to = lerp(from, tgt, .8);
-        setTimeout(() => { fg.classList.add('run'); tween(ms * .7, t => fg.setAttribute('transform', `translate(${lerp(from, to, t).join(' ')})`)).then(() => fg.classList.remove('run')); }, ms * .25 * speed);
-      } else if (fg && !ground) {
-        // 뜬공·라인드라이브 아웃: 글러브를 들고 기다린다
-        setTimeout(() => fg.classList.add('catch'), ms * .7 * speed);
+        chased = e.pos;
+        if (e.pos < 7 && Math.hypot(tgt[0] - H[0], tgt[1] - H[1]) > 330) {
+          // 내야를 빠져나간 공: 내야수는 몸을 날려 보고, 가까운 외야수가 주우러 간다
+          setTimeout(() => runTo(fg, from, lerp(from, tgt, .3), ms * .35), ms * .15 * speed);
+          const of = nearestOF(tgt), og = fielderG(of);
+          setTimeout(() => runTo(og, FIELD_POS[of], lerp(FIELD_POS[of], tgt, .9), ms * .6), ms * .3 * speed);
+          setTimeout(() => og.setAttribute('transform', `translate(${FIELD_POS[of].join(' ')})`), (ms + 2600) * speed);
+        } else setTimeout(() => runTo(fg, from, lerp(from, tgt, .85), ms * .7), ms * .25 * speed);   // 공을 쫓아 달린다
+      } else if (fg) {
+        // 아웃: 공이 떨어질 자리까지 달려가 글러브를 든다
+        chased = e.pos;
+        setTimeout(() => runTo(fg, from, tgt, ms * (ground ? .6 : .75), () => fg.classList.add('catch')), ms * .1 * speed);
       }
       await flight;
-      if (hr) showBall(false);
+      if (sparks) clearInterval(sparks);
+      if (hr) {
+        showBall(false); fx('homer');
+        svg.classList.add('hr-shake'); setTimeout(() => svg.classList.remove('hr-shake'), 700 * speed);
+      } else if (e.hit && Math.abs(angOf(tgt)) > 36) badge('페어!', tgt, 'safe');   // 선 근처에 떨어진 안타
     } else if (e.t === 'field') {
       fieldPos = e.pos; light(e.pos);
       if (lastContact && lastContact.hit !== 4) {
         const g = fielderG(e.pos), from = FIELD_POS[e.pos], to = ballPos();
+        g.classList.remove('run');
         if (chased !== e.pos && Math.hypot(to[0] - from[0], to[1] - from[1]) > 30) {
           // 수비수가 공 쪽으로 달려감
           g.classList.add('run');
@@ -454,7 +549,9 @@ export async function playEvents(events, s, opts = {}) {
         let node = tokens.get(rkey(r.runner));
         if (r.from === 0) { node = node || makeRunner(r.runner, [H[0], H[1]]); place(node, H); batterTok.style.display = 'none'; }
         if (!node) return null;
+        if (lastContact && lastContact.hit === 4) node.classList.add('hr');   // 두 팔 번쩍 들고 베이스 한 바퀴
         return runPath(node, r.from, r.to, lastContact && lastContact.hit === 4 ? 420 : 500).then(() => {
+          node.classList.remove('hr');
           if (r.to === 4) { node.remove(); tokens.delete(rkey(r.runner)); }
         });
       }).concat(carry ? [carry] : []));
@@ -475,7 +572,7 @@ export async function playEvents(events, s, opts = {}) {
       badge(e.how === 'dp' ? '병살!' : '아웃!', at, 'out');
       await wait(500);
     } else if (e.t === 'hit') {
-      if (e.bases === 4) badge(e.grand ? '만루 홈런!' : '홈런!', [500, 330], 'big');
+      if (e.bases === 4) hrBurst(e.grand);
     } else if (e.t === 'steal' && e.ok) {
       // 성공: 뒤따르는 throw + run 이벤트가 움직임을 맡음
     } else if (e.t === 'strikeout') {
