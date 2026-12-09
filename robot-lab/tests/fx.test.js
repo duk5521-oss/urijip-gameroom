@@ -1,0 +1,179 @@
+// 이펙트(fx.js) 검사: 알갱이 상한, 시간 안에 끝남, 움직임 줄이기, 놀거리·즐길거리·배경 생명 연결, 웃긴 장면
+import { test, eq, ok } from './harness.js';
+import { createFx, fxEvent, playFunny, CAP, KINDS, TOY_FX, FUN_FX, AMBIENT } from '../fx.js';
+import { REGIONS } from '../regions.js';
+import { createPlay } from '../play.js';
+
+// 늘 같은 값이 나오는 가짜 난수
+function seeded(n = 1) { return () => { n = (n * 16807) % 2147483647; return n / 2147483647; }; }
+const fresh = (o = {}) => createFx({ rand: seeded(), ...o });
+// 다 사라질 때까지 걸린 초(최대 limit초)
+function lifetime(fx, limit = 5, dt = 1 / 60) {
+  let t = 0;
+  while (fx.count() > 0 && t < limit) { fx.update(dt); t += dt; }
+  return t;
+}
+const bot = { body: 'core', move: 'wheel', left: 'claw', right: 'lamp' };
+
+test('알갱이는 CAP(400)개를 넘지 않고 오래된 것부터 빠진다', () => {
+  const fx = fresh();
+  fx.spawn('land', { x: 1, y: 1 });
+  const first = fx.list()[0];
+  for (let i = 0; i < 60; i++) fx.spawn('complete', { x: 5, y: 5 });
+  eq(CAP, 400);
+  eq(fx.count(), CAP, '상한');
+  ok(!fx.list().includes(first), '가장 오래된 알갱이가 남음');
+  fx.spawn('box', { x: 2, y: 2 });
+  ok(fx.list().some(p => p.k === 'pillar'), '새로 넣은 빛 기둥이 빠짐');
+  eq(fx.count(), CAP);
+});
+
+test('모든 연출은 1.5초 안에 끝난다', () => {
+  for (const kind of KINDS) {
+    const fx = fresh();
+    fx.spawn(kind, { x: 3, y: 3, to: [6, 3], from: [1, 3], tile: 'i', by: 'touch' });
+    ok(fx.count() > 0, `${kind}: 아무것도 안 나옴`);
+    const t = lifetime(fx);
+    ok(t <= 1.5 + 1e-6, `${kind}: ${t.toFixed(2)}초`);
+  }
+});
+
+test('움직임 줄이기: 알갱이가 적고 화면이 흔들리지 않는다', () => {
+  const a = fresh(), b = fresh({ reduced: true });
+  a.spawn('land', { x: 2, y: 2 }); b.spawn('land', { x: 2, y: 2 });
+  ok(b.count() > 0 && b.count() < a.count() * 0.6, `줄인 쪽 ${b.count()} / 보통 ${a.count()}`);
+  a.update(0.016); b.update(0.016);
+  ok(Math.abs(a.offset().x) + Math.abs(a.offset().y) > 0, '보통은 흔들려야 함');
+  eq(b.offset(), { x: 0, y: 0 }, '줄이면 안 흔들림');
+});
+
+test('흔들림 shake(4,200): 0.2초 뒤 멈춘다, 4px를 넘지 않는다', () => {
+  const fx = fresh();
+  fx.shake(4, 200);
+  for (let i = 0; i < 10; i++) {
+    fx.update(0.016);
+    const o = fx.offset();
+    ok(Math.abs(o.x) <= 4 && Math.abs(o.y) <= 4, `너무 셈 ${JSON.stringify(o)}`);
+  }
+  fx.update(0.2);
+  eq(fx.offset(), { x: 0, y: 0 });
+});
+
+test('지역의 놀거리·즐길거리마다 서로 다른 반응이 있다', () => {
+  const toys = new Set(), fun = new Set(), amb = new Set();
+  for (const r of Object.values(REGIONS)) {
+    for (const o of r.toys || []) toys.add(o.kind);
+    for (const f of r.fun || []) fun.add(f.kind);
+    for (const a of r.ambient || []) amb.add(a.kind);
+  }
+  for (const k of toys) ok(TOY_FX[k], `놀거리 ${k} 반응 없음`);
+  for (const k of fun) ok(FUN_FX[k], `즐길거리 ${k} 반응 없음`);
+  for (const k of amb) ok(AMBIENT[k], `배경 생명 ${k} 없음`);
+  // 서로 다른 반응: 같은 함수를 두 종류가 같이 쓰지 않는다
+  eq(new Set([...toys].map(k => TOY_FX[k])).size, toys.size, '놀거리 반응이 겹침');
+  eq(new Set([...fun].map(k => FUN_FX[k])).size, fun.size, '즐길거리 반응이 겹침');
+  for (const k of toys) {
+    const fx = fresh();
+    fx.spawn('toy', { x: 3, y: 3, kind: k, by: 'touch' });
+    ok(fx.count() >= 6, `${k}: 반응이 너무 작음 ${fx.count()}`);
+  }
+});
+
+test('이벤트 → 연출: 상자는 빛 기둥, 미션 완료는 목표 한 칸보다 훨씬 크다', () => {
+  const s = createPlay(REGIONS.town, bot, { boxes: [] });
+  const fire = e => { const fx = fresh(); fxEvent(fx, e, s); return fx; };
+  ok(fire({ type: 'box', boxId: 'b', part: 'laser' }).list().some(p => p.k === 'pillar'), '상자 빛 기둥 없음');
+  const goal = fire({ type: 'goal', done: 1, total: 3 }).count();
+  const done = fire({ type: 'complete' }).count();
+  ok(done >= goal * 5 && done >= 120, `완료 ${done} / 목표 ${goal}`);
+  // 알려진 이벤트는 모두 오류 없이 처리된다(놀거리·도구는 지역의 진짜 id로)
+  const toy = REGIONS.town.toys[0], it = s.items[0];
+  const evs = [
+    { type: 'takeoff' }, { type: 'land' }, { type: 'jump' }, { type: 'rocket' }, { type: 'dive' }, { type: 'dash' },
+    { type: 'blocked', tile: 'w' }, { type: 'bounceBack' }, { type: 'link', from: [1, 1], to: [2, 2] }, { type: 'push', id: 'crate1' },
+    { type: 'tool', part: 'laser', to: [s.x + 3, s.y] }, { type: 'tool', part: 'water', to: [s.x + 3, s.y] },
+    { type: 'tool', part: 'drill', to: [s.x + 2, s.y] }, { type: 'tool', part: 'rocketgun', to: [s.x + 4, s.y] },
+    { type: 'tool', part: 'flipper' }, { type: 'open', tile: 'i', x: 3, y: 3, by: 'laser' }, { type: 'open', tile: 'b', x: 3, y: 3, by: 'drill' },
+    { type: 'open', tile: 'v', x: 3, y: 3, by: 'water' }, { type: 'open', tile: 'x', x: 3, y: 3, by: 'water' },
+    { type: 'firework', x: 9, y: 9 }, { type: 'lamp', on: true }, { type: 'grab', id: it.id }, { type: 'drop', id: it.id },
+    { type: 'bat', id: it.id }, { type: 'deliver', id: it.id }, { type: 'found', id: it.id }, { type: 'dig', id: it.id },
+    { type: 'tooHeavy', id: it.id }, { type: 'noDrop' }, { type: 'funny', kind: 'flipfail' }, { type: 'plated', id: it.id },
+    { type: 'pan', id: it.id, state: 'flipped' }, { type: 'toy', id: toy.id, kind: toy.kind, by: 'water' },
+    { type: 'fun', kind: 'ramp' }, { type: 'fun', kind: 'wind' }, { type: 'fun', kind: 'current' }, { type: 'fun', kind: 'stones' }, { type: 'fun', kind: 'peak' },
+  ];
+  for (const e of evs) ok(fire(e).count() > 0 || e.type === 'noDrop' || e.type === 'bounceBack', `${e.type}: 연출 없음`);
+});
+
+test('점프대 공중제비: 로봇이 한 바퀴 돈다, 막히면 살짝 튕긴다', () => {
+  const fx = fresh();
+  fx.spawn('fun', { x: 2, y: 2, kind: 'ramp' });
+  let max = 0;
+  for (let i = 0; i < 50; i++) { fx.update(0.016); max = Math.max(max, Math.abs(fx.pose().rot)); }
+  ok(max > Math.PI, `덜 돎 ${max}`);
+  fx.update(1);
+  eq(fx.pose().rot, 0, '끝나면 바로 섬');
+  fx.spawn('blocked', { x: 2, y: 2, dir: [1, 0] });
+  fx.update(0.04);
+  ok(fx.pose().dx < 0, '가던 반대쪽으로 안 튕김');
+});
+
+test('배경 생명: 구역 안을 돌아다니고, 로봇이 다가가면 달아난다', () => {
+  const fx = fresh();
+  fx.setRegion(REGIONS.sea);
+  const cs = fx.critters();
+  ok(cs.length >= REGIONS.sea.ambient.length, '생명이 없음');
+  const area = id => REGIONS.sea.areas.find(a => a.id === id);
+  const far = { x: 0.5, y: 0.5, alt: 0 };
+  const start = cs.map(c => [c.x, c.y]);
+  for (let i = 0; i < 300; i++) fx.update(1 / 30, far);
+  ok(cs.some((c, i) => Math.hypot(c.x - start[i][0], c.y - start[i][1]) > 0.5), '안 움직임');
+  for (const c of cs) {
+    const a = area(c.area);
+    ok(c.x >= a.x - 0.5 && c.x <= a.x + a.w + 0.5 && c.y >= a.y - 0.5 && c.y <= a.y + a.h + 0.5, `${c.kind} 구역 밖 ${c.x},${c.y}`);
+  }
+  // 로봇이 바로 옆에 오면 멀어진다
+  const c = cs[0], near = { x: c.x + 0.3, y: c.y, alt: 0 };
+  const d0 = Math.hypot(c.x - near.x, c.y - near.y);
+  for (let i = 0; i < 15; i++) fx.update(1 / 30, near);
+  ok(Math.hypot(c.x - near.x, c.y - near.y) > d0 + 0.5, '안 달아남');
+});
+
+test('꼬리: 로켓 뜀에는 불꽃, 잠수 돌진에는 거품이 이어진다', () => {
+  const s = createPlay(REGIONS.sea, { ...bot, move: 'screw' }, { boxes: [] });
+  const fx = fresh();
+  s.air = { kind: 'rocket' }; s.alt = 1;
+  for (let i = 0; i < 10; i++) fx.update(1 / 60, s);
+  ok(fx.list().some(p => p.trail === 'fire'), '불꽃 꼬리 없음');
+  s.air = null; s.alt = 0; s.boost = 0.5;
+  for (let i = 0; i < 10; i++) { s.x += 0.1; fx.update(1 / 60, s); }
+  ok(fx.list().some(p => p.trail === 'bubble'), '거품 꼬리 없음');
+});
+
+test('그리기: canvas에 오류 없이 그린다(아래층·위층)', () => {
+  const fx = fresh();
+  fx.setRegion(REGIONS.town);
+  for (const k of KINDS) fx.spawn(k, { x: 3, y: 3, to: [6, 3], from: [1, 3], tile: 'b', kind: 'pigeons', by: 'lamp' });
+  fx.flash('255,255,255', 200);
+  fx.update(0.3);
+  const c = document.createElement('canvas'); c.width = 300; c.height = 200;
+  const ctx = c.getContext('2d');
+  const cam = { ox: 0, oy: 0, Z: 40, w: 300, h: 200 };
+  fx.draw(ctx, cam, 'under'); fx.draw(ctx, cam, 'over');
+  ok(ctx.getImageData(0, 0, 300, 200).data.some(v => v > 0), '아무것도 안 그림');
+});
+
+test('웃긴 장면 4가지: 4~6초 안에 끝나고 resolve한다', async () => {
+  for (const kind of ['sea.wheel', 'sea.propeller', 'mars.screw', 'kitchen.screw']) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;left:-2000px;top:0;width:400px;height:300px';
+    const cv = document.createElement('canvas');
+    wrap.append(cv); document.body.append(wrap);
+    let now = 0, frames = 0;
+    const nextFrame = cb => setTimeout(() => { frames++; cb(now += 50); }, 0);
+    await playFunny(cv, kind, { body: 'core', move: kind.endsWith('wheel') ? 'wheel' : kind.endsWith('propeller') ? 'propeller' : 'screw', left: null, right: null }, new Map(), { nextFrame });
+    const secs = frames * 0.05;
+    ok(secs >= 4 && secs <= 6, `${kind}: ${secs}초`);
+    ok(cv.width > 0, '크기 안 맞춤');
+    wrap.remove();
+  }
+});

@@ -1,6 +1,6 @@
 // 탐험 화면 그리기(임시 그림): 땅은 칸마다 단색과 간단한 무늬, 물체는 도형과 그림 글자.
-// 진짜 땅 무늬·물체 그림은 Task 15에서 바꾼다. world.js가 view(카메라·효과)를 넘겨준다.
-import { drawRobot } from './robotview.js';
+// 진짜 땅 무늬·물체 그림은 Task 15에서 바꾼다. world.js가 view(카메라·흔들림·로봇 몸짓·연출 fx)를 넘겨준다.
+import { drawRobot, layoutRobot, robotBounds } from './robotview.js';
 import { sight, COOK } from './play.js';
 
 // 구역 분위기별 바닥색
@@ -176,40 +176,6 @@ function bob(ctx, ch, px, py, Z, now, k = 0.55) {
   emoji(ctx, ch, px + Z / 2, py + Z * 0.42 + Math.sin(now * 2.2 + px) * Z * 0.03, Z * k);
 }
 
-function drawFx(ctx, v, sx, sy, Z) {
-  for (const f of v.fx) {
-    if (f.t < 0) continue;   // 늦게 시작하는 효과(로켓이 날아간 뒤 터지는 불꽃)
-    const p = f.t / f.dur;
-    if (f.kind === 'ring') {
-      ctx.strokeStyle = `rgba(${f.color || '230,210,170'},${(1 - p) * 0.8})`;
-      ctx.lineWidth = Math.max(2, Z * 0.08 * (1 - p));
-      const k = f.size || 1;
-      ctx.beginPath(); ctx.ellipse(sx(f.x), sy(f.y), Z * (0.3 + p * 1.1) * k, Z * (0.12 + p * 0.42) * k, 0, 0, Math.PI * 2); ctx.stroke();
-    } else if (f.kind === 'beam') {
-      // 빛줄기·물줄기: 굵은 바깥 빛 + 하얀 심
-      const a = p < 0.2 ? p / 0.2 : 1 - (p - 0.2) / 0.8, x1 = sx(f.x1), y1 = sy(f.y1) - Z * 0.35, x2 = sx(f.x2), y2 = sy(f.y2) - Z * 0.3;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = `rgba(${f.color},${a * 0.55})`; ctx.lineWidth = Z * f.w * 2.2;
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,255,255,${a * 0.9})`; ctx.lineWidth = Z * f.w * 0.7;
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    } else if (f.kind === 'shot') {
-      // 작은 로켓: 끝 점까지 날아간다
-      const x = sx(f.x1 + (f.x2 - f.x1) * p), y = sy(f.y1 + (f.y2 - f.y1) * p) - Z * (0.35 + Math.sin(p * Math.PI) * 0.4);
-      ctx.fillStyle = '#ffb02e'; ctx.beginPath(); ctx.arc(x, y, Z * 0.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, Z * 0.05, 0, Math.PI * 2); ctx.fill();
-    } else if (f.kind === 'emoji') {
-      // 그림 글자가 솟아오르며 사라진다
-      ctx.globalAlpha = p < 0.7 ? 1 : (1 - p) / 0.3;
-      emoji(ctx, f.ch, sx(f.x), sy(f.y) - Z * (0.4 + p * (f.rise || 1)), Z * (f.size || 0.6) * (p < 0.15 ? 0.5 + p / 0.3 : 1));
-      ctx.globalAlpha = 1;
-    } else {
-      ctx.fillStyle = `rgba(${f.color},${(1 - p) * (f.a || 0.8)})`;
-      ctx.beginPath(); ctx.arc(sx(f.x), sy(f.y) - (f.z || 0) * Z, Z * f.r * (f.grow ? 1 + p : 1 - p * 0.5), 0, Math.PI * 2); ctx.fill();
-    }
-  }
-}
-
 // 놀거리: 건드린 지 age초. 0.7초 동안 종류별로 움직인다
 function toy(ctx, o, px, py, Z, now, age, state) {
   const ch = o.kind === 'flowerbed' && state === 'bloom' ? '🌷' : TOY[o.kind] || '❓';
@@ -301,18 +267,31 @@ function carried(ctx, s, gx, footY, scale, Z, now) {
   });
 }
 
-// 로봇 + 그림자 + 날 때 바람 선
+// 로봇 키의 절반(몸통 폭 = 1 단위). 공중제비는 몸 가운데를 축으로 돈다
+const halfH = new WeakMap();
+function half(robot) {
+  if (!halfH.has(robot)) halfH.set(robot, robotBounds(layoutRobot(robot)).h / 2);
+  return halfH.get(robot);
+}
+
+// 로봇 + 그림자 + 날 때 바람 선. v.pose: 막힘 튕김·공중제비·착지 찌그러짐·걸을 때 흔들림(fx.js)
 function robot(ctx, s, v, images, sx, sy, Z, now) {
+  const P = v.pose || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
   const persp = 1 + 0.08 * (s.y / s.tiles.length);       // 아래로 갈수록 아주 조금 크게(최대 +8%)
   const hover = s.ab.move === 'propeller' ? Z * (0.1 + Math.sin(now * 6) * 0.025) : 0;
   const lift = s.alt * 0.8 * Z + hover;
-  const gx = sx(s.x) + v.botX, gy = sy(s.y) + Z * 0.25 + v.botY;   // botX/Y: 막혔을 때 살짝 튕김
+  const gx = sx(s.x) + P.dx * Z, gy = sy(s.y) + Z * 0.25;
   const a = Math.min(1, s.alt);
   ctx.fillStyle = `rgba(0,0,0,${0.38 - a * 0.16})`;
   ctx.beginPath(); ctx.ellipse(gx, gy, Z * 0.4 * (1 - a * 0.45) * persp, Z * 0.14 * (1 - a * 0.45) * persp, 0, 0, Math.PI * 2); ctx.fill();
-  const scale = Z * 0.68 * persp * (1 + 0.12 * a);
-  drawRobot(ctx, s.robot, gx, gy - lift, scale, images, { tilt: v.tilt });
-  if (s.carrying.length) carried(ctx, s, gx, gy - lift, scale, Z, now);
+  const scale = Z * 0.68 * persp * (1 + 0.12 * a), foot = gy - lift + P.dy * Z;
+  ctx.save();
+  ctx.translate(gx, foot);
+  if (P.rot) { const hc = half(s.robot) * scale; ctx.translate(0, -hc); ctx.rotate(P.rot); ctx.translate(0, hc); }
+  if (P.sx !== 1 || P.sy !== 1) ctx.scale(P.sx, P.sy);
+  drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt });
+  ctx.restore();
+  if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now);
   if (s.alt > 0.3 && !s.air) {
     ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = Math.max(2, Z * 0.025); ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
@@ -376,11 +355,22 @@ export function drawWorld(ctx, s, v, images, now) {
   list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
+  // 배경 생명·흙먼지(물빛·어둠 아래)
+  const cam = { ox, oy, Z, w: v.w, h: v.h };
+  if (v.fx && v.fx.draw) v.fx.draw(ctx, cam, 'under');
 
-  // 3) 물속은 파랗게 일렁이고, 깜깜한 곳은 로봇 둘레만 보인다
+  // 3) 물속은 파랗게 일렁이고(빛 줄기가 천천히 흐른다), 깜깜한 곳은 로봇 둘레만 보인다
   if (water) {
     ctx.fillStyle = `rgba(30,110,200,${0.16 + Math.sin(now * 1.3) * 0.04})`;
     ctx.fillRect(0, 0, v.w, v.h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(120,200,255,0.05)';
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 0.23 + now * 0.03 + Math.sin(now * 0.5 + i) * 0.02) % 1) * v.w * 1.4 - v.w * 0.2;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + v.w * 0.08, 0); ctx.lineTo(x - v.w * 0.12, v.h); ctx.lineTo(x - v.w * 0.22, v.h); ctx.fill();
+    }
+    ctx.restore();
   }
   // 보이는 반경(sight: 꺼짐 1.2, 켬 3, 쌍 4.5)까지는 밝고 그 밖은 깜깜하다. v.light는 world가 부드럽게 바꾼 값
   if (s.region.dark) {
@@ -400,5 +390,6 @@ export function drawWorld(ctx, s, v, images, now) {
   for (const it of s.items) {
     if (it.type === 'creature' && s.found.has(it.id) && inView(it.x, it.y)) creature(ctx, sx(it.x), sy(it.y), Z, now);
   }
-  drawFx(ctx, v, sx, sy, Z);
+  // 빛나는 연출(빛줄기·불꽃·빛 기둥·글자)은 어둠 위에
+  if (v.fx && v.fx.draw) v.fx.draw(ctx, cam, 'over');
 }

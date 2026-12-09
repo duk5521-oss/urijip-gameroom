@@ -1,0 +1,942 @@
+// 이펙트: 알갱이·빛줄기·고리·빛 기둥·화면 번쩍임·흔들림·로봇 몸짓·배경 생명.
+// createFx는 DOM·타이머가 없다(시간은 모두 dt초로 받는다). 좌표는 칸 단위, z는 높이(칸).
+// world.js가 이벤트를 fxEvent로 넘기고 매 프레임 update·draw를 부른다.
+// playFunny는 웃긴 실패 장면(5초)을 canvas에 따로 보여 준다.
+import { drawRobot, layoutRobot, robotBounds } from './robotview.js';
+
+export const CAP = 400;   // 살아 있는 알갱이 상한(아이패드가 버벅이지 않게). 넘치면 오래된 것부터 뺀다
+const FONT = 'Ssurround, system-ui, sans-serif';
+const TAU = Math.PI * 2;
+
+// 기기 설정 "동작 줄이기"
+export function reducedMotion() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
+}
+
+// 색(r,g,b)
+const C = {
+  dust: '225,205,165', sand: '230,190,120', dirt: '150,100,60', white: '255,255,255', gold: '255,210,63', yellow: '255,235,120',
+  pink: '255,120,200', cyan: '140,255,240', sky: '150,215,255', blue: '110,190,255', red: '255,80,80', orange: '255,150,40',
+  fire: '255,110,30', green: '110,220,90', leaf: '80,170,60', ice: '200,245,255', rock: '160,120,85', smoke: '170,170,180',
+  steam: '240,240,245', violet: '190,120,255', flour: '245,240,225',
+};
+const PARTY = [C.red, C.gold, C.sky, C.violet, C.green, C.pink];
+
+// ── 배경 생명: 지역 ambient 종류마다 [그림, 마릿수, 속도(칸/초), 크기, 갈 수 있는 땅(없으면 아무 데나), 무리, 날기] ──
+export const AMBIENT = {
+  fish: { ch: '🐠', n: 5, speed: 1.1, size: 0.34, school: true, swim: true },
+  turtle: { ch: '🐢', n: 1, speed: 0.45, size: 0.5, swim: true },
+  manta: { draw: 'manta', n: 2, speed: 0.8, size: 0.7, swim: true },
+  mouse: { ch: '🐁', n: 2, speed: 1.6, size: 0.3, tiles: '.s' },
+  cat: { ch: '🐈', n: 1, speed: 0.7, size: 0.45, tiles: '.s' },
+  tumbleweed: { draw: 'weed', n: 2, speed: 1.2, size: 0.42, tiles: '.sr' },
+  miniRover: { ch: '🚙', n: 1, speed: 0.6, size: 0.4, tiles: '.sr' },
+  bird: { ch: '🐦', n: 3, speed: 0.9, size: 0.32, fly: true, school: true, tiles: '.sgr' },
+  duck: { ch: '🦆', n: 2, speed: 0.5, size: 0.38, tiles: 'w' },
+};
+
+export function createFx({ rand = Math.random, reduced = false } = {}) {
+  let parts = [];
+  const toys = {};   // 놀거리 id → 건드린 뒤 지난 초(worlddraw가 놀거리를 움직인다)
+  let shk = { p: 0, left: 0, total: 1 }, off = { x: 0, y: 0 };
+  let flashes = [];
+  const pz = {};     // 로봇 몸짓 타이머
+  let wob = 0, moving = 0, px = null, py = null, emit = 0, clock = 0;
+  let critters = [], region = null;
+  const R = (a, b) => a + rand() * (b - a);
+  const pick = a => a[Math.floor(rand() * a.length) % a.length];
+  const N = n => (reduced ? Math.max(1, Math.round(n * 0.35)) : n);
+
+  function add(p) {
+    p.t = -(p.delay || 0);
+    p.fs = `rgb(${p.c || C.white})`;
+    if (p.glow || p.k === 'emoji' || p.k === 'beam' || p.k === 'pillar' || p.k === 'shot') p.over = true;
+    parts.push(p);
+    return p;
+  }
+  const trim = () => { if (parts.length > CAP) parts.splice(0, parts.length - CAP); };
+
+  // ── 만드는 도구 ──
+  // 둥글게 퍼지는 알갱이. spd: 바닥 방향 속도, up: 위로 튀는 속도(vz), g: 중력
+  function dots(x, y, n, o = {}) {
+    const cs = Array.isArray(o.c) ? o.c : [o.c || C.dust];
+    for (let i = 0; i < N(n); i++) {
+      const a = o.dir != null ? o.dir + R(-(o.cone || 0.5), o.cone || 0.5) : R(0, TAU);
+      const sp = R(...(o.spd || [0.6, 1.6]));
+      add({
+        k: o.k || 'dot', x: x + R(-1, 1) * (o.jit || 0), y: y + R(-1, 1) * (o.jit || 0) * 0.5, z: (o.z || 0) + R(0, o.zj || 0),
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5, vz: o.up ? R(...o.up) : 0, g: o.g || 0, drag: o.drag || 0,
+        dur: R(...(o.life || [0.4, 0.7])), r: o.r || 0.1, c: pick(cs), a: o.a || 0.85, grow: o.grow || 1, glow: !!o.glow,
+        spin: o.k === 'chip' ? R(-12, 12) : 0, rot: R(0, TAU), delay: (o.delay || 0) + R(0, o.stagger || 0), floor: o.floor, trail: o.trail, head: o.head, tail: o.tail,
+      });
+    }
+  }
+  const ring = (x, y, o = {}) => add({ k: 'ring', x, y, z: o.z || 0, r0: o.r0 || 0.3, r1: o.r1 || 1.4, dur: o.dur || 0.55, w: o.w || 0.08, c: o.c || C.dust, a: o.a || 0.85, glow: !!o.glow, delay: o.delay || 0 });
+  const pop = (x, y, ch, o = {}) => add({ k: 'emoji', ch, x, y, z: o.z || 0, vx: o.vx || 0, vy: o.vy || 0, size: o.size || 0.6, rise: o.rise ?? 1, dur: o.dur || 1.1, delay: o.delay || 0 });
+  // 빛 줄(불꽃·속도선): 지나온 쪽으로 꼬리를 그린다
+  const lines = (x, y, n, o = {}) => dots(x, y, n, { k: 'line', glow: true, life: [0.25, 0.5], spd: [3, 6], r: 0.04, ...o });
+  const flash = (c, ms, a = 0.45) => { if (!reduced) flashes.push({ c, t: 0, dur: ms / 1000, a }); };
+  function shake(power, ms) {
+    if (reduced || power < shk.p * (shk.left / shk.total)) return;
+    shk = { p: power, left: ms / 1000, total: ms / 1000 };
+  }
+  const poseSet = (k, v) => { if (!reduced || k === 'nudge') pz[k] = { t: 0, ...v }; };
+  // 위층에서 별처럼 반짝이는 점
+  const sparkle = (x, y, n, o = {}) => dots(x, y, n, { glow: true, spd: [0.3, 1.2], up: [1, 2.5], life: [0.5, 0.9], r: 0.06, z: 0.4, c: C.gold, ...o });
+  const confetti = (x, y, n, o = {}) => dots(x, y, n, { k: 'chip', c: PARTY, spd: [0.5, 2.5], up: [3, 6], g: 7, life: [0.9, 1.3], r: 0.07, z: 0.5, a: 1, glow: true, ...o });
+  const bubbles = (x, y, n, o = {}) => dots(x, y, n, { k: 'bubble', c: C.sky, spd: [0.1, 0.5], up: [1.2, 2.4], life: [0.6, 1.1], r: 0.07, jit: 0.25, a: 0.9, glow: true, ...o });
+  // 하늘에서 터지는 불꽃 한 송이
+  function burst(x, y, z, n, delay, cs = PARTY) {
+    add({ k: 'dot', x, y, z, dur: 0.35, r: 1, c: cs[0], a: 0.55, glow: true, grow: 0.3, delay });   // 터지는 순간 번쩍
+    lines(x, y, n, { z, c: cs, spd: [3, 5.5], up: [-3.5, 3.5], g: 2.5, life: [0.8, 1.0], drag: 1.4, delay, r: 0.055, head: true, tail: 0.11 });
+    sparkle(x, y, Math.round(n / 3), { z, c: C.white, spd: [1, 2.5], up: [-1.5, 1.5], delay: delay + 0.25, life: [0.4, 0.7], r: 0.05 });
+    ring(x, y, { z, r0: 0.3, r1: 2.8, dur: 0.5, c: cs[0], glow: true, w: 0.08, delay });
+  }
+
+  // ── 연출 목록: spawn(종류, {x, y, ...}) ──
+  const dirOf = o => (o.dir ? Math.atan2(o.dir[1], o.dir[0]) : 0);
+  const RECIPES = {
+    takeoff(o) {
+      ring(o.x, o.y + 0.25, { r1: 1.6, c: C.dust });
+      dots(o.x, o.y + 0.25, 12, { spd: [1.2, 2.4], grow: 2.2, r: 0.12, life: [0.4, 0.7], drag: 2 });
+      lines(o.x, o.y, 8, { c: C.white, z: 0.4, up: [-4, -2], spd: [0.5, 1.5], life: [0.2, 0.35], a: 0.7 });   // 아래로 내리치는 바람
+      poseSet('squash', { dur: 0.3, k: -0.18 });
+    },
+    land(o) {
+      ring(o.x, o.y + 0.25, { r1: 1.8, w: 0.1, c: C.dust });
+      dots(o.x, o.y + 0.25, 16, { spd: [1.5, 3], grow: 2.4, r: 0.13, life: [0.45, 0.75], drag: 2.5 });
+      dots(o.x, o.y + 0.25, 8, { c: [C.rock, C.dirt], spd: [1, 2.5], up: [2.5, 4.5], g: 14, r: 0.06, life: [0.5, 0.7], floor: true });
+      shake(4, 200);
+      poseSet('squash', { dur: 0.3, k: 0.28 });
+    },
+    jump(o) {
+      ring(o.x, o.y + 0.25, { r1: 1.1 });
+      dots(o.x, o.y + 0.25, 8, { spd: [1, 2], grow: 2, r: 0.1, drag: 2 });
+      poseSet('squash', { dur: 0.25, k: -0.22 });
+    },
+    rocket(o) {
+      ring(o.x, o.y + 0.25, { r1: 2, c: C.orange, glow: true, w: 0.1 });
+      dots(o.x, o.y + 0.25, 16, { c: [C.fire, C.orange, C.yellow], glow: true, spd: [1.5, 3.5], up: [0, 1.5], r: 0.13, grow: 1.6, life: [0.35, 0.6], drag: 2 });
+      dots(o.x, o.y + 0.25, 10, { c: C.smoke, spd: [1, 2], grow: 2.5, r: 0.14, life: [0.6, 0.9], drag: 2, a: 0.6 });
+      shake(4, 180);
+      poseSet('squash', { dur: 0.25, k: -0.25 });
+    },
+    dive(o) {
+      bubbles(o.x, o.y, 18, { spd: [0.5, 2], up: [0.8, 2] });
+      lines(o.x, o.y, 8, { c: C.sky, dir: dirOf(o) + Math.PI, cone: 0.35, spd: [3, 5], z: 0.3, life: [0.25, 0.4] });
+    },
+    dash(o) {
+      lines(o.x, o.y, 10, { c: C.white, dir: dirOf(o) + Math.PI, cone: 0.25, spd: [4, 7], z: 0.35, zj: 0.5, life: [0.2, 0.35], a: 0.8 });
+      dots(o.x, o.y + 0.25, 8, { dir: dirOf(o) + Math.PI, cone: 0.7, spd: [1, 2.5], grow: 2, r: 0.11, drag: 2 });
+    },
+    blocked(o) {
+      const d = o.dir || [0, 1];
+      lines(o.x + d[0] * 0.45, o.y + d[1] * 0.3, 6, { c: [C.white, C.yellow], z: 0.4, spd: [1.5, 3], up: [-1, 2], life: [0.15, 0.3] });
+      ring(o.x + d[0] * 0.45, o.y + d[1] * 0.3, { r0: 0.1, r1: 0.6, dur: 0.3, c: C.white, glow: true, w: 0.05, z: 0.4 });
+      poseSet('nudge', { dur: 0.25, dx: -d[0], dy: -d[1] });
+    },
+    bounceBack(o) {
+      ring(o.x, o.y + 0.25, { r1: 0.9, dur: 0.4 });
+      dots(o.x, o.y + 0.25, 6, { spd: [0.8, 1.6], grow: 1.8, drag: 2 });
+    },
+    noDrop(o) {
+      dots(o.x, o.y + 0.25, 4, { spd: [0.3, 0.8], grow: 1.5, r: 0.08, life: [0.3, 0.4] });
+      poseSet('nudge', { dur: 0.25, dx: 0, dy: 1 });
+    },
+    link(o) {
+      ring(o.x, o.y + 0.25, { r1: 1.6, c: C.cyan, glow: true });
+      sparkle(o.x, o.y, 14, { c: [C.cyan, C.white], up: [2, 4] });
+    },
+    grab(o) {
+      const [fx, fy] = o.from || [o.x, o.y];
+      for (let i = 0; i <= 7; i++) {
+        const k = i / 7;
+        add({ k: 'dot', x: fx + (o.x - fx) * k, y: fy + (o.y - fy) * k, z: 0.5, dur: 0.35, r: 0.09, c: C.cyan, a: 0.95, glow: true, grow: 0.5, delay: k * 0.12 });
+      }
+      ring(fx, fy + 0.2, { r1: 0.8, dur: 0.4, c: C.cyan, glow: true });
+    },
+    drop(o) { dots(o.x, o.y + 0.2, 8, { spd: [0.8, 1.6], grow: 1.8, r: 0.09, drag: 2 }); ring(o.x, o.y + 0.2, { r1: 0.8, dur: 0.35 }); },
+    bat(o) {
+      lines(o.x, o.y, 7, { c: C.white, dir: dirOf(o), cone: 0.4, spd: [3, 5], z: 0.4, life: [0.2, 0.35] });
+      dots(o.x, o.y + 0.2, 6, { spd: [0.8, 1.6], grow: 1.8, drag: 2 });
+      pop(o.x, o.y, '💨', { size: 0.45, rise: 0.4, dur: 0.6 });
+    },
+    deliver(o) {
+      ring(o.x, o.y + 0.2, { r1: 2, dur: 0.8, c: C.gold, glow: true, w: 0.1 });
+      sparkle(o.x, o.y, 18, { spd: [1, 2.5], up: [2, 4], g: 4 });
+      confetti(o.x, o.y, 12);
+      pop(o.x, o.y, '⭐', { size: 0.8, rise: 1.4, dur: 1.3 });
+    },
+    found(o) {
+      ring(o.x, o.y + 0.1, { r1: 1.8, dur: 0.8, c: C.cyan, glow: true });
+      sparkle(o.x, o.y, 16, { c: [C.cyan, C.white, C.sky], up: [1.5, 3.5] });
+      pop(o.x, o.y - 0.3, '✨', { size: 0.7, rise: 1.2 });
+    },
+    box(o) {
+      add({ k: 'pillar', x: o.x, y: o.y + 0.2, w: 1.1, dur: 1.4, c: C.gold, a: 0.9 });
+      ring(o.x, o.y + 0.2, { r1: 2.6, dur: 0.9, c: C.gold, glow: true, w: 0.12 });
+      ring(o.x, o.y + 0.2, { r1: 1.8, dur: 0.7, c: C.white, glow: true, w: 0.06, delay: 0.15 });
+      lines(o.x, o.y, 14, { c: [C.gold, C.yellow, C.white], z: 0.6, spd: [5, 8], up: [-2, 3], life: [0.3, 0.5] });
+      sparkle(o.x, o.y, 26, { spd: [1, 3], up: [3, 6], g: 5, life: [0.8, 1.2] });
+      confetti(o.x, o.y, 16);
+      pop(o.x, o.y, '🎁', { size: 1, rise: 1.6, dur: 1.4 });
+      flash(C.gold, 220, 0.4);
+      shake(8, 300);
+    },
+    lamp(o) {
+      ring(o.x, o.y + 0.1, { r0: 0.4, r1: o.on ? 3 : 0.8, dur: o.on ? 0.6 : 0.35, c: '255,240,170', glow: true, w: 0.07 });
+      if (o.on) sparkle(o.x, o.y, 12, { c: ['255,240,170', C.white], spd: [1.5, 3], up: [0.5, 2] });
+    },
+    funny(o) {   // 집게로 뒤집다가 팬케이크가 천장까지 휙
+      pop(o.x, o.y, '🥞', { size: 0.75, rise: 4, dur: 1.2 });
+      lines(o.x, o.y, 6, { c: C.white, up: [3, 5], spd: [0.3, 1], z: 0.6, life: [0.2, 0.35] });
+      shake(5, 220);
+    },
+    plated(o) { pop(o.x, o.y, '🥞', { size: 0.6, rise: 0.6, dur: 0.8 }); sparkle(o.x, o.y, 8); },
+    pan(o) {
+      ring(o.x, o.y + 0.1, { r1: 0.9, dur: 0.5, c: '255,210,120', glow: true, w: 0.05 });
+      dots(o.x, o.y, 6, { c: C.steam, spd: [0.1, 0.4], up: [0.8, 1.5], grow: 2.4, r: 0.08, life: [0.6, 0.9], z: 0.3, a: 0.5 });
+      if (o.state === 'flipped') pop(o.x, o.y - 0.2, '🥞', { size: 0.45, rise: 1, dur: 0.6 });
+    },
+    tooHeavy(o) {
+      pop(o.x, o.y, '💦', { size: 0.5, rise: 0.8, dur: 0.8 });
+      dots(o.x, o.y, 5, { c: C.sky, spd: [0.8, 1.5], up: [2, 3], g: 10, r: 0.05, z: 0.9, life: [0.4, 0.6], glow: true });
+      shake(3, 150);
+    },
+    push(o) { dots(o.x, o.y + 0.3, 8, { spd: [0.6, 1.4], grow: 2, r: 0.1, drag: 2, life: [0.35, 0.55] }); },
+    dig(o) {
+      dots(o.x, o.y, 16, { c: [C.dirt, C.rock], spd: [1, 2.5], up: [3, 5], g: 12, r: 0.08, life: [0.5, 0.8], floor: true });
+      dots(o.x, o.y + 0.2, 8, { c: C.dirt, spd: [1, 2], grow: 2, r: 0.12, drag: 2, a: 0.6 });
+      pop(o.x, o.y - 0.1, '🔴', { size: 0.55, rise: 1, dur: 0.9 });
+      shake(3, 150);
+    },
+    goal(o) {
+      sparkle(o.x, o.y, 12, { up: [2, 3.5] });
+      ring(o.x, o.y + 0.2, { r1: 1.2, dur: 0.5, c: C.gold, glow: true, w: 0.05 });
+    },
+    complete(o) {   // 미션 완료: 불꽃 세 송이 + 쏟아지는 꽃가루 + 큰 고리
+      flash(C.white, 260, 0.55);
+      shake(6, 300);
+      ring(o.x, o.y + 0.2, { r1: 4, dur: 1, c: C.gold, glow: true, w: 0.16 });
+      ring(o.x, o.y + 0.2, { r1: 3, dur: 0.8, c: C.white, glow: true, w: 0.08, delay: 0.2 });
+      lines(o.x, o.y, 18, { c: [C.gold, C.white], z: 0.8, spd: [6, 9], up: [-1, 4], life: [0.35, 0.55] });
+      burst(o.x - 2.4, o.y - 0.3, 1.8, 34, 0, [C.red, C.gold, C.white]);
+      burst(o.x + 2.4, o.y - 0.5, 2, 34, 0.2, [C.sky, C.violet, C.white]);
+      burst(o.x, o.y - 0.6, 2.4, 38, 0.4, [C.gold, C.green, C.pink]);
+      for (let i = 0; i < N(60); i++) {   // 위에서 쏟아지는 꽃가루
+        add({ k: 'chip', x: o.x + R(-4.5, 4.5), y: o.y + R(-2.5, 1), z: R(3, 5), vx: R(-0.6, 0.6), vy: 0, vz: R(-2, 0), g: 3, drag: 0.5,
+          dur: R(1.0, 1.3), r: R(0.06, 0.1), c: pick(PARTY), a: 1, glow: true, spin: R(-10, 10), rot: R(0, TAU), delay: R(0, 0.15) });
+      }
+      pop(o.x, o.y, '🏆', { size: 1.2, rise: 2, dur: 1.45 });
+    },
+    // 팔 도구
+    tool(o) {
+      const [tx, ty] = o.to || [o.x + (o.dir ? o.dir[0] : 1) * 1.2, o.y + (o.dir ? o.dir[1] : 0) * 1.2];
+      const ang = Math.atan2(ty - o.y, tx - o.x);
+      if (o.part === 'laser') {
+        add({ k: 'beam', x1: o.x, y1: o.y, x2: tx, y2: ty, dur: 0.42, c: '255,60,140', w: 0.13 });
+        add({ k: 'dot', x: o.x + Math.cos(ang) * 0.35, y: o.y + Math.sin(ang) * 0.35, z: 0.45, dur: 0.25, r: 0.3, c: '255,140,200', a: 0.9, glow: true, grow: 0.3 });
+        lines(tx, ty, 12, { c: ['255,80,160', C.white, C.yellow], z: 0.35, spd: [2, 4.5], up: [-1, 3], g: 6, life: [0.25, 0.45] });
+        ring(tx, ty, { r0: 0.1, r1: 0.9, dur: 0.35, c: '255,120,190', glow: true, w: 0.06, z: 0.3 });
+      } else if (o.part === 'water') {
+        add({ k: 'beam', x1: o.x, y1: o.y, x2: tx, y2: ty, dur: 0.5, c: '90,180,255', w: 0.17, water: true });
+        const d = Math.hypot(tx - o.x, ty - o.y);
+        for (let i = 0; i < N(10); i++) {   // 물줄기에서 흩날리는 물방울
+          const k = R(0.15, 1), x = o.x + (tx - o.x) * k, y = o.y + (ty - o.y) * k;
+          add({ k: 'dot', x, y, z: 0.35, vx: R(-0.5, 0.5), vy: R(-0.3, 0.3), vz: R(0.5, 2), g: 8, dur: R(0.35, 0.5), r: 0.05, c: C.sky, a: 0.9, glow: true, delay: k * 0.08 * d / 3 });
+        }
+        dots(tx, ty, 14, { c: [C.sky, C.white, C.blue], spd: [1, 2.5], up: [2, 4], g: 10, r: 0.06, z: 0.3, life: [0.4, 0.6], glow: true });
+        ring(tx, ty, { r1: 1, dur: 0.45, c: C.sky, glow: true, w: 0.05 });
+      } else if (o.part === 'drill') {
+        dots(tx, ty, 10, { c: C.rock, spd: [1, 2.2], grow: 2.2, r: 0.12, drag: 2, life: [0.4, 0.7] });
+        dots(tx, ty, 8, { c: [C.rock, C.dirt], spd: [1, 2.5], up: [2, 4], g: 12, r: 0.06, z: 0.3, life: [0.4, 0.6], floor: true });
+        lines(tx, ty, 6, { c: [C.yellow, C.white], z: 0.35, spd: [2, 4], life: [0.15, 0.3] });
+        shake(3, 200);
+      } else if (o.part === 'rocketgun') {
+        add({ k: 'shot', x1: o.x, y1: o.y, x2: tx, y2: ty, dur: 0.3 });
+        for (let i = 0; i < N(6); i++) {   // 로켓 뒤 연기
+          const k = i / 6;
+          add({ k: 'dot', x: o.x + (tx - o.x) * k, y: o.y + (ty - o.y) * k, z: 0.35 + Math.sin(k * Math.PI) * 0.4, dur: 0.5, r: 0.1, c: C.smoke, a: 0.55, grow: 2.2, delay: k * 0.3 });
+        }
+        add({ k: 'dot', x: o.x + Math.cos(ang) * 0.35, y: o.y + Math.sin(ang) * 0.35, z: 0.4, dur: 0.2, r: 0.28, c: C.orange, a: 0.9, glow: true, grow: 0.4 });
+      } else if (o.part === 'flipper') {
+        lines(o.x + Math.cos(ang) * 0.5, o.y + Math.sin(ang) * 0.4, 6, { c: C.white, dir: ang - 1.2, cone: 0.3, spd: [3, 5], z: 0.4, life: [0.15, 0.3] });
+      } else if (o.part === 'ladle') {
+        dots(o.x + Math.cos(ang) * 0.5, o.y + Math.sin(ang) * 0.4, 6, { c: '240,220,170', spd: [0.2, 0.6], up: [0.5, 1.5], g: 8, z: 0.5, r: 0.06, life: [0.4, 0.6] });
+      } else {
+        ring(o.x + Math.cos(ang) * 0.6, o.y + Math.sin(ang) * 0.45, { r0: 0.1, r1: 0.5, dur: 0.3, c: C.cyan, glow: true, w: 0.05, z: 0.4 });
+      }
+    },
+    // 도구가 연 칸
+    open(o) {
+      const d = o.by === 'rocketgun' ? 0.3 : 0;
+      if (o.tile === 'i' || o.tile === 'I') {
+        dots(o.x, o.y, o.tile === 'I' ? 20 : 14, { k: 'chip', c: [C.ice, C.white, '170,230,255'], spd: [1, 3], up: [2, 5], g: 10, r: 0.09, z: 0.4, life: [0.6, 0.9], glow: true, delay: d, floor: true });
+        dots(o.x, o.y, 6, { c: C.steam, spd: [0.1, 0.5], up: [0.6, 1.2], grow: 2.6, r: 0.12, z: 0.4, life: [0.7, 1], a: 0.5, delay: d });
+      } else if (o.tile === 'b') {
+        dots(o.x, o.y, 18, { k: 'chip', c: [C.rock, C.dirt, '120,90,70'], spd: [1.5, 3.5], up: [3, 6], g: 12, r: 0.11, z: 0.4, life: [0.6, 0.9], delay: d, floor: true });
+        dots(o.x, o.y + 0.2, 12, { c: C.dust, spd: [1, 2.5], grow: 2.6, r: 0.15, drag: 2, life: [0.6, 0.9], delay: d });
+        shake(6, 260);
+      } else if (o.tile === 'v') {
+        dots(o.x, o.y, 14, { k: 'chip', c: [C.leaf, C.green], spd: [0.5, 2], up: [2, 4], g: 5, drag: 1, r: 0.08, z: 0.4, life: [0.8, 1.1], delay: d });
+      } else if (o.tile === 'x') {
+        bubbles(o.x, o.y, 10, { delay: d });
+        dots(o.x, o.y, 8, { c: [C.sky, C.white], spd: [1, 2], up: [2, 3], g: 10, r: 0.05, glow: true, life: [0.4, 0.6], delay: d });
+        pop(o.x, o.y, '🫧', { size: 0.5, rise: 1, dur: 0.8, delay: d });
+      } else dots(o.x, o.y, 12, { k: 'chip', c: '200,200,200', spd: [1, 2.5], up: [2, 4], g: 10, r: 0.08, z: 0.4, delay: d });
+      ring(o.x, o.y + 0.2, { r1: 1.1, dur: 0.45, c: o.tile === 'v' ? C.green : C.white, glow: true, w: 0.05, delay: d });
+    },
+    // 로켓포 불꽃놀이: 작은 로켓이 날아간 뒤(0.3초) 터진다
+    firework(o) {
+      burst(o.x, o.y, 1.5, 48, 0.3);
+      add({ k: 'dot', x: o.x, y: o.y, z: 1.5, dur: 0.25, r: 0.6, c: C.white, a: 0.9, glow: true, grow: 0.2, delay: 0.3 });
+      flash('255,240,210', 140, 0.18);
+    },
+    toy(o) {
+      if (o.id) toys[o.id] = 0;
+      (TOY_FX[o.kind] || TOY_FX.generic)(o, api);
+      // 도구마다 다른 반응: 조명은 놀람, 물대포는 물보라, 레이저는 지지직, 드릴은 먼지
+      if (o.by === 'lamp') pop(o.x, o.y - 0.3, '❗', { size: 0.5, rise: 0.8, dur: 0.8 });
+      else if (o.by === 'water') dots(o.x, o.y, 8, { c: [C.sky, C.white], spd: [1, 2], up: [2, 3.5], g: 10, r: 0.05, z: 0.3, glow: true, life: [0.4, 0.6] });
+      else if (o.by === 'laser') lines(o.x, o.y, 6, { c: ['255,80,160', C.yellow], z: 0.4, spd: [1, 2.5], up: [1, 3], life: [0.2, 0.35] });
+      else if (o.by === 'drill') dots(o.x, o.y + 0.2, 6, { spd: [0.8, 1.6], grow: 2, drag: 2 });
+    },
+    fun(o) { (FUN_FX[o.kind] || FUN_FX.generic)(o, api); },
+    // 웃긴 장면용: 솟는 모래 한 줌, 털어 내는 모래, 뽀글 거품
+    sandJet(o) { dots(o.x, o.y, 1, { k: rand() < 0.5 ? 'chip' : 'dot', c: o.c || C.sand, spd: [0.3, 1.2], up: [5, 8.5], g: 9, r: 0.08, a: 1, life: [0.9, 1.3], floor: true }); },
+    sandShed(o) { dots(o.x, o.y, 2, { c: o.c || C.sand, spd: [2, 3.5], up: [1, 2.5], g: 10, r: 0.06, z: o.z || 0, life: [0.4, 0.6], floor: true }); },
+    burble(o) { bubbles(o.x, o.y, 2, { spd: [0.1, 0.4], up: [1.5, 2.5], z: o.z || 0.1 }); },
+  };
+
+  // 놀거리·즐길거리 반응이 쓰는 도구 묶음
+  const api = { dots, ring, pop, lines, sparkle, confetti, bubbles, shake, poseSet, add, R, C, N, PARTY, dirOf };
+
+  // 로켓 불꽃·잠수 거품·대시 흙먼지 꼬리
+  function trail(dt, s) {
+    const moved = px != null && (s.x !== px || s.y !== py);
+    let kind = null, rate = 0;
+    if (s.air && s.air.kind === 'rocket') { kind = 'fire'; rate = 70; }
+    else if (s.boost > 0 && moved) { kind = s.ab && s.ab.move === 'screw' ? 'bubble' : 'dust'; rate = 40; }
+    if (!kind) { emit = 0; return; }
+    emit += dt * (reduced ? rate * 0.35 : rate);
+    for (; emit >= 1; emit--) {
+      if (kind === 'fire') {
+        add({ k: 'dot', x: s.x + R(-0.12, 0.12), y: s.y + 0.25, z: Math.max(0, s.alt * 0.8 - 0.05), vx: R(-0.3, 0.3), vy: 0, vz: R(-2, -0.5),
+          dur: R(0.3, 0.45), r: R(0.1, 0.17), c: pick([C.fire, C.orange, C.yellow]), a: 0.95, glow: true, grow: 0.4, trail: 'fire' });
+      } else if (kind === 'bubble') {
+        add({ k: 'bubble', x: s.x + R(-0.2, 0.2), y: s.y + R(-0.1, 0.2), z: R(0.1, 0.5), vx: 0, vy: 0, vz: R(0.6, 1.4), dur: R(0.5, 0.8), r: R(0.04, 0.08), c: C.sky, a: 0.9, glow: true, trail: 'bubble' });
+      } else {
+        add({ k: 'dot', x: s.x - (s.x - px) * 2 + R(-0.15, 0.15), y: s.y + 0.25, z: 0, vx: 0, vy: 0, vz: 0, dur: 0.5, r: 0.1, c: C.dust, a: 0.7, grow: 2, trail: 'dust' });
+      }
+    }
+  }
+
+  // ── 배경 생명 ──
+  function setRegion(r) {
+    region = r;
+    critters = [];
+    for (const a of (r && r.ambient) || []) {
+      const spec = AMBIENT[a.kind], area = (r.areas || []).find(z => z.id === a.area);
+      if (!spec || !area) continue;
+      let lead = null;
+      for (let i = 0; i < spec.n; i++) {
+        const [x, y] = spot(spec, area);
+        const c = { kind: a.kind, area: a.area, spec, box: area, x, y, z: spec.fly ? 0 : spec.swim ? 0.3 : 0, tx: x, ty: y, wait: R(0, 1.5), flee: 0, fvx: 0, fvy: 0, face: rand() < 0.5 ? -1 : 1, ph: R(0, TAU), lead: spec.school ? lead : null, ox: R(-0.7, 0.7), oy: R(-0.5, 0.5) };
+        if (spec.school && !lead) lead = c;
+        critters.push(c);
+      }
+    }
+  }
+  // 구역 안에서 그 생물이 설 수 있는 자리
+  function spot(spec, a) {
+    for (let k = 0; k < 12; k++) {
+      const x = a.x + R(0.5, a.w - 0.5), y = a.y + R(0.5, a.h - 0.5);
+      if (!spec.tiles) return [x, y];
+      const t = region.map[Math.floor(y)] && region.map[Math.floor(y)][Math.floor(x)];
+      if (t && spec.tiles.includes(t)) return [x, y];
+    }
+    return [a.x + a.w / 2, a.y + a.h / 2];
+  }
+  function moveCritter(c, dt, s) {
+    const sp = c.spec;
+    c.ph += dt * (2 + sp.speed * 3);
+    if (s && c.flee <= 0 && Math.hypot(c.x - s.x, c.y - s.y) < 1.6 && s.alt < 2) {
+      // 로봇이 다가오면 반대쪽으로 후다닥(새는 날아오른다)
+      const d = Math.hypot(c.x - s.x, c.y - s.y) || 1, v = Math.max(3.5, sp.speed * 3);
+      c.fvx = (c.x - s.x) / d * v; c.fvy = (c.y - s.y) / d * v;
+      if (Math.abs(c.fvx) + Math.abs(c.fvy) < 0.1) c.fvx = v;
+      c.flee = 0.8;
+    }
+    let vx = 0, vy = 0;
+    if (c.flee > 0) {
+      c.flee -= dt; vx = c.fvx; vy = c.fvy;
+      if (sp.fly) c.z = Math.min(1.6, c.z + dt * 4);
+      if (c.flee <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = 0; }
+    } else {
+      if (sp.fly) c.z = Math.max(0, c.z - dt * 1.2);
+      let tx = c.tx, ty = c.ty;
+      if (c.lead) { tx = c.lead.x + c.ox; ty = c.lead.y + c.oy; }
+      const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
+      if (!c.lead && d < 0.1) {
+        if ((c.wait -= dt) <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = R(0.4, 2); }
+      } else if (d > 0.05) {
+        const v = Math.min(d / dt, sp.speed * (c.lead ? Math.min(2, 0.6 + d) : 1));
+        vx = dx / d * v; vy = dy / d * v;
+      }
+    }
+    c.x += vx * dt; c.y += vy * dt;
+    if (Math.abs(vx) > 0.05) c.face = vx > 0 ? 1 : -1;
+    const b = c.box, nx = c.x, ny = c.y;
+    c.x = Math.max(b.x + 0.2, Math.min(b.x + b.w - 0.2, c.x));
+    c.y = Math.max(b.y + 0.2, Math.min(b.y + b.h - 0.2, c.y));
+    // 구역 끝에 몰리면 벽을 따라 옆으로 달아난다
+    if (c.flee > 0 && nx !== c.x) { c.fvy = (c.fvy >= 0 ? 1 : -1) * Math.max(Math.abs(c.fvy), Math.abs(c.fvx)); c.fvx = 0; }
+    if (c.flee > 0 && ny !== c.y) { c.fvx = (c.fvx >= 0 ? 1 : -1) * Math.max(Math.abs(c.fvx), Math.abs(c.fvy)); c.fvy = 0; }
+    c.moving = Math.hypot(vx, vy) > 0.05;
+  }
+
+  // ── 매 프레임 ──
+  function update(dt, s) {
+    clock += dt;
+    for (const p of parts) {
+      p.t += dt;
+      if (p.t < 0) continue;
+      if (p.swirl) { p.ang += p.av * dt; p.rad += (p.dr || 0) * dt; p.x = p.cx + Math.cos(p.ang) * p.rad; p.y = p.cy + Math.sin(p.ang) * p.rad * 0.4; }
+      if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; }
+      p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt;
+      if (p.vz != null) {
+        if (p.g) p.vz -= p.g * dt;
+        p.z = (p.z || 0) + p.vz * dt;
+        if (p.z < 0) { if (p.floor) { p.z = 0; p.vz = 0; p.vx *= 0.5; p.vy *= 0.5; } else p.z = Math.max(p.z, -0.3); }
+      }
+      if (p.spin) p.rot += p.spin * dt;
+    }
+    parts = parts.filter(p => p.t < p.dur);
+    for (const f of flashes) f.t += dt;
+    flashes = flashes.filter(f => f.t < f.dur);
+    for (const id in toys) if ((toys[id] += dt) > 1) delete toys[id];
+    for (const k in pz) if ((pz[k].t += dt) >= pz[k].dur) delete pz[k];
+    if (shk.left > 0) {
+      shk.left = Math.max(0, shk.left - dt);
+      const m = shk.p * (shk.left / shk.total);
+      off = shk.left > 0 ? { x: (rand() * 2 - 1) * m, y: (rand() * 2 - 1) * m } : { x: 0, y: 0 };
+    } else off = { x: 0, y: 0 };
+    if (s) {
+      trail(dt, s);
+      // 땅에서 움직이면 몸을 살짝 흔든다(움직이는 조각 그림이 생기기 전 대신)
+      const sp = px == null || !dt ? 0 : Math.hypot(s.x - px, s.y - py) / dt;
+      moving += ((sp > 0.3 && !s.air && s.alt === 0 ? 1 : 0) - moving) * Math.min(1, dt * 10);
+      wob += dt * (6 + Math.min(sp, 6) * 2);
+      px = s.x; py = s.y;
+    }
+    for (const c of critters) moveCritter(c, dt, s);
+    trim();
+  }
+
+  // 로봇 몸짓(칸·라디안·배율): 막힘 튕김, 공중제비, 착지 찌그러짐, 바람에 솟음, 물살에 휩쓸림, 징검다리 깡충
+  function pose() {
+    const o = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
+    const P = k => pz[k] && pz[k].t / pz[k].dur;
+    if (pz.nudge) { const p = P('nudge'), a = Math.sin(p * TAU) * (1 - p) * 0.14; o.dx += pz.nudge.dx * a; o.dy += pz.nudge.dy * a; }
+    if (pz.spin) { const p = P('spin'), e = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p); o.rot += -TAU * e * (pz.spin.dir || 1); }
+    if (pz.squash) { const p = P('squash'), q = pz.squash.k * (1 - p) * Math.cos(p * Math.PI * 1.5); o.sy *= 1 - q; o.sx *= 1 + q * 0.6; }
+    if (pz.lift) { const p = P('lift'); o.dy -= Math.sin(p * Math.PI) * 0.7; o.rot += Math.sin(p * TAU * 2) * 0.08; }
+    if (pz.sway) { const p = P('sway'); o.dx += Math.sin(p * Math.PI) * 0.6 * pz.sway.dir; o.rot += Math.sin(p * TAU * 1.5) * 0.15; }
+    if (pz.hop) { const p = P('hop'); o.dy -= Math.abs(Math.sin(p * TAU)) * 0.35; }
+    if (!reduced && moving > 0.01) { o.rot += Math.sin(wob) * 0.05 * moving; o.dy -= Math.abs(Math.sin(wob)) * 0.03 * moving; }
+    return o;
+  }
+
+  // ── 그리기 ──
+  // cam: {ox, oy, Z, w, h} — 화면 x = 칸 x × Z + ox. layer 'under'(어둠·물빛 아래) | 'over'(빛나는 것, 맨 위)
+  function draw(ctx, cam, layer = 'over') {
+    const { Z, ox, oy, w, h } = cam;
+    const sx = x => x * Z + ox, sy = y => y * Z + oy;
+    ctx.save();
+    if (layer === 'under') {
+      if (region && region.medium === 'water') snow(ctx, cam);
+      for (const c of critters) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h);
+      for (const p of parts) if (!p.over && p.t >= 0) drawPart(ctx, p, sx, sy, Z, cam);
+    } else {
+      for (const p of parts) if (p.over && !p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, cam);
+      ctx.globalCompositeOperation = 'lighter';   // 빛은 더해서 어두운 화면에서 환하게
+      for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, cam);
+      ctx.globalCompositeOperation = 'source-over';
+      for (const f of flashes) {
+        ctx.globalAlpha = f.a * (1 - f.t / f.dur);
+        ctx.fillStyle = `rgb(${f.c})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+    ctx.restore();
+  }
+
+  // 물속에 떠다니는 작은 알갱이(화면 기준, 시간으로만 움직인다)
+  function snow(ctx, cam) {
+    ctx.fillStyle = 'rgb(200,230,255)';
+    for (let i = 0; i < 36; i++) {
+      const hx = (Math.sin(i * 91.7) * 0.5 + 0.5), hy = (Math.sin(i * 47.3 + 1) * 0.5 + 0.5);
+      const x = ((hx * cam.w + cam.ox * 0.3 + Math.sin(clock * 0.4 + i) * 20) % cam.w + cam.w) % cam.w;
+      const y = ((hy * cam.h - clock * (8 + (i % 5) * 4) + cam.oy * 0.3) % cam.h + cam.h) % cam.h;
+      ctx.globalAlpha = 0.25 + (i % 4) * 0.1;
+      ctx.beginPath(); ctx.arc(x, y, 1.2 + (i % 3), 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  return {
+    spawn(kind, o = {}) { const f = RECIPES[kind]; if (f) { f(o); trim(); } },
+    update, draw, pose, shake, setRegion, toys,
+    flash: (c, ms, a) => flash(c, ms, a),
+    count: () => parts.length,
+    list: () => parts,
+    critters: () => critters,
+    offset: () => off,
+    kinds: () => Object.keys(RECIPES),
+  };
+}
+
+// 연출 종류 이름(테스트용)
+export const KINDS = createFx().kinds();
+
+// ── 알갱이 하나 그리기 ──
+function drawPart(ctx, p, sx, sy, Z, cam) {
+  const f = Math.min(1, p.t / p.dur);
+  const x = sx(p.x), y = sy(p.y) - (p.z || 0) * Z;
+  switch (p.k) {
+    case 'dot': {
+      const r = Z * p.r * (1 + (p.grow - 1) * f);
+      if (r <= 0.2) return;
+      ctx.globalAlpha = p.a * (p.glow || p.grow === 1 ? (f < 0.6 ? 1 : (1 - f) / 0.4) : 1 - f);   // 흙먼지(커지는 것)는 처음부터 옅어진다
+      ctx.fillStyle = p.fs;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'chip': {   // 돌·얼음 조각, 꽃가루, 잎: 빙글빙글 도는 네모
+      ctx.globalAlpha = p.a * (f < 0.7 ? 1 : (1 - f) / 0.3);
+      ctx.fillStyle = p.fs;
+      const s = Z * p.r;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.rot * 1.7) * 0.6 + 0.4 || 0.1);
+      ctx.fillRect(-s, -s * 0.6, s * 2, s * 1.2);
+      ctx.restore();
+      break;
+    }
+    case 'bubble': {
+      ctx.globalAlpha = p.a * (f < 0.8 ? 1 : (1 - f) / 0.2);
+      const r = Z * p.r * (1 + f * 0.5), wx = x + Math.sin(p.t * 9 + p.rot) * Z * 0.04;
+      ctx.strokeStyle = p.fs; ctx.lineWidth = Math.max(1.5, r * 0.3);
+      ctx.beginPath(); ctx.arc(wx, y, r, 0, TAU); ctx.stroke();
+      ctx.fillStyle = 'rgb(255,255,255)';
+      ctx.beginPath(); ctx.arc(wx - r * 0.35, y - r * 0.35, r * 0.28, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'line': {   // 불꽃·속도선: 지나온 쪽으로 꼬리
+      ctx.globalAlpha = p.a * (f < 0.5 ? 1 : (1 - f) / 0.5);
+      const k = p.tail || 0.06, tx = x - (p.vx || 0) * Z * k, ty = y - ((p.vy || 0) - (p.vz || 0)) * Z * k;
+      ctx.strokeStyle = p.fs; ctx.lineWidth = Math.max(2, Z * p.r); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+      if (p.head) { ctx.fillStyle = 'rgb(255,255,255)'; ctx.beginPath(); ctx.arc(x, y, Z * p.r * 0.8, 0, TAU); ctx.fill(); }   // 불꽃 머리
+      break;
+    }
+    case 'ring': {
+      ctx.globalAlpha = p.a * (1 - f);
+      const e = 1 - (1 - f) * (1 - f), r = Z * (p.r0 + (p.r1 - p.r0) * e);
+      ctx.strokeStyle = p.fs; ctx.lineWidth = Math.max(2, Z * p.w * (1 - f * 0.7));
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.4, 0, 0, TAU); ctx.stroke();
+      break;
+    }
+    case 'beam': {   // 빛줄기·물줄기: 굵은 바깥 빛 + 하얀 심, 끝이 번쩍
+      const a = f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85;
+      const x1 = sx(p.x1), y1 = sy(p.y1) - Z * 0.35, x2 = sx(p.x2), y2 = sy(p.y2) - Z * 0.3;
+      const wob = 1 + Math.sin(p.t * 60) * 0.15;
+      ctx.lineCap = 'round';
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = p.fs;
+      ctx.globalAlpha = a * 0.35; ctx.lineWidth = Z * p.w * 3.6 * wob;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.globalAlpha = a * 0.85; ctx.lineWidth = Z * p.w * 1.8;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = 'rgb(255,255,255)'; ctx.globalAlpha = a; ctx.lineWidth = Z * p.w * 0.6;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      const g = ctx.createRadialGradient(x2, y2, 0, x2, y2, Z * 0.5 * wob);
+      g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.4, `rgba(${p.c},${a * 0.7})`); g.addColorStop(1, `rgba(${p.c},0)`);
+      ctx.globalAlpha = 1; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x2, y2, Z * 0.5 * wob, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      break;
+    }
+    case 'shot': {   // 작은 로켓: 끝 점까지 포물선으로 날아간다
+      const xx = sx(p.x1 + (p.x2 - p.x1) * f), yy = sy(p.y1 + (p.y2 - p.y1) * f) - Z * (0.35 + Math.sin(f * Math.PI) * 0.4);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgb(255,176,46)'; ctx.beginPath(); ctx.arc(xx, yy, Z * 0.12, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgb(255,255,255)'; ctx.beginPath(); ctx.arc(xx, yy, Z * 0.06, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'emoji': {   // 그림 글자가 솟아오르며 사라진다
+      ctx.globalAlpha = f < 0.7 ? 1 : (1 - f) / 0.3;
+      const s = Z * p.size * (f < 0.15 ? 0.5 + f / 0.3 : 1);
+      ctx.font = `${Math.round(s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgb(255,255,255)';
+      ctx.fillText(p.ch, x, y - Z * (0.4 + f * p.rise));
+      break;
+    }
+    case 'pillar': {   // 상자 빛 기둥: 땅에서 화면 위까지
+      const a = p.a * (f < 0.15 ? f / 0.15 : f > 0.6 ? (1 - f) / 0.4 : 1);
+      const wd = Z * p.w * (f < 0.15 ? f / 0.15 : 1 - f * 0.4);
+      const g = ctx.createLinearGradient(x - wd, 0, x + wd, 0);
+      g.addColorStop(0, `rgba(${p.c},0)`); g.addColorStop(0.35, `rgba(${p.c},${a * 0.6})`); g.addColorStop(0.5, `rgba(255,255,240,${a})`);
+      g.addColorStop(0.65, `rgba(${p.c},${a * 0.6})`); g.addColorStop(1, `rgba(${p.c},0)`);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g; ctx.fillRect(x - wd, 0, wd * 2, y);
+      const b = ctx.createRadialGradient(x, y, 0, x, y, wd * 1.4);
+      b.addColorStop(0, `rgba(255,255,230,${a})`); b.addColorStop(1, `rgba(${p.c},0)`);
+      ctx.fillStyle = b; ctx.beginPath(); ctx.ellipse(x, y, wd * 1.4, wd * 0.6, 0, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      break;
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// 배경 생명 하나(화면 밖이면 건너뛴다)
+function drawCritter(ctx, c, x, y, Z, w, h) {
+  if (x < -Z || y < -Z || x > w + Z || y > h + Z) return;
+  const sp = c.spec, s = Z * sp.size, bob = Math.sin(c.ph) * Z * (sp.swim ? 0.06 : sp.fly && c.z > 0 ? 0.08 : 0.02);
+  const yy = y - c.z * Z * 0.8 - (sp.swim ? Z * 0.25 : 0) + bob;
+  if (!sp.swim) {
+    ctx.globalAlpha = 0.3; ctx.fillStyle = 'rgb(0,0,0)';
+    ctx.beginPath(); ctx.ellipse(x, y + s * 0.35, s * 0.4, s * 0.12, 0, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = sp.swim ? 0.85 : 1;
+  ctx.save();
+  ctx.translate(x, yy);
+  if (sp.draw === 'weed') {   // 회전초: 굴러가는 갈색 덤불
+    ctx.rotate(c.x * 2);
+    ctx.strokeStyle = 'rgb(190,140,80)'; ctx.lineWidth = Math.max(1.5, s * 0.08);
+    for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * (0.2 + i * 0.07), i * 0.7, 0, TAU); ctx.stroke(); }
+  } else if (sp.draw === 'manta') {   // 가오리: 날개를 펄럭이는 마름모
+    const fl = Math.sin(c.ph) * 0.25;
+    ctx.scale(c.face, 1);
+    ctx.fillStyle = 'rgb(70,90,150)'; ctx.strokeStyle = 'rgb(170,200,255)'; ctx.lineWidth = Math.max(1.5, s * 0.05);
+    ctx.beginPath(); ctx.moveTo(s * 0.55, 0); ctx.quadraticCurveTo(0, -s * (0.6 + fl), -s * 0.35, 0); ctx.quadraticCurveTo(0, s * (0.6 + fl), s * 0.55, 0);
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s * 0.35, 0); ctx.lineTo(-s * 0.85, Math.sin(c.ph * 1.3) * s * 0.1); ctx.stroke();
+  } else {
+    if (c.face > 0) ctx.scale(-1, 1);   // 그림 글자는 왼쪽을 본다
+    ctx.font = `${Math.round(s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgb(255,255,255)';
+    ctx.fillText(sp.ch, 0, c.moving && !sp.swim && !sp.fly ? -Math.abs(Math.sin(c.ph)) * s * 0.12 : 0);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// ── 놀거리 반응(종류마다 다르게) ── o: {x, y(놀거리 가운데), by, state, dir}, f: 만드는 도구 묶음
+export const TOY_FX = {
+  jelly(o, f) {   // 튕기는 해파리: 분홍 고리 두 번 + 반짝
+    f.ring(o.x, o.y, { r1: 1.3, dur: 0.5, c: f.C.pink, glow: true, z: 0.4 });
+    f.ring(o.x, o.y, { r1: 1.6, dur: 0.5, c: f.C.pink, glow: true, z: 0.4, delay: 0.2 });
+    f.sparkle(o.x, o.y, 10, { c: [f.C.pink, f.C.white], up: [2, 3.5] });
+  },
+  crab(o, f) {    // 숨는 게: 모래가 확
+    f.dots(o.x, o.y + 0.2, 12, { c: f.C.sand, spd: [1, 2], grow: 2.2, r: 0.11, drag: 2, life: [0.5, 0.8] });
+    f.dots(o.x, o.y, 5, { c: f.C.sand, spd: [0.5, 1.5], up: [2, 3], g: 10, r: 0.05, life: [0.4, 0.6] });
+  },
+  bubbler(o, f) { // 방울 뿜는 조개: 방울 기둥
+    f.bubbles(o.x, o.y, 16, { spd: [0.05, 0.3], up: [1.8, 3], stagger: 0.4, life: [0.6, 0.9], r: 0.08 });
+  },
+  fishes(o, f) {  // 물고기 떼: 사방으로 휙 흩어짐
+    f.dots(o.x, o.y, 10, { k: 'chip', c: [f.C.sky, '200,230,255', f.C.gold], spd: [3, 5], drag: 1.5, r: 0.09, z: 0.4, life: [0.5, 0.8], glow: true });
+    f.bubbles(o.x, o.y, 5);
+  },
+  pot(o, f) {     // 김 나는 냄비: 김이 뭉게뭉게 + 뚜껑 덜컥
+    f.dots(o.x, o.y, 12, { c: f.C.steam, spd: [0.1, 0.5], up: [1.2, 2.2], grow: 3, r: 0.1, z: 0.4, life: [0.8, 1.1], a: 0.6, stagger: 0.2 });
+    f.pop(o.x, o.y - 0.2, '♨️', { size: 0.45, rise: 1, dur: 0.9 });
+  },
+  tomato(o, f) {  // 굴러가는 토마토: 빨간 즙이 톡톡
+    f.dots(o.x, o.y, 10, { c: f.C.red, spd: [0.8, 2], up: [1.5, 3], g: 10, r: 0.06, z: 0.3, life: [0.4, 0.6], floor: true });
+    f.dots(o.x - 0.3, o.y + 0.2, 6, { spd: [0.4, 1], grow: 1.8, r: 0.08, drag: 2 });
+  },
+  toaster(o, f) { // 튀어 오르는 토스터: 빵이 휙 + 부스러기
+    f.pop(o.x, o.y, '🍞', { size: 0.5, rise: 2.2, dur: 1.0 });
+    f.dots(o.x, o.y, 8, { c: '200,150,80', spd: [0.5, 1.5], up: [3, 4.5], g: 10, r: 0.05, z: 0.5, life: [0.5, 0.8], floor: true });
+    f.ring(o.x, o.y, { r1: 0.8, dur: 0.3, c: f.C.white, glow: true, z: 0.5 });
+  },
+  dishes(o, f) {  // 쌓인 접시: 쨍그랑 별빛
+    f.lines(o.x, o.y, 8, { c: [f.C.white, '200,230,255'], z: 0.5, spd: [2, 3.5], up: [-1, 2], life: [0.15, 0.3] });
+    f.sparkle(o.x, o.y, 6, { c: f.C.white, spd: [0.5, 1], up: [1, 2] });
+  },
+  rollingRock(o, f) {   // 굴러가는 돌: 지나간 자리에 흙먼지
+    for (let i = 0; i < 6; i++) f.dots(o.x + i * 0.08, o.y + 0.25, 2, { spd: [0.2, 0.6], grow: 2.2, r: 0.1, drag: 2, delay: i * 0.08, c: f.C.dust });
+    f.dots(o.x, o.y, 4, { c: f.C.rock, spd: [0.5, 1.2], up: [1.5, 2.5], g: 10, r: 0.05, floor: true });
+  },
+  dustDevil(o, f) {     // 먼지 회오리: 빙글빙글 솟는 먼지
+    for (let i = 0; i < f.N(18); i++) {
+      f.add({ k: 'dot', swirl: true, cx: o.x, cy: o.y, ang: f.R(0, TAU), rad: f.R(0.2, 0.5), av: f.R(7, 10), dr: 0.5, x: o.x, y: o.y, z: f.R(0, 0.4), vz: f.R(1, 2.2),
+        dur: f.R(0.7, 1.1), r: f.R(0.07, 0.12), c: f.C.sand, a: 0.8, grow: 1.6 });
+    }
+  },
+  oldProbe(o, f) {      // 옛 탐사선: 지지직 전기 + 깜빡
+    f.lines(o.x, o.y, 10, { c: [f.C.yellow, f.C.sky], z: 0.5, spd: [1.5, 3], up: [-2, 2], life: [0.1, 0.25], stagger: 0.4 });
+    f.ring(o.x, o.y, { r1: 1, dur: 0.4, c: f.C.sky, glow: true, z: 0.5 });
+    f.ring(o.x, o.y, { r1: 1, dur: 0.4, c: f.C.sky, glow: true, z: 0.5, delay: 0.3 });
+  },
+  geyser(o, f) {        // 솟는 간헐천: 높은 물기둥
+    f.dots(o.x, o.y, 24, { c: [f.C.white, f.C.sky, f.C.steam], spd: [0.1, 0.6], up: [5, 8], g: 9, r: 0.09, z: 0.2, life: [1.0, 1.25], glow: true, stagger: 0.2 });
+    f.dots(o.x, o.y, 8, { c: f.C.steam, spd: [0.3, 1], grow: 3, r: 0.12, z: 0.2, life: [0.8, 1.1], a: 0.5 });
+    f.ring(o.x, o.y + 0.2, { r1: 1.5, dur: 0.6, c: f.C.white });
+  },
+  fountain(o, f) {      // 분수: 우산처럼 퍼지는 물줄기
+    f.dots(o.x, o.y, 28, { c: [f.C.sky, f.C.white, f.C.blue], spd: [1, 1.7], up: [3.5, 4.5], g: 9, r: 0.07, z: 0.5, life: [0.8, 1.0], glow: true });
+    f.dots(o.x, o.y, 8, { c: [f.C.white, f.C.sky], spd: [0, 0.2], up: [5, 6], g: 9, r: 0.08, z: 0.5, life: [0.9, 1.1], glow: true, stagger: 0.2 });
+    f.ring(o.x, o.y + 0.2, { r1: 1.4, dur: 0.7, c: f.C.sky, glow: true, delay: 0.3 });
+  },
+  flowerbed(o, f) {     // 꽃밭: 꽃잎이 날리고, 물을 주면 활짝
+    const bloom = o.state === 'bloom';
+    f.dots(o.x, o.y, bloom ? 22 : 10, { k: 'chip', c: bloom ? [f.C.pink, f.C.gold, '255,170,220', f.C.white] : [f.C.green, f.C.leaf], spd: [0.5, 1.8], up: [2, 4], g: 4, drag: 1, r: 0.07, z: 0.3, life: [0.9, 1.2], glow: bloom });
+    if (bloom) { f.pop(o.x, o.y - 0.1, '🌸', { size: 0.7, rise: 1.2 }); f.sparkle(o.x, o.y, 10, { c: [f.C.pink, f.C.gold] }); }
+  },
+  pigeons(o, f) {       // 비둘기 떼: 푸드덕 날아오름 + 깃털
+    for (let i = 0; i < 3; i++) f.pop(o.x, o.y, '🕊️', { size: 0.4, rise: 1.6, dur: 1.1, vx: (i - 1) * 1.3 + f.R(-0.3, 0.3), vy: -0.4, delay: i * 0.08 });
+    f.dots(o.x, o.y, 8, { k: 'chip', c: f.C.white, spd: [0.3, 1], up: [1, 2], g: 1.5, drag: 1.5, r: 0.05, z: 0.6, life: [0.9, 1.2] });
+  },
+  trampoline(o, f) {    // 트램펄린: 보잉 고리 두 겹 + 별
+    f.ring(o.x, o.y + 0.1, { r1: 1.5, dur: 0.45, c: f.C.gold, glow: true, w: 0.1 });
+    f.ring(o.x, o.y + 0.1, { r1: 1.2, dur: 0.45, c: f.C.gold, glow: true, w: 0.06, delay: 0.15 });
+    f.sparkle(o.x, o.y, 8, { c: [f.C.gold, f.C.white], spd: [1, 2] });
+  },
+  generic(o, f) { f.sparkle(o.x, o.y, 8, { c: f.C.white }); f.ring(o.x, o.y, { r1: 1, c: f.C.white, glow: true }); },
+};
+
+// ── 이동 즐길거리(점프대 공중제비, 바람 기류, 징검다리, 물살, 바위 꼭대기) ── o: 로봇 자리
+export const FUN_FX = {
+  ramp(o, f) {
+    f.poseSet('spin', { dur: 0.7, dir: o.dir && o.dir[0] < 0 ? -1 : 1 });
+    f.lines(o.x, o.y, 10, { c: f.C.white, z: 0.5, zj: 0.6, dir: f.dirOf(o) + Math.PI, cone: 0.3, spd: [4, 6], life: [0.25, 0.4] });
+    f.sparkle(o.x, o.y, 8, { c: [f.C.gold, f.C.white], z: 1 });
+    f.ring(o.x, o.y + 0.25, { r1: 1.4, c: f.C.white, glow: true });
+  },
+  wind(o, f) {
+    f.poseSet('lift', { dur: 1.2 });
+    for (let i = 0; i < f.N(14); i++) {
+      f.add({ k: 'line', x: o.x + f.R(-0.8, 0.8), y: o.y + f.R(-0.2, 0.3), z: f.R(0, 0.5), vx: 0, vy: 0, vz: f.R(3, 5), dur: f.R(0.4, 0.6), r: 0.035, c: '220,245,255', a: 0.85, glow: true, delay: f.R(0, 0.6) });
+    }
+    for (let i = 0; i < f.N(10); i++) {
+      f.add({ k: 'dot', swirl: true, cx: o.x, cy: o.y, ang: f.R(0, TAU), rad: f.R(0.5, 0.9), av: f.R(5, 7), dr: 0, x: o.x, y: o.y, z: 0, vz: f.R(1.5, 2.5), dur: f.R(0.7, 1), r: 0.05, c: f.C.white, a: 0.8, glow: true });
+    }
+  },
+  stones(o, f) {
+    f.poseSet('hop', { dur: 0.8 });
+    f.ring(o.x, o.y + 0.25, { r1: 1, dur: 0.4, c: f.C.gold, glow: true });
+    f.ring(o.x, o.y + 0.25, { r1: 1, dur: 0.4, c: f.C.gold, glow: true, delay: 0.4 });
+    f.sparkle(o.x, o.y, 8, { delay: 0.2 });
+  },
+  current(o, f) {
+    const d = o.dir && (o.dir[0] || o.dir[1]) ? o.dir : [1, 0], a = Math.atan2(d[1], d[0]);
+    f.poseSet('sway', { dur: 1.2, dir: d[0] >= 0 ? 1 : -1 });
+    f.lines(o.x, o.y, 14, { c: [f.C.sky, f.C.white], dir: a, cone: 0.15, spd: [3, 5], z: 0.3, zj: 0.5, jit: 0.8, life: [0.3, 0.6], stagger: 0.5 });
+    f.bubbles(o.x, o.y, 10, { spd: [1, 2.5], dir: a, cone: 0.4 });
+  },
+  peak(o, f) {
+    f.pop(o.x, o.y, '🚩', { size: 0.7, rise: 1.2, dur: 1.4 });
+    f.ring(o.x, o.y + 0.25, { r1: 2, dur: 0.7, c: f.C.gold, glow: true, w: 0.1 });
+    f.lines(o.x, o.y, 10, { c: [f.C.gold, f.C.white], z: 0.8, spd: [4, 6], up: [-1, 3], life: [0.3, 0.5] });
+    f.confetti(o.x, o.y, 22);
+  },
+  generic(o, f) { f.ring(o.x, o.y + 0.25, { r1: 1.3, c: f.C.white, glow: true }); f.sparkle(o.x, o.y, 6); },
+};
+
+// ── 게임 이벤트 → 연출. s: play 상태, pre: 집기 직전 물건 자리(id → [x, y]) ──
+export function fxEvent(fx, e, s, pre) {
+  const at = { x: s.x, y: s.y, dir: s.facing };
+  const item = id => s.items.find(i => i.id === id);
+  const mid = it => (it ? { x: it.x + 0.5, y: it.y + 0.5 } : { x: s.x, y: s.y });
+  switch (e.type) {
+    case 'tool': return fx.spawn('tool', { ...at, part: e.part, to: e.to });
+    case 'open': return fx.spawn('open', { x: e.x + 0.5, y: e.y + 0.5, tile: e.tile, by: e.by });
+    case 'firework': return fx.spawn('firework', { x: e.x, y: e.y });
+    case 'lamp': return fx.spawn('lamp', { ...at, on: e.on });
+    case 'toy': {
+      const o = (s.region.toys || []).find(t => t.id === e.id);
+      return fx.spawn('toy', { ...(o ? { x: o.x + 0.5, y: o.y + 0.5 } : at), dir: s.facing, id: e.id, kind: e.kind, by: e.by, state: e.state });
+    }
+    case 'fun': return fx.spawn('fun', { ...at, kind: e.kind });
+    case 'grab': return fx.spawn('grab', { ...at, from: (pre && pre.get(e.id)) || [s.x, s.y] });
+    case 'drop': case 'deliver': case 'dig': case 'tooHeavy': return fx.spawn(e.type, mid(item(e.id)));
+    case 'bat': return fx.spawn('bat', { ...mid(item(e.id)), dir: s.facing });
+    case 'found': { const p = mid(item(e.id)); return fx.spawn('found', { x: p.x, y: p.y - 0.1 }); }
+    case 'pan': return fx.spawn('pan', { ...mid(item(e.id)), state: e.state });
+    case 'push': { const p = mid(item(e.id)); return fx.spawn('push', { x: p.x, y: p.y, dir: s.facing }); }
+    default: return fx.spawn(e.type, at);
+  }
+}
+
+// ── 웃긴 실패 장면(5초): 물속 바퀴는 거품만, 물속 프로펠러는 바다 밖으로 퐁, 땅 위 스크루는 모래 분수 ──
+const SCENE = 5;
+const BACK = {
+  sea: ['#0b3358', '#041226', '#6a6a58', '#4a4a40'],
+  mars: ['#2a0f0a', '#6a2a1a', '#b0533a', '#8a3d2a'],
+  kitchen: ['#2b2622', '#3a332c', '#cfc6b4', '#b0a690'],
+  town: ['#16233a', '#2c4060', '#5c9a48', '#477a38'],
+};
+
+// canvas 크기를 부모에 맞추고 5초 장면을 보여 준 뒤 resolve. opts: nextFrame(cb)(테스트), rand, reduced
+export function playFunny(canvas, kind, robot, images, opts = {}) {
+  const [place, what] = String(kind).split('.');
+  const ctx = canvas.getContext('2d');
+  const box = canvas.parentElement || canvas;
+  const w = box.clientWidth || canvas.clientWidth || 800, h = box.clientHeight || canvas.clientHeight || 600;
+  const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const reduced = opts.reduced ?? reducedMotion();
+  const fx = createFx({ rand: opts.rand || Math.random, reduced });
+  if (place === 'sea') fx.setRegion({ medium: 'water' });
+  const nextFrame = opts.nextFrame || (cb => requestAnimationFrame(cb));
+  const Z = Math.min(w, h) / 5;
+  const scale = Z * 0.9;
+  const bounds = robotBounds(layoutRobot(robot));
+  const tall = bounds.h * scale;                 // 로봇 키(px)
+  const powder = place === 'kitchen' ? C.flour : C.sand;
+  const SURF = 6;                                 // 프로펠러 장면: 물 위까지 높이(칸)
+  let t = 0, last = 0, done = false, bz = 0, camZ = 0, splash1 = false, splash2 = false, landed = false, popped = false, sink = 0, pile = 0;
+
+  return new Promise(resolve => {
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    // 혹시 화면이 멈춰도(백그라운드) 끝은 난다
+    if (!opts.nextFrame) setTimeout(finish, (SCENE + 1.5) * 1000);
+
+    function frame(ts) {
+      if (done) return;
+      const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
+      last = ts; t += dt;
+      let rot = 0, jx = 0, show = true;
+      if (place === 'sea' && what === 'wheel') {
+        // 바퀴가 헛돌며 거품만 뽀글뽀글, 모래 속으로 조금씩 가라앉는다
+        bz = Math.max(0, 0.3 - t * 1.2);
+        if (t > 0.25 && !landed) { landed = true; fx.spawn('land', { x: 0, y: -0.25 }); }
+        if (t > 0.5 && t < 4) {
+          sink = Math.min(0.3, (t - 0.5) * 0.09);
+          rot = Math.sin(t * 40) * 0.05; jx = Math.sin(t * 31) * 0.03;
+          if (Math.random() < 0.5) fx.spawn('burble', { x: (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.2), y: 0 });
+          if (Math.random() < 0.3) fx.spawn('sandShed', { x: 0, y: 0, z: 0.1, c: C.sand });
+          if (Math.random() < 0.25) fx.spawn('push', { x: (Math.random() - 0.5), y: -0.2 });
+        } else if (t >= 4) rot = 0.12;
+        if (t > 2.4 && !popped) { popped = true; fx.spawn('bat', { x: 0, y: -1 }); fx.spawn('open', { x: 0, y: -1.2, tile: 'x' }); }
+      } else if (place === 'sea') {
+        // 프로펠러가 돌자 바다 위로 솟구쳐 퐁! 하늘까지 갔다가 풍덩
+        if (t < 0.8) { rot = Math.sin(t * 30) * 0.04; fx.spawn('burble', { x: 0, y: 0, z: tall / Z }); }
+        else if (t < 2.6) { const k = t - 0.8; bz = 0.5 * 3.7 * k * k; rot = Math.sin(t * 25) * 0.05; fx.spawn('burble', { x: 0, y: 0, z: bz }); fx.spawn('burble', { x: 0, y: 0, z: bz + tall / Z }); }
+        else {
+          const k = t - 2.6; bz = SURF + 6 * k - 3.75 * k * k;
+          rot = k * 6;
+          if (!splash1) { splash1 = true; splash(-SURF); fx.flash('255,255,255', 180, 0.4); fx.shake(6, 250); }
+          if (bz < SURF) { show = false; if (!splash2) { splash2 = true; splash(-SURF); } }
+        }
+        camZ += (Math.min(bz, SURF + 1.5) - camZ) * Math.min(1, dt * 6);
+      } else {
+        // 땅 위 스크루: 쿵 착지하자 모래(밀가루)가 분수처럼 솟고, 뿅 튀어나와 털어 낸다
+        if (t < 0.6) bz = 4 * (1 - (t / 0.6) ** 2);
+        else if (!landed) { landed = true; bz = 0; fx.spawn('land', { x: 0, y: -0.25 }); fx.shake(7, 260); }
+        if (t >= 0.6 && t < 2.6) {
+          sink = Math.min(0.45, (t - 0.6) * 0.3);
+          rot = Math.sin(t * 45) * 0.06;
+          fountain(t < 1 ? 2 : 4);
+        } else if (t >= 2.6 && t < 3.3) {
+          const k = (t - 2.6) / 0.7; bz = Math.sin(k * Math.PI) * 1.3; sink = 0.45 * (1 - k); pile = 1;
+          if (!popped) { popped = true; fx.spawn('dig', { x: 0, y: 0 }); }
+        } else if (t >= 3.3) {
+          bz = 0; sink = 0;
+          if (t < 4.2) { rot = Math.sin(t * 35) * 0.16; pile = Math.max(0, 1 - (t - 3.3) / 0.9); if (Math.random() < 0.7) shed(); }
+          else pile = 0;
+        }
+      }
+      fx.update(dt);
+      // 그리기
+      const off = fx.offset(), oy = h * 0.7 + camZ * Z * 0.85;
+      const cam = { ox: w / 2 + off.x, oy: oy + off.y, Z, w, h };
+      scene(cam);
+      fx.draw(ctx, cam, 'under');
+      if (show) bot(cam, rot, jx);
+      if (place === 'sea') {
+        ctx.fillStyle = `rgba(30,110,200,${0.14 + Math.sin(t * 1.3) * 0.04})`;
+        ctx.fillRect(0, Math.max(0, cam.oy - SURF * Z), w, h);
+      }
+      fx.draw(ctx, cam, 'over');
+      if (t >= SCENE) { finish(); return; }
+      nextFrame(frame);
+    }
+
+    // 모래 분수
+    function fountain(n) {
+      for (let i = 0; i < n; i++) {
+        fx.spawn('sandJet', { x: (Math.random() - 0.5) * 0.5, y: 0, c: powder });
+      }
+    }
+    // 로봇이 몸을 털 때 옆으로 튀는 모래
+    function shed() { fx.spawn('sandShed', { x: 0, y: 0, z: tall / Z * 0.9, c: powder }); }
+    function splash(y) {
+      fx.spawn('toy', { x: 0, y, kind: 'fountain' });
+      fx.spawn('toy', { x: 0, y, kind: 'geyser' });
+    }
+
+    function scene(cam) {
+      const [top, bottom, ground, dark] = BACK[place] || BACK.mars;
+      const gy = cam.oy;   // 땅(y=0) 화면 높이
+      const g = ctx.createLinearGradient(0, 0, 0, gy);
+      g.addColorStop(0, top); g.addColorStop(1, bottom);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, Math.max(0, gy));
+      if (place === 'sea' && what === 'propeller') {   // 물 위 하늘과 물결
+        const sy = gy - SURF * cam.Z;
+        if (sy > 0) {
+          const k = ctx.createLinearGradient(0, 0, 0, sy);
+          k.addColorStop(0, '#2b5f9e'); k.addColorStop(1, '#8cc4f0');
+          ctx.fillStyle = k; ctx.fillRect(0, 0, w, sy);
+          ctx.strokeStyle = '#d8f2ff'; ctx.lineWidth = Math.max(3, cam.Z * 0.05);
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 12) ctx.lineTo(x, sy + Math.sin(x * 0.03 + t * 3) * cam.Z * 0.06);
+          ctx.stroke();
+        }
+      }
+      if (place === 'sea') {   // 물빛 일렁임
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 4; i++) {
+          const x = ((i * 0.31 + t * 0.05) % 1) * w * 1.4 - w * 0.2;
+          ctx.fillStyle = 'rgba(120,200,255,0.05)';
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + w * 0.12, 0); ctx.lineTo(x - w * 0.1, gy); ctx.lineTo(x - w * 0.18, gy); ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      ctx.fillStyle = ground; ctx.fillRect(0, gy, w, h - gy);
+      ctx.fillStyle = dark;
+      if (place === 'kitchen') {
+        for (let x = 0; x < w; x += cam.Z * 0.8) for (let y = gy; y < h; y += cam.Z * 0.8) if ((Math.floor(x / (cam.Z * 0.8)) + Math.floor((y - gy) / (cam.Z * 0.8))) % 2) ctx.fillRect(x, y, cam.Z * 0.8, cam.Z * 0.8);
+      } else {
+        for (let i = 0; i < 40; i++) ctx.fillRect((Math.sin(i * 12.9) * 0.5 + 0.5) * w, gy + (Math.sin(i * 7.7) * 0.5 + 0.5) * (h - gy), 4 + (i % 3) * 3, 3 + (i % 2) * 2);
+      }
+    }
+
+    function bot(cam, rot, jx) {
+      const x = cam.ox + jx * cam.Z, foot = cam.oy - bz * cam.Z + sink * tall * 0.5;
+      // 그림자
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      const k = Math.max(0.3, 1 - bz * 0.12);
+      ctx.beginPath(); ctx.ellipse(cam.ox, cam.oy, scale * 0.45 * k, scale * 0.15 * k, 0, 0, TAU); ctx.fill();
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, w, cam.oy + (sink > 0 ? 0 : h)); ctx.clip();   // 모래에 묻힌 아래쪽은 안 보이게
+      ctx.translate(x, foot - tall / 2); ctx.rotate(rot); ctx.translate(0, tall / 2);
+      drawRobot(ctx, robot, 0, 0, scale, images, {});
+      if (pile > 0) {   // 머리 위 모래 더미
+        ctx.fillStyle = `rgb(${powder})`;
+        ctx.beginPath(); ctx.ellipse(0, -tall * 0.98, scale * 0.42 * pile, scale * 0.2 * pile, 0, Math.PI, 0); ctx.fill();
+      }
+      ctx.restore();
+      if (sink > 0) {   // 파묻힌 자리 둘레 모래 둔덕
+        ctx.fillStyle = `rgb(${powder})`;
+        ctx.beginPath(); ctx.ellipse(cam.ox, cam.oy, scale * 0.62, scale * 0.14, 0, 0, TAU); ctx.fill();
+      }
+    }
+
+    nextFrame(frame);
+  });
+}

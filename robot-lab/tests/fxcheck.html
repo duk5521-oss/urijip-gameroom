@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>로봇랩 연출 확인</title>
+<base href="../">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* 눈으로 연출을 하나씩 보는 화면. 지역 지도 위에서 버튼을 누르면 그 연출을 재생한다 */
+  #panel { position: fixed; z-index: 60; left: 8px; top: 72px; bottom: 8px; width: 230px; overflow: auto; padding: 8px;
+    background: #0b1020e0; border: 1px solid #36e6ff55; border-radius: 12px; font: 14px system-ui, sans-serif; touch-action: auto; user-select: text; }
+  #panel h3 { margin: 10px 0 4px; font-size: 14px; color: #8ff3ff; }
+  #panel button { display: block; width: 100%; margin: 3px 0; padding: 6px 8px; text-align: left; border-radius: 8px; background: #17335f; color: #fff; font: 14px system-ui, sans-serif; }
+  #panel button.on { background: #2b7a3a; }
+  #out { white-space: pre-wrap; font: 12px ui-monospace, monospace; color: #cfe; }
+  #funny { position: fixed; inset: 0; z-index: 70; background: #000; }
+  #funny canvas { width: 100%; height: 100%; display: block; }
+  body.shot #panel { display: none; }
+</style>
+</head>
+<body>
+<main id="world"><canvas></canvas></main>
+<div id="funny" hidden><canvas></canvas></div>
+<div id="panel"><button id="all">⏱ 모두 재기</button><div id="out"></div></div>
+<script type="module">
+// <base href="../">: 조종 버튼 그림 경로가 게임 화면과 같게 맞는다
+import { REGIONS } from './regions.js';
+import { createPlay } from './play.js';
+import { startWorld } from './world.js';
+import { loadPartImages } from './robotview.js';
+import { playFunny } from './fx.js';
+import { unlock } from './sound.js';
+
+const q = new URLSearchParams(location.search);
+const SHOT = q.get('shot'), AT = parseFloat(q.get('at') || '0.3');
+if (SHOT) document.body.classList.add('shot');
+for (const ev of ['pointerdown', 'click']) window.addEventListener(ev, unlock, { capture: true });
+const images = await loadPartImages();
+const robotOf = str => { const [body, move, left, right] = str.split(','); return { body, move: move || null, left: left || null, right: right || null }; };
+const R = (dx = 1, dy = 0) => [dx, dy];
+
+// 장면 목록: region, robot(몸통,이동,왼팔,오른팔), at(로봇 칸 가운데), face, prep(s), ev(s) → 이벤트
+const hop = (s, kind, dist, dur, peak) => { s.air = { kind, t: 0, dur, from: [s.x, s.y], to: [s.x + s.facing[0] * dist, s.y + s.facing[1] * dist], peak, bad: false }; };
+const bounce = (s, dur, peak) => { s.air = { kind: 'bounce', t: 0, dur, from: [s.x, s.y], to: [s.x, s.y], peak }; };
+const S = [
+  { id: 'takeoff', label: '이륙', region: 'town', robot: 'core,propeller,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'takeoff' }] },
+  { id: 'land', label: '착지', region: 'mars', robot: 'core,wheel,claw,lamp', at: [8.5, 9.5], ev: () => [{ type: 'land' }] },
+  { id: 'jump', label: '점프', region: 'mars', robot: 'core,legs,claw,lamp', at: [8.5, 9.5], prep: s => hop(s, 'jump', 2, 0.6, 1), ev: () => [{ type: 'jump' }] },
+  { id: 'rocket', label: '로켓', region: 'mars', robot: 'core,rocket,claw,lamp', at: [6.5, 9.5], prep: s => hop(s, 'rocket', 3, 1, 1.6), ev: () => [{ type: 'rocket' }] },
+  { id: 'dive', label: '잠수 돌진', region: 'sea', robot: 'core,screw,claw,lamp', at: [6.5, 4.5], prep: s => { s.lampOn = true; }, ev: () => [{ type: 'dive' }] },
+  { id: 'dash', label: '대시', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'dash' }] },
+  { id: 'blocked', label: '막힘', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'blocked', tile: 'w' }] },
+  { id: 'box', label: '상자 열기', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'box', boxId: 'x', part: 'laser' }] },
+  { id: 'firework', label: '로켓포 불꽃놀이', region: 'mars', robot: 'core,wheel,rocketgun,lamp', at: [6.5, 9.5], ev: s => [{ type: 'tool', part: 'rocketgun', to: [s.x + 4, s.y] }, { type: 'firework', x: s.x + 4, y: s.y }] },
+  { id: 'laser', label: '레이저(심해, 어둠)', region: 'sea', robot: 'core,screw,laser,lamp', at: [11.5, 4.5], prep: s => { s.lampOn = true; s.tiles[4] = s.tiles[4].slice(0, 13) + '.' + s.tiles[4].slice(14); },
+    ev: s => [{ type: 'tool', part: 'laser', to: [s.x + 3.5, s.y] }, { type: 'open', tile: 'i', x: 13, y: 4, by: 'laser' }] },
+  { id: 'laser.mars', label: '레이저(화성 얼음)', region: 'mars', robot: 'core,wheel,laser,lamp', at: [31.5, 5.5], ev: s => [{ type: 'tool', part: 'laser', to: [s.x + 3, s.y] }, { type: 'open', tile: 'i', x: 34, y: 5, by: 'laser' }] },
+  { id: 'water', label: '물대포 + 꽃', region: 'town', robot: 'core,wheel,water,lamp', at: [4.5, 2.5], prep: s => { s.toyState.flowers2 = 'bloom'; },
+    ev: s => [{ type: 'tool', part: 'water', to: [7.5, 2.5] }, { type: 'toy', id: 'flowers2', kind: 'flowerbed', by: 'water', state: 'bloom' }] },
+  { id: 'drill', label: '드릴로 바위벽', region: 'mars', robot: 'core,wheel,drill,lamp', at: [2.5, 10.5], face: R(0, 1), ev: s => [{ type: 'tool', part: 'drill', to: [2.5, 12.5] }, { type: 'open', tile: 'b', x: 2, y: 12, by: 'drill' }] },
+  { id: 'vine', label: '물대포로 덩굴', region: 'town', robot: 'core,wheel,water,lamp', at: [13.5, 7.5], face: R(0, -1), ev: () => [{ type: 'tool', part: 'water', to: [13.5, 4.6] }, { type: 'open', tile: 'v', x: 13, y: 5, by: 'water' }] },
+  { id: 'lamp', label: '조명 켜기', region: 'sea', robot: 'core,screw,lamp,claw', at: [6.5, 4.5], prep: s => { s.lampOn = true; }, ev: () => [{ type: 'lamp', on: true }] },
+  { id: 'grab', label: '집기', region: 'sea', robot: 'core,screw,claw,lamp', at: [15.5, 4.5], prep: s => { s.lampOn = true; }, ev: () => [{ type: 'grab', id: 'clam' }], pre: [['clam', [17.5, 4.5]]] },
+  { id: 'deliver', label: '배달(목표)', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'deliver', id: 'parcel1' }, { type: 'goal', done: 1, total: 3 }] },
+  { id: 'found', label: '빛나는 생물 찾기', region: 'sea', robot: 'core,screw,claw,lamp', at: [9.5, 24.5], prep: s => { s.lampOn = true; s.found.add('glow1'); }, ev: () => [{ type: 'found', id: 'glow1' }] },
+  { id: 'dig', label: '붉은 돌 캐기', region: 'mars', robot: 'core,wheel,drill,lamp', at: [8.5, 9.5], ev: s => [{ type: 'dig', id: s.items[0].id }] },
+  { id: 'complete', label: '미션 완료', region: 'town', robot: 'core,wheel,claw,lamp', at: [30.5, 5.5], ev: () => [{ type: 'complete' }] },
+];
+// 놀거리 16가지와 즐길거리 5가지: 그 종류가 있는 지역의 첫 번째 것 옆에서
+const BOUNCY = { geyser: [1.0, 1.8], trampoline: [0.8, 1.5] };
+for (const r of Object.values(REGIONS)) {
+  const seen = new Set();
+  for (const o of r.toys || []) {
+    if (seen.has(o.kind)) continue;
+    seen.add(o.kind);
+    S.push({ id: `toy.${o.kind}`, label: `놀거리 ${o.kind}`, region: r.id, robot: r.medium === 'water' ? 'core,screw,claw,lamp' : 'core,wheel,claw,lamp',
+      at: [o.x - 0.7, o.y + 0.5], prep: s => { s.lampOn = true; if (BOUNCY[o.kind]) bounce(s, ...BOUNCY[o.kind]); }, ev: () => [{ type: 'toy', id: o.id, kind: o.kind, by: 'touch' }] });
+  }
+}
+const FUNMOVE = { ramp: 'wheel', wind: 'propeller', stones: 'legs', current: 'screw', peak: 'rocket' };
+for (const k of Object.keys(FUNMOVE)) {
+  const r = Object.values(REGIONS).find(r => (r.fun || []).some(f => f.kind === k)), f = r.fun.find(f => f.kind === k);
+  S.push({ id: `fun.${k}`, label: `즐길거리 ${k}`, region: r.id, robot: `core,${FUNMOVE[k]},claw,lamp`, at: [f.x + 0.5, f.y + 0.5],
+    prep: s => { s.lampOn = true; if (k === 'ramp') bounce(s, 0.7, 1.1); }, ev: () => [{ type: 'fun', kind: k }] });
+}
+const FUNNY = ['sea.wheel', 'sea.propeller', 'mars.screw', 'kitchen.screw'];
+
+// ── 지도 열기 ──
+const worldEl = document.getElementById('world');
+let W = null, pending = null;
+function open(sc, manual) {
+  if (W) W.stop();
+  const state = createPlay(REGIONS[sc.region], robotOf(sc.robot), { boxes: [] });
+  state.x = sc.at[0]; state.y = sc.at[1];
+  state.facing = sc.face || [1, 0];
+  if (sc.prep) sc.prep(state);
+  pending = null;
+  W = startWorld(worldEl.querySelector('canvas'), state, images, { nextFrame: manual ? cb => { pending = cb; } : undefined });
+  W.state = state;
+  return W;
+}
+let TS = 1000;   // 손으로 넘기는 프레임 시각(ms)
+const stepFrames = secs => { for (let t = 0; t < secs - 1e-9; t += 1 / 60) { const cb = pending; pending = null; if (cb) cb(TS += 1000 / 60); } };
+function play(sc, manual) {
+  const w = open(sc, manual);
+  if (manual) stepFrames(0.07);   // 카메라 맞추기
+  w.fire(sc.ev(w.state), new Map(sc.pre || []));   // pre: 집기 직전 물건 자리
+  return w;
+}
+async function funny(kind, manual) {
+  const box = document.getElementById('funny');
+  box.hidden = false;
+  const robot = robotOf(`core,${kind.split('.')[1]},claw,lamp`);
+  const opts = manual ? { nextFrame: cb => { pending = cb; } } : {};
+  const p = playFunny(box.querySelector('canvas'), kind, robot, images, opts);
+  if (manual) return p;
+  await p;
+  box.hidden = true;
+}
+
+// ── 사진 찍기: ?shot=장면&at=초 → 그 순간에서 멈춘다(헤드리스 화면 확인용) ──
+if (SHOT) {
+  if (SHOT.startsWith('funny.')) funny(SHOT.slice(6), true);
+  else play(S.find(s => s.id === SHOT), true);
+  stepFrames(AT);
+  document.title = 'SHOT READY';
+} else {
+  // ── 버튼 ──
+  const panel = document.getElementById('panel'), out = document.getElementById('out');
+  const groups = {};
+  const btn = (group, label, fn) => {
+    if (!groups[group]) { const h = document.createElement('h3'); h.textContent = group; panel.insertBefore(h, out); groups[group] = h; }
+    const b = document.createElement('button'); b.textContent = label; b.onclick = fn;
+    panel.insertBefore(b, out);
+  };
+  for (const sc of S) btn(sc.id.startsWith('toy.') ? '놀거리' : sc.id.startsWith('fun.') ? '즐길거리' : '연출', sc.label, () => play(sc));
+  for (const k of FUNNY) btn('웃긴 장면(5초)', k, () => funny(k));
+  open(S[0]);
+
+  // 모두 재기: 프레임을 1/60초씩 손으로 넘기며 연출이 다 사라질 때까지 걸린 시간(연출 시간)과
+  // 한 프레임 그리는 데 든 실제 시간(performance.now)을 잰다. 화면이 가려져 requestAnimationFrame이 멈춰도 잴 수 있다.
+  const tick = (work) => { const cb = pending; pending = null; const a = performance.now(); if (cb) cb(TS += 1000 / 60); work.push(performance.now() - a); };
+  const idle = () => new Promise(r => setTimeout(r, 0));
+  const stats = a => ({ avg: +(a.reduce((x, y) => x + y, 0) / Math.max(1, a.length)).toFixed(2), max: +Math.max(0, ...a).toFixed(1), n: a.length });
+  document.getElementById('all').onclick = async () => {
+    const rows = [], work = [];
+    for (const sc of S) {
+      play(sc, true);
+      let t = 0, fly = 0;
+      for (; t < 4; t += 1 / 60) {
+        tick(work);
+        if (W.state.air) { fly += 1 / 60; continue; }   // 점프·로켓은 나는 동안을 빼고 착지 연출만 센다
+        const p = W.fx.pose();
+        if (W.fx.count() === 0 && !p.rot && !p.dx && !p.dy && p.sy === 1) break;
+      }
+      rows.push({ id: sc.id, ms: Math.round((t - fly) * 1000), fly: Math.round(fly * 1000) });
+      out.textContent = rows.map(r => `${r.ms > 1500 ? '✘' : '✔'} ${r.id} ${r.ms}ms`).join('\n');
+      await idle();
+    }
+    for (const k of FUNNY) {
+      let done = false, t = 0;
+      funny(k, true).then(() => { done = true; });
+      for (; !done && t < 8; t += 1 / 60) { tick(work); await null; }
+      document.getElementById('funny').hidden = true;
+      rows.push({ id: `funny.${k}`, ms: Math.round(t * 1000) });
+      await idle();
+    }
+    // 가장 무거운 때: 알갱이 상한(400)을 채운 채로 30프레임
+    play(S.find(s => s.id === 'complete'), true);
+    for (let i = 0; i < 3; i++) W.fire([{ type: 'complete' }, { type: 'box' }]);
+    const heavy = [], full = W.fx.count();
+    for (let i = 0; i < 30; i++) tick(heavy);
+    const slow = rows.filter(r => (r.id.startsWith('funny.') ? r.ms > 6000 : r.ms > 1500));
+    window.__fxcheck = { size: [innerWidth, innerHeight], frame: stats(work), heavy: { ...stats(heavy), particles: full }, slow, rows };
+    out.textContent = `${innerWidth}×${innerHeight}\n프레임 그리기 평균 ${stats(work).avg}ms (최대 ${stats(work).max})\n알갱이 ${full}개일 때 평균 ${stats(heavy).avg}ms\n1.5초(웃긴 장면 6초) 넘는 것 ${slow.length}개\n` + rows.map(r => `${r.id} ${r.ms}ms`).join('\n');
+    out.insertAdjacentText('afterbegin', 'RESULT ' + JSON.stringify(window.__fxcheck) + '\n');
+  };
+  if (q.has('auto')) document.getElementById('all').click();   // ?auto: 열자마자 모두 재기(헤드리스 확인용)
+}
+</script>
+</body>
+</html>

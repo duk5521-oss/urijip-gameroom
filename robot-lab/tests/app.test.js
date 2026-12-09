@@ -318,3 +318,14 @@ test('탐험: 위쪽에 목표 글자(아이패드 24px 이상), 조명 버튼�
   eq(w.__rl.completes, ['sea']);
   ok(g.textContent.includes('조개 ✔'), `목표 글자 ${g.textContent}`);
 });
+
+test('탐험 연출: 이벤트를 받으면 fx가 알갱이를 내고 1.5초 뒤 다 사라진다, 배경 생명이 있다', async () => {
+  const w = await openWorld('town', 'core,wheel,laser,water');
+  const W = w.__rl.world, s = W.state;
+  ok(W.fx.critters().length >= 3, '배경 생명 없음');
+  W.fire([{ type: 'land' }, { type: 'tool', part: 'laser', to: [s.x + 3, s.y] }, { type: 'firework', x: s.x + 2, y: s.y - 1 }, { type: 'fun', kind: 'ramp' }]);
+  ok(W.fx.count() > 40, `알갱이 ${W.fx.count()}`);
+  await sleep(1700);
+  eq(W.fx.count(), 0, '1.5초 뒤에도 남음');
+  eq(W.fx.pose().rot, 0, '공중제비가 안 끝남');
+});
