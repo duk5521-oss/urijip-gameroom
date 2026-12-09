@@ -841,9 +841,11 @@ function placeCard(P, opts={}){
 }
 function effectCard(t,quick){
   return new Promise(async res=>{
-    const o=openOverlay(`<div class="card effect"><span class="ic">${t.ic}</span><div class="pname">${t.name}</div><div class="story">${storyHTML(t.say)}</div></div>`);
-    const spans=[...o.querySelectorAll('.story span')];
-    await narrate(t.say,spans);await sleep(quick?250:500);closeOverlay();res();
+    // 이번 판에 이미 밟아 본 칸이라 건너뛰기 가능
+    const o=openOverlay(`<div class="card effect"><span class="ic">${t.ic}</span><div class="pname">${t.name}</div><div class="story">${storyHTML(t.say)}</div><div class="btns"><button class="big" id="skipBtn">건너뛰기 ⏭</button></div></div>`);
+    const spans=[...o.querySelectorAll('.story span')];let skipped=false;
+    o.querySelector('#skipBtn').onclick=()=>{skipped=true;stopTalk();};
+    const fin=await narrate(t.say,spans);if(fin&&!skipped)await sleep(quick?250:500);closeOverlay();res();
   });
 }
 function infoCard(t,auto){
