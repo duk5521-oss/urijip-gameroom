@@ -124,7 +124,7 @@ function showTitle() {
   const rec = getRecord(), saved = loadGame();
   const starterBtns = STARTERS.map(id => `<button data-starter="${id}" aria-pressed="${prefs.starter === id}"><img src="${PITCHERS[id].photo}" alt="">${PITCHERS[id].name}</button>`).join('');
   const innBtns = [3, 5, 7, 9].map(n => `<button data-innings="${n}" aria-pressed="${prefs.innings === n}">${n}회</button>`).join('');
-  els.title.innerHTML = `<div class="tbox">
+  els.title.innerHTML = `<a class="hub" href="../index.html">← 게임방</a><div class="tbox">
     <h1>라이온즈 야구장</h1>
     <p class="rec">우리 전적 ${rec.w}승 ${rec.l}패 · 삼성 홈런 ${rec.hr}개</p>
     <button id="resume" class="big alt"${saved ? '' : ' hidden'}>이어 하기${saved ? `<small>${saved.inning}회${saved.half ? '말' : '초'} 원정 ${saved.score[0]} : 삼성 ${saved.score[1]}</small>` : ''}</button>
@@ -180,7 +180,7 @@ async function endGame() {
     <div class="board-copy">${copy.innerHTML}</div>
     <p>이번 경기 삼성 홈런 ${s.hr[1]}개 · 안타 ${s.hits[1]}개</p>
     <p class="rec">우리 전적 ${getRecord().w}승 ${getRecord().l}패</p>
-    <button id="again" class="big">다시 하기</button>
+    <div class="endbtns"><button id="again" class="big">다시 하기</button><a class="big alt hub-big" href="../index.html">게임방으로</a></div>
   </div>`;
   els.end.hidden = false;
   if (win) {

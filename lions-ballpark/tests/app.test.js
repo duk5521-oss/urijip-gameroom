@@ -82,6 +82,7 @@ test('자동으로 한 판 끝까지 → 종료 화면, 에러 0, 저장 지움,
   eq(saved(), null);
   const r1 = record(); eq(r1.w + r1.l, r0.w + r0.l + 1);
   ok(w.document.querySelector('#end').textContent.includes('홈런'));
+  const hub = w.document.querySelector('#end a[href="../index.html"]'); ok(hub && visible(w, '#end a[href="../index.html"]'), '종료 화면에 게임방 버튼');
 });
 // 리뷰 #2: 시작 중 오류가 나도 게임이 멈추지 않음
 test('없는 투수로 시작해 오류 → 바쁨 풀리고 시작 화면', async () => {
@@ -115,4 +116,9 @@ test('처음으로 → 시작 화면, 이어 하기 보임', async () => {
   w.document.querySelector('#home').click(); await w.__lb.idle();
   ok(visible(w, '#title')); ok(visible(w, '#resume'));
   frame.remove(); frame = null; localStorage.removeItem('lions.game');
+});
+test('시작 화면에 게임방으로 돌아가는 버튼', async () => {
+  const w = await open();
+  const a = w.document.querySelector('#title a[href="../index.html"]');
+  ok(a && visible(w, '#title a[href="../index.html"]') && a.textContent.includes('게임방'), '게임방 버튼');
 });

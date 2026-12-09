@@ -149,6 +149,13 @@ button:focus-visible{outline:4px solid var(--s);outline-offset:3px}
 .big.alt{background:#E3A11A;color:#1B1200;box-shadow:0 6px 0 #8A5E00}
 .big small{display:block;font-size:.5em;opacity:.85}
 .tbox a{color:#9CC3FF;font-size:.9em}
+/* 게임방으로 돌아가기 */
+.hub{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));z-index:2;
+  padding:.45em 1em;border-radius:999px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);
+  color:#fff;text-decoration:none;font-size:clamp(15px,2.2vmin,22px)}
+.hub:active{transform:scale(.96)}
+.endbtns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center}
+.tbox a.hub-big{color:#1B1200;text-decoration:none;font-size:clamp(24px,4.4vmin,48px);display:inline-flex;align-items:center;box-sizing:border-box}
 #end .result{font-size:clamp(30px,6vmin,72px);margin:0;color:#fff}
 #end .board-copy{width:100%;font-size:clamp(14px,2.4vmin,26px);display:flex;gap:1em;background:var(--ledbg);border:3px solid #24395E;border-radius:14px;padding:.5em .8em}
 #end .board-copy .cnt{display:none}
