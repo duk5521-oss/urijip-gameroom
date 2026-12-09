@@ -274,3 +274,47 @@ test('탐험: enterWorld를 빠르게 두 번 부르면 마지막 것만 열림'
   eq(d.querySelectorAll('#world .ctl').length, 1, '조종 버튼이 두 벌');
   eq(d.querySelectorAll('#world .back').length, 1, '랩으로 버튼이 두 개');
 });
+
+test('탐험: 상자에 닿으면 바로 기기에 저장되고 노바가 말함, 다시 안 열림', async () => {
+  const w = await openWorld('sea', 'core,screw,lamp,claw');
+  const s = w.__rl.world.state;
+  const bubble = w.document.querySelector('#world #nova .bubble'), said = [];
+  s.x = 35.5; s.y = 24.6;                    // 깊은 해구 바닥 상자(35,25) 바로 위
+  for (let i = 0; i < 40; i++) { await sleep(5); if (bubble.textContent && !said.includes(bubble.textContent)) said.push(bubble.textContent); }
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  ok(saved.boxes.includes('sea-tough'), `저장 안 됨 ${JSON.stringify(saved.boxes)}`);
+  ok(saved.owned.includes('tough'), '튼튼한 몸통이 안 생김');
+  ok(w.__rl.getProgress().boxes.includes('sea-tough'));
+  ok(!s.boxesLeft.some(b => b.id === 'sea-tough'), '상자가 남음');
+  const { LINES } = await import('../nova.js');
+  eq(said.slice(0, 2), [LINES['box.found'], LINES['newpart.tough']]);
+  await sleep(200);
+  eq(JSON.parse(localStorage.getItem(KEY)).boxes.filter(id => id === 'sea-tough').length, 1);
+});
+
+test('탐험: 위쪽에 목표 글자(아이패드 24px 이상), 조명 버튼으로 켜짐, 다 이루면 complete 기록', async () => {
+  const w = await openWorld('sea', 'core,screw,lamp,claw');
+  const d = w.document, g = d.querySelector('#world .goal');
+  ok(g && !g.hidden, '목표 글자가 없음');
+  ok(g.textContent.includes('빛나는 생물 0/3') && g.textContent.includes('조개'), `목표 글자 ${g.textContent}`);
+  ok(parseFloat(w.getComputedStyle(g).fontSize) >= 24, '글자가 작음');
+  ok(g.getBoundingClientRect().top < 100, '위쪽이 아님');
+  const lamp = d.querySelector('#world .tool[data-side="left"]');
+  touch(w, lamp, 'pointerdown', 3, center(lamp));
+  touch(w, lamp, 'pointerup', 3, center(lamp));
+  const s = w.__rl.world.state;
+  eq(s.lampOn, true);
+  ok(lamp.classList.contains('lit'), '조명 버튼이 안 켜짐');
+  // 생물 셋을 찾은 것으로 하고 조개를 들고 기지로
+  for (const id of ['glow1', 'glow2', 'glow3']) s.found.add(id);
+  s.x = 3.5; s.y = 4.5;
+  s.carrying.push(s.items.find(i => i.id === 'clam'));
+  await sleep(100);
+  ok(g.textContent.includes('빛나는 생물 3/3'), `목표 글자 ${g.textContent}`);
+  const claw = d.querySelector('#world .tool[data-side="right"]');
+  touch(w, claw, 'pointerdown', 4, center(claw));
+  touch(w, claw, 'pointerup', 4, center(claw));
+  await sleep(100);
+  eq(w.__rl.completes, ['sea']);
+  ok(g.textContent.includes('조개 ✔'), `목표 글자 ${g.textContent}`);
+});

@@ -1,6 +1,7 @@
 // 탐험 움직임(play.js) 검사: 작은 가짜 지역에서 속도, 막힘, 날기, 점프, 로켓을 본다.
 import { test, eq, ok, near } from './harness.js';
-import { createPlay, step } from '../play.js';
+import { createPlay, step, useTool, goalProgress } from '../play.js';
+import { REGIONS } from '../regions.js';
 
 const bot = (move, body = 'core') => ({ body, move, left: null, right: null });
 // 같은 줄을 세 번 쌓은 지도. 로봇은 가운데 줄(y=1)의 sx 칸에서 시작한다.
@@ -205,4 +206,340 @@ test('막힘 알림은 정말 막혔을 때만: 벽 따라 미끄러질 때·지
   const up = run(p, { dx: 1, dy: 0, special: true }, 20);
   eq(up.filter(x => x.type === 'blocked'), [], '떠오르는 중에 구덩이 대사');
   ok(p.x > 3.5, `못 건넘 x=${p.x}`);
+});
+
+// ── 도구, 목표, 상자, 놀거리 ──
+// 팔 도구를 단 로봇과 작은 가짜 지역
+const arms = (move, left, right, body = 'core') => ({ body, move, left, right });
+const area = (rows, more = {}) => ({ id: 't', medium: 'land', map: rows, start: [0, 1], items: [], boxes: [], ...more });
+const row3 = (row, more) => area([row, row, row], more);
+// 로봇을 (x, y) 칸 좌표에 세우고 바라보는 쪽을 정한다
+const put = (s, x, y, facing = [1, 0]) => { s.x = x; s.y = y; s.facing = facing; };
+const item = (s, id) => s.items.find(i => i.id === id);
+const pick = (evs, type) => evs.filter(e => e.type === type);
+// (tx, ty) 칸 가운데까지 몰고 간다(못 가면 실패)
+function drive(s, tx, ty, label = '') {
+  const gx = tx + 0.5, gy = ty + 0.5, all = [];
+  for (let i = 0; i < 4000; i++) {
+    const dx = gx - s.x, dy = gy - s.y, d = Math.hypot(dx, dy);
+    if (d < 0.08 && !s.air) return all;
+    const k = d < 0.3 ? 0.3 : 1;   // 거의 다 오면 천천히
+    all.push(...step(s, { dx: dx / d * k, dy: dy / d * k, special: false }, 0.03));
+  }
+  throw new Error(`${label} (${tx},${ty})까지 못 감: x=${s.x.toFixed(2)} y=${s.y.toFixed(2)}`);
+}
+
+test('집게로 조개를 집어 home에 놓으면 진행', () => {
+  const r = row3('..........', {
+    medium: 'water', zones: { home: { x: 0, y: 0, w: 2, h: 3 } },
+    items: [{ id: 'g1', type: 'creature', x: 9, y: 0 }, { id: 'clam', type: 'clam', x: 5, y: 1, to: 'home' }],
+    goal: { type: 'sea', creatures: 1, carry: { item: 'clam', to: 'home' } },
+  });
+  const s = createPlay(r, arms('screw', null, 'claw'), { boxes: [] });
+  eq(goalProgress(s), { done: 0, total: 2, complete: false });
+  put(s, 3.5, 1.5);
+  eq(pick(useTool(s, 'right'), 'grab'), [], '너무 멀리서 집음');
+  put(s, 4.6, 1.5);
+  const g = useTool(s, 'right');
+  eq(pick(g, 'grab'), [{ type: 'grab', id: 'clam' }]);
+  eq(s.carrying.map(i => i.id), ['clam']);
+  drive(s, 1, 1);
+  const d = useTool(s, 'right');
+  eq(s.carrying, []);
+  ok(pick(d, 'drop').length === 1, '놓기 이벤트 없음');
+  eq(pick(d, 'deliver'), [{ type: 'deliver', id: 'clam' }]);
+  eq(pick(d, 'goal'), [{ type: 'goal', done: 1, total: 2 }]);
+  eq(goalProgress(s), { done: 1, total: 2, complete: false });
+  // 다 놓은 물건은 다시 집히지 않는다
+  eq(pick(useTool(s, 'right'), 'grab'), []);
+});
+
+test('조명 켜면 반경 3 안 생물 found, 쌍 조명은 4.5, 꺼져도 1.2 안은 보임', () => {
+  const mk = () => row3('..............', {
+    medium: 'water', dark: true,
+    items: [{ id: 'c1', type: 'creature', x: 3, y: 1 }, { id: 'c2', type: 'creature', x: 5, y: 1 },
+      { id: 'c4', type: 'creature', x: 6, y: 1 }, { id: 'c6', type: 'creature', x: 9, y: 1 }],
+  });
+  const s = createPlay(mk(), arms('screw', 'lamp', 'claw'));
+  put(s, 2.5, 1.5);
+  const e0 = step(s, { dx: 0, dy: 0 }, 0.05);
+  eq([...s.found], ['c1'], '꺼진 채 1칸 거리');
+  eq(pick(e0, 'found'), [{ type: 'found', id: 'c1' }]);
+  const on = useTool(s, 'left');
+  eq(pick(on, 'lamp'), [{ type: 'lamp', on: true }]);
+  eq(s.lampOn, true);
+  eq([...s.found].sort(), ['c1', 'c2']);
+  useTool(s, 'left');
+  eq(s.lampOn, false, '다시 누르면 꺼짐');
+  const p = createPlay(mk(), arms('screw', 'lamp', 'lamp'));
+  put(p, 2.5, 1.5);
+  useTool(p, 'right');
+  eq([...p.found].sort(), ['c1', 'c2', 'c4']);
+});
+
+test('heavy는 집게 하나로 못 듦, 둘이면 듦', () => {
+  const mk = () => row3('........', { items: [{ id: 'big', type: 'sample', heavy: true, x: 3, y: 1 }] });
+  const one = createPlay(mk(), arms('wheel', null, 'claw'));
+  put(one, 2.6, 1.5);
+  const e = useTool(one, 'right');
+  eq(one.carrying, []);
+  eq(pick(e, 'tooHeavy'), [{ type: 'tooHeavy', id: 'big' }]);
+  const two = createPlay(mk(), arms('wheel', 'claw', 'claw'));
+  put(two, 2.6, 1.5);
+  useTool(two, 'left');
+  eq(two.carrying.map(i => i.id), ['big']);
+});
+
+test('택배 걸이는 둘까지 들고, 맞는 집에서 그 택배만 내린다', () => {
+  const r = row3('..........', {
+    zones: { house1: { x: 8, y: 0, w: 2, h: 3 } },
+    items: [{ id: 'p1', type: 'parcel', x: 1, y: 1, to: 'house1' }, { id: 'p2', type: 'parcel', x: 2, y: 1, to: 'house2' },
+      { id: 'p3', type: 'parcel', x: 2, y: 0, to: 'house3' }],
+    goal: { type: 'deliver', count: 3 },
+  });
+  const s = createPlay(r, arms('wheel', null, 'hook'));
+  put(s, 1.9, 1.5);
+  useTool(s, 'right'); useTool(s, 'right');
+  eq(s.carrying.map(i => i.id), ['p1', 'p2'], '가까운 것부터 둘');
+  drive(s, 8, 1);
+  const d = useTool(s, 'right');
+  eq(pick(d, 'deliver').map(e => e.id), ['p1']);
+  eq(s.carrying.length, 1);
+  eq(goalProgress(s), { done: 1, total: 3, complete: false });
+  // 맞는 집이 아니면 다 내려놓는다
+  put(s, 5.5, 1.5);
+  useTool(s, 'right');
+  eq(s.carrying, []);
+  eq(goalProgress(s).done, 1);
+});
+
+test('무한궤도로 crate 밀기, 바퀴로는 안 밀림, 뒤가 막히면 안 밀림', () => {
+  const mk = row => row3(row, { items: [{ id: 'cr', type: 'crate', x: 3, y: 1 }] });
+  const t = createPlay(mk('..........'), arms('tread', null, null));
+  const evs = run(t, R, 25);
+  ok(item(t, 'cr').x > 3.9, `안 밀림 crate x=${item(t, 'cr').x}`);
+  ok(pick(evs, 'push').length >= 2, '밀기 이벤트 없음');
+  eq(t.tiles, mk('..........').map, '지도가 바뀜');
+  const w = createPlay(mk('..........'), arms('wheel', null, null));
+  const we = run(w, R, 15);
+  eq(item(w, 'cr').x, 3);
+  near(w.x, 3 - 0.35, 0.02);
+  ok(we.some(e => e.type === 'blocked' && e.tile === 'crate'), '막힘 이벤트 없음');
+  const tough = createPlay(mk('..........'), arms('wheel', null, null, 'tough'));
+  run(tough, R, 15);
+  ok(item(tough, 'cr').x > 3, '튼튼한 몸통이 못 밈');
+  const wall = createPlay(mk('....#.....'), arms('tread', null, null));
+  run(wall, R, 25);
+  eq(item(wall, 'cr').x, 3, '벽 쪽으로 밀림');
+});
+
+test('레이저로 얼음 열림, 두꺼운 얼음은 쌍 레이저만', () => {
+  const one = createPlay(row3('..i.....'), arms('wheel', null, 'laser'));
+  put(one, 1.5, 1.5);
+  const e = useTool(one, 'right');
+  eq(one.tiles[1], '........');
+  eq(pick(e, 'open'), [{ type: 'open', tile: 'i', x: 2, y: 1, by: 'laser' }]);
+  const thick = createPlay(row3('..I.....'), arms('wheel', null, 'laser'));
+  put(thick, 1.5, 1.5);
+  useTool(thick, 'right');
+  eq(thick.tiles[1], '..I.....', '레이저 하나로 두꺼운 얼음');
+  const pair = createPlay(row3('..I.....'), arms('wheel', 'laser', 'laser'));
+  put(pair, 1.5, 1.5);
+  useTool(pair, 'left');
+  eq(pair.tiles[1], '........');
+  // 사거리: 하나는 1.5칸, 쌍은 3칸
+  const far = createPlay(row3('....i...'), arms('wheel', null, 'laser'));
+  put(far, 1.5, 1.5);
+  useTool(far, 'right');
+  eq(far.tiles[1], '....i...', '1.5칸 밖을 엶');
+  const farPair = createPlay(row3('....i...'), arms('wheel', 'laser', 'laser'));
+  put(farPair, 1.5, 1.5);
+  useTool(farPair, 'right');
+  eq(farPair.tiles[1], '........');
+  eq(one.region.map[1], '..i.....', '지역 원본 지도가 바뀜');
+});
+
+test('드릴로 바위벽·buried → sample, 물대포는 덩굴·기름때, 로켓포는 바위벽+불꽃', () => {
+  const d = createPlay(row3('..b.....', { items: [{ id: 'bu', type: 'buried', x: 1, y: 2 }] }), arms('tread', null, 'drill'));
+  put(d, 1.5, 1.5);
+  useTool(d, 'right');
+  eq(d.tiles[1], '........');
+  eq(item(d, 'bu').type, 'buried', '뒤쪽 아닌 곳을 팜');
+  put(d, 1.5, 1.5, [0, 1]);
+  const de = useTool(d, 'right');
+  eq(item(d, 'bu').type, 'sample');
+  eq(pick(de, 'dig'), [{ type: 'dig', id: 'bu' }]);
+  const w = createPlay(row3('..vx....'), arms('wheel', null, 'water'));
+  put(w, 1.5, 1.5);
+  useTool(w, 'right');
+  eq(w.tiles[1], '........');
+  const g = createPlay(row3('..b.....'), arms('wheel', null, 'rocketgun'));
+  put(g, 1.5, 1.5);
+  const ge = useTool(g, 'right');
+  eq(g.tiles[1], '........');
+  eq(pick(ge, 'firework').length, 1);
+});
+
+// 주방 같은 작은 지역: 팬(2,1), 반죽 그릇(5,0), 접시(8,1), 손님 식탁 영역(10~11, 0~2)
+const cookArea = () => row3('............', {
+  zones: { table: { x: 10, y: 0, w: 2, h: 3 } },
+  items: [{ id: 'pan', type: 'pan', x: 2, y: 1 }, { id: 'batter', type: 'batter', x: 5, y: 0 },
+    { id: 'plate', type: 'plate', x: 8, y: 1, to: 'table' }],
+  goal: { type: 'cook', count: 3 },
+});
+const panState = s => item(s, 'pan').pan;
+function wait(s, sec) { return run(s, { dx: 0, dy: 0 }, Math.round(sec / 0.05), 0.05); }
+
+test('요리 한 장: 붓기→3초→뒤집개→2초→접시→테이블 = 1/3', () => {
+  const s = createPlay(cookArea(), arms('wheel', 'flipper', 'ladle'));
+  eq(panState(s), 'empty');
+  put(s, 2.5, 2.2);                       // 팬 앞
+  useTool(s, 'left');
+  eq(panState(s), 'empty', '반죽 전에 뒤집개가 뭘 함');
+  const p = useTool(s, 'right');
+  eq(panState(s), 'raw');
+  eq(pick(p, 'pan'), [{ type: 'pan', id: 'pan', state: 'raw' }]);
+  ok(!pick(wait(s, 2.5), 'pan').length, '3초 전에 노릇');
+  eq(pick(wait(s, 0.6), 'pan'), [{ type: 'pan', id: 'pan', state: 'golden' }]);
+  useTool(s, 'left');
+  eq(panState(s), 'flipped');
+  wait(s, 1.7);
+  eq(panState(s), 'flipped', '2초 전에 다 됨');
+  wait(s, 0.4);
+  eq(panState(s), 'done');
+  // 이 로봇은 집게가 없다 → 집게 로봇으로 바꿔 끝낸다
+  const c = createPlay(cookArea(), arms('wheel', 'flipper', 'claw'));
+  // 반죽 그릇을 들고 팬에서 집게로 붓기
+  put(c, 5.5, 1.4); useTool(c, 'right');
+  eq(c.carrying.map(i => i.id), ['batter']);
+  put(c, 2.5, 2.2);
+  useTool(c, 'right');
+  eq(panState(c), 'raw', '반죽 그릇을 든 집게로 못 부음');
+  useTool(c, 'right');                    // 그릇 내려놓기
+  eq(c.carrying, []);
+  wait(c, 3.1); useTool(c, 'left'); wait(c, 2.1);
+  eq(panState(c), 'done');
+  put(c, 8.3, 1.5); useTool(c, 'right');
+  eq(c.carrying.map(i => i.id), ['plate']);
+  put(c, 2.5, 2.2);
+  const pl = useTool(c, 'right');
+  eq(pick(pl, 'plated'), [{ type: 'plated', id: 'plate', pan: 'pan' }]);
+  eq(panState(c), 'empty');
+  eq(item(c, 'plate').full, true);
+  drive(c, 10, 1);
+  const d = useTool(c, 'right');
+  eq(pick(d, 'goal'), [{ type: 'goal', done: 1, total: 3 }]);
+  eq(c.cooked, 1);
+  eq(goalProgress(c), { done: 1, total: 3, complete: false });
+});
+
+test('빈 접시를 식탁에 놓으면 세지 않음', () => {
+  const c = createPlay(cookArea(), arms('wheel', null, 'claw'));
+  put(c, 8.3, 1.5); useTool(c, 'right');
+  drive(c, 10, 1);
+  eq(pick(useTool(c, 'right'), 'goal'), []);
+  eq(c.cooked, 0);
+});
+
+test('집게로 뒤집기: 첫 번은 flipfail, 두 번째 성공', () => {
+  const c = createPlay(cookArea(), arms('wheel', null, 'claw'));
+  put(c, 5.5, 1.4); useTool(c, 'right');   // 그릇 듦
+  put(c, 2.5, 2.2); useTool(c, 'right');   // 부음
+  wait(c, 3.1);
+  eq(panState(c), 'golden');
+  const f = useTool(c, 'right');
+  eq(pick(f, 'funny'), [{ type: 'funny', kind: 'flipfail' }]);
+  eq(panState(c), 'raw');
+  eq(c.carrying.map(i => i.id), ['batter'], '뒤집다 그릇을 놓침');
+  wait(c, 3.1);
+  const g = useTool(c, 'right');
+  eq(pick(g, 'funny'), []);
+  eq(panState(c), 'flipped');
+});
+
+test('숨은 상자는 조명 켤 때만 box 이벤트, 한 번만', () => {
+  const mk = () => row3('..........', { boxes: [{ id: 'hb', x: 5, y: 1, part: 'hook', hidden: true }, { id: 'vb', x: 9, y: 1, part: 'drill' }] });
+  const s = createPlay(mk(), arms('wheel', 'lamp', 'claw'), { boxes: [] });
+  put(s, 4.6, 1.5);
+  eq(pick(wait(s, 0.3), 'box'), [], '조명 없이 숨은 상자');
+  const on = useTool(s, 'left');
+  eq(pick(on, 'box'), [{ type: 'box', boxId: 'hb', part: 'hook', hidden: true }]);
+  eq(s.boxesLeft.map(b => b.id), ['vb']);
+  eq(pick(wait(s, 0.3), 'box'), [], '다시 남');
+  const v = drive(s, 9, 1);
+  eq(pick(v, 'box'), [{ type: 'box', boxId: 'vb', part: 'drill', hidden: false }]);
+  // 이미 연 상자는 처음부터 없다
+  const again = createPlay(mk(), arms('wheel', 'lamp', 'claw'), { boxes: ['hb'] });
+  eq(again.boxesLeft.map(b => b.id), ['vb']);
+});
+
+test('놀거리: 닿으면 toy 이벤트, 1.5초 안 재발생 없음, 물대포로 꽃밭 bloom', () => {
+  const r = row3('..........', { toys: [{ id: 'j', kind: 'jelly', x: 2, y: 1 }, { id: 'f', kind: 'flowerbed', x: 8, y: 1 }] });
+  const s = createPlay(r, arms('wheel', null, 'water'));
+  const a = run(s, { dx: 1, dy: 0 }, 6, 0.05);    // 0.3초: 해파리에 닿음
+  eq(pick(a, 'toy'), [{ type: 'toy', id: 'j', kind: 'jelly', by: 'touch' }]);
+  // 나갔다 바로 다시 들어와도 1.5초 안에는 없음
+  const b = [...run(s, { dx: 1, dy: 0 }, 6, 0.05), ...run(s, { dx: -1, dy: 0 }, 6, 0.05)];
+  eq(pick(b, 'toy'), []);
+  put(s, 1.5, 1.5);
+  wait(s, 1.5);
+  eq(pick(run(s, { dx: 1, dy: 0 }, 8, 0.05), 'toy').length, 1, '1.5초 뒤 다시');
+  // 물대포로 꽃밭
+  put(s, 7.2, 1.5);
+  const w = useTool(s, 'right');
+  eq(pick(w, 'toy'), [{ type: 'toy', id: 'f', kind: 'flowerbed', by: 'water', state: 'bloom' }]);
+  eq(s.toyState.f, 'bloom');
+  wait(s, 3);
+  eq(s.toyState.f, 'bloom', '꽃이 다시 짐');
+  eq(s.tiles, r.map, '놀거리가 지도를 바꿈');
+});
+
+test('간헐천에 올라가면 alt가 올랐다가 같은 칸에 착지', () => {
+  const r = row3('..........', { toys: [{ id: 'gy', kind: 'geyser', x: 3, y: 1 }] });
+  const s = createPlay(r, arms('wheel', null, null));
+  const evs = [];
+  let top = 0, at = null;
+  for (let i = 0; i < 80; i++) {
+    const e = step(s, { dx: at ? 0 : 1, dy: 0 }, 0.025);
+    evs.push(...e);
+    if (!at && e.some(x => x.type === 'toy')) at = [s.x, s.y];
+    top = Math.max(top, s.alt);
+  }
+  ok(at, '간헐천이 반응 안 함');
+  ok(top > 0.8, `안 솟음 alt=${top}`);
+  eq(s.alt, 0);
+  near(s.x, at[0], 1e-6); near(s.y, at[1], 1e-6);
+  ok(evs.some(e => e.type === 'land'), '착지 이벤트 없음');
+  eq(pick(evs, 'toy').length, 1, '내려와서 또 솟음');
+});
+
+test('이동 즐길거리: 맞는 이동 파츠로 들어가면 fun 이벤트', () => {
+  const r = row3('..........', { fun: [{ move: 'wheel', kind: 'ramp', x: 3, y: 1 }, { move: 'legs', kind: 'stones', x: 6, y: 1 }] });
+  const s = createPlay(r, arms('wheel', null, null));
+  const evs = run(s, { dx: 1, dy: 0 }, 60, 0.05);
+  eq(pick(evs, 'fun'), [{ type: 'fun', kind: 'ramp' }]);
+  ok(evs.some(e => e.type === 'land'), '점프대에서 안 뜸');
+});
+
+test('실제 지역(REGIONS.sea)에서 screw+claw+lamp로 스크립트 경로를 따라가면 complete', () => {
+  const s = createPlay(REGIONS.sea, arms('screw', 'lamp', 'claw'), { boxes: [] });
+  const evs = [...useTool(s, 'left')];   // 조명 켜기
+  eq(s.lampOn, true);
+  // 칸 목록: 기지 → 산호 벽 왼쪽 길로 내려가 생물1 → 굴뚝 옆 생물2 → 해구 건너 생물3
+  //        → 난파선 옆 조개 → 아래로 돌아 기지
+  const PATH = [
+    [2, 4], [12, 4], [12, 21], [12, 24], [11, 24],          // 생물1 (10,25)
+    [20, 24], [22, 24], [22, 19],                           // 생물2 (21,17)
+    [39, 19], [39, 13],                                      // 생물3 (40,12)
+    [29, 13], [29, 8], [17, 8], [17, 5],                     // 조개 (17,4)
+  ];
+  for (const [x, y] of PATH) evs.push(...drive(s, x, y, 'sea'));
+  eq([...s.found].sort(), ['glow1', 'glow2', 'glow3']);
+  evs.push(...useTool(s, 'right'));
+  eq(s.carrying.map(i => i.id), ['clam']);
+  for (const [x, y] of [[17, 8], [14, 8], [14, 20], [12, 20], [12, 4], [3, 4]]) evs.push(...drive(s, x, y, 'home'));
+  evs.push(...useTool(s, 'right'));
+  eq(goalProgress(s), { done: 4, total: 4, complete: true });
+  eq(pick(evs, 'complete').length, 1);
+  eq(pick(evs, 'goal').map(e => e.done), [1, 2, 3, 4]);
 });

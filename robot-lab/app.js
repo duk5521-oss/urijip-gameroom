@@ -1,5 +1,5 @@
 // 로봇랩 시작: 저장을 불러오고 랩을 연다. (출동 연출과 화면 흐름은 다음 작업에서 붙인다)
-import { load, save, setRobot } from './storage.js';
+import { load, save, setRobot, openBox } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted } from './sound.js';
 import { say, sayOnce, busy, hush, _setTimeScale } from './nova.js';
@@ -41,7 +41,8 @@ const lab = initLab(document.getElementById('lab'), {
 const labEl = document.getElementById('lab'), worldEl = document.getElementById('world');
 // 못 가는 땅 → 노바 한마디
 const BLOCKED = { w: 'water', p: 'pit', g: 'gap', r: 'rock', '#': 'wall', i: 'ice', I: 'ice2', b: 'boulder', v: 'vine', x: 'grease' };
-const tools = [];      // 누른 팔 도구 버튼(도구 동작은 다음 작업, 테스트에서 확인)
+const tools = [];      // 누른 팔 도구 버튼(테스트에서 확인)
+const completes = [];  // 목표를 다 이룬 지역(완료 흐름은 다음 작업. 지금은 기록만)
 let world = null, images = null, entering = 0;
 
 // 노바 말풍선을 보이는 화면으로 옮긴다(노바는 #nova를 id로 찾는다)
@@ -67,6 +68,10 @@ async function enterWorld(regionId, robot = progress.robot) {
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) {
       if (e.type === 'blocked' && BLOCKED[e.tile] && !busy()) say(`blocked.${BLOCKED[e.tile]}`, { wait: false });
+      else if (e.type === 'box') foundBox(e);
+      else if (e.type === 'goal' && e.done < e.total && !busy()) say('goal.one', { wait: false });
+      else if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
+      else if (e.type === 'complete') completes.push(regionId);
     },
     onTool(side) { tools.push(side); },
     onExit: exitWorld,
@@ -76,6 +81,13 @@ async function enterWorld(regionId, robot = progress.robot) {
   world = { state, ...h };
   if (window.__rl) window.__rl.world = world;
   return world;
+}
+
+// 상자를 찾으면 바로 기기에 저장하고(openBox가 save까지 한다) 노바가 알려 준다
+function foundBox(e) {
+  if (!progress.boxes.includes(e.boxId)) progress = openBox(progress, e.boxId, e.part);
+  say('box.found', { variant: e.hidden ? 1 : 0, wait: false });
+  say(`newpart.${e.part}`, { wait: false });
 }
 
 function exitWorld() {
@@ -90,7 +102,7 @@ function exitWorld() {
 }
 
 if (TEST) {
-  window.__rl = { ready: true, lab, getProgress: () => progress, launches, enterWorld, world: null, tools };
+  window.__rl = { ready: true, lab, getProgress: () => progress, launches, enterWorld, world: null, tools, completes };
   // ?world=mars&robot=core,wheel,,claw 로 바로 탐험 화면을 연다(화면 확인용)
   const q = new URLSearchParams(location.search), wr = q.get('world');
   if (wr) {
