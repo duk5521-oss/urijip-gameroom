@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="라이온즈 야구장">
+<meta name="theme-color" content="#0C1B33">
+<meta name="color-scheme" content="dark light">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>라이온즈 야구장</title>
+<style>
+@font-face{font-family:Ssurround;src:url(../Cafe24Ssurround.woff) format("woff");font-display:swap}
+:root{
+  --night:#0C1B33; --night2:#12284A; --lions:#0754A8; --lions2:#2F7CE0;
+  --grass:#2F8A3F; --dirt:#C98149; --chalk:#F4F7FB; --away:#9AA3AD;
+  --led:#FFB534; --ledbg:#0A1428; --b:#3BD46A; --s:#FFD23F; --o:#FF5050;
+  --gap:clamp(6px,1.2vmin,14px);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:radial-gradient(120% 80% at 50% 0%,var(--night2),var(--night) 70%);color:var(--chalk);
+  font-family:Ssurround,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:4px solid var(--s);outline-offset:3px}
+
+#game{position:fixed;inset:0;display:grid;gap:var(--gap);
+  padding:max(var(--gap),env(safe-area-inset-top)) max(var(--gap),env(safe-area-inset-right)) max(var(--gap),env(safe-area-inset-bottom)) max(var(--gap),env(safe-area-inset-left));
+  grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto auto auto;
+  grid-template-areas:"board" "field" "card" "msg" "pad"}
+@media (min-aspect-ratio:115/100){
+  #game{grid-template-columns:minmax(0,1fr) clamp(260px,34vw,460px);grid-template-rows:auto auto auto minmax(0,1fr);
+    grid-template-areas:"board board" "field card" "field msg" "field pad"}
+}
+#board{grid-area:board}#field{grid-area:field}#card{grid-area:card}#msg{grid-area:msg}#pad{grid-area:pad}
+
+/* 전광판 */
+#board{--fs:clamp(14px,min(2.6vw,3.6vh),30px);font-size:var(--fs);display:flex;gap:calc(var(--fs)*.8);align-items:stretch;
+  background:var(--ledbg);border:3px solid #24395E;border-radius:14px;padding:calc(var(--fs)*.45) calc(var(--fs)*.7);
+  box-shadow:inset 0 0 0 2px #050B16,0 6px 24px rgb(0 0 0/.35)}
+.ls{border-collapse:collapse;flex:1 1 auto;table-layout:fixed;text-align:center;line-height:1.25}
+.ls th,.ls td{padding:.08em .1em;font-weight:400}
+.ls td.inn,.ls th.inn{min-width:1.15em}
+.ls thead th{color:#7F93B8;font-size:.7em}
+.ls th.team{width:3.4em;text-align:left;color:var(--chalk);font-size:.9em;white-space:nowrap}
+.ls tr.home th.team{color:#7DB6FF}
+.ls td{color:var(--led);text-shadow:0 0 .35em rgb(255 181 52/.55);font-variant-numeric:tabular-nums}
+.ls td.r{color:#fff;text-shadow:0 0 .35em rgb(255 255 255/.5);font-size:1.15em}
+.ls td.h{color:#B9C6DD;text-shadow:none}
+.ls th.r,.ls td.r{border-left:2px solid #24395E}
+.ls td.now{background:rgb(255 181 52/.14);border-radius:6px;animation:blink 1.4s steps(2) infinite}
+.ls tr.bat th.team::before{content:"";display:inline-block;width:.45em;height:.45em;border-radius:50%;background:var(--led);margin-right:.25em;vertical-align:.12em;box-shadow:0 0 .4em var(--led)}
+@keyframes blink{50%{background:transparent}}
+.cnt{flex:0 0 auto;display:grid;grid-template-columns:auto auto;grid-template-areas:"inn mini" "bso sit";column-gap:calc(var(--fs)*.7);row-gap:.15em;align-items:center}
+.inning{grid-area:inn;font-size:.95em;color:var(--chalk);white-space:nowrap}
+.inning b{color:var(--led);margin-left:.2em;font-size:.8em}
+.bso{grid-area:bso;display:grid;gap:.18em}
+.bso div{display:flex;align-items:center;gap:.22em}
+.bso span{flex:0 0 auto;width:1em;font-size:.8em;color:#B9C6DD}
+.bso i{flex:0 0 auto;width:.82em;height:.82em;border-radius:50%;background:#1C2A44;box-shadow:inset 0 0 0 1px #2E4166}
+.bso .b i.on{background:var(--b);box-shadow:0 0 .5em var(--b)}
+.bso .s i.on{background:var(--s);box-shadow:0 0 .5em var(--s)}
+.bso .o i.on{background:var(--o);box-shadow:0 0 .5em var(--o)}
+.mini{grid-area:mini;width:3em;height:2.2em;justify-self:center}
+.mini rect{fill:#1C2A44;stroke:#3A5280;stroke-width:1.5}
+.mini rect.on{fill:var(--led);stroke:#fff}
+.sit{grid-area:sit;font-size:1.45em;color:#fff;white-space:nowrap;text-shadow:0 0 .3em rgb(255 255 255/.45);min-width:5.2em;text-align:center}
+.sit.flash{animation:flash .9s ease-out}
+@keyframes flash{0%{color:var(--led);transform:scale(1.25)}100%{color:#fff;transform:none}}
+
+@media (max-width:620px){
+  #board{flex-wrap:wrap;row-gap:.3em;--fs:clamp(14px,4.2vw,22px)}
+  .ls{flex-basis:100%}
+  .cnt{flex-basis:100%;grid-template-columns:auto auto auto 1fr;grid-template-areas:"inn bso mini sit";border-top:2px solid #24395E;padding-top:.3em}
+  .bso{grid-auto-flow:column;gap:.5em}
+}
+/* 야구장 */
+#field{width:100%;height:100%;display:block;border-radius:18px;overflow:visible}
+
+/* 카드 */
+#card{display:flex;flex-direction:column;gap:calc(var(--gap)*.6);--cf:clamp(14px,min(2.2vw,2.6vh),26px);font-size:var(--cf)}
+.batter{display:flex;align-items:center;gap:.7em;background:linear-gradient(90deg,var(--lions),#0A3F80);border-radius:16px;padding:.45em .8em .45em .45em}
+.batter.away{background:linear-gradient(90deg,#4A525C,#363C44)}
+.batter img,.sil{width:3.6em;height:3.6em;border-radius:12px;object-fit:cover;flex:0 0 auto;background:#DCE3EC}
+.sil{display:grid;place-items:center;background:#7A838E;color:#fff;font-size:1em}
+.sil b{font-size:1.5em}
+.who{display:flex;flex-direction:column;line-height:1.2}
+.order{font-size:.75em;color:#C9DBF7}
+.batter.away .order{color:#D7DCE2}
+.name{font-size:1.45em}
+.meta{font-size:.78em;color:#E3ECFA;display:flex;gap:.4em;align-items:center}
+.num{display:inline-block;min-width:1.7em;padding:0 .3em;border-radius:6px;background:#fff;color:var(--lions);text-align:center;font-weight:400}
+.pitcher{display:flex;align-items:center;gap:.5em;font-size:.82em;color:#C9D4E6;padding:0 .3em}
+.pitcher img,.sil.sm{width:2em;height:2em;border-radius:8px;object-fit:cover}
+.pitcher .num{font-size:.85em}
+
+/* 한 줄 설명 */
+#msg{min-height:2.4em;display:flex;align-items:center;justify-content:center;text-align:center;
+  font-size:clamp(15px,min(2.3vw,2.9vh),28px);line-height:1.25;padding:.35em .6em;border-radius:14px;background:rgb(255 255 255/.07);text-wrap:balance}
+
+/* 버튼 */
+#pad{display:grid;gap:var(--gap);grid-template-columns:repeat(var(--cols,4),1fr);align-content:end;--bf:clamp(17px,min(2.6vw,3.2vh),32px)}
+@media (min-aspect-ratio:115/100){#pad{--cols:2;align-content:stretch}}
+#pad button{min-height:clamp(48px,9vh,110px);border-radius:18px;font-size:var(--bf);background:var(--lions);
+  box-shadow:0 5px 0 #03306A,inset 0 1px 0 rgb(255 255 255/.25);transition:transform .08s,box-shadow .08s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1em;line-height:1.1}
+#pad button small{font-size:.58em;opacity:.85}
+#pad button:active{transform:translateY(4px);box-shadow:0 1px 0 #03306A}
+#pad button:disabled{filter:grayscale(.7) brightness(.6);transform:none;box-shadow:none}
+#pad button.steal{background:#E3A11A;color:#1B1200;box-shadow:0 5px 0 #8A5E00}
+#pad button.wide{grid-column:1/-1}
+
+#tools{position:fixed;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));display:flex;gap:6px;z-index:5}
+
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
+.screen{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:rgb(8 18 36/.94);padding:max(16px,env(safe-area-inset-top)) 16px}
+.screen[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="game">
+  <section id="board" aria-live="polite"></section>
+  <svg id="field" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-label="야구장"></svg>
+  <section id="card"></section>
+  <p id="msg" aria-live="polite"></p>
+  <section id="pad"></section>
+</main>
+<div id="tools"></div>
+<section id="title" class="screen" hidden></section>
+<section id="end" class="screen" hidden></section>
+<canvas id="fx"></canvas>
+<script type="module" src="app.js"></script>
+</body>
+</html>
