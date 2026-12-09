@@ -10,7 +10,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: non
 body {
   color: var(--ink); font-family: Ssurround, system-ui, sans-serif;
   -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
-  -webkit-touch-callout: none; touch-action: manipulation;
+  -webkit-touch-callout: none; touch-action: none;
 }
 button, .btn { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; text-decoration: none; padding: 0; }
 button:focus-visible, .btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
@@ -26,7 +26,7 @@ img { -webkit-user-drag: none; }
   --cols: 2;
   --side: calc(var(--cols) * var(--cell) + (var(--cols) - 1) * var(--cg) + 2 * var(--pad) + 4px);
   --btn: 56px;
-  position: fixed; inset: 0; overflow: hidden;
+  position: fixed; inset: 0; overflow: hidden; touch-action: none;   /* 핀치 확대 막기(톡은 된다) */
   display: grid; gap: var(--gap);
   padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right)) max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
   grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
@@ -249,7 +249,7 @@ img { -webkit-user-drag: none; }
 @keyframes goGlow { 50% { box-shadow: 0 0 46px #36e6ffdd, inset 0 3px 0 #ffffffaa, inset 0 -4px 0 #0006; } }
 #go:active { transform: scale(.96); }
 #go.blocked {
-  font-size: clamp(15px, 2.2vmin, 24px); letter-spacing: 0; line-height: 1.25; color: #a9e9f5;
+  font-size: clamp(22px, 2.4vmin, 26px); letter-spacing: 0; line-height: 1.2; word-break: keep-all; color: #a9e9f5;
   background: linear-gradient(#1d3249, #132338); border: 2px dashed #36e6ff77; box-shadow: none; animation: none;
 }
 #lab.need-move #go { animation: shake .45s; }
@@ -270,7 +270,7 @@ img { -webkit-user-drag: none; }
   .rg .em { font-size: calc(var(--fs) * 1.5); }
   .rg .tx { align-items: center; }
   #go { min-height: 44px; font-size: 20px; }
-  #go.blocked { font-size: 13px; }
+  #go.blocked { font-size: 18px; line-height: 1.15; padding: .15em .5em; }
 }
 
 /* ── 세로: 로봇은 위쪽, 진열대는 아래에서 탭으로 ── */
@@ -289,7 +289,7 @@ img { -webkit-user-drag: none; }
   #tabs { display: flex; align-self: center; }
   .tab { flex: 1; }
   #go { align-self: center; min-width: 9em; font-size: clamp(20px, 4.4vw, 40px); }
-  #go.blocked { min-width: 0; max-width: 42vw; font-size: clamp(13px, 2.6vw, 22px); }
+  #go.blocked { min-width: 0; max-width: 42vw; font-size: clamp(18px, 2.6vw, 24px); }
   .rg { flex-direction: column; gap: .2em; padding: .5em .3em; }
   .rg .tx { align-items: center; }
   .rg .nm { font-size: clamp(13px, 2.9vw, 24px); }

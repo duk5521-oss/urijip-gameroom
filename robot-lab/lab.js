@@ -72,7 +72,7 @@ export function initLab(root, opts) {
   let tab = 'move';
   let u = 100;          // 몸통 폭 1 = u px
   let drag = null;      // 끌고 있는 파츠
-  let swallowClick = false;
+  let swallowClick = false, swallowTimer = 0;
   const robot = () => getProgress().robot;
   const cellOf = id => $(`.shelf .cell[data-part="${id}"]`);
   const sockOf = slot => $(`.sock[data-socket="${slot}"]`);
@@ -346,7 +346,13 @@ export function initLab(root, opts) {
     const d = drag;
     if (!d || e.pointerId !== d.pid) return;
     drag = null;
-    if (d.ghost) { swallowClick = true; drop(d, e.clientX, e.clientY); }
+    if (d.ghost) {
+      // 끌기 직후 따라오는 click만 무시하고, click이 안 오면 곧 푼다
+      swallowClick = true;
+      clearTimeout(swallowTimer);
+      swallowTimer = setTimeout(() => { swallowClick = false; }, 400);
+      drop(d, e.clientX, e.clientY);
+    }
   });
   window.addEventListener('pointercancel', e => {
     const d = drag;
@@ -355,8 +361,9 @@ export function initLab(root, opts) {
     if (d.ghost) cancelDrag(d);
   });
 
-  // 톡 누르기(끌기 직후 따라오는 click은 무시)
+  // 톡 누르기(끌기 중의 다른 손가락 click, 끌기 직후 따라오는 click은 무시)
   root.addEventListener('click', e => {
+    if (drag) return;
     if (swallowClick) { swallowClick = false; return; }
     const t = e.target.closest('button');
     if (!t) return;
@@ -378,6 +385,10 @@ export function initLab(root, opts) {
     await sleep(1700);
     c.classList.remove('fresh');
   }
+
+  // 핀치 확대·길게 눌러 메뉴 막기(iOS는 user-scalable=no를 무시한다. 메뉴가 뜨면 끌기가 끊긴다)
+  for (const ev of ['gesturestart', 'gesturechange']) root.addEventListener(ev, e => e.preventDefault());
+  root.addEventListener('contextmenu', e => e.preventDefault());
 
   refresh();
   layout();

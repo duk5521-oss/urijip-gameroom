@@ -102,3 +102,48 @@ test('이동 없이 출동 버튼 → "이동 파츠가 필요해요", 눌러도
   go.click();
   eq(w.__rl.launches, ['sea']);
 });
+
+// 끌기를 손가락 pid로 시작만 한다(놓지 않음). 돌려준 fire로 이어서 보낸다
+function startDrag(w, el, pid) {
+  const from = center(el);
+  const fire = (type, p) => el.dispatchEvent(new w.PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: pid, pointerType: 'touch', isPrimary: pid === 1, clientX: p.x, clientY: p.y,
+  }));
+  fire('pointerdown', from);
+  fire('pointermove', { x: from.x + 30, y: from.y + 30 });
+  return fire;
+}
+
+test('끄는 중에 다른 손가락으로 칸을 톡 해도 로봇은 그대로', async () => {
+  const w = await open();
+  const before = saved();
+  const fire = startDrag(w, cell(w, 'screw'), 1);
+  cell(w, 'propeller').click();             // 두 번째 손가락의 톡
+  w.document.querySelector('.piece[data-slot="right"]').click();
+  eq(saved(), before);
+  const st = w.document.querySelector('#stage').getBoundingClientRect();
+  fire('pointerup', { x: st.left + 8, y: st.top + 8 });
+  eq(saved(), before);
+  ok(!w.document.querySelector('.ghost'), '끌던 파츠가 화면에 남음');
+});
+
+test('붙은 집게를 끌어 왼팔 자리에 놓으면 옮겨지고, 바깥에 놓으면 떨어진다', async () => {
+  const w = await open();
+  drag(w, w.document.querySelector('.piece[data-slot="right"]'), center(sock(w, 'left')));
+  eq(saved(), { body: 'core', move: 'wheel', left: 'claw', right: null });
+  const st = w.document.querySelector('#stage').getBoundingClientRect();
+  drag(w, w.document.querySelector('.piece[data-slot="left"]'), { x: st.left + 8, y: st.top + 8 });
+  eq(saved(), { body: 'core', move: 'wheel', left: null, right: null });
+});
+
+test('끄는 중 pointercancel → 끌던 그림 사라지고 로봇 그대로', async () => {
+  const w = await open();
+  const before = saved();
+  const fire = startDrag(w, cell(w, 'screw'), 1);
+  ok(w.document.querySelector('.ghost'), '끌기가 시작되지 않음');
+  fire('pointercancel', center(sock(w, 'move')));
+  ok(!w.document.querySelector('.ghost'), '끌던 그림이 남음');
+  eq(saved(), before);
+  cell(w, 'propeller').click();             // 취소 뒤에는 톡이 다시 된다
+  eq(saved().move, 'propeller');
+});
