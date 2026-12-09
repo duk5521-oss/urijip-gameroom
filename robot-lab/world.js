@@ -7,7 +7,7 @@ import { PARTS } from './parts.js';
 import { sfx } from './sound.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
-const SOUND = { takeoff: 'whoosh', jump: 'whoosh', rocket: 'whoosh', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump' };
+const SOUND = { takeoff: 'whoosh', jump: 'whoosh', rocket: 'whoosh', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop' };
 
 // hooks: onEvent(e), onExit(), onTool(side), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
 export function startWorld(canvas, state, images, hooks = {}) {
@@ -26,7 +26,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
 
   const H = state.tiles.length, W = state.tiles[0].length;
   // 화면 상태: 크기, 칸 크기 T, 카메라(왼쪽 위 칸 좌표), 흔들림, 효과
-  const v = { w: 1, h: 1, T: 1, band: 0, zoom: 1, camX: 0, camY: 0, shake: 0, shakeX: 0, shakeY: 0, tilt: 0, fx: [] };
+  const v = { w: 1, h: 1, T: 1, port: false, pad: 0, zoom: 1, camX: 0, camY: 0, shake: 0, shakeX: 0, shakeY: 0, tilt: 0, fx: [], nudge: null, botX: 0, botY: 0 };
   let snap = true, alive = true, last = 0, now = 0;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 위치(기울기용)
@@ -39,25 +39,29 @@ export function startWorld(canvas, state, images, hooks = {}) {
     canvas.width = Math.round(v.w * dpr); canvas.height = Math.round(v.h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     v.T = Math.min(v.w, v.h) / 7;   // 칸 크기 = 화면 짧은 변의 1/7
-    const port = v.w / v.h <= 1.1;  // 랩 화면과 같은 기준(세로·정사각에 가까우면 아래 띠)
-    root.classList.toggle('port', port);
-    v.band = port ? input.el.getBoundingClientRect().height : 0;
+    v.port = v.w / v.h <= 1.1;      // 랩 화면과 같은 기준(세로·정사각에 가까우면 아래 띠)
+    root.classList.toggle('port', v.port);
+    // 아래쪽에서 조종 버튼이 덮는 높이: 세로는 띠 전체, 가로는 조이스틱·버튼 중 높은 쪽
+    const tops = v.port ? [input.el] : [...input.el.querySelectorAll('.stick, .btns')];
+    v.pad = Math.max(0, v.h - Math.min(...tops.map(e => e.getBoundingClientRect().top)));
     snap = true;
     aimCamera(0);
     draw();
   }
 
-  // 카메라: 로봇을 따라가고(세로 화면이면 아래 띠 위 가운데), 지도 밖은 안 보이게 막는다
+  // 카메라: 로봇을 따라가고(세로 화면이면 아래 띠 위 가운데), 지도 밖은 안 보이게 막는다.
+  // 지도 아래 끝에서는 지도 끝이 조종 버튼 바로 위에 오게 해서 로봇이 버튼 밑에 숨지 않는다.
   function aimCamera(dt) {
     const zt = 1 - 0.12 * Math.min(1, state.alt);   // 날아오르면 살짝 멀어진다
     v.zoom = snap ? zt : v.zoom + (zt - v.zoom) * Math.min(1, dt * 4);
     const Z = v.T * v.zoom, vw = v.w / Z, vh = v.h / Z;
     const clampTo = (c, size, view) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, c)));
     const tx = clampTo(state.x - vw / 2, W, vw);
-    const ty = clampTo(state.y - (v.h - v.band) / Z / 2, H, vh);
+    const areaH = (v.h - v.pad) / Z;   // 조종 버튼에 안 가리는 높이(칸)
+    const ty = clampTo(state.y - (v.port ? areaH : vh) / 2, H, areaH);
     const k = snap ? 1 : Math.min(1, dt * 7);
     v.camX = clampTo(v.camX + (tx - v.camX) * k, W, vw);
-    v.camY = clampTo(v.camY + (ty - v.camY) * k, H, vh);
+    v.camY = clampTo(v.camY + (ty - v.camY) * k, H, areaH);
     snap = false;
   }
 
@@ -80,6 +84,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
       v.shake = 0.25;
     } else if (e.type === 'bounceBack' || e.type === 'blocked') {
       v.shake = Math.max(v.shake, 0.12);
+      // 막히면 로봇이 가던 반대쪽으로 살짝 튕긴다(그림만, 0.15초)
+      if (e.type === 'blocked') v.nudge = { t: 0, dx: -state.facing[0], dy: -state.facing[1] };
+    } else if (e.type === 'link') {
+      v.fx.push({ kind: 'ring', x, y: y + 0.25, t: 0, dur: 0.5, color: '120,230,255' });
+      snap = true;
     } else if (e.type === 'dive') {
       puff(x, y, '200,240,255', 10, 1.4, 0.6, 0.1);
     } else if (e.type === 'dash') {
@@ -108,7 +117,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const evs = step(state, input.read(), dt);
     for (const e of evs) {
       effect(e);
-      if (hooks.onEvent) { try { hooks.onEvent(e); } catch { /* 연출 실패로 멈추지 않게 */ } }
+      if (hooks.onEvent) { try { hooks.onEvent(e); } catch (err) { console.error(err); } }   // 연출 실패로 멈추지 않게
     }
     trail();
     // 기울기: 가로로 움직이는 쪽으로
@@ -119,6 +128,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
     for (const f of v.fx) { f.t += dt; f.x += (f.vx || 0) * dt; f.y += (f.vy || 0) * dt; }
     v.fx = v.fx.filter(f => f.t < f.dur);
     v.shake = Math.max(0, v.shake - dt);
+    v.botX = v.botY = 0;
+    if (v.nudge) {
+      const p = (v.nudge.t += dt) / 0.15;
+      if (p >= 1) v.nudge = null;
+      else { const a = Math.sin(p * Math.PI * 2) * (1 - p) * v.T * 0.06; v.botX = v.nudge.dx * a; v.botY = v.nudge.dy * a; }
+    }
     const sh = v.shake * v.T * 0.25;
     v.shakeX = (Math.random() - 0.5) * sh; v.shakeY = (Math.random() - 0.5) * sh;
     aimCamera(dt);

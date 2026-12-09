@@ -42,7 +42,7 @@ const labEl = document.getElementById('lab'), worldEl = document.getElementById(
 // 못 가는 땅 → 노바 한마디
 const BLOCKED = { w: 'water', p: 'pit', g: 'gap', r: 'rock', '#': 'wall', i: 'ice', I: 'ice2', b: 'boulder', v: 'vine', x: 'grease' };
 const tools = [];      // 누른 팔 도구 버튼(도구 동작은 다음 작업, 테스트에서 확인)
-let world = null, images = null;
+let world = null, images = null, entering = 0;
 
 // 노바 말풍선을 보이는 화면으로 옮긴다(노바는 #nova를 id로 찾는다)
 function moveNova(toWorld) {
@@ -55,8 +55,10 @@ function moveNova(toWorld) {
 async function enterWorld(regionId, robot = progress.robot) {
   const region = REGIONS[regionId];
   if (!region) return null;
+  const my = ++entering;   // 여러 번 불리면 마지막 부름만 들어간다
   exitWorld();
   images = images || await loadPartImages();
+  if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   hush();
   labEl.hidden = true;
   worldEl.hidden = false;

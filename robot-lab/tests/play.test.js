@@ -172,3 +172,37 @@ test('대각선으로 벽을 따라 미끄러짐, 좁은 길 입구에서 가운
   run(t, R, 10);
   ok(t.x > 5, `입구에서 막힘 x=${t.x} y=${t.y}`);
 });
+
+test('로켓: 3칸째에 못 내리면 2칸째에 내림(. p . w)', () => {
+  const s = createPlay(strip('.p.w....'), bot('rocket'));
+  run(s, { dx: 1, dy: 0, special: true }, 1);
+  const rest = run(s, { dx: 0, dy: 0, special: false }, 12);
+  eq(types(rest), ['land']);
+  near(s.x, 2.5, 1e-6);
+});
+
+test('엘리베이터(links): 들어가면 건너편으로, 바로 되돌아가지 않음, 나갔다 오면 다시', () => {
+  const r = { ...strip('..........'), links: [{ from: [2, 1], to: [8, 1] }, { from: [8, 1], to: [2, 1] }] };
+  const s = createPlay(r, bot('wheel'));
+  const evs = run(s, R, 5);
+  eq(evs.filter(e => e.type === 'link'), [{ type: 'link', from: [2, 1], to: [8, 1] }]);
+  ok(s.x >= 8.5, `건너편으로 안 감 x=${s.x}`);
+  eq(types(run(s, { dx: 0, dy: 0, special: false }, 5)), [], '바로 되돌아감');
+  while (s.x < 9.3) step(s, R, 0.05);           // 도착 칸에서 나갔다가
+  const back = run(s, { dx: -1, dy: 0, special: false }, 6);   // 다시 들어오면
+  ok(back.some(e => e.type === 'link'), '다시 안 탐');
+  ok(s.x < 3, `되돌아오지 않음 x=${s.x}`);
+});
+
+test('막힘 알림은 정말 막혔을 때만: 벽 따라 미끄러질 때·지도 끝·프로펠러 떠오르는 중에는 없음', () => {
+  const r = { id: 't', medium: 'land', start: [0, 1], items: [], boxes: [], map: ['##########', '..........', '##########'] };
+  const s = createPlay(r, bot('wheel'));
+  eq(run(s, { dx: Math.SQRT1_2, dy: Math.SQRT1_2, special: false }, 8).filter(e => e.type === 'blocked'), [], '미끄러지는데 막힘');
+  const e = createPlay(strip('.....'), bot('wheel'));
+  eq(types(run(e, { dx: -1, dy: 0, special: false }, 10)), [], '지도 끝에서 벽 대사');
+  near(e.x, 0.35, 0.02);
+  const p = createPlay(strip('.pp.....'), bot('propeller'));
+  const up = run(p, { dx: 1, dy: 0, special: true }, 20);
+  eq(up.filter(x => x.type === 'blocked'), [], '떠오르는 중에 구덩이 대사');
+  ok(p.x > 3.5, `못 건넘 x=${p.x}`);
+});

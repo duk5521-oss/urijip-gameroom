@@ -246,3 +246,31 @@ test('탐험: [랩으로] → 탐험이 멈추고 랩이 다시 보임', async (
   ok(!d.querySelector('#world .ctl'), '조종 버튼이 남음');
   ok(d.querySelector('#lab #nova'), '노바가 랩으로 안 돌아옴');
 });
+
+test('탐험: 지도 맨 아래에서도 로봇이 조종 버튼 밑에 숨지 않음(세로 띠, 휴대폰, 가로 조이스틱)', async () => {
+  for (const size of [[1024, 1366], [375, 812], [1366, 1024]]) {
+    const w = await openWorld('mars', 'core,wheel,,claw', size);
+    const s = w.__rl.world.state;
+    s.x = 1.5; s.y = s.tiles.length - 0.5;      // 왼쪽 아래 구석(조이스틱 쪽)
+    w.__rl.world.resize();
+    await sleep(100);
+    const d = w.document, p = w.__rl.world.robotScreen();
+    const port = size[0] < size[1];
+    const top = (port ? d.querySelector('#world .ctl') : d.querySelector('#world .stick')).getBoundingClientRect().top;
+    ok(p.y > 0 && p.y < top, `${size}: 로봇 y=${Math.round(p.y)}가 버튼 위(${Math.round(top)})가 아님`);
+    ok(p.x > 0 && p.x < size[0], `${size}: 로봇이 화면 밖 x=${p.x}`);
+  }
+});
+
+test('탐험: enterWorld를 빠르게 두 번 부르면 마지막 것만 열림', async () => {
+  const w = await open();
+  const a = w.__rl.enterWorld('mars', { body: 'core', move: 'wheel', left: null, right: 'claw' });
+  const b = w.__rl.enterWorld('town', { body: 'core', move: 'propeller', left: null, right: 'claw' });
+  const [ra, rb] = await Promise.all([a, b]);
+  eq(ra, null, '먼저 부른 것이 열림');
+  ok(rb && w.__rl.world === rb, '나중 부른 것이 안 열림');
+  eq(w.__rl.world.state.region.id, 'town');
+  const d = w.document;
+  eq(d.querySelectorAll('#world .ctl').length, 1, '조종 버튼이 두 벌');
+  eq(d.querySelectorAll('#world .back').length, 1, '랩으로 버튼이 두 개');
+});

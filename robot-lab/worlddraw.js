@@ -185,7 +185,7 @@ function robot(ctx, s, v, images, sx, sy, Z, now) {
   const persp = 1 + 0.08 * (s.y / s.tiles.length);       // 아래로 갈수록 아주 조금 크게(최대 +8%)
   const hover = s.ab.move === 'propeller' ? Z * (0.1 + Math.sin(now * 6) * 0.025) : 0;
   const lift = s.alt * 0.8 * Z + hover;
-  const gx = sx(s.x), gy = sy(s.y) + Z * 0.25;
+  const gx = sx(s.x) + v.botX, gy = sy(s.y) + Z * 0.25 + v.botY;   // botX/Y: 막혔을 때 살짝 튕김
   const a = Math.min(1, s.alt);
   ctx.fillStyle = `rgba(0,0,0,${0.38 - a * 0.16})`;
   ctx.beginPath(); ctx.ellipse(gx, gy, Z * 0.4 * (1 - a * 0.45) * persp, Z * 0.14 * (1 - a * 0.45) * persp, 0, 0, Math.PI * 2); ctx.fill();

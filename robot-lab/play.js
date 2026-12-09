@@ -14,6 +14,7 @@ const HOP = {                 // 점프·로켓: 바라보는 쪽으로 dist칸,
 };
 const BACK = { dur: 0.35, peak: 0.3 };   // 못 내려앉아 출발 칸으로 돌아가는 작은 뜀
 const BLOCK_GAP = 2;          // 같은 땅 blocked는 2초에 한 번
+const EDGE = 'edge';          // 지도 끝(조용히 막는다. 노바 대사 없음)
 const LOW = ['p', 'w', 'g', 'x'];   // 점프로 위를 지날 수는 있는 낮은 땅(넘지 못하면 돌아온다)
 
 export function createPlay(region, robot, progress) {
@@ -27,7 +28,7 @@ export function createPlay(region, robot, progress) {
     boxesLeft: (region.boxes || []).filter(b => !opened.has(b.id)).map(b => ({ ...b })),
     carrying: [], lampOn: false, found: new Set(), cooked: 0, delivered: 0, events: [],
     // 안에서만 쓰는 값
-    t: 0, boost: 0, held: false, lastBlock: {},
+    t: 0, boost: 0, held: false, lastBlock: {}, linkLock: null,
   };
 }
 
@@ -42,7 +43,8 @@ const passable = (s, t, high) => speedOn(s.ab.move, t, s.region.medium) > 0 || (
 export function blockedAt(s, x, y, high) {
   for (let ty = Math.floor(y - RADIUS); ty <= Math.floor(y + RADIUS - 1e-9); ty++) {
     for (let tx = Math.floor(x - RADIUS); tx <= Math.floor(x + RADIUS - 1e-9); tx++) {
-      const t = tileAt(s, tx, ty);
+      const inside = ty >= 0 && ty < s.tiles.length && tx >= 0 && tx < s.tiles[ty].length;
+      const t = inside ? s.tiles[ty][tx] : EDGE;
       if (!passable(s, t, high)) return t;
     }
   }
@@ -68,6 +70,7 @@ export function step(s, input, dt) {
     const v = speedHere(s) * dt;
     move(s, mx * v, my * v, ev);
   }
+  if (s.alt === 0) link(s, ev);
   s.boost = Math.max(0, s.boost - dt);
   s.events = ev;
   return ev;
@@ -104,10 +107,19 @@ function startHop(s, kind, ev) {
   const h = HOP[kind], k = light(s) ? 1.25 : 1;
   const n = Math.hypot(s.facing[0], s.facing[1]) || 1;
   const ux = s.facing[0] / n, uy = s.facing[1] / n;
-  let dist = h.dist * k, bad = false;
-  // 지나는 칸 검사: 벽처럼 높은 것은 그 앞까지만 날고, 못 넘는 낮은 것(구덩이·물·턱)은 착지 때 돌아온다.
-  // rules.js의 도달 검사와 같게 공중에서는 AIR 칸만 넘는다.
+  let p = planHop(s, ux, uy, h.dist * k);
+  // 로켓은 3칸째에 못 내리면 한 칸 덜 날아 2칸째에 내린다(rules.js 도달 검사처럼 공중 칸 1개만 넘기)
+  if (!p.ok && kind === 'rocket') { const q = planHop(s, ux, uy, h.dist * k - 1); if (q.ok) p = q; }
+  s.air = { kind, t: 0, dur: h.dur, from: [s.x, s.y], to: [s.x + ux * p.dist, s.y + uy * p.dist], peak: h.peak * k, bad: !p.ok };
+  ev.push({ type: kind });
+}
+
+// 뜀 계획: 지나는 칸을 보고 착지할 곳을 정한다.
+// 벽처럼 높은 것은 그 앞까지만 날고, 못 넘는 낮은 것(구덩이·물·턱)을 지나거나 착지 칸이 막혔으면 ok:false(돌아온다).
+// rules.js의 도달 검사와 같게 공중에서는 AIR 칸만 넘는다.
+function planHop(s, ux, uy, dist) {
   const air = airTiles(s);
+  let bad = false;
   for (let d = 0.05; d <= dist; d += 0.05) {
     const t = tileAt(s, Math.floor(s.x + ux * d), Math.floor(s.y + uy * d));
     if (passable(s, t, false) || air.includes(t)) continue;
@@ -115,8 +127,21 @@ function startHop(s, kind, ev) {
     dist = d - 0.05;
     break;
   }
-  s.air = { kind, t: 0, dur: h.dur, from: [s.x, s.y], to: [s.x + ux * dist, s.y + uy * dist], peak: h.peak * k, bad };
-  ev.push({ type: kind });
+  const land = tileAt(s, Math.floor(s.x + ux * dist), Math.floor(s.y + uy * dist));
+  return { dist, ok: !bad && passable(s, land, false) };
+}
+
+// 엘리베이터 같은 연결(region.links): 땅 위에서 from 칸에 들어서면 to 칸 가운데로.
+// 도착한 칸을 벗어나기 전에는 다시 타지 않는다(바로 되돌아가지 않게).
+function link(s, ev) {
+  const tx = Math.floor(s.x), ty = Math.floor(s.y), here = `${tx},${ty}`;
+  if (s.linkLock && s.linkLock !== here) s.linkLock = null;
+  if (s.linkLock) return;
+  const l = (s.region.links || []).find(k => k.from[0] === tx && k.from[1] === ty);
+  if (!l) return;
+  s.x = l.to[0] + 0.5; s.y = l.to[1] + 0.5;
+  s.linkLock = `${l.to[0]},${l.to[1]}`;
+  ev.push({ type: 'link', from: [...l.from], to: [...l.to] });
 }
 
 function hop(s, dt, ev) {
@@ -181,6 +206,7 @@ function assist(s, axis, dir, amt) {
 }
 
 function move(s, ddx, ddy, ev) {
+  const x0 = s.x, y0 = s.y;
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(ddx), Math.abs(ddy)) / 0.2));   // 한 번에 0.2칸씩
   let hit = null;
   for (let i = 0; i < n; i++) {
@@ -191,7 +217,13 @@ function move(s, ddx, ddy, ev) {
     if (hy && !sx && assist(s, 1, Math.sign(sy), Math.abs(sy))) hy = null;
     hit = hit || hx || hy;
   }
-  if (hit && s.t - (s.lastBlock[hit] ?? -Infinity) >= BLOCK_GAP - 1e-6) {
+  // 알림은 정말 막혔을 때만: 가려는 쪽으로 거의 못 갔을 때(벽 따라 미끄러지는 중이면 조용히),
+  // 지도 끝이 아닐 때, 프로펠러가 떠오르는 중에 넘을 칸이 아닐 때
+  const want = Math.hypot(ddx, ddy);
+  const went = want ? ((s.x - x0) * ddx + (s.y - y0) * ddy) / want : 0;
+  const climbing = special(s) === 'fly' && s.held && s.alt < (light(s) ? 1.25 : 1) && airTiles(s).includes(hit);
+  if (!hit || hit === EDGE || climbing || went > want * 0.25) return;
+  if (s.t - (s.lastBlock[hit] ?? -Infinity) >= BLOCK_GAP - 1e-6) {
     s.lastBlock[hit] = s.t;
     ev.push({ type: 'blocked', tile: hit });
   }
