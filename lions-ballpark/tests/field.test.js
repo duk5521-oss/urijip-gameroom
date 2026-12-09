@@ -171,3 +171,22 @@ test('홈런 공도 화면 위로 벗어나지 않음', async () => {
   await playEvents(r.events, r.state, { fast: true }); clearInterval(iv); svg.remove();
   ok(minY >= 40, `공 y 최소 ${minY}`);
 });
+test('1루-2루-3루를 잇는 흰 실선', () => {
+  const svg = mk(); const l = svg.querySelector('.baseline');
+  ok(l && l.getAttribute('stroke') === '#fff' && !l.getAttribute('stroke-dasharray'));
+  const d = l.getAttribute('d');
+  for (const k of ['1B', '2B', '3B']) ok(d.includes(`${BASE_POS[k][0]} ${BASE_POS[k][1]}`), `${k} 빠짐: ${d}`);
+  svg.remove();
+});
+test('도루: 투구가 날아가는 동안 주자가 먼저 뛰기 시작(포수 송구 전에)', async () => {
+  const svg = mk(); const s = g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1] }); setRunners(s);
+  const r = applySteal(s, true, 'strike');
+  const ev = [{ t: 'pitch', kind: 'fastball', zone: true }, ...r.events];
+  let leftBeforeThrow = false;
+  const iv = setInterval(() => {
+    const tok = svg.querySelector('.runner[data-runner="1-0"]');
+    if (tok && !svg.querySelector('.trail.throw') && !near(pos(tok), BASE_POS['1B'], 20)) leftBeforeThrow = true;
+  }, 3);
+  await playEvents(ev, r.state, { fast: true }); clearInterval(iv); svg.remove();
+  ok(leftBeforeThrow);
+});

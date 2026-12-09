@@ -200,11 +200,28 @@ export function applyInPlay(s0, play) {
 }
 
 // 도루(삼성 공격 때만)
-export function applySteal(s0, ok) {
+// call: 주자가 뛰는 동안 타자가 그냥 본 공의 판정('ball' | 'strike'). 없으면 판정 없이 도루만.
+export function applySteal(s0, ok, call) {
   if (!canSteal(s0)) return done(s0, []);
   const s = clone(s0), ev = [];
   const from = stealFrom(s);
   const r = s.bases[from - 1];
+  let paEnded = false;
+  if (call) {
+    ev.push({ t: 'call', call });
+    if (call === 'ball' && ++s.balls >= 4) {
+      paEnded = true;
+      ev.push({ t: 'walk' });
+      const forced = from === 1 || !!s.bases[0];
+      advance(s, forceMoves(s), 1, ev);
+      if (forced) { afterPlay(s, ev, true); return done(s, ev); }   // 볼넷으로 밀려 가니 송구할 필요 없음
+    } else if (call === 'strike' && ++s.strikes >= 3) {
+      paEnded = true;
+      ev.push({ t: 'strikeout', looking: true });
+      s.outs++;
+      if (s.outs >= 3) { afterPlay(s, ev, true); return done(s, ev); }
+    }
+  }
   ev.push({ t: 'steal', from, ok });
   ev.push({ t: 'throw', from: 2, to: from === 1 ? '2B' : '3B' });
   s.bases[from - 1] = null;
@@ -215,7 +232,7 @@ export function applySteal(s0, ok) {
     ev.push({ t: 'out', how: 'caught', pos: from === 1 ? 6 : 5 });
     s.outs++;
   }
-  afterPlay(s, ev, false);
+  afterPlay(s, ev, paEnded);
   return done(s, ev);
 }
 
@@ -318,5 +335,8 @@ export function steal(s, rng) {
   const spd = PLAYERS[LINEUP[r.idx]].spd;
   const S = ODDS.steal;
   const p = clamp(S.base + S.spd * (spd - 3) + (from === 2 ? S.third : 0), 0.15, 0.92);
-  return applySteal(s, rng() < p);
+  // 투수가 던지는 동안 뛴다. 타자는 공을 그냥 본다(존에 들어오면 스트라이크).
+  const pit = pitcherOf(s), kind = pickW(rng, ODDS.awayMix);
+  const zone = rng() < clamp(ODDS.defense[kind].zone + 0.03 * (pit.control - 3), 0.2, 0.85);
+  return joinEv({ t: 'pitch', kind, zone }, applySteal(s, rng() < p, zone ? 'strike' : 'ball'));
 }

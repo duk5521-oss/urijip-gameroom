@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { newGame, applyCall, applyInPlay, applySteal, canSteal, battingTeam, currentBatter, pitch, makeRng } from '../engine.js';
+import { newGame, applyCall, applyInPlay, applySteal, canSteal, battingTeam, currentBatter, pitch, steal, makeRng } from '../engine.js';
 
 const g = (patch = {}) => Object.assign(newGame({ innings: 3, starter: 'won' }), patch);
 const R = (team, idx = 0) => ({ team, idx });
@@ -209,4 +209,37 @@ test('실제 투구에서 병살 상황 땅볼 아웃의 병살 비율은 25~50%
     if (o && c && c.type === 'ground') { n++; if (o.how === 'dp') dp++; }
   }
   ok(n >= 100, `표본 ${n}`); ok(dp / n > 0.25 && dp / n < 0.5, `병살 ${dp}/${n}`);
+});
+
+// 도루: 투구와 함께 뛰고, 그 공의 볼·스트라이크가 카운트에 들어간다
+const ST = (o = {}) => g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1], ...o });
+test('도루 + 스트라이크: 카운트 1스트라이크, 판정 뒤에 도루', () => {
+  const r = applySteal(ST(), true, 'strike');
+  eq(r.state.strikes, 1); eq(r.state.bases, [null, R(1, 0), null]);
+  const ts = r.events.map(e => e.t); ok(ts.indexOf('call') < ts.indexOf('steal') && ts.indexOf('steal') < ts.indexOf('throw'), ts.join());
+});
+test('도루 + 볼: 카운트 1볼', () => { eq(applySteal(ST(), false, 'ball').state.balls, 1); });
+test('도루 중 볼넷: 밀려나는 1루 주자는 송구 없이 2루, 타자 1루', () => {
+  const r = applySteal(ST({ balls: 3 }), false, 'ball');
+  eq(r.state.bases, [R(1, 1), R(1, 0), null]); eq(r.state.outs, 0); ok(has(r, 'walk')); ok(!has(r, 'throw')); ok(!has(r, 'steal'));
+  eq(r.state.order[1], 2); eq([r.state.balls, r.state.strikes], [0, 0]);
+});
+test('2루 주자 3루 도루 중 볼넷: 타자 1루, 도루는 그대로 송구', () => {
+  const r = applySteal(ST({ balls: 3, bases: [null, R(1, 0), null] }), true, 'ball');
+  eq(r.state.bases, [R(1, 1), null, R(1, 0)]); ok(has(r, 'walk')); ok(has(r, 'throw'));
+});
+test('도루 중 삼진 + 도루 실패: 아웃 두 개', () => {
+  const r = applySteal(ST({ strikes: 2 }), false, 'strike');
+  eq(r.state.outs, 2); ok(has(r, 'strikeout')); ok(has(r, 'out', e => e.how === 'caught')); eq(r.state.order[1], 2);
+});
+test('2아웃에 도루 중 삼진: 송구 없이 공수교대', () => {
+  const r = applySteal(ST({ strikes: 2, outs: 2 }), true, 'strike');
+  ok(has(r, 'strikeout')); ok(!has(r, 'throw')); eq([r.state.inning, r.state.half], [2, 0]);
+});
+test('steal(): 항상 투구가 먼저, 볼이나 스트라이크 판정', () => {
+  const rng = makeRng(7);
+  for (let n = 0; n < 30; n++) {
+    const r = steal(ST(), rng);
+    eq(r.events[0].t, 'pitch'); ok(['ball', 'strike'].includes(r.events[1].call), JSON.stringify(r.events[1]));
+  }
 });

@@ -18,19 +18,20 @@ test('situation 문구', () => {
   eq(situation(g({ over: true })), '');
 });
 test('situationCalls', () => {
-  eq(situationCalls(g({ outs: 1, bases: [R(0), null, null] })), ['1사', '1루']);
-  eq(situationCalls(g({ bases: [R(0), R(0), R(0)] })), ['무사', '만루']);
-  eq(situationCalls(g({ outs: 2 })), ['2사', '주자 없음']);
+  // 아웃·주자를 따로 읽지 않고 한 문장(한 녹음)으로
+  eq(situationCalls(g({ outs: 1, bases: [R(0), null, null] })), ['1사 1루']);
+  eq(situationCalls(g({ bases: [R(0), R(0), R(0)] })), ['무사 만루']);
+  eq(situationCalls(g({ outs: 2 })), ['2사 주자 없음']);
   eq(situationCalls(g({ over: true })), []);
 });
 test('유격수 땅볼 아웃 → calls', () => {
   const s = g(); const d = D(s, applyInPlay(s, { type: 'ground', pos: 6, hit: 0 }));
-  eq(d.calls, ['유격수 땅볼!', '아웃!', '1사', '주자 없음']);
+  eq(d.calls, ['유격수 땅볼!', '아웃!', '1사 주자 없음']);
   ok(d.msg.startsWith('유격수 땅볼! 1루에서 아웃'), d.msg); ok(d.msg.includes('1사 주자 없음'), d.msg);
 });
 test('볼넷', () => {
   const s = g({ balls: 3 }); const d = D(s, applyCall(s, 'ball'));
-  eq(d.calls, ['볼!', '볼넷!', '무사', '1루']); ok(d.msg.startsWith('볼 4개! 볼넷, 1루로 걸어가요'), d.msg);
+  eq(d.calls, ['볼!', '볼넷!', '무사 1루']); ok(d.msg.startsWith('볼 4개! 볼넷, 1루로 걸어가요'), d.msg);
 });
 test('볼 하나에는 상황 없음', () => {
   const s = g(); const d = D(s, applyCall(s, 'ball'));
@@ -52,7 +53,7 @@ test('3아웃 공수교대', () => {
 });
 test('단타 후 calls 끝이 situationCalls', () => {
   const s = g({ bases: [R(0, 5), null, null], order: [6, 0] }); const r = applyInPlay(s, { type: 'line', pos: 8, hit: 1 });
-  const d = D(s, r); eq(d.calls[0], '안타!'); eq(tail(d.calls, 2), situationCalls(r.state)); eq(tail(d.calls, 2), ['무사', '1, 2루']);
+  const d = D(s, r); eq(d.calls[0], '안타!'); eq(tail(d.calls, 1), situationCalls(r.state)); eq(tail(d.calls, 1), ['무사 1, 2루']);
 });
 test('만루 홈런 → 만루 홈런!(홈런! 대신)', () => {
   const s = g({ half: 1, line: [[0], [0]], bases: [R(1), R(1, 1), R(1, 2)], order: [0, 3] });
@@ -62,7 +63,7 @@ test('만루 홈런 → 만루 홈런!(홈런! 대신)', () => {
 test('끝내기 → 끝내기!와 삼성 라이온즈 승리!', () => {
   const s = g({ inning: 3, half: 1, score: [2, 2], line: [[1, 1, 0], [1, 1, 0]], bases: [null, null, R(1, 2)], order: [0, 3] });
   const d = D(s, applyInPlay(s, { type: 'line', pos: 7, hit: 1 }));
-  ok(d.calls.includes('끝내기!') && d.calls.includes('삼성 라이온즈 승리!'), d.calls.join()); ok(!d.calls.includes('무사'));
+  ok(d.calls.includes('끝내기!') && d.calls.includes('삼성 라이온즈 승리!'), d.calls.join()); ok(!d.calls.some(c => c.startsWith('무사')));
 });
 test('원정 승리', () => {
   const s = g({ inning: 3, half: 1, outs: 2, strikes: 2, score: [3, 1], line: [[1, 1, 1], [1, 0, 0]] });
@@ -74,8 +75,8 @@ test('연장전 외침', () => {
 });
 test('도루 성공·실패', () => {
   const s = g({ half: 1, line: [[0], [0]], bases: [R(1), null, null], order: [0, 1] });
-  eq(D(s, applySteal(s, true)).calls, ['도루 성공!', '세이프!', '무사', '2루']);
-  eq(D(s, applySteal(s, false)).calls, ['도루 실패!', '1사', '주자 없음']);
+  eq(D(s, applySteal(s, true)).calls, ['도루 성공!', '세이프!', '무사 2루']);
+  eq(D(s, applySteal(s, false)).calls, ['도루 실패!', '1사 주자 없음']);
 });
 test('병살, 희생 플라이, 희생 번트', () => {
   let s = g({ bases: [R(0), null, null], order: [1, 0] });
@@ -122,4 +123,20 @@ test('1루 아웃 + 진루 설명: "주자 앞으로", 상황 1사 2루', () => 
   const r = applyInPlay(s, { type: 'ground', pos: 5, hit: 0, gp: 'first' });
   const d = describe(r.events, r.state, s);
   ok(d.msg.includes('주자 앞으로'), d.msg); ok(d.msg.endsWith('1사 2루'), d.msg); ok(d.msg.length <= 30, d.msg);
+});
+test('상황 24가지(아웃 3 × 주자 8)가 모두 한 문장씩 녹음 목록에', () => {
+  const combos = [];
+  for (const o of ['무사', '1사', '2사']) for (const b of ['주자 없음', '1루', '2루', '3루', '1, 2루', '1, 3루', '2, 3루', '만루']) combos.push(`${o} ${b}`);
+  ok(combos.every(c => VOICE_KEYS.includes(c)), combos.filter(c => !VOICE_KEYS.includes(c)).join());
+  ok(!VOICE_KEYS.includes('무사') && !VOICE_KEYS.includes('주자 없음'));   // 따로 읽던 조각은 뺌
+});
+test('도루: 그 공의 판정을 먼저 외치고 도루 결과', () => {
+  const s = g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1] });
+  eq(D(s, applySteal(s, true, 'strike')).calls, ['스트라이크!', '도루 성공!', '세이프!', '무사 2루']);
+  eq(D(s, applySteal(s, false, 'ball')).calls, ['볼!', '도루 실패!', '1사 주자 없음']);
+  const k = g({ ...s, strikes: 2 });
+  const d = D(k, applySteal(k, false, 'strike'));
+  eq(d.calls, ['스트라이크!', '삼진 아웃!', '도루 실패!', '2사 주자 없음']); ok(d.msg.includes('삼진'), d.msg);
+  const w = g({ ...s, balls: 3 });
+  eq(D(w, applySteal(w, true, 'ball')).calls, ['볼!', '볼넷!', '무사 1, 2루']);
 });

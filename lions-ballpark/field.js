@@ -51,6 +51,9 @@ export function initField(root) {
   // 파울 라인
   const fl = FENCE_R * Math.SQRT1_2;
   el('path', { d: `M${H[0]} ${H[1]} L${H[0] - fl} ${H[1] - fl} M${H[0]} ${H[1]} L${H[0] + fl} ${H[1] - fl}`, stroke: '#fff', 'stroke-width': 5, opacity: .9 }, g0);
+  // 1루 → 2루 → 3루 주로(흰 실선). 홈-1루, 홈-3루는 위의 파울 라인이 맡는다.
+  const [b1, b2, b3] = ['1B', '2B', '3B'].map(k => BASE_POS[k]);
+  el('path', { d: `M${b1[0]} ${b1[1]} L${b2[0]} ${b2[1]} L${b3[0]} ${b3[1]}`, class: 'baseline', fill: 'none', stroke: '#fff', 'stroke-width': 5, opacity: .9, 'stroke-linejoin': 'round' }, g0);
   // 베이스
   for (const k of ['1B', '2B', '3B']) {
     const [x, y] = BASE_POS[k];
@@ -290,10 +293,12 @@ function trail(a, b, cls = '') {
 }
 
 // 주자 한 명을 베이스를 따라 from → to 로
+const here = node => (node.hasAttribute('data-x') ? [+node.getAttribute('data-x'), +node.getAttribute('data-y')] : null);
 async function runPath(node, from, to, msPerBase = 420) {
   node.classList.add('run');
   for (let b = from; b < to; b++) {
-    const a = BASE_POS[BASE_KEYS[b]], c = BASE_POS[BASE_KEYS[b + 1]];
+    // 첫 구간은 지금 있는 곳(도루 때 이미 몇 걸음 나간 자리)에서 출발
+    const a = (b === from && here(node)) || BASE_POS[BASE_KEYS[b]], c = BASE_POS[BASE_KEYS[b + 1]];
     await tween(msPerBase, t => place(node, lerp(a, c, t)));
   }
   node.classList.remove('run');
@@ -343,6 +348,7 @@ export async function playEvents(events, s, opts = {}) {
   layers.badges.innerHTML = ''; layers.trails.innerHTML = '';
   let lastContact = null, fieldPos = null;
   let carry = null;   // 주자와 함께 날아가는 송구(끝날 때까지 run 묶음에서 기다림)
+  let lead = null;    // 도루 주자가 투구 때 먼저 뛰는 움직임
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.t === 'pitch') {
@@ -351,6 +357,13 @@ export async function playEvents(events, s, opts = {}) {
       const swing = !bunt && (nx?.t === 'contact' || (nx?.t === 'call' && (nx.call === 'swingMiss' || nx.call === 'foul')));
       if (bunt) batterTok.classList.add('bunt');
       pose(fielderG(1), 'windup', 460);              // 투수 와인드업
+      const st = events.find(x => x.t === 'steal'), sr = st && cur.bases[st.from - 1], sn = sr && tokens.get(rkey(sr));
+      if (sn) {
+        // 도루: 투수가 던지기 시작하면 주자가 먼저 뛴다(포수가 받을 때쯤 반 넘게)
+        const a = BASE_POS[BASE_KEYS[st.from]], c = BASE_POS[BASE_KEYS[st.from + 1]];
+        sn.classList.add('run');
+        lead = tween(330 + k.ms + 380, t => place(sn, lerp(a, c, t * .55)));
+      }
       await wait(330);
       if (swing) setTimeout(() => pose(batterTok, 'swing', 700), k.ms * 0.62 * speed);
       await flyBall(FIELD_POS[1], [H[0] + (e.zone ? 0 : 34), H[1] - 6], k.ms, 18, k.curve, 52, 30);
@@ -407,6 +420,7 @@ export async function playEvents(events, s, opts = {}) {
         setTimeout(() => g.setAttribute('transform', `translate(${from.join(' ')})`), 1400 * speed);
       }
     } else if (e.t === 'throw') {
+      if (lead) { await lead; lead = null; }
       const from = e.from === 2 ? [H[0], H[1] + 20] : ballPos(), to = BASE_POS[e.to];
       trail(from, to, 'throw');
       const stealOut = events[i - 1]?.t === 'steal' && !events[i - 1].ok;
@@ -420,8 +434,8 @@ export async function playEvents(events, s, opts = {}) {
       const outEv = events.slice(i + 1).find(x => x.t === 'out');
       let chase = null;
       if (stealOut) {
-        const f = events[i - 1].from, r = cur.bases[f - 1];
-        chase = [r && tokens.get(rkey(r)), BASE_POS[BASE_KEYS[f]], BASE_POS[BASE_KEYS[f + 1]]];
+        const f = events[i - 1].from, r = cur.bases[f - 1], n = r && tokens.get(rkey(r));
+        chase = [n, (n && here(n)) || BASE_POS[BASE_KEYS[f]], BASE_POS[BASE_KEYS[f + 1]]];
       } else if (outEv && e.to === '2B' && (outEv.how === 'force' || outEv.how === 'dp') && cur.bases[0]) {
         chase = [tokens.get(rkey(cur.bases[0])), BASE_POS['1B'], BASE_POS['2B']];
       } else if (outEv && e.to === '1B' && ['ground', 'dp', 'sacBunt'].includes(outEv.how)) {

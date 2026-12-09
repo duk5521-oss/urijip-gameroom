@@ -7,9 +7,10 @@ const TYPE = { ground: '땅볼', fly: '뜬공', line: '라인드라이브' };
 
 export function situationCalls(s) {
   if (s.over || s.outs >= 3) return [];
-  return [OUTS[s.outs], BASES[s.bases.map(b => (b ? 1 : 0)).join('')]];
+  return [`${OUTS[s.outs]} ${BASES[s.bases.map(b => (b ? 1 : 0)).join('')]}`];   // 한 문장으로 녹음된 것 하나
 }
 export function situation(s) { return situationCalls(s).join(' '); }
+const SITUATIONS = OUTS.flatMap(o => Object.values(BASES).map(b => `${o} ${b}`));   // 24가지
 
 export function introCalls(team, idx) {
   return team === 1 ? [`${idx + 1}번 타자`, PLAYERS[LINEUP[idx]].name] : [];   // 원정 타자는 외치지 않음
@@ -24,7 +25,7 @@ export const VOICE_KEYS = [
   '안타!', '2루타!', '3루타!', '홈런!', '만루 홈런!', '아웃!', '세이프!', '병살!', '희생 플라이!', '희생 번트!', '번트 안타!', '도루 성공!', '도루 실패!',
   '플레이 볼!', '공수 교대!', '연장전!', '끝내기!', '경기 끝!', '삼성 라이온즈 승리!', '원정팀 승리!',
   ...Object.values(POS_NAMES).flatMap(p => Object.values(TYPE).map(t => `${p} ${t}!`)),
-  ...OUTS, ...Object.values(BASES),
+  ...SITUATIONS,
   ...Array.from({ length: 9 }, (_, i) => `${i + 1}번 타자`), '원정팀', '선발 투수', '마무리 투수',
   ...LINEUP.map(id => PLAYERS[id].name), ...Object.values(PITCHERS).map(p => p.name),
 ];
@@ -42,9 +43,14 @@ export function describe(events, s, prev) {
   let paOver = false;
 
   if (steal) {
+    // 주자가 뛰는 동안 던진 공의 판정 → (삼진·볼넷) → 도루 결과
     paOver = true;
-    if (steal.ok) { calls.push('도루 성공!', '세이프!'); msg = `도루 성공! ${steal.from + 1}루까지 세이프`; }
-    else { calls.push('도루 실패!'); msg = '도루 실패! 공이 먼저 와서 아웃'; }
+    const w = call ? (call.call === 'ball' ? '볼' : '스트라이크') : '';
+    if (w) calls.push(`${w}!`);
+    if (so) calls.push('삼진 아웃!'); else if (find('walk')) calls.push('볼넷!');
+    const head = so ? '삼진! ' : find('walk') ? '볼넷! ' : w ? `${w}! ` : '';
+    if (steal.ok) { calls.push('도루 성공!', '세이프!'); msg = `${head}도루 성공, 세이프`; }   // 몇 루인지는 뒤의 상황 설명에 나옴
+    else { calls.push('도루 실패!'); msg = so ? '삼진에 도루 실패, 아웃 2개' : `${head}도루 실패, 아웃`; }
   } else if (find('hbp')) {
     paOver = true; calls.push('몸에 맞는 공!'); msg = '몸에 맞는 공! 1루로 걸어가요';
   } else if (contact) {
