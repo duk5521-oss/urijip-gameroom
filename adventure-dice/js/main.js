@@ -6,13 +6,13 @@ import { takeTurn } from './rules.js';
 import { createDiceLock, rollFace, faceFor, cubeFaces, SIDE_TRANSFORM } from './dice.js';
 import { CHARS, COLORS, COLOR_KO, COLOR_HEX, newGame, turnLabel, save, load, clear, ranking } from './game.js';
 import { createAudio } from './audio.js';
+import { ICONS } from './board.js';
 
 const $ = id => document.getElementById(id);
 const storage = (() => { try { return window.localStorage; } catch { return null; } })() ?? { getItem: () => null, setItem() {}, removeItem() {} };
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // 아이폰 무음 스위치를 켜도 나레이션이 들리게(iOS 16.4+)
 const SPEED = new URLSearchParams(location.search).has('fast') ? 8 : 1; // 자동 검증용
 const wait = s => new Promise(r => setTimeout(r, s * 1000 / SPEED));
-const ICONS = ['lava', 'bridge', 'quicksand', 'pit', 'trampoline', 'vine', 'balloon', 'cannon', 'rocket', 'shield', 'boots', 'quake', 'rainbow', 'twister', 'start', 'trophy', 'golddice', 'magnet', 'portal', 'freeze'];
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
 let loops = {}, sprite = {};

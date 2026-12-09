@@ -16,7 +16,10 @@ const RIDE_FX = {
   vine: { c: ['#76ff03', '#ccff90', '#ffee58'], cap: '덩굴 타고 쭉!', snd: 'whoosh' },
   balloon: { c: ['#ff80ab', '#ffd740', '#80d8ff'], cap: '열기구 출발!', snd: 'whoosh' },
   cannon: { c: ['#ffab40', '#ffffff', '#ff5252'], cap: '대포 발사!', snd: 'boom' },
+  elevator: { c: ['#b388ff', '#80d8ff', '#ffffff'], cap: '수정 엘리베이터!', snd: 'whoosh' },
 };
+// 연출이 준비된 함정·탈것 종류(테스트용)
+export const FX_KINDS = [...Object.keys(TRAP_FX), ...Object.keys(RIDE_FX)];
 const ITEM_FX = {
   rocket: { c: ['#ff5252', '#ffd740', '#fff'], cap: '로켓! 세 칸 앞으로!' },
   shield: { c: ['#ffd740', '#fff8e1', '#40c4ff'], cap: '황금 방패!' },

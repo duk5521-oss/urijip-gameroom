@@ -1,11 +1,12 @@
 // 판 그리기 + 말 움직임(anim). 월드 좌표 1440x1000, 카메라 변환은 main이 걸어 준다.
-import { W, H, CELL, CELL_R, cellPos, boardRect, fanOffsets } from './layout.js';
+import { W, H, CELL, CELL_R, cellPos, boardRect, fanOffsets, grid } from './layout.js';
 import { LAST, LINKS, ITEMS, EVENTS, ZONES, isTrap } from './board.js';
 import { COLOR_HEX } from './game.js';
 
-const ZONE_TINT = { jungle: '#43a047', cave: '#7986cb', volcano: '#ff7043', sky: '#ffca28' };
-// 판 배경: 구역마다 어둡고 차분한 색(아래 정글 → 위 하늘)
-const ZONE_BG = { jungle: '#1b3d26', cave: '#26204c', volcano: '#48211a', sky: '#1a2c52' };
+// 판 배경: 옛 그림을 흐리게 깔고 구역마다 어두운 색으로 물들인다(아래 정글 → 위 하늘)
+const ZONE_BG = { jungle: '#0f2c18', cave: '#171238', volcano: '#2c0f0a', sky: '#10224a' };
+// 모험길 색: 흙길 → 보라 수정길 → 붉은 바위길 → 하늘길
+const TRAIL = { jungle: '#7a5a3a', cave: '#6a5fb0', volcano: '#8a4a32', sky: '#6a8cc4' };
 const zoneOf = n => ZONES.find(z => n >= z.from && n <= z.to)?.name ?? 'jungle';
 const PIECE_H = 100;
 
@@ -40,59 +41,125 @@ export function createView(canvas, images, fx) {
   const disp = [], shown = []; // 말 표시 위치 {x,y,z,sx,sy,rot,anim}
   let staticLayer = null, tileLayer = null, numLayer = null;
 
+  // 흐리게: 작게 줄였다가 키워 그린다(캔버스 filter가 없는 사파리에서도 같게 보이게)
+  function soft(src, w, h, k) {
+    const a = document.createElement('canvas'); a.width = Math.max(1, Math.round(w / k)); a.height = Math.max(1, Math.round(h / k));
+    const ag = a.getContext('2d'); ag.imageSmoothingQuality = 'high'; ag.drawImage(src, 0, 0, a.width, a.height);
+    return a;
+  }
+  function zoneRect(n) {
+    const G = grid(), p = cellPos(n), i = n - 1, r = Math.floor(i / G.cols), last = Math.floor(49 / G.cols);
+    const c = r % 2 === 0 ? i % G.cols : G.cols - 1 - i % G.cols, y = cellPos(r * G.cols + 1).y;
+    const x0 = c === 0 ? 0 : p.x - G.dx / 2, x1 = c === G.cols - 1 ? W : p.x + G.dx / 2;
+    const y0 = r === last ? 0 : y - G.dy / 2, y1 = r === 0 ? H : y + G.dy / 2;
+    return [x0, y0, x1 - x0, y1 - y0];
+  }
+  function trailPath(g) {
+    const G = grid(), row = n => Math.floor((n - 1) / G.cols), B = boardRect();
+    const s = cellPos(0), a1 = cellPos(1); g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(a1.x, a1.y);
+    for (let n = 2; n <= LAST; n++) {
+      const a = cellPos(n - 1), b = cellPos(n);
+      if (row(n) !== row(n - 1)) {   // 줄 끝 U턴
+        const side = a.x > W / 2 ? 1 : -1, cx = Math.min(B.x + B.w - 12, Math.max(B.x + 12, a.x + side * G.dx * 0.95));
+        g.bezierCurveTo(cx, a.y, cx, b.y, b.x, b.y);
+      } else g.lineTo(b.x, b.y);
+    }
+  }
+  function zoneGradient(g, colors) {
+    const lg = g.createLinearGradient(0, H, 0, 0);
+    for (const z of ZONES) {
+      let sum = 0; for (let n = z.from; n <= z.to; n++) sum += cellPos(n).y;
+      lg.addColorStop(Math.min(1, Math.max(0, (H - sum / (z.to - z.from + 1)) / H)), colors[z.name]);
+    }
+    return lg;
+  }
   function buildStatic() {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
-    // 구역 색 띠: 각 구역 칸들의 가운데 높이에 색을 두고 위아래로 부드럽게 섞는다
-    const lg = g.createLinearGradient(0, H, 0, 0);
+    g.fillStyle = '#0b0818'; g.fillRect(0, 0, W, H);
+    // 옛 그림을 흐리게(판을 덮도록 꽉 채움)
+    let mapSoft = null, mw = W, mh = H, mx = 0, my = 0;
+    if (images.map) {
+      const k = Math.max(W / images.map.width, H / images.map.height);
+      mw = images.map.width * k; mh = images.map.height * k; mx = (W - mw) / 2; my = (H - mh) / 2;
+      mapSoft = soft(images.map, mw, mh, 10);
+      g.globalAlpha = 0.75; g.drawImage(mapSoft, mx, my, mw, mh); g.globalAlpha = 1;
+    }
+    // 구역 색(칸이 차지한 자리대로, 경계는 흐리게)
+    const o = document.createElement('canvas'); o.width = W; o.height = H;
+    const og = o.getContext('2d');
     for (const z of ZONES) {
-      const ys = []; for (let n = z.from; n <= z.to; n++) ys.push(cellPos(n).y);
-      const mid = ys.reduce((a, b) => a + b, 0) / ys.length;
-      lg.addColorStop(Math.min(1, Math.max(0, (H - mid) / H)), ZONE_BG[z.name]);
+      og.fillStyle = ZONE_BG[z.name];
+      for (let n = z.from; n <= Math.min(z.to, LAST); n++) og.fillRect(...zoneRect(n));
     }
-    g.fillStyle = lg; g.fillRect(0, 0, W, H);
-    // 옛 그림은 아주 옅게만
-    if (images.map) { g.globalAlpha = 0.1; g.drawImage(images.map, 0, 0, W, H); g.globalAlpha = 1; }
-    const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.35)');
-    g.fillStyle = v; g.fillRect(0, 0, W, H);
-    // 길: 이웃 칸을 잇는 굵고 옅은 띠
-    g.lineCap = 'round';
-    for (let n = 1; n < LAST; n++) {
-      const a = cellPos(n), b = cellPos(n + 1);
-      g.strokeStyle = 'rgba(255,236,200,0.13)'; g.lineWidth = Math.min(CELL.w, CELL.h) * 0.45; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-    }
-    // 탈것: 가는 금빛 점선 + 도착 표시(작은 별 고리)
+    g.drawImage(soft(o, W, H, 40), 0, 0, W, H);
+    if (mapSoft) { g.save(); g.globalAlpha = 0.28; g.globalCompositeOperation = 'screen'; g.drawImage(mapSoft, mx, my, mw, mh); g.restore(); }
+    // 모험길: 굵은 길이 칸을 따라 구불구불, 줄 끝에서 U턴
+    const tw = Math.min(CELL.w, CELL.h) * 0.77;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = tw + 16; trailPath(g); g.stroke();
+    g.strokeStyle = zoneGradient(g, TRAIL); g.lineWidth = tw; trailPath(g); g.stroke();
+    g.setLineDash([14, 18]); g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 5; trailPath(g); g.stroke(); g.setLineDash([]);
+    // 탈것: 가는 금빛 점선
     for (const [f, l] of Object.entries(LINKS)) {
       if (isTrap(l.kind)) continue;
       const cv = linkCurve(+f, l.to);
       g.save(); g.setLineDash([2, 12]); g.lineCap = 'round';
-      g.strokeStyle = 'rgba(255,224,130,0.55)'; g.lineWidth = 4; g.shadowColor = '#ffca28'; g.shadowBlur = 8; path(g, cv, 0.12, 0.84); g.stroke();
+      g.strokeStyle = 'rgba(255,224,130,0.7)'; g.lineWidth = 5; g.shadowColor = '#ffca28'; g.shadowBlur = 8; path(g, cv, 0.12, 0.84); g.stroke();
       g.restore();
     }
     return c;
+  }
+  // 칸 모양: 정글 나무 그루터기, 동굴 수정 육각, 화산 울퉁불퉁 바위, 하늘 구름 (반지름 56 기준 → 칸 크기로 늘림)
+  const ROCK = [[-52, -40], [-10, -58], [40, -50], [58, -8], [50, 40], [8, 56], [-44, 48], [-58, 6]];
+  const CLOUD = [[-30, 8, 34], [0, -16, 40], [32, 6, 34], [0, 18, 36]];
+  function shapePath(g, zone) {
+    g.beginPath();
+    if (zone === 'jungle') g.ellipse(0, 0, 56, 54, 0, 0, Math.PI * 2);
+    else if (zone === 'cave') { for (let i = 0; i < 6; i++) { const t = Math.PI / 6 + i * Math.PI / 3; g[i ? 'lineTo' : 'moveTo'](Math.cos(t) * 60, Math.sin(t) * 60); } g.closePath(); }
+    else if (zone === 'volcano') { ROCK.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.closePath(); }
+    else for (const [x, y, r] of CLOUD) { g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2); }
+  }
+  const tilt = n => { const h = Math.sin(n * 12.9898) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.16; };
+  function tile(g, n) {
+    const p = cellPos(n), z = zoneOf(n);
+    g.save(); g.translate(p.x, p.y); g.rotate(tilt(n)); g.scale(CELL.w / 112, CELL.h / 112);
+    g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 12; g.shadowOffsetY = 6;
+    if (z === 'jungle') {
+      g.fillStyle = '#c9a06a'; shapePath(g, z); g.fill(); g.shadowColor = 'transparent';
+      g.strokeStyle = '#6d4a26'; g.lineWidth = 7; g.stroke();
+      g.strokeStyle = 'rgba(110,74,38,0.35)'; g.lineWidth = 2;
+      for (const r of [40, 28]) { g.beginPath(); g.ellipse(0, 0, r, r * 0.95, 0, 0, Math.PI * 2); g.stroke(); }
+      g.fillStyle = '#e8cf9f'; g.beginPath(); g.ellipse(0, 0, 36, 34, 0, 0, Math.PI * 2); g.fill();
+    } else if (z === 'cave') {
+      const gr = g.createLinearGradient(0, -60, 0, 60); gr.addColorStop(0, '#e9e4ff'); gr.addColorStop(1, '#9d8fe8');
+      g.fillStyle = gr; shapePath(g, z); g.fill(); g.shadowColor = 'transparent';
+      g.strokeStyle = '#5b4bc4'; g.lineWidth = 6; g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(-30, -34); g.lineTo(-44, -6); g.stroke();
+    } else if (z === 'volcano') {
+      const gr = g.createLinearGradient(0, -58, 0, 58); gr.addColorStop(0, '#f3d2bd'); gr.addColorStop(1, '#c98f74');
+      g.fillStyle = gr; shapePath(g, z); g.fill(); g.shadowColor = 'transparent';
+      g.strokeStyle = '#8a3a22'; g.lineWidth = 6; g.stroke();
+    } else {
+      g.strokeStyle = '#7aa7e0'; g.lineWidth = 8; shapePath(g, z); g.stroke();   // 바깥 테두리만 보이게 먼저 굵게
+      g.shadowColor = 'transparent'; g.fillStyle = '#f4f8ff'; g.fill();
+    }
+    g.restore();
   }
   // 칸 층(투명 바탕)
   function buildTiles() {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
-    // 칸: 밝은 돌판 둥근 네모 + 구역 색 테두리 + 큰 번호
-    const cw = CELL.w, ch = CELL.h, mn = Math.min(cw, ch), rr = mn * 0.22;
-    for (let n = 1; n <= LAST; n++) {
-      const p = cellPos(n), tint = ZONE_TINT[zoneOf(n)];
-      g.save();
-      g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 12; g.shadowOffsetY = 5;
-      const grd = g.createLinearGradient(0, p.y - ch / 2, 0, p.y + ch / 2);
-      grd.addColorStop(0, '#fbf4e2'); grd.addColorStop(1, '#d8cbad');
-      g.fillStyle = grd; roundRect(g, p.x - cw / 2, p.y - ch / 2, cw, ch, rr); g.fill();
-      g.restore();
-      g.strokeStyle = tint; g.lineWidth = 6; roundRect(g, p.x - cw / 2 + 3, p.y - ch / 2 + 3, cw - 6, ch - 6, rr - 2); g.stroke();
-    }
-    // 탈것 도착 칸: 금빛 테두리 (위쪽 번호 층은 buildNumbers)
+    for (let n = 1; n <= LAST; n++) tile(g, n);
+    // 탈것 도착 칸: 금빛 테두리
     for (const l of Object.values(LINKS)) {
       if (isTrap(l.kind)) continue;
-      const e = cellPos(l.to);
-      g.strokeStyle = 'rgba(255,215,64,0.95)'; g.lineWidth = 4; roundRect(g, e.x - CELL.w / 2 - 4, e.y - CELL.h / 2 - 4, CELL.w + 8, CELL.h + 8, Math.min(CELL.w, CELL.h) * 0.26); g.stroke();
+      const e = cellPos(l.to), z = zoneOf(l.to);
+      g.save(); g.translate(e.x, e.y); g.rotate(tilt(l.to)); g.scale(CELL.w / 112, CELL.h / 112);
+      if (z === 'sky') {   // 구름은 동그라미가 겹쳐 있어서 굵게 칠한 뒤 안쪽을 다시 덮어 바깥 테두리만 남긴다
+        g.strokeStyle = 'rgba(255,215,64,0.95)'; g.lineWidth = 16; shapePath(g, z); g.stroke(); g.fillStyle = '#f4f8ff'; g.fill();
+      } else { g.strokeStyle = 'rgba(255,215,64,0.95)'; g.lineWidth = 5; g.scale(1.1, 1.1); shapePath(g, z); g.stroke(); }
+      g.restore();
     }
     return c;
   }

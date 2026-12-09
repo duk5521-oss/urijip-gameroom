@@ -1,9 +1,8 @@
 import { test, eq, ok } from './harness.js';
 import * as L from '../js/layout.js';
 import { createView, linkCurve } from '../js/view.js';
-import { LINKS } from '../js/board.js';
+import { LINKS, ICONS } from '../js/board.js';
 
-const ICONS = ['lava', 'bridge', 'quicksand', 'pit', 'trampoline', 'vine', 'balloon', 'cannon', 'rocket', 'shield', 'boots', 'quake', 'rainbow', 'twister', 'start', 'trophy', 'golddice', 'magnet', 'portal', 'freeze'];
 const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 let IMG = null;
 async function images() {
