@@ -11,6 +11,7 @@ const BASE_KEYS = ['H', '1B', '2B', '3B', 'H'];
 const FENCE_R = 650; // 홈에서 담장까지
 
 let svg, layers, ball, ballSpin, ballShadow, batterTok, tokens = new Map(), speed = 1, cur = null, spin = 0;
+let fx = () => {};   // 효과음(app이 넘겨줌)
 
 const el = (tag, attrs = {}, parent) => {
   const e = document.createElementNS(NS, tag);
@@ -221,8 +222,11 @@ function setBall([x, y], h = 0) {
   ballSpin.setAttribute('transform', `rotate(${spin})`);
   ball.setAttribute('data-x', Math.round(x)); ball.setAttribute('data-y', Math.round(y - h));
   ballShadow.setAttribute('cx', x); ballShadow.setAttribute('cy', y + 4);
+  // 공이 높이 뜰수록 그림자는 작고 옅게
+  ballShadow.setAttribute('rx', 10 / (1 + h * 0.004)); ballShadow.setAttribute('ry', 5 / (1 + h * 0.004));
+  ballShadow.setAttribute('data-op', Math.max(.12, .35 - h * 0.0005));
 }
-function showBall(on) { ball.setAttribute('opacity', on ? 1 : 0); ballShadow.setAttribute('opacity', on ? .35 : 0); }
+function showBall(on) { ball.setAttribute('opacity', on ? 1 : 0); ballShadow.setAttribute('opacity', on ? (ballShadow.getAttribute('data-op') || .35) : 0); }
 
 // ---------- 주자 ----------
 const rkey = r => `${r.team}-${r.idx}`;
@@ -297,12 +301,21 @@ async function runPath(node, from, to, msPerBase = 420) {
 
 // 공 날리기
 // h0·h1: 출발·도착 높이(손 높이에서 던지고 가슴 높이에서 받는다)
-async function flyBall(a, b, ms, peak = 0, curve = [0, 0], h0 = 0, h1 = 0) {
+// bounces: 땅볼처럼 땅에 튀는 횟수(hop은 첫 튐 높이). 튈 때마다 onBounce.
+async function flyBall(a, b, ms, peak = 0, curve = [0, 0], h0 = 0, h1 = 0, { bounces = 0, hop = 0, onBounce } = {}) {
   setBall(a, h0); showBall(true);
+  let hops = 0;
   await tween(ms, t => {
     const p = lerp(a, b, t);
     const bend = 4 * t * (1 - t);
-    setBall([p[0] + curve[0] * bend * t, p[1] + curve[1] * bend], h0 + (h1 - h0) * t + peak * bend);
+    let h = h0 + (h1 - h0) * t + peak * bend;
+    if (bounces) {
+      h = h0 * Math.max(0, 1 - t * bounces * 1.5) + hop * (1 - t) * Math.abs(Math.sin(Math.PI * bounces * t));
+      const k = Math.min(bounces, Math.floor(t * bounces + 1e-6));
+      while (hops < k) { hops++; if (onBounce) onBounce(); }
+    }
+    setBall([p[0] + curve[0] * bend * t, p[1] + curve[1] * bend], h);
+    ballShadow.setAttribute('opacity', ball.getAttribute('opacity') > 0 ? ballShadow.getAttribute('data-op') : 0);
   });
 }
 
@@ -315,7 +328,7 @@ const CALL_TEXT = { ball: '볼', strike: '스트라이크', swingMiss: '헛스�
 function hitTarget(c) {
   const f = FIELD_POS[c.pos];
   const dir = [f[0] - H[0], f[1] - H[1]], len = Math.hypot(...dir), u = [dir[0] / len, dir[1] / len];
-  if (c.hit === 4) return [H[0] + u[0] * (FENCE_R + 120), H[1] + u[1] * (FENCE_R + 120)];
+  if (c.hit === 4) { const d = Math.min(FENCE_R + 120, (H[1] - 70) / -u[1]); return [H[0] + u[0] * d, H[1] + u[1] * d]; }   // 담장 너머, 화면 안
   if (c.hit >= 2) return [H[0] + u[0] * (FENCE_R - 50), H[1] + u[1] * (FENCE_R - 50)];
   if (c.hit === 1 && c.type !== 'bunt') return [f[0] + u[0] * 40 + (c.pos === 8 ? 60 : 0), f[1] + u[1] * 40 + 20];
   return f;
@@ -324,6 +337,8 @@ const OUT_AT = { ground: '1B', dp: '1B', sacBunt: '1B', force: '2B' };
 
 export async function playEvents(events, s, opts = {}) {
   speed = opts.fast ? 0.1 : 1;
+  fx = opts.sfx || (() => {});
+  let chased = null;   // 공을 따라 이미 달려간 수비수
   clearLit();
   layers.badges.innerHTML = ''; layers.trails.innerHTML = '';
   let lastContact = null, fieldPos = null;
@@ -340,8 +355,8 @@ export async function playEvents(events, s, opts = {}) {
       if (swing) setTimeout(() => pose(batterTok, 'swing', 700), k.ms * 0.62 * speed);
       await flyBall(FIELD_POS[1], [H[0] + (e.zone ? 0 : 34), H[1] - 6], k.ms, 18, k.curve, 52, 30);
     } else if (e.t === 'call') {
-      if (e.call === 'foul' || e.call === 'buntFoul') await flyBall(ballPos(), [H[0] + 260, H[1] + 120], 380, 120);
-      else pose(fielderG(2), 'catch', 500);          // 포수가 받음
+      if (e.call === 'foul' || e.call === 'buntFoul') { fx('bat', { soft: e.call === 'buntFoul' }); fx('liner', { dur: .5 * speed }); await flyBall(ballPos(), [H[0] + 260, H[1] + 120], 500, 120); }
+      else { pose(fielderG(2), 'catch', 500); fx('mitt'); }   // 포수가 받음
       showBall(false);
       badge(CALL_TEXT[e.call], [H[0], H[1] - 90], 'call');
       await wait(450);
@@ -350,24 +365,46 @@ export async function playEvents(events, s, opts = {}) {
     } else if (e.t === 'contact') {
       lastContact = e;
       const tgt = hitTarget(e);
-      const ms = e.hit === 4 ? 1500 : e.type === 'fly' ? 1000 : e.type === 'line' ? 520 : e.type === 'bunt' ? 520 : 700;
-      const peak = e.hit === 4 ? 420 : e.type === 'fly' ? 300 : e.type === 'line' ? 40 : 0;
+      // 타구마다 체공 시간과 높이(=공 크기)가 다르다. 아이가 따라 볼 수 있게 넉넉하게.
+      const hr = e.hit === 4, ground = e.type === 'ground' || e.type === 'bunt';
+      const ms = hr ? 3000 : e.type === 'fly' ? 2200 : e.type === 'line' ? (e.hit >= 2 ? 1300 : 1100) : e.type === 'bunt' ? 1100 : 1400;
+      const h1 = ground ? 0 : 12;
+      // 가장 높이 뜬 순간에도 공이 화면(위쪽 50) 안에 있게 높이를 줄인다
+      let peak = hr ? 560 : e.type === 'fly' ? 380 : e.type === 'line' ? 60 : 0;
+      for (let t = 0.05; t < 1; t += 0.05) peak = Math.min(peak, (H[1] + (tgt[1] - H[1]) * t - 30 - (h1 - 30) * t - 50) / (4 * t * (1 - t)));
       trail(H, tgt);
-      if (e.hit === 4) {
+      if (hr) {
         const glow = svg.querySelector('#hrglow'); glow.setAttribute('cx', tgt[0]); glow.setAttribute('cy', tgt[1] + 60);
-        tween(1500, t => glow.setAttribute('opacity', t < .7 ? t : (1 - t) * 2.3));
+        tween(ms, t => glow.setAttribute('opacity', t < .7 ? t : (1 - t) * 2.3));
       }
-      await flyBall(H, tgt, ms, peak, [0, 0], 30, e.type === 'ground' || e.type === 'bunt' ? 0 : 12);
-      if (e.hit === 4) showBall(false);
+      fx('bat', { soft: e.type === 'bunt' });
+      if (hr || e.type === 'fly') fx('fly', { dur: ms * speed / 1000, peak });
+      else if (e.type === 'line') fx('liner', { dur: ms * speed / 1000 });
+      const flight = flyBall(H, tgt, ms, peak, [0, 0], 30, h1,
+        ground ? { bounces: e.type === 'bunt' ? 2 : 3, hop: e.type === 'bunt' ? 12 : 36, onBounce: () => fx('bounce') } : {});
+      const fg = !hr && fielderG(e.pos);
+      if (fg && e.hit) {
+        // 안타: 수비수가 공을 쫓아 함께 달린다
+        chased = e.pos; const from = FIELD_POS[e.pos], to = lerp(from, tgt, .8);
+        setTimeout(() => { fg.classList.add('run'); tween(ms * .7, t => fg.setAttribute('transform', `translate(${lerp(from, to, t).join(' ')})`)).then(() => fg.classList.remove('run')); }, ms * .25 * speed);
+      } else if (fg && !ground) {
+        // 뜬공·라인드라이브 아웃: 글러브를 들고 기다린다
+        setTimeout(() => fg.classList.add('catch'), ms * .7 * speed);
+      }
+      await flight;
+      if (hr) showBall(false);
     } else if (e.t === 'field') {
       fieldPos = e.pos; light(e.pos);
       if (lastContact && lastContact.hit !== 4) {
-        // 수비수가 공 쪽으로 달려감
         const g = fielderG(e.pos), from = FIELD_POS[e.pos], to = ballPos();
-        g.classList.add('run');
-        await tween(260, t => g.setAttribute('transform', `translate(${lerp(from, to, t * .7).join(' ')})`));
-        g.classList.remove('run'); pose(g, 'catch', 600);
-        setTimeout(() => g.setAttribute('transform', `translate(${from.join(' ')})`), 1200 * speed);
+        if (chased !== e.pos && Math.hypot(to[0] - from[0], to[1] - from[1]) > 30) {
+          // 수비수가 공 쪽으로 달려감
+          g.classList.add('run');
+          await tween(380, t => g.setAttribute('transform', `translate(${lerp(from, to, t * .7).join(' ')})`));
+          g.classList.remove('run');
+        }
+        pose(g, 'catch', 600); fx('mitt');
+        setTimeout(() => g.setAttribute('transform', `translate(${from.join(' ')})`), 1400 * speed);
       }
     } else if (e.t === 'throw') {
       const from = e.from === 2 ? [H[0], H[1] + 20] : ballPos(), to = BASE_POS[e.to];
@@ -377,7 +414,7 @@ export async function playEvents(events, s, opts = {}) {
       const together = events[i + 1]?.t === 'run' && ((events[i - 1]?.t === 'steal' && events[i - 1].ok) || (events[i - 1]?.t === 'out' && events[i - 1].how === 'sacFly'));
       const thrower = fielderG(e.from === 2 ? 2 : e.from);
       if (thrower) { thrower.classList.remove('catch'); pose(thrower, 'throw', 400); await wait(120); }
-      const p = flyBall(from, to, together ? 600 : 380, 40, [0, 0], 40, 34);
+      const p = flyBall(from, to, together ? 700 : 450, 40, [0, 0], 40, 34).then(() => fx('mitt'));
       if (together) { carry = p; continue; }
       // 공과 같이 베이스로 뛰다가 아웃되는 주자(도루 실패, 포스·병살의 1루 주자, 1루 땅볼의 타자)
       const outEv = events.slice(i + 1).find(x => x.t === 'out');
@@ -393,7 +430,7 @@ export async function playEvents(events, s, opts = {}) {
       const node = chase && chase[0];
       if (node) {
         node.classList.add('run');
-        await Promise.all([p, tween(380, t => place(node, lerp(chase[1], chase[2], t * .85)))]);
+        await Promise.all([p, tween(450, t => place(node, lerp(chase[1], chase[2], t * .85)))]);
         node.classList.remove('run');
       } else await p;
     } else if (e.t === 'run') {
@@ -403,7 +440,7 @@ export async function playEvents(events, s, opts = {}) {
         let node = tokens.get(rkey(r.runner));
         if (r.from === 0) { node = node || makeRunner(r.runner, [H[0], H[1]]); place(node, H); batterTok.style.display = 'none'; }
         if (!node) return null;
-        return runPath(node, r.from, r.to, lastContact && lastContact.hit === 4 ? 380 : 420).then(() => {
+        return runPath(node, r.from, r.to, lastContact && lastContact.hit === 4 ? 420 : 500).then(() => {
           if (r.to === 4) { node.remove(); tokens.delete(rkey(r.runner)); }
         });
       }).concat(carry ? [carry] : []));

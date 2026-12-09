@@ -130,3 +130,44 @@ test('포스 아웃: 송구 동안 1루 주자가 2루 쪽으로 달림', async 
   await playEvents(r.events, r.state, { fast: true }); clearInterval(iv);
   ok(minY < 520, `주자 y 최소 ${minY}`); svg.remove();
 });
+
+// 타구 종류별 체공 시간·공 크기·소리
+async function watchHit(play, fast = true) {
+  const svg = mk(); const s = g({ order: [4, 0] }); setRunners(s);
+  const r = applyInPlay(s, play);
+  const sounds = [], t0 = performance.now(); let maxScale = 0, tBat = null, tLit = null;
+  const iv = setInterval(() => {
+    const b = svg.querySelector('.ball');
+    if (+b.getAttribute('opacity') > 0) { const m = /scale\(([\d.]+)\)/.exec(b.getAttribute('transform') || ''); if (m) maxScale = Math.max(maxScale, +m[1]); }
+    if (tLit == null && svg.querySelector('.fielder.lit')) tLit = performance.now() - t0;
+  }, 3);
+  await playEvents(r.events, r.state, { fast, sfx: (n) => { sounds.push(n); if (n === 'bat' && tBat == null) tBat = performance.now() - t0; } });
+  clearInterval(iv); svg.remove();
+  return { sounds, maxScale, flight: tLit - tBat };
+}
+test('뜬공은 공이 크게 커졌다 작아지고 부우웅 소리', async () => {
+  const w = await watchHit({ type: 'fly', pos: 8, hit: 0 });
+  ok(w.maxScale > 2.2, `최대 크기 ${w.maxScale}`); ok(w.sounds.includes('bat') && w.sounds.includes('fly'), w.sounds.join());
+});
+test('라인드라이브는 조금만 커지고 쉬익 소리', async () => {
+  const w = await watchHit({ type: 'line', pos: 9, hit: 1 });
+  ok(w.maxScale > 1.1 && w.maxScale < 1.6, `최대 크기 ${w.maxScale}`); ok(w.sounds.includes('liner'), w.sounds.join());
+});
+test('땅볼은 낮게 두 번 이상 튀며 통통 소리', async () => {
+  const w = await watchHit({ type: 'ground', pos: 6, hit: 0 });
+  ok(w.maxScale < 1.35, `최대 크기 ${w.maxScale}`); ok(w.sounds.filter(n => n === 'bounce').length >= 2, w.sounds.join());
+  ok(!w.sounds.includes('fly'));
+});
+test('체공 시간: 뜬공 2초 이상 > 땅볼 > 라인드라이브(0.9초 이상)', async () => {
+  const fly = (await watchHit({ type: 'fly', pos: 8, hit: 0 }, false)).flight;
+  const gr = (await watchHit({ type: 'ground', pos: 6, hit: 0 }, false)).flight;
+  const ln = (await watchHit({ type: 'line', pos: 8, hit: 0 }, false)).flight;
+  ok(fly >= 2000 && fly > gr && gr > ln && ln >= 900, `뜬공 ${fly} 땅볼 ${gr} 라인 ${ln}`);
+});
+test('홈런 공도 화면 위로 벗어나지 않음', async () => {
+  const svg = mk(); const s = g({ order: [3, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'fly', pos: 8, hit: 4 });
+  let minY = 9999; const iv = setInterval(() => { const b = svg.querySelector('.ball'); if (+b.getAttribute('opacity') > 0) minY = Math.min(minY, +b.getAttribute('data-y')); }, 3);
+  await playEvents(r.events, r.state, { fast: true }); clearInterval(iv); svg.remove();
+  ok(minY >= 40, `공 y 최소 ${minY}`);
+});

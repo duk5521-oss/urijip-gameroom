@@ -83,9 +83,8 @@ async function tickScore(prev, s) {
 
 async function show(prev, r) {
   const ev = r.events, d = describe(ev, r.state, prev);
-  const contact = ev.find(e => e.t === 'contact'), hr = ev.find(e => e.t === 'hit' && e.bases === 4);
-  if (contact) setTimeout(() => sfx('bat'), 480 * T); else setTimeout(() => sfx('mitt'), 450 * T);
-  await playEvents(ev, r.state, { fast: TEST });
+  const hr = ev.find(e => e.t === 'hit' && e.bases === 4);
+  await playEvents(ev, r.state, { fast: TEST, sfx });   // 배트·글러브·공 소리는 장면에 맞춰 field가 낸다
   msg(d.msg);
   let fw = null;
   if (hr) { sfx('bigCheer'); fw = fireworks(els.fx, { bursts: hr.grand ? 5 : 3, big: hr.grand || r.state.walkoff, fast: TEST }); }

@@ -91,14 +91,50 @@ function crowd(ac, t, sec, vol) {
   f.connect(g).connect(ac.destination); n.start(t); n.stop(t + sec);
 }
 
-export function sfx(name) {
+// 공이 날아가는 소리: 음이 올라갔다 내려가는 "부우웅~"(뜬공), 짧게 내려가는 "쉬익"(라인드라이브)
+function whoosh(ac, t, dur, f0, fTop, f1, vol) {
+  const o = ac.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(fTop, t + dur * 0.45);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.12, dur * 0.2));
+  g.gain.setValueAtTime(vol, t + dur * 0.7);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+  // 바람 소리
+  const n = noise(ac, dur); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(f0 * 3, t); f.frequency.exponentialRampToValueAtTime(fTop * 3, t + dur * 0.45); f.frequency.exponentialRampToValueAtTime(f1 * 3, t + dur);
+  n.connect(f);
+  const g2 = ac.createGain(); g2.gain.setValueAtTime(0.0001, t);
+  g2.gain.exponentialRampToValueAtTime(vol * 0.9, t + dur * 0.3);
+  g2.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  f.connect(g2).connect(ac.destination); n.start(t); n.stop(t + dur);
+}
+
+export function sfx(name, opts = {}) {
   if (muted) return;
   const ac = audio(); if (!ac || ac.state !== 'running') return;
   const t = ac.currentTime + 0.01;
   try {
     if (name === 'bat') {
-      const n = noise(ac, 0.12); const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800; n.connect(f);
-      env(ac, f, t, 0.9, 0.002, 0.1); n.start(t); n.stop(t + 0.13); tone(ac, 1200, t, 0.06, 'square', 0.12);
+      // "딱!" 나무 배트: 높은 딱 소리 + 짧은 울림. 번트는 작게 "톡"
+      const v = opts.soft ? 0.35 : 1;
+      const n = noise(ac, 0.08); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.5; n.connect(f);
+      env(ac, f, t, 0.95 * v, 0.001, 0.07); n.start(t); n.stop(t + 0.09);
+      tone(ac, opts.soft ? 900 : 1450, t, 0.09, 'square', 0.14 * v);
+      tone(ac, 520, t, 0.18, 'triangle', 0.22 * v);
+    } else if (name === 'fly') {
+      const dur = Math.max(0.3, opts.dur || 2), hi = 520 + Math.min(1, (opts.peak || 380) / 560) * 380;
+      whoosh(ac, t + 0.05, dur, 240, hi, 170, 0.09);
+    } else if (name === 'liner') {
+      whoosh(ac, t + 0.03, Math.max(0.25, opts.dur || 1), 700, 620, 300, 0.07);
+    } else if (name === 'bounce') {
+      // 땅에 튀는 "통"
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.08);
+      env(ac, o, t, 0.35, 0.002, 0.09); o.start(t); o.stop(t + 0.12);
+      const n = noise(ac, 0.04); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; n.connect(f);
+      env(ac, f, t, 0.25, 0.001, 0.035); n.start(t); n.stop(t + 0.05);
     } else if (name === 'mitt') {
       const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.1);
       env(ac, o, t, 0.6, 0.003, 0.12); o.start(t); o.stop(t + 0.16);
