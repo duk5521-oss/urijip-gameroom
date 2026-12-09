@@ -1,5 +1,5 @@
 // 기기 저장(localStorage). 모든 접근은 try/catch — 막혀 있으면 조용히 기본값.
-import { STARTERS } from './data.js';
+import { STARTERS, PITCHERS } from './data.js';
 
 const K = { game: 'lions.game', record: 'lions.record', prefs: 'lions.prefs' };
 let backend = null;
@@ -17,6 +17,11 @@ export function loadGame() {
   if (!s || typeof s !== 'object' || s.v !== 1 || s.over) return null;
   if (!NEED.every(k => k in s)) return null;
   if (!Array.isArray(s.bases) || s.bases.length !== 3 || !Array.isArray(s.line) || s.line.length !== 2) return null;
+  // 선수 명단이 바뀌었거나 모양이 깨진 저장은 버린다(이어 하기에서 멈추지 않게)
+  if (!PITCHERS[s.pitcher]) return null;
+  const pair = a => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite);
+  if (!pair(s.score) || !pair(s.hits) || !pair(s.hr) || !Array.isArray(s.order) || s.order.length !== 2) return null;
+  if (!s.order.every(n => Number.isInteger(n) && n >= 0 && n <= 8) || !s.line.every(Array.isArray)) return null;
   return s;
 }
 export function clearGame() { del(K.game); }

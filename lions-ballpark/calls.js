@@ -62,7 +62,8 @@ export function describe(events, s, prev) {
       else if (out.how === 'sacBunt') { calls.push('희생 번트!'); msg = '희생 번트! 주자는 앞으로'; }
       else {
         calls.push(head, '아웃!');
-        msg = contact.type === 'fly' ? `${head} 잡아서 아웃` : contact.type === 'line' ? `${head} 잡았다, 아웃` : `${head} 1루에서 아웃`;
+        const moved = events.some(e => e.t === 'run' && e.from > 0);
+        msg = contact.type === 'fly' ? `${head} 잡아서 아웃` : contact.type === 'line' ? `${head} 잡았다, 아웃` : out.how === 'force' ? `${head} 2루에서 아웃` : moved && !runs ? `${head} 아웃, 주자 앞으로` : `${head} 1루에서 아웃`;
       }
     }
   } else if (call) {

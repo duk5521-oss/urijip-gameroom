@@ -74,7 +74,8 @@ export const ODDS = {
     powHr: 0.30,    // 힘 1당 홈런 배율 증가
     double: 0.22, triple: 0.035,
   },
-  team: { home: { hit: 0.065, hr: 1.5 }, away: { hit: 0.06, hr: 0.6 } },
+  team: { home: { hit: 0.065, hr: 1.5 }, away: { hit: 0.045, hr: 0.6 } },
   steal: { base: 0.75, spd: 0.06, third: -0.05 },
   countSwing: 0.15, // 2스트라이크면 원정 타자가 더 휘두름
+  groundDP: { dp: 0.35, force: 0.35 }, // 1루 주자 땅볼 아웃: 병살 35%, 2루 포스 아웃 35%, 나머지는 1루 아웃+진루
 };

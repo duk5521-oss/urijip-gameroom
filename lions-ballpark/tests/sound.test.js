@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { initSound, say, setMuted, isMuted, sfx, _reset } from '../sound.js';
+import { initSound, say, setMuted, isMuted, sfx, _reset, unlock, _setContext } from '../sound.js';
 import { fireworks, confettiRain } from '../fx.js';
 
 const timeIt = async f => { const t0 = performance.now(); await f(); return (performance.now() - t0) / 1000; };
@@ -22,4 +22,12 @@ test('fireworks bursts:3 → 끝남', async () => {
 });
 test('큰 폭죽과 꽃가루도 끝남', async () => {
   const c = cv(); await fireworks(c, { bursts: 5, big: true, fast: true }); await confettiRain(c, { fast: true }); c.remove();
+});
+
+// 리뷰: 아이패드 'interrupted'(전화·앱 전환 뒤)에서도 unlock이 소리를 다시 켬
+test("unlock은 'interrupted' 상태도 resume", () => {
+  let resumed = false;
+  const fake = { state: 'interrupted', resume() { resumed = true; return Promise.resolve(); }, createBuffer: () => ({}), createBufferSource: () => ({ connect() {}, start() {} }), destination: {} };
+  _setContext(fake); unlock(); _setContext(null);
+  ok(resumed);
 });

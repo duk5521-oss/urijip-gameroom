@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { newGame, applyCall, applyInPlay, applySteal, canSteal, battingTeam, currentBatter } from '../engine.js';
+import { newGame, applyCall, applyInPlay, applySteal, canSteal, battingTeam, currentBatter, pitch, makeRng } from '../engine.js';
 
 const g = (patch = {}) => Object.assign(newGame({ innings: 3, starter: 'won' }), patch);
 const R = (team, idx = 0) => ({ team, idx });
@@ -183,4 +183,30 @@ test('입력 상태를 바꾸지 않음', () => {
 test('끝난 경기에는 아무 일도 없음', () => {
   const s = g({ over: true, winner: 1 });
   const r = applyCall(s, 'ball'); eq(r.events, []); eq(r.state, s);
+});
+
+// 리뷰 #3: 1루 주자 땅볼이 늘 병살은 아님
+test('땅볼 gp:force → 1루 주자 2루에서 아웃, 타자 1루 세이프', () => {
+  const r = applyInPlay(g({ bases: [R(0, 0), null, null], order: [1, 0] }), { type: 'ground', pos: 6, hit: 0, gp: 'force' });
+  eq(r.state.outs, 1); eq(r.state.bases, [R(0, 1), null, null]);
+  ok(has(r, 'out', e => e.how === 'force')); ok(has(r, 'throw', e => e.to === '2B'));
+});
+test('땅볼 gp:force 만루 → 2·3루 주자 밀려 1점', () => {
+  const r = applyInPlay(g({ bases: [R(0, 0), R(0, 1), R(0, 2)], order: [3, 0] }), { type: 'ground', pos: 4, hit: 0, gp: 'force' });
+  eq(r.state.outs, 1); eq(r.state.score[0], 1); eq(r.state.bases, [R(0, 3), null, R(0, 1)]);
+});
+test('땅볼 gp:first → 1루에서 아웃, 주자 한 베이스씩', () => {
+  const r = applyInPlay(g({ bases: [R(0, 0), null, null], order: [1, 0] }), { type: 'ground', pos: 5, hit: 0, gp: 'first' });
+  eq(r.state.outs, 1); eq(r.state.bases, [null, R(0, 0), null]);
+  ok(has(r, 'out', e => e.how === 'ground')); ok(has(r, 'throw', e => e.to === '1B'));
+});
+test('실제 투구에서 병살 상황 땅볼 아웃의 병살 비율은 25~50%', () => {
+  let rng = makeRng(7), dp = 0, n = 0;
+  for (let i = 0; i < 6000 && n < 400; i++) {
+    const s = g({ bases: [R(0, 0), null, null], order: [1, 0], balls: 0, strikes: 0 });
+    const r = pitch(s, 'slider', rng);
+    const o = r.events.find(e => e.t === 'out'); const c = r.events.find(e => e.t === 'contact');
+    if (o && c && c.type === 'ground') { n++; if (o.how === 'dp') dp++; }
+  }
+  ok(n >= 100, `표본 ${n}`); ok(dp / n > 0.25 && dp / n < 0.5, `병살 ${dp}/${n}`);
 });

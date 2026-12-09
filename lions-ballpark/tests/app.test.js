@@ -83,6 +83,28 @@ test('자동으로 한 판 끝까지 → 종료 화면, 에러 0, 저장 지움,
   const r1 = record(); eq(r1.w + r1.l, r0.w + r0.l + 1);
   ok(w.document.querySelector('#end').textContent.includes('홈런'));
 });
+// 리뷰 #2: 시작 중 오류가 나도 게임이 멈추지 않음
+test('없는 투수로 시작해 오류 → 바쁨 풀리고 시작 화면', async () => {
+  const w = await open();
+  await w.__lb.newGame({ innings: 3, starter: 'nobody' }).catch(() => {});
+  ok(!w.__lb.isBusy(), '바쁨이 안 풀림'); ok(visible(w, '#title'), '시작 화면 아님');
+  eq(saved(), null);
+});
+// 리뷰 #1: 축하 중 '다시 하기' → 이전 경기 마무리가 새 화면을 건드리지 않음
+test('축하 중 다시 하기 → 에러 없음, 시작 화면 유지', async () => {
+  const w = await open(); await w.__lb.newGame({ innings: 3, starter: 'hurado' });
+  let p = null;
+  for (let k = 0; k < 40 && !p; k++) {
+    await w.__lb.setState({ ...w.__lb.getState(), over: false, inning: 3, half: 0, outs: 2, balls: 0, strikes: 2, score: [0, 5], line: [[0, 0, 0], [5, 0]], bases: [null, null, null] });
+    const q = w.__lb.act('fastball');
+    if (w.__lb.getState().over) p = q; else await q;
+  }
+  ok(p, '경기를 끝내지 못함');
+  for (let i = 0; i < 400 && !visible(w, '#end'); i++) await sleep(5);
+  w.document.querySelector('#again').click();
+  await p; await sleep(50);
+  eq(w.__lb.errors, []); ok(visible(w, '#title')); ok(!w.__lb.isBusy());
+});
 test('처음으로 → 시작 화면, 이어 하기 보임', async () => {
   const w = await open(); await w.__lb.newGame({ innings: 3, starter: 'hurado' });
   await w.__lb.act('fastball');

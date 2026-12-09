@@ -22,3 +22,12 @@ test('addResult 두 번 → 전적 누적', () => {
 });
 test('설정 저장', () => { _setBackend(mem()); eq(getPrefs(), { innings: 3, starter: 'hurado' }); setPrefs({ innings: 7, starter: 'won' }); eq(getPrefs(), { innings: 7, starter: 'won' }); });
 test('이상한 설정값은 기본값', () => { const b = mem(); _setBackend(b); b.m['lions.prefs'] = JSON.stringify({ innings: 4, starter: 'nobody' }); eq(getPrefs(), { innings: 3, starter: 'hurado' }); _setBackend(null); });
+
+// 리뷰 #2: 모르는 투수나 모양이 깨진 저장은 버림
+test('저장된 투수가 PITCHERS에 없으면 loadGame null', () => {
+  const s = newGame({ innings: 3, starter: 'won' }); s.pitcher = 'oldpitcher'; saveGame(s); eq(loadGame(), null);
+});
+test('order 범위 밖이나 score 길이가 틀리면 loadGame null', () => {
+  const a = newGame({ innings: 3, starter: 'won' }); a.order = [0, 12]; saveGame(a); eq(loadGame(), null);
+  const b = newGame({ innings: 3, starter: 'won' }); b.score = [0]; saveGame(b); eq(loadGame(), null);
+});

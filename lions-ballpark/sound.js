@@ -7,6 +7,7 @@ export function setQuietMs(ms) { quietMs = ms; }
 try { muted = localStorage.getItem('lions.mute') === '1'; } catch { /* 무시 */ }
 
 export function _reset() { buf = null; VO = {}; }
+export function _setContext(c) { ctx = c; }   // 테스트용
 function audio() {
   if (ctx) return ctx;
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -37,7 +38,8 @@ export async function initSound(base = '') {
 // 첫 터치 때 불러서 소리 잠금을 푼다(아이패드)
 export function unlock() {
   const ac = audio(); if (!ac) return;
-  if (ac.state === 'suspended') ac.resume().catch(() => {});
+  // 'suspended'뿐 아니라 아이패드의 'interrupted'(전화·앱 전환 뒤)도 다시 켠다
+  if (ac.state !== 'running' && ac.resume) ac.resume().catch(() => {});
   try { const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0); } catch { /* 무시 */ }
 }
 

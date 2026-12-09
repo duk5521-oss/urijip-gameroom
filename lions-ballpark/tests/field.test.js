@@ -53,3 +53,32 @@ test('도루 실패 → 주자 없어짐, 아웃 표시', async () => {
   await playEvents(r.events, r.state, { fast: true });
   eq(svg.querySelectorAll('.runner').length, 0); ok(svg.querySelector('.badge')?.textContent.includes('아웃')); svg.remove();
 });
+
+// 리뷰 #4: 도루 성공·희생플라이는 주자가 공보다 먼저 도착
+async function arrivalOrder(s, r, baseKey, runnerKey) {
+  const svg = mk(); setRunners(s);
+  const target = BASE_POS[baseKey]; let tRunner = null, tBall = null, left = false; const t0 = performance.now();
+  const ball = svg.querySelector('circle[r]');
+  const iv = setInterval(() => {
+    const now = performance.now() - t0;
+    const tok = svg.querySelector(`.runner[data-runner="${runnerKey}"]`);
+    if (tRunner == null && (!tok || near(pos(tok), target, 12))) tRunner = now;
+    const b = [...svg.querySelectorAll('circle')].find(c => c.getAttribute('stroke') === '#C33');
+    const d = b && +b.getAttribute('opacity') > 0 ? Math.hypot(+b.getAttribute('cx') - target[0], +b.getAttribute('cy') - target[1]) : null;
+    if (d != null && d > 150) left = true;               // 공이 목표에서 멀어진 뒤에 도착한 것만 센다
+    if (tBall == null && left && d != null && d < 60) tBall = now;   // 거의 도착(마지막 프레임은 곧바로 숨겨질 수 있음)
+  }, 5);
+  await playEvents(r.events, r.state);
+  clearInterval(iv); svg.remove();
+  return { tRunner, tBall };
+}
+test('도루 성공: 주자가 공보다 먼저 2루에', async () => {
+  const s = g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1] });
+  const { tRunner, tBall } = await arrivalOrder(s, applySteal(s, true), '2B', '1-0');
+  ok(tRunner != null && tBall != null && tRunner < tBall, `주자 ${tRunner} 공 ${tBall}`);
+});
+test('희생 플라이: 3루 주자가 공보다 먼저 홈에', async () => {
+  const s = g({ half: 1, line: [[0], [0]], bases: [null, null, R(1, 2)], order: [0, 3] });
+  const { tRunner, tBall } = await arrivalOrder(s, applyInPlay(s, { type: 'fly', pos: 8, hit: 0 }), 'H', '1-2');
+  ok(tRunner != null && tBall != null && tRunner < tBall, `주자 ${tRunner} 공 ${tBall}`);
+});

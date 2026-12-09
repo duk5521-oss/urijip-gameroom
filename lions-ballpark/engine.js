@@ -160,7 +160,18 @@ export function applyInPlay(s0, play) {
   }
   // 아웃
   if (type === 'ground') {
-    if (s.outs < 2 && s.bases[0]) {
+    // 1루 주자·2아웃 미만: 병살(dp) / 2루 포스 아웃, 타자 1루(force) / 1루 아웃, 주자 진루(first)
+    const gp = play.gp || 'dp';
+    if (s.outs < 2 && s.bases[0] && gp === 'force') {
+      const m = forceMoves(s);
+      ev.push({ t: 'throw', from: pos, to: '2B' }, { t: 'out', how: 'force', pos });
+      s.bases[0] = null; s.outs++;
+      advance(s, { 2: m[2], 3: m[3] }, 1, ev);
+    } else if (s.outs < 2 && s.bases[0] && gp === 'first') {
+      ev.push({ t: 'throw', from: pos, to: '1B' }, { t: 'out', how: 'ground', pos });
+      s.outs++;
+      advance(s, forceMoves(s), 0, ev);
+    } else if (s.outs < 2 && s.bases[0]) {
       ev.push({ t: 'throw', from: pos, to: '2B' }, { t: 'throw', from: pos === 4 ? 6 : 4, to: '1B' });
       ev.push({ t: 'out', how: 'dp', pos });
       s.bases[0] = null; s.outs += 2;
@@ -254,7 +265,9 @@ function batted(s, rng, k, bat, pit) {
     const t = hit === 4 ? 'fly' : hit >= 2 && type === 'ground' ? 'line' : type;
     return applyInPlay(s, { type: t, pos: pickPos(rng, HIT_POS), hit });
   }
-  return applyInPlay(s, { type, pos: pickPos(rng, OUT_POS[type]), hit: 0 });
+  let gp;
+  if (type === 'ground' && s.outs < 2 && s.bases[0]) { const g = rng(); gp = g < ODDS.groundDP.dp ? 'dp' : g < ODDS.groundDP.dp + ODDS.groundDP.force ? 'force' : 'first'; }
+  return applyInPlay(s, { type, pos: pickPos(rng, OUT_POS[type]), hit: 0, gp });
 }
 
 function joinEv(head, r) { return { state: r.state, events: [head, ...r.events] }; }

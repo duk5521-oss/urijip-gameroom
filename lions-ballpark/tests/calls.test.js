@@ -110,3 +110,16 @@ test('VOICE_KEYS: 중복 없음, 수비수×타구 27개 포함', () => {
   ok(VOICE_KEYS.includes('3루수 라인드라이브!') && VOICE_KEYS.includes('투수 땅볼!'));
   ok(VOICE_KEYS.includes('플레이 볼!') && VOICE_KEYS.includes('9번 타자') && VOICE_KEYS.includes('후라도'));
 });
+
+test('2루 포스 아웃 설명: "2루에서 아웃", 상황 1사 1루', () => {
+  const s = g({ bases: [R(0, 0), null, null], order: [1, 0] });
+  const r = applyInPlay(s, { type: 'ground', pos: 6, hit: 0, gp: 'force' });
+  const d = describe(r.events, r.state, s);
+  ok(d.msg.startsWith('유격수 땅볼! 2루에서 아웃'), d.msg); ok(d.msg.endsWith('1사 1루'), d.msg); ok(d.msg.length <= 30, d.msg);
+});
+test('1루 아웃 + 진루 설명: "주자 앞으로", 상황 1사 2루', () => {
+  const s = g({ bases: [R(0, 0), null, null], order: [1, 0] });
+  const r = applyInPlay(s, { type: 'ground', pos: 5, hit: 0, gp: 'first' });
+  const d = describe(r.events, r.state, s);
+  ok(d.msg.includes('주자 앞으로'), d.msg); ok(d.msg.endsWith('1사 2루'), d.msg); ok(d.msg.length <= 30, d.msg);
+});

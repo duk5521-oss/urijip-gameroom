@@ -19,6 +19,7 @@ addEventListener('error', e => errors.push(String(e.message || e)));
 addEventListener('unhandledrejection', e => errors.push(String(e.reason && e.reason.message || e.reason)));
 
 let state = null, busy = false, pitches = 0;
+let gameId = 0;   // 시작 화면·새 경기마다 바뀜. 끝난 장면이 새 경기를 건드리지 않게 확인용
 const els = { board: $('#board'), card: $('#card'), msg: $('#msg'), pad: $('#pad'), fx: $('#fx'), title: $('#title'), end: $('#end'), banner: $('#banner') };
 
 if (TEST) { setMuted(true, false); setQuietMs(5); }
@@ -58,9 +59,11 @@ async function act(choice) {
   busy = true; setPad(false);
   state = r.state; pitches++;
   if (state.over) { clearGame(); addResult(state.winner, state.hr[1]); } else saveGame(state);  // 애니메이션 전에 저장
-  try { await show(prev, r); } catch (e) { errors.push(String(e && e.message || e)); render(); setRunners(state); }
+  const id = gameId;
+  try { await show(prev, r); } catch (e) { errors.push(String(e && e.message || e)); if (id === gameId) { render(); setRunners(state); } }
+  if (id !== gameId) return true;   // 그사이 '다시 하기'·'처음으로'로 다른 화면이 됨
   busy = false;
-  if (!state.over) setPad(true);
+  if (state && !state.over) setPad(true);
   return true;
 }
 
@@ -118,6 +121,7 @@ async function introBatter() {
 // ---------- 시작·끝 ----------
 let prefs = getPrefs();
 function showTitle() {
+  gameId++;
   state = null; busy = false; els.end.hidden = true;
   const rec = getRecord(), saved = loadGame();
   const starterBtns = STARTERS.map(id => `<button data-starter="${id}" aria-pressed="${prefs.starter === id}"><img src="${PITCHERS[id].photo}" alt="">${PITCHERS[id].name}</button>`).join('');
@@ -144,18 +148,28 @@ els.title.addEventListener('click', e => {
 });
 
 async function startGame(s, fresh) {
+  const id = ++gameId;
   busy = true;
   els.title.hidden = true; els.end.hidden = true;
   state = s; els.pad.dataset.key = '';
-  setRunners(s); render(); setPad(false);
-  if (fresh) {
-    saveGame(s);
-    msg('플레이 볼!');
-    await say(['플레이 볼!']);
-    msg(`선발 투수 ${PITCHERS[s.pitcher].name}`);
-    await say(pitcherCalls(s.pitcher));
+  try {
+    setRunners(s); render(); setPad(false);
+    if (fresh) {
+      saveGame(s);
+      msg('플레이 볼!');
+      await say(['플레이 볼!']);
+      msg(`선발 투수 ${PITCHERS[s.pitcher].name}`);
+      await say(pitcherCalls(s.pitcher));
+    }
+    await introBatter();
+  } catch (e) {
+    // 시작하다 문제가 생기면 저장을 지우고 시작 화면으로(멈춘 채 두지 않음)
+    errors.push(String(e && e.message || e));
+    clearGame();
+    if (id === gameId) showTitle();
+    return;
   }
-  await introBatter();
+  if (id !== gameId) return;
   busy = false; setPad(true);
 }
 

@@ -219,13 +219,14 @@ function hitTarget(c) {
   if (c.hit === 1 && c.type !== 'bunt') return [f[0] + u[0] * 40 + (c.pos === 8 ? 60 : 0), f[1] + u[1] * 40 + 20];
   return f;
 }
-const OUT_AT = { ground: '1B', dp: '1B', sacBunt: '1B' };
+const OUT_AT = { ground: '1B', dp: '1B', sacBunt: '1B', force: '2B' };
 
 export async function playEvents(events, s, opts = {}) {
   speed = opts.fast ? 0.1 : 1;
   clearLit();
   layers.badges.innerHTML = ''; layers.trails.innerHTML = '';
   let lastContact = null, fieldPos = null;
+  let carry = null;   // 주자와 함께 날아가는 송구(끝날 때까지 run 묶음에서 기다림)
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.t === 'pitch') {
@@ -262,7 +263,10 @@ export async function playEvents(events, s, opts = {}) {
       const from = e.from === 2 ? [H[0], H[1] + 20] : ballPos(), to = BASE_POS[e.to];
       trail(from, to, 'throw');
       const stealOut = events[i - 1]?.t === 'steal' && !events[i - 1].ok;
-      const p = flyBall(from, to, 380, 40);
+      // 도루 성공·희생 플라이: 주자와 공이 함께 움직이고, 주자가 먼저 도착(세이프)
+      const together = events[i + 1]?.t === 'run' && ((events[i - 1]?.t === 'steal' && events[i - 1].ok) || (events[i - 1]?.t === 'out' && events[i - 1].how === 'sacFly'));
+      const p = flyBall(from, to, together ? 600 : 380, 40);
+      if (together) { carry = p; continue; }
       if (stealOut) {
         const r = cur.bases[events[i - 1].from - 1];
         const node = r && tokens.get(rkey(r));
@@ -279,7 +283,8 @@ export async function playEvents(events, s, opts = {}) {
         return runPath(node, r.from, r.to, lastContact && lastContact.hit === 4 ? 380 : 420).then(() => {
           if (r.to === 4) { node.remove(); tokens.delete(rkey(r.runner)); }
         });
-      }));
+      }).concat(carry ? [carry] : []));
+      carry = null;
     } else if (e.t === 'out') {
       showBall(false);
       const at = e.how === 'caught' ? BASE_POS[events.find(x => x.t === 'steal').from === 1 ? '2B' : '3B'] : OUT_AT[e.how] ? BASE_POS[OUT_AT[e.how]] : FIELD_POS[e.pos || fieldPos || 8];
@@ -287,6 +292,9 @@ export async function playEvents(events, s, opts = {}) {
         const st = events.find(x => x.t === 'steal'); const r = cur.bases[st.from - 1];
         const node = r && tokens.get(rkey(r)); if (node) { node.remove(); tokens.delete(rkey(r)); }
         if (e.pos) light(e.pos);
+      }
+      if (e.how === 'dp' || e.how === 'force') { // 1루 주자는 2루에서 아웃
+        const r = cur.bases[0], node = r && tokens.get(rkey(r)); if (node) { node.remove(); tokens.delete(rkey(r)); }
       }
       if (e.how === 'dp') badge('아웃!', BASE_POS['2B'], 'out');
       badge(e.how === 'dp' ? '병살!' : '아웃!', at, 'out');
