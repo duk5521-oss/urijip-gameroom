@@ -6,7 +6,7 @@ export let CELL = { w: 99, h: 104 }, CELL_R = 49.5;
 let G = null;   // { cols, x0, dx, y0, dy, start }
 
 // 세로 화면: 판(폭 1190)은 위, HUD는 아래 띠
-export const PW = 1190, PH = 1450, HUD_MIN = 450, BOARD_MAX = 1600;
+export const PW = 1190, PH = 1450, HUD_MIN = 450, BOARD_MAX = 1900;
 export const isPortrait = (vw, vh) => vw / vh < 1.13;
 
 export function setLayout(port, stageH = PH) {
@@ -17,7 +17,10 @@ export function setLayout(port, stageH = PH) {
     G = { cols: 10, dx: 110, x0: 145, y0: 890, dy: 180, start: { x: 50, y: 890 } };
   } else {
     W = PW; H = Math.round(stageH - hudHeight(stageH));
-    const top = 115, bottom = H - 75, dy = (bottom - top) / 9;
+    // 맨 위 줄 위에는 말이 설 자리(115), 맨 아래 칸은 판 안에(아래 여백 ≥ 칸 높이 절반)
+    const top = 115; let dy = (H - top - 75) / 9;
+    if (dy * 0.44 + 8 > 75) dy = (H - top - 8) / 9.44;
+    const bottom = top + 9 * dy;
     const dx = 216, h = Math.round(dy * 0.88), w = Math.min(Math.round(dx * 0.9), Math.round(h * 1.45));
     CELL = { w, h };
     G = { cols: 5, dx, x0: 100 + w / 2, y0: bottom, dy, start: { x: 50, y: bottom } };
@@ -44,8 +47,8 @@ export function fanOffsets(k) {
 }
 
 export function fit(vw, vh) {
-  // 길쭉한 휴대폰 세로는 남는 높이를 판이 가진다(판 최대 1600, 나머지는 HUD)
-  const port = isPortrait(vw, vh), w = port ? PW : 1440, h = port ? Math.round(Math.min(2100, Math.max(PH, PW * vh / vw))) : 1000;
+  // 길쭉한 휴대폰 세로는 남는 높이를 판이 가진다(판 최대 1900, 나머지는 HUD)
+  const port = isPortrait(vw, vh), w = port ? PW : 1440, h = port ? Math.round(Math.min(2700, Math.max(PH, PW * vh / vw))) : 1000;
   const scale = Math.min(vw / w, vh / h);
   return { scale, ox: (vw - w * scale) / 2, oy: (vh - h * scale) / 2, port, w, h, hudH: port ? hudHeight(h) : 0 };
 }

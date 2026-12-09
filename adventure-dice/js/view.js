@@ -1,9 +1,11 @@
 // 판 그리기 + 말 움직임(anim). 월드 좌표 1440x1000, 카메라 변환은 main이 걸어 준다.
-import { W, H, cellPos, CELL_R, fanOffsets } from './layout.js';
+import { W, H, CELL, CELL_R, cellPos, boardRect, fanOffsets } from './layout.js';
 import { LAST, LINKS, ITEMS, EVENTS, ZONES, isTrap } from './board.js';
 import { COLOR_HEX } from './game.js';
 
-const ZONE_TINT = { jungle: '#2e7d32', cave: '#3949ab', volcano: '#d84315', sky: '#f9a825' };
+const ZONE_TINT = { jungle: '#43a047', cave: '#7986cb', volcano: '#ff7043', sky: '#ffca28' };
+// 판 배경: 구역마다 어둡고 차분한 색(아래 정글 → 위 하늘)
+const ZONE_BG = { jungle: '#1b3d26', cave: '#26204c', volcano: '#48211a', sky: '#1a2c52' };
 const zoneOf = n => ZONES.find(z => n >= z.from && n <= z.to)?.name ?? 'jungle';
 const PIECE_H = 100;
 
@@ -15,7 +17,9 @@ export function linkCurve(from, to) {
   const a = cellPos(from), b = cellPos(to), trap = isTrap(LINKS[from]?.kind ?? 'lava') || to < from;
   const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
   const bend = trap ? 0.28 : 0.18, side = (from % 2 ? 1 : -1);
+  const B = boardRect(), m = 30;
   const c = { x: mx - dy / len * len * bend * side, y: my + dx / len * len * bend * side - (trap ? 0 : 60) };
+  c.x = Math.min(B.x + B.w - m, Math.max(B.x + m, c.x)); c.y = Math.min(B.y + B.h - m, Math.max(B.y + m, c.y));
   return t => ({ x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * c.x + t * t * b.x, y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * c.y + t * t * b.y });
 }
 
@@ -34,36 +38,29 @@ export function createView(canvas, images, fx) {
   const ctx = canvas.getContext('2d');
   let state = null, time = 0, sprites = [], turn = -1, mode = 'game';
   const disp = [], shown = []; // 말 표시 위치 {x,y,z,sx,sy,rot,anim}
-  let staticLayer = null;
+  let staticLayer = null, tileLayer = null, numLayer = null;
 
   function buildStatic() {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
-    g.drawImage(images.map, 0, 0, W, H);
-    // 판 쪽을 살짝 어둡게 해서 칸이 돋보이게
-    const v = g.createRadialGradient(W * 0.42, H / 2, 200, W * 0.42, H / 2, 900);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.3)');
+    // 구역 색 띠: 각 구역 칸들의 가운데 높이에 색을 두고 위아래로 부드럽게 섞는다
+    const lg = g.createLinearGradient(0, H, 0, 0);
+    for (const z of ZONES) {
+      const ys = []; for (let n = z.from; n <= z.to; n++) ys.push(cellPos(n).y);
+      const mid = ys.reduce((a, b) => a + b, 0) / ys.length;
+      lg.addColorStop(Math.min(1, Math.max(0, (H - mid) / H)), ZONE_BG[z.name]);
+    }
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    // 옛 그림은 아주 옅게만
+    if (images.map) { g.globalAlpha = 0.1; g.drawImage(images.map, 0, 0, W, H); g.globalAlpha = 1; }
+    const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.35)');
     g.fillStyle = v; g.fillRect(0, 0, W, H);
-    // 길 이음선
+    // 길: 이웃 칸을 잇는 굵고 옅은 띠
     g.lineCap = 'round';
     for (let n = 1; n < LAST; n++) {
       const a = cellPos(n), b = cellPos(n + 1);
-      g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 18; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-      g.strokeStyle = 'rgba(255,236,200,0.28)'; g.lineWidth = 7; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
-    }
-    // 칸: 작은 반투명 돌판이라 그림이 비쳐 보인다
-    const R = CELL_R - 4;
-    for (let n = 1; n <= LAST; n++) {
-      const p = cellPos(n), tint = ZONE_TINT[zoneOf(n)];
-      g.save();
-      g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 10; g.shadowOffsetY = 4;
-      const grd = g.createRadialGradient(p.x - 10, p.y - 12, 3, p.x, p.y, R);
-      grd.addColorStop(0, 'rgba(255,250,235,0.92)'); grd.addColorStop(0.75, 'rgba(200,188,160,0.82)'); grd.addColorStop(1, 'rgba(110,98,80,0.85)');
-      g.fillStyle = grd; g.beginPath(); g.arc(p.x, p.y, R, 0, Math.PI * 2); g.fill();
-      g.restore();
-      g.strokeStyle = tint; g.lineWidth = 4; g.beginPath(); g.arc(p.x, p.y, R - 1, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = 'rgba(40,30,20,0.92)'; g.font = '800 28px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(n), p.x, p.y + 1);
+      g.strokeStyle = 'rgba(255,236,200,0.13)'; g.lineWidth = Math.min(CELL.w, CELL.h) * 0.45; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
     }
     // 탈것: 가는 금빛 점선 + 도착 표시(작은 별 고리)
     for (const [f, l] of Object.entries(LINKS)) {
@@ -71,19 +68,59 @@ export function createView(canvas, images, fx) {
       const cv = linkCurve(+f, l.to);
       g.save(); g.setLineDash([2, 12]); g.lineCap = 'round';
       g.strokeStyle = 'rgba(255,224,130,0.55)'; g.lineWidth = 4; g.shadowColor = '#ffca28'; g.shadowBlur = 8; path(g, cv, 0.12, 0.84); g.stroke();
-      const e = cellPos(l.to);
-      g.setLineDash([]); g.strokeStyle = 'rgba(255,215,64,0.9)'; g.lineWidth = 3; g.beginPath(); g.arc(e.x, e.y, CELL_R - 3, 0, Math.PI * 2); g.stroke();
       g.restore();
     }
     return c;
   }
+  // 칸 층(투명 바탕)
+  function buildTiles() {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    // 칸: 밝은 돌판 둥근 네모 + 구역 색 테두리 + 큰 번호
+    const cw = CELL.w, ch = CELL.h, mn = Math.min(cw, ch), rr = mn * 0.22;
+    for (let n = 1; n <= LAST; n++) {
+      const p = cellPos(n), tint = ZONE_TINT[zoneOf(n)];
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 12; g.shadowOffsetY = 5;
+      const grd = g.createLinearGradient(0, p.y - ch / 2, 0, p.y + ch / 2);
+      grd.addColorStop(0, '#fbf4e2'); grd.addColorStop(1, '#d8cbad');
+      g.fillStyle = grd; roundRect(g, p.x - cw / 2, p.y - ch / 2, cw, ch, rr); g.fill();
+      g.restore();
+      g.strokeStyle = tint; g.lineWidth = 6; roundRect(g, p.x - cw / 2 + 3, p.y - ch / 2 + 3, cw - 6, ch - 6, rr - 2); g.stroke();
+    }
+    // 탈것 도착 칸: 금빛 테두리 (위쪽 번호 층은 buildNumbers)
+    for (const l of Object.values(LINKS)) {
+      if (isTrap(l.kind)) continue;
+      const e = cellPos(l.to);
+      g.strokeStyle = 'rgba(255,215,64,0.95)'; g.lineWidth = 4; roundRect(g, e.x - CELL.w / 2 - 4, e.y - CELL.h / 2 - 4, CELL.w + 8, CELL.h + 8, Math.min(CELL.w, CELL.h) * 0.26); g.stroke();
+    }
+    return c;
+  }
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
   function path(g, cv, t0 = 0, t1 = 1) { g.beginPath(); for (let i = 0; i <= 40; i++) { const p = cv(lerp(t0, t1, i / 40)); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); } }
 
-  function drawTrapPaths() {
+  // 번호 층(투명 바탕): 함정 길 위에 그려서 길이 번호를 가리지 않게. 아이콘 칸은 아래쪽 배지로 따로 보인다
+  function buildNumbers() {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), mn = Math.min(CELL.w, CELL.h);
+    g.font = `800 ${Math.round(mn * 0.44)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (let n = 1; n <= LAST; n++) {
+      if (LINKS[n] || ITEMS[n] || EVENTS[n]) continue;
+      const p = cellPos(n);
+      g.strokeStyle = 'rgba(251,244,226,0.95)'; g.lineWidth = 9; g.strokeText(String(n), p.x, p.y + 2);
+      g.fillStyle = '#2a1e12'; g.fillText(String(n), p.x, p.y + 2);
+    }
+    return c;
+  }
+  function drawTrapPaths(heads = false) {
     for (const [f, l] of Object.entries(LINKS)) {
       if (!isTrap(l.kind)) continue;
       const cv = linkCurve(+f, l.to);
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (heads) { arrowHead(cv, l.kind); ctx.restore(); continue; }
       if (l.kind === 'lava') {
         ctx.strokeStyle = 'rgba(40,0,0,0.7)'; ctx.lineWidth = 20; path(ctx, cv, 0.05, 0.86); ctx.stroke();
         ctx.shadowColor = '#ff5722'; ctx.shadowBlur = 20; ctx.strokeStyle = '#ff6d00'; ctx.lineWidth = 12; path(ctx, cv, 0.05, 0.86); ctx.stroke();
@@ -102,15 +139,17 @@ export function createView(canvas, images, fx) {
         ctx.shadowColor = '#7c4dff'; ctx.shadowBlur = 16; ctx.strokeStyle = '#5e35b1'; ctx.lineWidth = 11; path(ctx, cv, 0.05, 0.86); ctx.stroke();
         ctx.shadowBlur = 0; ctx.setLineDash([10, 16]); ctx.lineDashOffset = -time * 50; ctx.strokeStyle = '#b388ff'; ctx.lineWidth = 4; path(ctx, cv, 0.05, 0.86); ctx.stroke();
       }
-      // 도착 쪽 화살촉
-      const e = cv(0.86), e0 = cv(0.82), ang = Math.atan2(e.y - e0.y, e.x - e0.x);
-      ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.fillStyle = l.kind === 'lava' ? '#ffab40' : l.kind === 'pit' ? '#b388ff' : '#d7a85a';
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(e.x + Math.cos(ang) * 16, e.y + Math.sin(ang) * 16);
-      ctx.lineTo(e.x + Math.cos(ang + 2.4) * 16, e.y + Math.sin(ang + 2.4) * 16); ctx.lineTo(e.x + Math.cos(ang - 2.4) * 16, e.y + Math.sin(ang - 2.4) * 16);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
+  }
+  // 도착 쪽 화살촉(칸 위에 그린다)
+  function arrowHead(cv, kind) {
+    const e = cv(0.86), e0 = cv(0.82), ang = Math.atan2(e.y - e0.y, e.x - e0.x), r = 20;
+    ctx.fillStyle = kind === 'lava' ? '#ffab40' : kind === 'pit' ? '#b388ff' : kind === 'bridge' ? '#bcaaa4' : '#d7a85a';
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(e.x + Math.cos(ang) * r, e.y + Math.sin(ang) * r);
+    ctx.lineTo(e.x + Math.cos(ang + 2.4) * r, e.y + Math.sin(ang + 2.4) * r); ctx.lineTo(e.x + Math.cos(ang - 2.4) * r, e.y + Math.sin(ang - 2.4) * r);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
   }
 
   function icon(name, x, y, size, bob = 0) {
@@ -120,21 +159,23 @@ export function createView(canvas, images, fx) {
   }
   function drawIcons() {
     const bob = k => Math.sin(time * 2.4 + k) * 4;
-    for (const [f, l] of Object.entries(LINKS)) { const p = cellPos(+f); icon(l.kind, p.x, p.y - 4, 92, bob(+f)); }
+    const IS = Math.min(CELL.w, CELL.h) * 0.95;
+    for (const [f, l] of Object.entries(LINKS)) { const p = cellPos(+f); icon(l.kind, p.x, p.y - 4, IS, bob(+f)); }
     for (const [c, it] of Object.entries(ITEMS)) {
       const p = cellPos(+c);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.2 * Math.sin(time * 4 + +c);
       ctx.fillStyle = '#fff59d'; ctx.beginPath(); ctx.arc(p.x, p.y, CELL_R, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      icon(it, p.x, p.y - 4, 82, bob(+c));
+      icon(it, p.x, p.y - 4, IS * 0.9, bob(+c));
     }
-    for (const [c, ev] of Object.entries(EVENTS)) { const p = cellPos(+c); icon(ev, p.x, p.y - 4, 88, bob(+c)); }
+    for (const [c, ev] of Object.entries(EVENTS)) { const p = cellPos(+c); icon(ev, p.x, p.y - 4, IS * 0.95, bob(+c)); }
     // 아이콘에 가려진 칸 번호를 아래쪽 작은 배지로
     for (const c of [...Object.keys(LINKS), ...Object.keys(ITEMS), ...Object.keys(EVENTS)]) {
       const p = cellPos(+c);
       ctx.save(); ctx.fillStyle = 'rgba(20,12,40,0.85)'; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(p.x - 19, p.y + 24, 38, 24, 12) : ctx.rect(p.x - 19, p.y + 24, 38, 24); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = '800 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(c, p.x, p.y + 37); ctx.restore();
+      const mn = Math.min(CELL.w, CELL.h), bw = Math.round(mn * 0.5), bh = Math.round(mn * 0.3), by = p.y + CELL.h / 2 - bh - 2;
+      roundRect(ctx, p.x - bw / 2, by, bw, bh, bh / 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.max(22, Math.round(mn * 0.23))}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(c, p.x, by + bh / 2 + 1); ctx.restore();
     }
     const s = cellPos(0); icon('start', s.x, s.y - 30, 90);
     const g = cellPos(LAST);
@@ -284,12 +325,22 @@ export function createView(canvas, images, fx) {
 
   function draw() {
     if (mode === 'title') { ctx.drawImage(images.map, 0, 0, W, H); return; }
-    if (!staticLayer) staticLayer = buildStatic();
+    if (!staticLayer) rebuild();
     ctx.drawImage(staticLayer, 0, 0);
+    ctx.drawImage(tileLayer, 0, 0);
     drawTrapPaths();
+    ctx.drawImage(numLayer, 0, 0);
+    drawTrapPaths(true);
     drawIcons();
     drawPieces();
   }
 
-  return { update, draw, anim, setState, ctx, setTurn: t => { turn = t; }, setMode: m => { mode = m; }, shownPos: i => shown[i] ?? 0 };
+  // 배치가 바뀌면 배경·칸 층을 다시 만든다. 돌려주는 캔버스는 두 층을 합친 것(확인용)
+  function rebuild() {
+    staticLayer = buildStatic(); tileLayer = buildTiles(); numLayer = buildNumbers();
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.drawImage(staticLayer, 0, 0); g.drawImage(tileLayer, 0, 0); g.drawImage(numLayer, 0, 0);
+    return c;
+  }
+  return { update, draw, anim, setState, ctx, rebuild, setTurn: t => { turn = t; }, setMode: m => { mode = m; }, shownPos: i => shown[i] ?? 0 };
 }
