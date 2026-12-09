@@ -3,6 +3,7 @@ import { PARTS, BODY_IDS, MOVE_IDS, ARM_IDS } from './parts.js';
 import { attach, detach, autoSlot, slotKind, launchBlock } from './assembly.js';
 import { layoutRobot, robotBounds, renderRobotDOM } from './robotview.js';
 import { REGIONS, REGION_ORDER } from './regions.js';
+import { sfx } from './sound.js';
 
 // 로봇 틀(단위: 몸통 폭 1, 가로 2.3 × 세로 2.05). 몸통 왼쪽 끝은 늘 BX에 둔다.
 // 틀 안에서 바닥(홀로그램 링 가운데)은 FLOOR 높이다. 로봇 발이 바닥에 닿게 몸통 높이를 조합마다 맞춘다.
@@ -63,7 +64,7 @@ ${shelves}
 }
 
 export function initLab(root, opts) {
-  const { getProgress, setRobot, onPick = noop, onLaunch = noop, onMission = noop, onSound = noop } = opts;
+  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onMission = noop, onSound = noop } = opts;
   root.innerHTML = markup();
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const stage = $('#stage'), rig = $('#rig'), fig = $('#fig'), bot = fig.firstElementChild, hits = $('#hits'), go = $('#go');
@@ -195,6 +196,7 @@ export function initLab(root, opts) {
   // 철컥: 자리에서 섬광 링이 퍼지고 로봇이 살짝 덜컹
   function flash(slot) {
     const s = sockOf(slot), f = document.createElement('i');
+    sfx('clack');
     f.className = 'snap';
     f.style.left = s.style.left; f.style.top = s.style.top;
     rig.appendChild(f);
@@ -214,6 +216,7 @@ export function initLab(root, opts) {
   }
   // 떨어지거나 교체된 파츠가 튕겨 날아가 진열대로 돌아간다
   function eject(id, from, flip) {
+    sfx('eject');
     if (!from) { bump(id); return; }
     const to = shelfRect(id);
     const arc = to && mid(to).x < mid(from).x ? -0.4 * u : 0.4 * u;
@@ -230,6 +233,7 @@ export function initLab(root, opts) {
     commit(res.robot);
     if (res.ejected) eject(res.ejected, before[slot], slot === 'left');
     arrive(slot, from);
+    onEquip(id, slot);
     return true;
   }
   function tapCell(c) {

@@ -125,7 +125,7 @@ img { -webkit-user-drag: none; }
 .rg.sel { border-color: var(--cy); background: linear-gradient(#11496ef2, #0b2c4af2); box-shadow: 0 0 20px #36e6ff88, inset 0 0 18px #36e6ff4d; transform: translateY(2px); }
 .rg:active { transform: scale(.96); }
 
-/* ── 노바(빛 고리). 말풍선은 Task 8 ── */
+/* ── 노바(빛 고리 + 말풍선). 말하는 동안(.talking) 빛이 출렁인다 ── */
 #nova { grid-area: nova; justify-self: end; align-self: start; }
 #nova .orb {
   position: relative; width: clamp(46px, 8.5vmin, 92px); aspect-ratio: 1; border-radius: 50%;
@@ -139,10 +139,16 @@ img { -webkit-user-drag: none; }
 @keyframes breathe { 50% { box-shadow: 0 0 40px #36e6ffaa; transform: scale(1.04) } }
 #nova .bubble {
   position: absolute; top: calc(100% + 8px); right: 0; width: max-content; max-width: min(46vw, 420px); z-index: 20;
-  padding: .6em .9em; border-radius: 16px; font-size: var(--fs); line-height: 1.4;
+  padding: .6em .9em; border-radius: 16px; font-size: calc(var(--fs) * 1.15); line-height: 1.4; color: #fff;
   background: #081f35f0; border: 2px solid var(--cy); box-shadow: 0 0 20px #36e6ff66;
+  word-break: keep-all; overflow-wrap: anywhere; animation: bubbleIn .25s ease-out;
 }
 #nova .bubble:empty { display: none; }
+#nova.talking .orb { animation: talk .42s ease-in-out infinite alternate; }
+#nova.talking .orb::before { animation-duration: .9s; }
+#nova.talking .bubble { border-color: #bff8ff; }
+@keyframes talk { from { transform: scale(1); box-shadow: 0 0 22px #36e6ff88 } to { transform: scale(1.13); box-shadow: 0 0 52px #8ff3ffdd, 0 0 14px #fff inset } }
+@keyframes bubbleIn { from { opacity: 0; transform: translateY(-6px) scale(.96) } }
 
 /* ── 무대: 로봇 ── */
 #stage { grid-area: stage; position: relative; min-height: 0; z-index: 2; }

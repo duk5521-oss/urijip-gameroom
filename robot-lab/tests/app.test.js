@@ -147,3 +147,24 @@ test('끄는 중 pointercancel → 끌던 그림 사라지고 로봇 그대로',
   cell(w, 'propeller').click();             // 취소 뒤에는 톡이 다시 된다
   eq(saved().move, 'propeller');
 });
+
+test('파츠를 처음 집으면 노바가 말풍선으로 설명하고 seen에 저장, 두 번째는 설명 없음', async () => {
+  const w = await open();
+  const { LINES } = await import('../nova.js');
+  const bubble = w.document.querySelector('#nova .bubble');
+  cell(w, 'lamp').click();
+  await sleep(0);
+  eq(bubble.textContent, LINES['part.lamp']);
+  ok(w.document.querySelector('#nova').classList.contains('talking'), '빛 고리가 출렁이지 않음');
+  ok(JSON.parse(localStorage.getItem(KEY)).seen.includes('part.lamp'), 'seen에 저장 안 됨');
+  ok(w.__rl.getProgress().seen.includes('part.lamp'));
+  const seen = [];
+  const mo = new w.MutationObserver(() => seen.push(bubble.textContent));
+  mo.observe(bubble, { childList: true, characterData: true, subtree: true });
+  w.document.querySelector('.piece[data-part="lamp"]').click();     // 조명을 떼고
+  cell(w, 'lamp').click();                                         // 다시 붙인다
+  await sleep(50);
+  mo.disconnect();
+  eq(JSON.parse(localStorage.getItem(KEY)).seen.filter(s => s === 'part.lamp').length, 1);
+  ok(!seen.slice(1).includes(LINES['part.lamp']), '두 번째에도 설명함');
+});

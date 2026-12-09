@@ -1,0 +1,198 @@
+// 노바(AI 비서): 대사 목록과 말하기.
+// 대사는 늘 말풍선(#nova .bubble)에 글자로 뜨고, 녹음이 있으면 목소리도 낸다.
+// 한 번에 한 대사만 말하고, 다음 대사는 앞 대사가 끝날 때까지 줄을 선다.
+import { canPlay, playVoice, stopVoice } from './sound.js';
+import { markSeen } from './storage.js';
+
+// 키 → 문장. 같은 상황의 다른 말은 key.1, key.2로 둔다(say가 차례로 돌려 쓴다).
+// 소리 내어 읽기 좋게 쓰고, 한 문장은 40글자 안(말풍선 두 줄)으로 한다.
+export const LINES = {
+  // 첫 인사, 랩 안내
+  'hello': '어서 오세요, 대장님. 노바입니다. 랩 불을 켜겠습니다.',
+  'hello.back': '다시 오셨군요, 대장님. 로봇은 그대로 있습니다.',
+  'intro.1': '파츠를 끌어다 로봇에 붙여 보세요.',
+  'intro.2': '톡 누르기만 해도 알맞은 자리에 붙습니다.',
+  'intro.3': '지도에서 갈 곳을 고르고 출동을 누르세요.',
+
+  // 미션 브리핑
+  'brief.sea': '깜깜한 바닷속입니다. 빛나는 생물 셋과 보물 조개를 찾아 주세요.',
+  'brief.kitchen': '로봇 식당입니다. 팬케이크 세 장을 구워 손님께 드리세요.',
+  'brief.mars': '화성입니다. 붉은 돌 세 개를 모아 착륙선으로 가져오세요.',
+  'brief.town': '강 마을입니다. 택배 세 개를 표시된 집에 배달해 주세요.',
+
+  // 파츠 설명(처음 집었을 때 한 번)
+  'part.core': '기본 코어입니다. 뭐든 무난하게 해내는 몸통이죠.',
+  'part.tough': '튼튼한 몸통입니다. 무거운 바위도 밀어 버립니다.',
+  'part.light': '가벼운 몸통입니다. 더 빠르고, 더 높이 납니다.',
+  'part.wheel': '바퀴입니다. 평지에선 제일 빠르지만, 모래는 싫어하죠.',
+  'part.screw': '스크루입니다. 물속에선 최고, 땅에선 엉금엉금입니다.',
+  'part.propeller': '프로펠러입니다. 누르고 있으면 높이 날아오릅니다.',
+  'part.tread': '무한궤도입니다. 돌밭도 모래도 씩씩하게 갑니다.',
+  'part.legs': '다리입니다. 점프해서 좁은 틈을 넘습니다.',
+  'part.rocket': '로켓 부스터입니다. 넓은 구덩이도 휙 건넙니다.',
+  'part.claw': '집게입니다. 조개든 택배든 집어 올리죠.',
+  'part.lamp': '조명입니다. 어둠 속에 숨은 것을 비춰 줍니다.',
+  'part.flipper': '뒤집개입니다. 팬케이크 뒤집기는 맡겨 주세요.',
+  'part.ladle': '국자입니다. 반죽도 수프도 떠서 붓습니다.',
+  'part.drill': '드릴입니다. 바위도 땅도 뚫어 버리죠.',
+  'part.hook': '택배 걸이입니다. 상자를 한 번에 두 개 나릅니다.',
+  'part.laser': '레이저입니다. 얼음과 덩굴을 싹둑. 멋지죠?',
+  'part.rocketgun': '로켓포입니다. 바위벽은 쾅, 하늘엔 불꽃놀이.',
+  'part.water': '물대포입니다. 불을 끄고, 꽃을 피웁니다.',
+
+  // 장착 반응
+  'equip': '장착 완료입니다.',
+  'equip.1': '철컥. 딱 맞는군요.',
+  'equip.2': '대장님, 오늘은 꽤 근사하시군요.',
+  'equip.pair': '양팔에 같은 도구라니. 힘이 두 배입니다.',
+
+  // 출동
+  'launch': '출동합니다. 행운을 빕니다, 대장님.',
+  'launch.1': '빛 기둥 준비 완료. 다녀오세요, 대장님.',
+  'launch.noMove': '대장님, 이동 파츠가 없으면 한 걸음도 못 갑니다.',
+  'warn.noTool.sea': '대장님, 조개를 집을 손이 없군요.',
+  'warn.noTool.kitchen': '대장님, 팬케이크를 뒤집을 손이 없군요.',
+  'warn.noTool.mars': '대장님, 붉은 돌을 주울 손이 없군요.',
+  'warn.noTool.town': '대장님, 택배를 들 손이 없군요.',
+
+  // 못 가는 곳 힌트(땅 종류별)
+  'blocked.water': '물이에요, 대장님. 스크루가 있으면 건널 수 있겠군요.',
+  'blocked.pit': '구덩이입니다. 날거나 로켓으로 건너야겠군요.',
+  'blocked.gap': '턱이 있군요. 점프하거나 날아서 넘어 보세요.',
+  'blocked.rock': '울퉁불퉁 바위입니다. 다른 길로 돌아가 볼까요?',
+  'blocked.wall': '벽입니다. 다른 길을 찾아보죠.',
+  'blocked.ice': '얼음이 막고 있군요. 레이저라면 녹일 수 있습니다.',
+  'blocked.boulder': '바위벽입니다. 드릴이나 로켓포가 필요하겠군요.',
+  'blocked.vine': '덩굴이 빽빽하군요. 레이저나 물대포를 써 보죠.',
+  'blocked.grease': '미끌미끌 기름때입니다. 물대포로 씻어야겠군요.',
+
+  // 웃긴 실패와 웃긴 장면
+  'funny.sea.wheel': '거품만 뽀글뽀글. 다시 조립해 볼까요, 대장님?',
+  'funny.sea.propeller': '퐁! 바다 밖으로 나갔군요. 다시 조립해 볼까요, 대장님?',
+  'scene.mars.screw': '모래 분수라니. 조금 느리겠군요, 대장님.',
+  'scene.kitchen.screw': '엉금엉금. 물이 좀 필요하겠군요.',
+  'scene.kitchen.flipfail': '팬케이크가 천장에 붙었군요. 한 번 더 해 보죠.',
+
+  // 상자와 새 파츠
+  'box.found': '상자를 찾았습니다! 무엇이 들었을까요?',
+  'box.found.1': '숨은 상자 발견. 눈이 아주 좋으시군요.',
+  'newpart.tough': '새 파츠, 튼튼한 몸통입니다. 아주 듬직하군요.',
+  'newpart.light': '새 파츠, 가벼운 몸통입니다. 깃털처럼 가볍습니다.',
+  'newpart.tread': '새 파츠, 무한궤도입니다. 돌밭도 문제없죠.',
+  'newpart.legs': '새 파츠, 다리입니다. 이제 점프도 됩니다.',
+  'newpart.rocket': '새 파츠, 로켓 부스터입니다. 하늘로 휙 갑니다.',
+  'newpart.ladle': '새 파츠, 국자입니다. 요리가 쉬워지겠군요.',
+  'newpart.drill': '새 파츠, 드릴입니다. 바위야, 비켜라.',
+  'newpart.hook': '새 파츠, 택배 걸이입니다. 상자 두 개도 거뜬하죠.',
+  'newpart.laser': '새 파츠, 레이저입니다. 아주 멋지군요.',
+  'newpart.rocketgun': '새 파츠, 로켓포입니다. 불꽃놀이 준비 완료.',
+  'newpart.water': '새 파츠, 물대포입니다. 꽃들이 좋아하겠군요.',
+
+  // 목표와 미션 성공
+  'goal.one': '하나 성공입니다. 이 기세로 가시죠.',
+  'goal.one.1': '좋습니다. 목표에 한 걸음 가까워졌군요.',
+  'done.sea': '임무 완료입니다, 대장님. 훌륭한 바다 탐험가시군요.',
+  'done.kitchen': '임무 완료입니다, 대장님. 손님들이 아주 행복해합니다.',
+  'done.mars': '임무 완료입니다, 대장님. 화성 탐사 대성공입니다.',
+  'done.town': '배달 완료입니다, 대장님. 마을이 아주 고마워합니다.',
+
+  // 진짜 이런 로봇이 있어요
+  'real.sea': '진짜 잠수정도 스크루로 헤엄치고 집게로 집습니다.',
+  'real.kitchen': '진짜 식당에도 요리하는 로봇 팔이 있습니다.',
+  'real.mars': '진짜 화성에선 로버가 바퀴로 다니며 돌을 모읍니다.',
+  'real.town': '진짜 배달 드론도 프로펠러로 날아 택배를 나릅니다.',
+
+  // 랩 복귀
+  'back': '랩으로 돌아왔습니다. 수고하셨습니다, 대장님.',
+  'back.1': '어서 오세요. 무사히 돌아오셨군요, 대장님.',
+};
+export const VOICE_KEYS = Object.keys(LINES);
+
+const HIDE_MS = 1200;   // 다 말한 뒤 말풍선을 치우기까지
+let timeScale = 1;      // 녹음 없을 때 기다리는 시간에 곱한다(테스트용)
+let queue = Promise.resolve();   // 대사 줄
+let gen = 0;            // hush 할 때마다 올라간다. 줄에 선 대사는 자기 gen이 지나면 말하지 않는다
+let talking = 0;        // 말하는 중이거나 줄에 선 대사 수
+let finish = null;      // 지금 대사를 바로 끝내는 함수
+let hideTimer = 0;
+const turn = {};        // 변형 돌려 쓰기 차례
+
+export function _setTimeScale(k) { timeScale = k; }
+// 노바가 말하는 중이거나 말할 대사가 남았나(잡담 대사를 쌓지 않을 때 쓴다)
+export const busy = () => talking > 0;
+
+const els = () => {
+  const n = document.getElementById('nova');
+  return n ? { n, b: n.querySelector('.bubble') } : null;
+};
+function show(text) {
+  clearTimeout(hideTimer);
+  const e = els(); if (!e) return;
+  if (e.b) e.b.textContent = text;
+  e.n.classList.add('talking');
+}
+function quiet(clear) {
+  const e = els(); if (!e) return;
+  e.n.classList.remove('talking');
+  clearTimeout(hideTimer);
+  if (clear) { if (e.b) e.b.textContent = ''; return; }
+  hideTimer = setTimeout(() => { const x = els(); if (x && x.b) x.b.textContent = ''; }, HIDE_MS * timeScale);
+}
+
+// key, key.1, key.2 중 있는 것을 차례로. variant를 주면 그것(0 = key)
+function pick(key, variant) {
+  const all = [key, `${key}.1`, `${key}.2`].filter(k => k in LINES);
+  if (!all.length) return null;
+  if (variant != null) {
+    const k = variant ? `${key}.${variant}` : key;
+    return k in LINES ? k : all[0];
+  }
+  const i = (turn[key] || 0) % all.length;
+  turn[key] = i + 1;
+  return all[i];
+}
+
+function speak(k, g) {
+  if (g !== gen) return Promise.resolve();
+  const text = LINES[k];
+  show(text);
+  return new Promise(res => {
+    let t = 0;
+    const done = () => { if (finish !== done) return; finish = null; clearTimeout(t); res(); };
+    finish = done;
+    if (canPlay(k)) playVoice(k).then(done);
+    else t = setTimeout(done, Math.max(1500, text.length * 120) * timeScale);
+  }).then(() => { if (g === gen) quiet(false); });
+}
+
+// 대사 하나를 말한다. 앞 대사가 끝날 때까지 줄을 선다.
+// wait: false면 바로 돌아온다(대사는 줄에 그대로 남아 차례가 되면 나온다).
+export function say(key, { variant, wait = true } = {}) {
+  const k = pick(key, variant);
+  if (!k) return Promise.resolve();
+  const g = gen;
+  talking++;
+  const p = queue.then(() => speak(k, g)).finally(() => { if (g === gen) talking--; });
+  queue = p.catch(() => {});
+  return wait ? p : Promise.resolve();
+}
+
+// 아직 안 한 말이면 한 번만 말한다(파츠 첫 설명). seen에 더해 기기에 저장한다.
+// getProgress/setProgress로 부르는 쪽의 progress를 늘 최신으로 유지한다.
+export async function sayOnce(key, getProgress, setProgress) {
+  const p = getProgress();
+  if (!(key in LINES) || !p || p.seen.includes(key)) return false;
+  setProgress(markSeen(p, key));
+  await say(key);
+  return true;
+}
+
+// 줄과 지금 대사를 멈춘다(화면을 떠날 때)
+export function hush() {
+  gen++;
+  talking = 0;
+  queue = Promise.resolve();
+  stopVoice();
+  if (finish) finish();
+  quiet(true);
+}

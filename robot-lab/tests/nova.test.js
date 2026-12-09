@@ -1,0 +1,158 @@
+// 노바 대사와 말하기 줄 세우기 테스트. 음성 파일 없이(말풍선 + 글자 길이 시간) 확인한다.
+import { test, eq, ok, near } from './harness.js';
+import { LINES, VOICE_KEYS, say, sayOnce, hush, _setTimeScale } from '../nova.js';
+import { PARTS, START_PARTS } from '../parts.js';
+import { fresh, _setBackend } from '../storage.js';
+import { SFX_NAMES, sfx, playVoice } from '../sound.js';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const REGIONS = ['sea', 'kitchen', 'mars', 'town'];
+
+function expectedKeys() {
+  const k = ['hello', 'hello.back', 'intro.1', 'intro.2', 'intro.3'];
+  for (const r of REGIONS) k.push(`brief.${r}`, `warn.noTool.${r}`, `done.${r}`, `real.${r}`);
+  for (const id of Object.keys(PARTS)) k.push(`part.${id}`);
+  for (const id of Object.keys(PARTS).filter(id => !START_PARTS.includes(id))) k.push(`newpart.${id}`);
+  k.push('equip', 'equip.1', 'equip.2', 'equip.pair', 'launch', 'launch.noMove');
+  for (const b of ['water', 'pit', 'gap', 'rock', 'wall', 'ice', 'boulder', 'vine', 'grease']) k.push(`blocked.${b}`);
+  k.push('funny.sea.wheel', 'funny.sea.propeller', 'scene.mars.screw', 'scene.kitchen.screw', 'scene.kitchen.flipfail');
+  k.push('box.found', 'goal.one', 'goal.one.1', 'back');
+  return k;
+}
+
+// 테스트 문서에 가짜 노바(빛 고리 + 말풍선)를 붙인다
+function fakeNova() {
+  document.getElementById('nova')?.remove();
+  const n = document.createElement('div');
+  n.id = 'nova';
+  n.innerHTML = '<div class="orb"></div><div class="bubble"></div>';
+  n.style.cssText = 'position:fixed;left:-3000px;top:0';
+  document.body.append(n);
+  return n;
+}
+
+test('대사 키가 모두 있음', () => {
+  const keys = expectedKeys();
+  eq(keys.filter(k => k.startsWith('newpart.')).length, 11, 'newpart 개수');
+  const missing = keys.filter(k => typeof LINES[k] !== 'string' || !LINES[k].trim());
+  eq(missing, [], '빠진 대사');
+  eq(VOICE_KEYS, Object.keys(LINES));
+  ok(VOICE_KEYS.length >= 70, `대사 수 ${VOICE_KEYS.length}`);
+});
+
+test('대사 길이 <= 40', () => {
+  const long = Object.entries(LINES).filter(([, t]) => t.length > 40).map(([k, t]) => `${k}(${t.length})`);
+  eq(long, []);
+});
+
+test('"대장님"이 hello와 done.*에 들어감', () => {
+  for (const k of ['hello', ...REGIONS.map(r => `done.${r}`)]) ok(LINES[k].includes('대장님'), `${k}: ${LINES[k]}`);
+});
+
+test('음성 없을 때 say는 글자 길이 시간 뒤 끝남', async () => {
+  hush();
+  _setTimeScale(0.01);
+  const key = Object.keys(LINES).find(k => LINES[k].length === 30) || 'hello';
+  const want = Math.max(1500, LINES[key].length * 120) * 0.01;
+  const t0 = performance.now();
+  await say(key);
+  near(performance.now() - t0, want, 30, `${key}(${LINES[key].length}글자)`);
+  _setTimeScale(1);
+});
+
+test('say 두 번 → 순서대로, 말풍선에 글자가 뜸', async () => {
+  hush();
+  const nova = fakeNova();
+  _setTimeScale(0.01);
+  const order = [];
+  const a = say('hello').then(() => order.push('a'));
+  const b = say('blocked.wall').then(() => order.push('b'));
+  await sleep(0);
+  eq(nova.querySelector('.bubble').textContent, LINES.hello, '첫 대사가 먼저 뜸');
+  ok(nova.classList.contains('talking'), '말하는 동안 빛 고리가 출렁임');
+  await Promise.all([a, b]);
+  eq(order, ['a', 'b']);
+  eq(nova.querySelector('.bubble').textContent, LINES['blocked.wall']);
+  _setTimeScale(1);
+  hush();
+  ok(!nova.classList.contains('talking'));
+  nova.remove();
+});
+
+test('wait:false면 바로 돌아오지만 줄은 지킴', async () => {
+  hush();
+  const nova = fakeNova();
+  _setTimeScale(0.01);
+  const t0 = performance.now();
+  const first = say('hello');
+  await say('blocked.wall', { wait: false });
+  ok(performance.now() - t0 < 10, '바로 돌아옴');
+  eq(nova.querySelector('.bubble').textContent, LINES.hello, '앞 대사가 아직 말하는 중');
+  await first;
+  await sleep(3);
+  eq(nova.querySelector('.bubble').textContent, LINES['blocked.wall']);
+  _setTimeScale(1);
+  hush();
+  nova.remove();
+});
+
+test('변형은 차례로 돌아감, variant로 고를 수 있음', async () => {
+  hush();
+  const nova = fakeNova();
+  _setTimeScale(0);
+  const seen = [];
+  for (let i = 0; i < 4; i++) { await say('equip'); seen.push(nova.querySelector('.bubble').textContent); }
+  eq(new Set(seen.slice(0, 3)).size, 3, '세 가지가 다 나옴');
+  eq(seen[3], seen[0], '한 바퀴 돌면 처음으로');
+  await say('equip', { variant: 2 });
+  eq(nova.querySelector('.bubble').textContent, LINES['equip.2']);
+  _setTimeScale(1);
+  hush();
+  nova.remove();
+});
+
+test('hush 뒤에는 대기 중 대사가 안 나옴', async () => {
+  hush();
+  const nova = fakeNova();
+  _setTimeScale(0.01);
+  const shown = [];
+  const mo = new MutationObserver(() => shown.push(nova.querySelector('.bubble').textContent));
+  mo.observe(nova.querySelector('.bubble'), { childList: true, characterData: true, subtree: true });
+  const a = say('hello'), b = say('blocked.wall');
+  await sleep(0);
+  hush();
+  await Promise.all([a, b]);   // 멈춘 대사도 기다리는 쪽이 멈추지 않게 끝난다
+  await sleep(60);
+  mo.disconnect();
+  ok(!shown.includes(LINES['blocked.wall']), `대기 중 대사가 나옴: ${JSON.stringify(shown)}`);
+  ok(!nova.classList.contains('talking'));
+  eq(nova.querySelector('.bubble').textContent, '', 'hush하면 말풍선을 치운다');
+  _setTimeScale(1);
+  nova.remove();
+});
+
+test('sayOnce는 처음 한 번만 말하고 seen에 저장', async () => {
+  hush();
+  _setTimeScale(0);
+  const mem = {};
+  _setBackend({ getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } });   // 진짜 저장은 건드리지 않음
+  let p = { ...fresh(), seen: [] };
+  const get = () => p, set = v => { p = v; };
+  eq(await sayOnce('part.claw', get, set), true);
+  ok(p.seen.includes('part.claw'));
+  eq(await sayOnce('part.claw', get, set), false);
+  eq(p.seen.filter(s => s === 'part.claw').length, 1);
+  eq(await sayOnce('없는.대사', get, set), false, '없는 대사는 말하지 않음');
+  ok(JSON.parse(mem['robot-lab-progress-v1']).seen.includes('part.claw'), '기기에 저장됨');
+  _setBackend(null);
+  _setTimeScale(1);
+});
+
+test('효과음 이름 14개, 소리가 잠겨 있어도 멈추지 않음', async () => {
+  eq(SFX_NAMES, ['clack', 'eject', 'whoosh', 'land', 'bump', 'laser', 'pop', 'firework', 'chime', 'fanfare', 'splash', 'drill', 'boxopen', 'funny']);
+  for (const n of SFX_NAMES) sfx(n);
+  sfx('없는소리');
+  const t0 = performance.now();
+  await playVoice('hello');   // 녹음 없음 → 바로 끝남
+  ok(performance.now() - t0 < 50);
+});
