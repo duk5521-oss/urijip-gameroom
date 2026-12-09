@@ -22,7 +22,7 @@ const list = [
   { ...MOVE, id: 'rocket', name: '로켓 부스터', desc: '휙 날아 구덩이를 건너요', start: false, plug: [0.5, 0.11], w: 1, aspect: 0.918, special: 'rocket' },
 
   { ...ARM, id: 'claw', name: '집게', desc: '물건을 집었다 놓아요', start: true, plug: [0.097, 0.187], w: 0.72, aspect: 1.255 },
-  { ...ARM, id: 'lamp', name: '조명', desc: '어두운 곳을 환하게!', start: true, plug: [0.057, 0.51], w: 0.70, aspect: 0.526 },
+  { ...ARM, id: 'lamp', name: '조명', desc: '어두운 곳을 환하게!', start: true, plug: [0.096, 0.49], w: 0.70, aspect: 0.526 },
   { ...ARM, id: 'flipper', name: '뒤집개', desc: '음식을 뒤집고 툭 쳐요', start: true, plug: [0.056, 0.471], w: 0.76, aspect: 0.239 },
   { ...ARM, id: 'ladle', name: '국자', desc: '수프와 물을 떠서 부어요', start: false, plug: [0.087, 0.188], w: 0.75, aspect: 0.939 },
   { ...ARM, id: 'drill', name: '드릴', desc: '바위를 뚫고 땅을 파요', start: false, plug: [0.081, 0.493], w: 0.76, aspect: 0.381 },
