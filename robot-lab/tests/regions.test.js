@@ -28,6 +28,13 @@ const SOLUTIONS = {
   mars: [bot('wheel', 'claw')],
   town: [bot('propeller', 'claw'), bot('wheel', 'claw')],
 };
+// 설계서 "여러 정답" 중 처음 파츠가 아닌 것 (심해는 바닥을 걷는 로봇)
+const ALTERNATIVES = {
+  sea: [bot('tread', 'claw'), bot('legs', 'claw')],
+  kitchen: [],
+  mars: [bot('tread', 'claw'), bot('propeller', 'claw')],
+  town: [],
+};
 // 미션에 드는 물건 종류 (묻힌 돌처럼 선택인 것은 빠짐)
 const GOAL_ITEMS = { sea: ['creature', 'clam'], kitchen: ['batter', 'pan', 'plate'], mars: ['sample'], town: ['parcel'] };
 // 놀거리 종류는 설계서 목록에서
@@ -149,11 +156,8 @@ test('처음 파츠로 모든 미션 가능', () => {
 });
 
 test('여러 정답 확인', () => {
-  for (const s of [bot('tread', 'claw'), bot('legs', 'claw')]) {
-    eq(missing(REGIONS.sea, s, mustReach(REGIONS.sea)), [], `sea ${s.move}`);
-  }
-  for (const s of [bot('tread', 'claw'), bot('propeller', 'claw')]) {
-    eq(missing(REGIONS.mars, s, mustReach(REGIONS.mars)), [], `mars ${s.move}`);
+  for (const r of all()) {
+    for (const s of ALTERNATIVES[r.id]) eq(missing(r, s, mustReach(r)), [], `${r.id} ${s.move}`);
   }
   // 마을: 스크루로 강을 따라 헤엄쳐 택배를 집고 강가 집 한 곳에 배달
   const town = REGIONS.town, screw = bot('screw', 'claw');
@@ -205,11 +209,16 @@ test('구역 4곳 이상, theme이 모두 다름, 넓이 합이 지도의 70% �
   }
 });
 
-test('볼거리 2개 이상, 놀거리 8개 이상(종류 4가지 이상), 놀거리 칸은 막히지 않음', () => {
+test('볼거리 2개 이상(남쪽 절반에도 1개), 놀거리 12개 이상(종류 4가지 이상, 구역마다 2개 이상), 놀거리 칸은 막히지 않음', () => {
   for (const r of all()) {
     ok(r.landmarks.length >= 2, `${r.id} 볼거리 수`);
     for (const l of r.landmarks) for (const [x, y] of cells(l)) eq(r.map[y][x], '#', `${r.id} ${l.id} (${x},${y})`);
-    ok(r.toys.length >= 8, `${r.id} 놀거리 수`);
+    ok(r.landmarks.some((l) => l.y >= Math.floor(r.map.length / 2)), `${r.id} 남쪽 볼거리 없음`);
+    ok(r.toys.length >= 12, `${r.id} 놀거리 수 ${r.toys.length}`);
+    for (const a of r.areas) {
+      const n = r.toys.filter((t) => t.x >= a.x && t.x < a.x + a.w && t.y >= a.y && t.y < a.y + a.h).length;
+      ok(n >= 2, `${r.id} ${a.id} 구역 놀거리 ${n}개`);
+    }
     ok(new Set(r.toys.map((t) => t.kind)).size >= 4, `${r.id} 놀거리 종류`);
     // 처음 이동 파츠 하나로라도 닿는 칸
     const any = new Set();
@@ -230,20 +239,19 @@ test('볼거리 2개 이상, 놀거리 8개 이상(종류 4가지 이상), 놀�
   }
 });
 
-test('갈림길: 길 위 한 칸을 막아도 목표에 닿음', () => {
-  for (const r of all()) {
-    const robot = SOLUTIONS[r.id][0];
+test('갈림길: 길 위 한 칸을 막아도 목표에 닿음 (모든 정답 로봇)', () => {
+  for (const r of all()) for (const robot of [...SOLUTIONS[r.id], ...ALTERNATIVES[r.id]]) {
     const [sx, sy] = r.start;
     for (const t of targets(r)) {
       const [tx, ty] = t.at;
       const path = pathTo(r, robot, tx, ty);
-      ok(path, `${r.id} ${t.name} 길 없음`);
+      ok(path, `${r.id} ${robot.move} ${t.name} 길 없음`);
       for (const k of path) {
         const [x, y] = k.split(',').map(Number);
         const near = (ax, ay) => Math.max(Math.abs(x - ax), Math.abs(y - ay)) <= 2;
         if (near(sx, sy) || near(tx, ty)) continue;
         const map = r.map.map((row, yy) => (yy === y ? row.slice(0, x) + '#' + row.slice(x + 1) : row));
-        ok(reachable({ ...r, map }, robot).has(key(tx, ty)), `${r.id} ${t.name}: (${x},${y})가 외길`);
+        ok(reachable({ ...r, map }, robot).has(key(tx, ty)), `${r.id} ${robot.move} ${t.name}: (${x},${y})가 외길`);
       }
     }
   }
