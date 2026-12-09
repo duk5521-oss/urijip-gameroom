@@ -28,7 +28,7 @@ const list = [
   { ...ARM, id: 'hook', name: '택배 걸이', desc: '상자를 두 개나 매달아요', start: false, w: 0.7, aspect: 1 },
   { ...ARM, id: 'laser', name: '레이저', desc: '얼음과 덩굴을 녹여요', start: false, w: 0.7, aspect: 1, fun: true },
   { ...ARM, id: 'rocketgun', name: '로켓포', desc: '쾅! 바위벽과 불꽃놀이', start: false, w: 0.7, aspect: 1, fun: true },
-  { ...ARM, id: 'watergun', name: '물대포', desc: '불 끄고 식물을 키워요', start: false, w: 0.7, aspect: 1 },
+  { ...ARM, id: 'water', name: '물대포', desc: '불 끄고 식물을 키워요', start: false, w: 0.7, aspect: 1 },
 ];
 
 export const PARTS = {};

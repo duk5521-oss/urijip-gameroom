@@ -6,6 +6,9 @@ test('파츠 18개, 자리별 3·6·9', () => {
   eq(BODY_IDS.length, 3);
   eq(MOVE_IDS.length, 6);
   eq(ARM_IDS.length, 9);
+  eq(BODY_IDS, ['core', 'tough', 'light']);
+  eq(MOVE_IDS, ['wheel', 'screw', 'propeller', 'tread', 'legs', 'rocket']);
+  eq(ARM_IDS, ['claw', 'lamp', 'flipper', 'ladle', 'drill', 'hook', 'laser', 'rocketgun', 'water']);
 });
 
 test('처음 가진 파츠 7개', () => {
@@ -23,7 +26,8 @@ test('모든 파츠에 이름·설명·그림·비율', () => {
     ok(p.desc && p.desc.length > 0 && p.desc.length <= 24, id + ' desc');
     ok(p.img.startsWith('img/parts/'), id + ' img');
     ok(typeof p.w === 'number' && typeof p.aspect === 'number', id + ' w/aspect');
-    ok(p.plug.length === 2 && p.plug.every(n => typeof n === 'number'), id + ' plug');
+    ok(p.plug.length === 2 && p.plug.every(n => typeof n === 'number' && n >= 0 && n <= 1), id + ' plug');
+    eq(p.z, p.slot === 'arm' ? 1 : p.slot === 'body' ? 3 : id === 'propeller' ? 4 : 2, id + ' z');
   }
 });
 
