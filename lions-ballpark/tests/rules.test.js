@@ -270,3 +270,30 @@ test('도루 중 삼진도 타석 기록에', () => {
   const s = g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1], strikes: 2 });
   eq(applySteal(s, true, 'strike').state.pa[1][1], ['삼진']);
 });
+
+// 땅볼 때 주자들
+test('1루 빔·2루 주자: 땅볼 진루(first) → 3루로, 그대로(dp 굴림) → 2루에 남음', () => {
+  const s = g({ bases: [null, R(0, 1), null] });
+  eq(applyInPlay(s, { type: 'ground', pos: 4, hit: 0, gp: 'first' }).state.bases, [null, null, R(0, 1)]);
+  eq(applyInPlay(s, { type: 'ground', pos: 4, hit: 0, gp: 'dp' }).state.bases, [null, R(0, 1), null]);
+});
+test('3루 주자 1사: 땅볼 진루면 홈인 1점', () => {
+  const r = applyInPlay(g({ outs: 1, bases: [null, null, R(0, 1)] }), { type: 'ground', pos: 6, hit: 0, gp: 'force' });
+  eq(r.state.score[0], 1); eq(r.state.outs, 2); ok(has(r, 'run', e => e.from === 3 && e.to === 4));
+});
+test('1·3루 무사 병살: 3루 주자는 홈인(아웃 2개)', () => {
+  const r = applyInPlay(g({ bases: [R(0, 1), null, R(0, 2)] }), { type: 'ground', pos: 6, hit: 0, gp: 'dp' });
+  eq(r.state.outs, 2); eq(r.state.score[0], 1); eq(r.state.bases, [null, null, null]);
+});
+test('1·3루 1사 병살: 3아웃이라 점수 없음', () => {
+  const r = applyInPlay(g({ outs: 1, bases: [R(0, 1), null, R(0, 2)] }), { type: 'ground', pos: 6, hit: 0, gp: 'dp' });
+  eq(r.state.score[0], 0); eq([r.state.inning, r.state.half], [1, 1]);
+});
+test('1·3루 땅볼 1루 아웃(first): 모든 주자 한 베이스씩, 3루 주자 홈인', () => {
+  const r = applyInPlay(g({ bases: [R(0, 1), null, R(0, 2)] }), { type: 'ground', pos: 4, hit: 0, gp: 'first' });
+  eq(r.state.bases, [null, R(0, 1), null]); eq(r.state.score[0], 1); eq(r.state.outs, 1);
+});
+test('2아웃 땅볼: 주자는 의미 없음(3아웃, 점수 없음)', () => {
+  const r = applyInPlay(g({ outs: 2, bases: [null, R(0, 1), R(0, 2)] }), { type: 'ground', pos: 6, hit: 0, gp: 'first' });
+  eq(r.state.score[0], 0); eq(r.state.half, 1);
+});

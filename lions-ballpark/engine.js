@@ -190,17 +190,21 @@ export function applyInPlay(s0, play) {
       s.bases[0] = null; s.outs++;
       advance(s, { 2: m[2], 3: m[3] }, 1, ev);
     } else if (s.outs < 2 && s.bases[0] && gp === 'first') {
+      // 1루에서 타자만 아웃, 주자들은 모두 한 베이스씩
       ev.push({ t: 'throw', from: pos, to: '1B' }, { t: 'out', how: 'ground', pos });
       s.outs++;
-      advance(s, forceMoves(s), 0, ev);
+      advance(s, { 1: 1, 2: 1, 3: 1 }, 0, ev);
     } else if (s.outs < 2 && s.bases[0]) {
       ev.push({ t: 'throw', from: pos, to: '2B' }, { t: 'throw', from: pos === 4 ? 6 : 4, to: '1B' });
       ev.push({ t: 'out', how: 'dp', pos });
       s.bases[0] = null; s.outs += 2;
+      if (s.outs < 3) advance(s, { 2: 1, 3: 1 }, 0, ev);   // 병살 사이에 다른 주자는 한 베이스(3루 주자 홈인)
     } else {
       ev.push({ t: 'throw', from: pos, to: '1B' });
       ev.push({ t: 'out', how: 'ground', pos });
       s.outs++;
+      // 1루가 비었으면: 2·3루 주자가 한 베이스 가거나(진루 굴림) 그대로 멈춘다(dp 굴림). 3아웃이면 의미 없음.
+      if (s.outs < 3 && gp !== 'dp') advance(s, { 1: 1, 2: 1, 3: 1 }, 0, ev);
     }
   } else if (type === 'bunt') {
     ev.push({ t: 'throw', from: pos, to: '1B' });

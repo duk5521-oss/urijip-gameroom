@@ -266,3 +266,42 @@ test('안타 축하: 통통 튀는 안타 글자, 별가루, 작은 환호(장�
     const ch = sounds.find(([n]) => n === 'cheer'); ok(ch && ch[1].size === hit, JSON.stringify(sounds));
   }
 });
+// 공을 치면 바로 뛴다
+async function moves(state, play, key) {
+  const svg = mk(); setRunners(state);
+  const r = applyInPlay(state, play);
+  const bt = svg.querySelector('.batter-tok'), start = pos(bt), rs = key && pos(svg.querySelector(`.runner[data-runner="${key}"]`));
+  let batterEarly = 0, runnerEarly = 0, runnerMax = 0;
+  const iv = setInterval(() => {
+    const thrown = !!svg.querySelector('.trail.throw');
+    const tok = key && svg.querySelector(`.runner[data-runner="${key}"]`);
+    const d = tok ? Math.hypot(...pos(tok).map((v, i) => v - rs[i])) : 0;
+    runnerMax = Math.max(runnerMax, d);
+    if (!thrown) {
+      if (bt.style.display !== 'none') batterEarly = Math.max(batterEarly, Math.hypot(...pos(bt).map((v, i) => v - start[i])));
+      runnerEarly = Math.max(runnerEarly, d);
+    }
+  }, 3);
+  await playEvents(r.events, r.state, { fast: true }); clearInterval(iv); svg.remove();
+  return { batterEarly, runnerEarly, runnerMax };
+}
+test('땅볼: 공이 굴러가는 동안(송구 전에) 타자도 주자도 뛰기 시작', async () => {
+  const m = await moves(g({ bases: [null, R(0, 1), null], order: [3, 0] }), { type: 'ground', pos: 4, hit: 0, gp: 'first' }, '0-1');
+  ok(m.batterEarly > 60 && m.runnerEarly > 60, JSON.stringify(m));
+});
+test('병살 땅볼: 송구 전에 1루 주자가 2루로 뛰고 있음', async () => {
+  const m = await moves(g({ bases: [R(0, 1), null, null], order: [3, 0] }), { type: 'ground', pos: 6, hit: 0, gp: 'dp' }, '0-1');
+  ok(m.runnerEarly > 60, JSON.stringify(m));
+});
+test('뜬공 아웃: 주자는 베이스 근처에서 기다림', async () => {
+  const m = await moves(g({ bases: [R(0, 1), null, null], order: [3, 0] }), { type: 'fly', pos: 8, hit: 0 }, '0-1');
+  ok(m.runnerMax < 60, JSON.stringify(m));
+});
+test('안타: 공이 날아가는 동안 타자가 1루로 뛰기 시작', async () => {
+  const svg = mk(); const s = g({ order: [3, 0] }); setRunners(s);
+  const r = applyInPlay(s, { type: 'line', pos: 8, hit: 1 });
+  const bt = svg.querySelector('.batter-tok'), start = pos(bt); let early = 0;
+  const iv = setInterval(() => { if (!svg.querySelector('.badge.hit') && bt.style.display !== 'none') early = Math.max(early, Math.hypot(...pos(bt).map((v, i) => v - start[i]))); }, 3);
+  await playEvents(r.events, r.state, { fast: true }); clearInterval(iv); svg.remove();
+  ok(early > 60, `타자 ${early}`);
+});

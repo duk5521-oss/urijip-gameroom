@@ -296,7 +296,7 @@ export function setRunners(s) {
   batterTok.querySelector('.num').textContent = idx + 1;
   // 우타자는 3루 쪽(왼쪽), 좌타자는 1루 쪽(오른쪽) 타석. 좌타자는 거울처럼 뒤집는다.
   const lefty = (s.half === 1 ? PLAYERS[LINEUP[idx]].bats : AWAY.batters[idx].bats) === 'L';
-  batterTok.classList.remove('swing', 'bunt');
+  batterTok.classList.remove('swing', 'bunt', 'run');
   batterTok.querySelector('.fig').setAttribute('transform', lefty ? 'scale(-1 1)' : '');
   place(batterTok, [H[0] + (lefty ? 52 : -52), H[1] - 4]);
   batterTok.style.display = s.over ? 'none' : '';
@@ -482,6 +482,26 @@ export async function playEvents(events, s, opts = {}) {
         const c = el('circle', { cx: ballPos()[0], cy: ballPos()[1], r: 9 + rnd() * 7, class: 'spark' }, layers.trails);
         setTimeout(() => c.remove(), 700 * speed);
       }, 45 * speed);
+      // 공을 치면 바로 뛴다: 타자는 1루 쪽으로, 땅볼·안타면 이번 플레이에 움직이는 주자도 다음 베이스로.
+      // 뜬공·직선타 아웃이면 주자는 베이스 근처에서 기다린다.
+      const leads = [];
+      if (!hr) {
+        const bp = here(batterTok) || H, share = ground ? .75 : e.hit ? .6 : .4;
+        batterTok.classList.remove('swing', 'bunt'); batterTok.classList.add('run');
+        leads.push(tween(ms * .85, t => place(batterTok, lerp(bp, BASE_POS['1B'], t * share))));
+        if (ground || e.hit) {
+          const movers = new Set(events.filter(x => x.t === 'run' && x.from > 0).map(x => x.from));
+          const o = events.find(x => x.t === 'out');
+          if (o && (o.how === 'dp' || o.how === 'force') && cur.bases[0]) movers.add(1);
+          for (const fb of movers) {
+            const rr = cur.bases[fb - 1], n = rr && tokens.get(rkey(rr));
+            if (!n) continue;
+            const a = BASE_POS[BASE_KEYS[fb]], c = BASE_POS[BASE_KEYS[fb + 1]];
+            n.classList.add('run');
+            leads.push(tween(ms * .85, t => place(n, lerp(a, c, t * (ground ? .55 : .45)))));
+          }
+        }
+      }
       const flight = flyBall(H, tgt, ms, peak, [0, 0], 30, h1,
         ground ? { bounces: e.type === 'bunt' ? 2 : 3, hop: e.type === 'bunt' ? 12 : 36, onBounce: () => fx('bounce') } : {});
       const fg = !hr && fielderG(e.pos), from = FIELD_POS[e.pos];
@@ -499,7 +519,7 @@ export async function playEvents(events, s, opts = {}) {
         chased = e.pos;
         setTimeout(() => runTo(fg, from, tgt, ms * (ground ? .6 : .75), () => fg.classList.add('catch')), ms * .1 * speed);
       }
-      await flight;
+      await flight; await Promise.all(leads);
       if (sparks) clearInterval(sparks);
       if (hr) {
         showBall(false); fx('homer');
@@ -537,7 +557,8 @@ export async function playEvents(events, s, opts = {}) {
         const f = events[i - 1].from, r = cur.bases[f - 1], n = r && tokens.get(rkey(r));
         chase = [n, (n && here(n)) || BASE_POS[BASE_KEYS[f]], BASE_POS[BASE_KEYS[f + 1]]];
       } else if (outEv && e.to === '2B' && (outEv.how === 'force' || outEv.how === 'dp') && cur.bases[0]) {
-        chase = [tokens.get(rkey(cur.bases[0])), BASE_POS['1B'], BASE_POS['2B']];
+        const n = tokens.get(rkey(cur.bases[0]));
+        chase = [n, (n && here(n)) || BASE_POS['1B'], BASE_POS['2B']];
       } else if (outEv && e.to === '1B' && ['ground', 'dp', 'sacBunt'].includes(outEv.how)) {
         chase = [batterTok, [+batterTok.getAttribute('data-x'), +batterTok.getAttribute('data-y')], BASE_POS['1B']];
       }
@@ -552,7 +573,7 @@ export async function playEvents(events, s, opts = {}) {
       while (events[i + 1] && events[i + 1].t === 'run') group.push(events[++i]);
       await Promise.all(group.map(r => {
         let node = tokens.get(rkey(r.runner));
-        if (r.from === 0) { node = node || makeRunner(r.runner, [H[0], H[1]]); place(node, H); batterTok.style.display = 'none'; }
+        if (r.from === 0) { const at = here(batterTok) || H; node = node || makeRunner(r.runner, at); place(node, at); batterTok.style.display = 'none'; }   // 이미 뛰던 자리에서 이어서
         if (!node) return null;
         if (lastContact && lastContact.hit === 4) node.classList.add('hr');   // 두 팔 번쩍 들고 베이스 한 바퀴
         return runPath(node, r.from, r.to, lastContact && lastContact.hit === 4 ? 420 : 500).then(() => {
@@ -569,7 +590,7 @@ export async function playEvents(events, s, opts = {}) {
         const node = r && tokens.get(rkey(r)); if (node) { node.remove(); tokens.delete(rkey(r)); }
         if (e.pos) light(e.pos);
       }
-      if (['ground', 'dp', 'sacBunt'].includes(e.how)) batterTok.style.display = 'none';   // 타자는 1루에서 아웃
+      if (['ground', 'dp', 'sacBunt', 'fly', 'line', 'sacFly'].includes(e.how)) batterTok.style.display = 'none';   // 타자 아웃(1루에서, 또는 잡혀서)
       if (e.how === 'dp' || e.how === 'force') { // 1루 주자는 2루에서 아웃
         const r = cur.bases[0], node = r && tokens.get(rkey(r)); if (node) { node.remove(); tokens.delete(rkey(r)); }
       }
