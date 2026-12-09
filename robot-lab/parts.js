@@ -5,6 +5,31 @@ const BODY_SOCKETS = { move: [0.5, 0.86], left: [0.10, 0.49], right: [0.90, 0.49
 const MOVE_PLUG = [0.5, 0.1];   // 이동 파츠: 위쪽 가운데가 몸통에 붙는다
 const ARM_PLUG = [0.08, 0.5];   // 팔 도구: 오른쪽을 향하고 왼쪽 끝이 몸에 붙는다
 
+// 움직이는 조각(탐험 중에만 그린다, robotview.js drawPieces). 좌표는 plug처럼 파츠 그림 기준 0~1, r은 그림 폭 기준.
+// roll: 바퀴 그림(img)을 at 가운데·반지름 r로 돌린다. cover: 바퀴 위를 덮는 몸체 자리(다각형)는 파츠 그림을 다시 그린다
+// spin: 날개 그림을 at(축)에서 길이 r로, 납작한 원판 disc[가운데 x, y, 반지름 rx(폭 기준), ry(높이 기준)] 안에서 돌린다
+// belt: 파츠 그림의 벨트 띠(x: 왼쪽·오른쪽 끝)를 마디(knots: 위→아래 y) 사이로 한 칸씩 흘린다. 원근 때문에 마디 간격이 다르다
+// glow: 빛나는 렌즈 그림을 at 가운데·반지름 r에 겹친다. lens: 조각 그림 폭 기준 렌즈 반지름(바깥 테는 잘라 낸다)
+export const PIECES = { wheel_spin: 'img/parts/wheel_spin.webp', propeller_blade: 'img/parts/propeller_blade.webp', lamp_on: 'img/parts/lamp_on.webp' };
+const mirror = pts => pts.map(([x, y]) => [1 - x, y]);
+const WHEEL_COVER = [[0.205, 0], [0.205, 0.115], [0.212, 0.14], [0.216, 0.19], [0.24, 0.23], [0.272, 0.29], [0.3, 0.335], [0.33, 0.4], [0.345, 0.48], [0.348, 0.62], [0.348, 1], [0.5, 1], [0.5, 0]];
+const TREAD_KNOTS = [0.355, 0.4, 0.44, 0.477, 0.52, 0.567, 0.615, 0.668, 0.745, 0.835, 0.92, 1];
+const PIECE = {
+  wheel: [
+    { kind: 'roll', img: 'wheel_spin', at: [0.172, 0.565], r: 0.178, cover: WHEEL_COVER },
+    { kind: 'roll', img: 'wheel_spin', at: [0.826, 0.565], r: 0.178, cover: mirror(WHEEL_COVER) },
+  ],
+  propeller: [
+    { kind: 'spin', img: 'propeller_blade', at: [0.147, 0.37], r: 0.118, disc: [0.141, 0.425, 0.115, 0.18] },
+    { kind: 'spin', img: 'propeller_blade', at: [0.853, 0.37], r: 0.118, disc: [0.859, 0.425, 0.115, 0.18] },
+  ],
+  tread: [
+    { kind: 'belt', x: [0.035, 0.2], knots: TREAD_KNOTS },
+    { kind: 'belt', x: [0.8, 0.963], knots: TREAD_KNOTS },
+  ],
+  lamp: [{ kind: 'glow', img: 'lamp_on', at: [0.752, 0.52], r: 0.15, lens: 0.385 }],
+};
+
 const BODY = { slot: 'body', plug: [0.5, 0.5], z: 3 };
 const MOVE = { slot: 'move', plug: MOVE_PLUG, z: 2 };
 const ARM = { slot: 'arm', plug: ARM_PLUG, z: 1 };
@@ -33,7 +58,7 @@ const list = [
 ];
 
 export const PARTS = {};
-for (const p of list) PARTS[p.id] = { ...p, img: `img/parts/${p.id}.webp` };
+for (const p of list) PARTS[p.id] = { ...p, img: `img/parts/${p.id}.webp`, ...(PIECE[p.id] && { pieces: PIECE[p.id] }) };
 
 const ids = slot => list.filter(p => p.slot === slot).map(p => p.id);
 export const BODY_IDS = ids('body');

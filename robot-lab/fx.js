@@ -3,6 +3,7 @@
 // world.js가 이벤트를 fxEvent로 넘기고 매 프레임 update·draw를 부른다.
 // playFunny는 웃긴 실패 장면(5초)을 canvas에 따로 보여 준다.
 import { drawRobot, layoutRobot, robotBounds } from './robotview.js';
+import { PARTS } from './parts.js';
 
 export const CAP = 400;   // 살아 있는 알갱이 상한(아이패드가 버벅이지 않게). 넘치면 오래된 것부터 뺀다
 const FONT = 'Ssurround, system-ui, sans-serif';
@@ -425,9 +426,10 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     } else off = { x: 0, y: 0 };
     if (s) {
       trail(dt, s);
-      // 땅에서 움직이면 몸을 살짝 흔든다(움직이는 조각 그림이 생기기 전 대신)
+      // 땅에서 움직이면 몸을 살짝 흔든다. 움직이는 조각(바퀴·무한궤도·프로펠러)이 있는 이동 파츠는 조각이 대신 움직인다
       const sp = px == null || !dt ? 0 : Math.hypot(s.x - px, s.y - py) / dt;
-      moving += ((sp > 0.3 && !s.air && s.alt === 0 ? 1 : 0) - moving) * Math.min(1, dt * 10);
+      const mv = s.ab && s.ab.move && PARTS[s.ab.move], bare = !(mv && mv.pieces);
+      moving += ((bare && sp > 0.3 && !s.air && s.alt === 0 ? 1 : 0) - moving) * Math.min(1, dt * 10);
       wob += dt * (6 + Math.min(sp, 6) * 2);
       px = s.x; py = s.y;
     }

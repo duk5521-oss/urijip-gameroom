@@ -74,3 +74,13 @@ test('노바 대사가 모두 voice.json에 있고 voice.mp3 안에 들어감', 
     ok(seg[0] + seg[1] <= audio.duration + 0.05, `${k} 파일 끝을 넘음`);
   }
 });
+
+test('움직이는 조각 그림이 모두 로드되고 모서리가 투명함', async () => {
+  const { PIECES } = await import('../parts.js');
+  for (const [id, src] of Object.entries(PIECES)) {
+    const img = await load(src);
+    ok(img, id + ' 그림을 못 불러옴');
+    ok(img.naturalWidth >= 100 && img.naturalHeight >= 300, `${id} 그림이 너무 작음(${img.naturalWidth}×${img.naturalHeight})`);
+    ok(cornerAlpha(img) === 0, id + ' 모서리가 투명하지 않음');
+  }
+});

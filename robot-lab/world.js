@@ -6,6 +6,7 @@ import { drawWorld } from './worlddraw.js';
 import { PARTS } from './parts.js';
 import { sfx } from './sound.js';
 import { createFx, fxEvent, reducedMotion } from './fx.js';
+import { newMotion, stepMotion, startGrab } from './robotview.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
@@ -35,6 +36,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     if (!alive) return;
     pre = new Map(state.items.map(i => [i.id, [i.x + 0.5, i.y + 0.5]]));   // 집기 연출: 물건이 있던 자리
     handle(useTool(state, side));
+    if (state.robot[side] === 'claw' || state.robot[side] === 'hook') startGrab(v.motion, side);   // 집게가 꽉 쥔다
     lamps();
     if (hooks.onTool) hooks.onTool(side);
   });
@@ -67,14 +69,15 @@ export function startWorld(canvas, state, images, hooks = {}) {
 
   const H = state.tiles.length, W = state.tiles[0].length;
   // 연출: 동작 줄이기 설정이면 알갱이를 줄이고 흔들지 않는다
-  const fx = createFx({ reduced: reducedMotion() });
+  const reduced = reducedMotion();
+  const fx = createFx({ reduced });
   fx.setRegion(state.region);
   // 화면 상태: 크기, 칸 크기 T, 카메라(왼쪽 위 칸 좌표), 흔들림(px), 로봇 몸짓(pose), 연출(fx)
-  // toys: 놀거리 id → 건드린 뒤 지난 초(fx가 센다), light: 어둠 속 보이는 반경(부드럽게 바뀜)
-  const v = { w: 1, h: 1, T: 1, port: false, pad: 0, zoom: 1, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state) };
+  // toys: 놀거리 id → 건드린 뒤 지난 초(fx가 센다), light: 어둠 속 보이는 반경(부드럽게 바뀜), motion: 움직이는 조각(바퀴·날개·조명·집게)
+  const v = { w: 1, h: 1, T: 1, port: false, pad: 0, zoom: 1, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
   let snap = true, alive = true, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
-  let px = state.x;   // 지난 프레임 x(기울기용)
+  let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)
 
   function resize() {
     const w = root.clientWidth, h = root.clientHeight;
@@ -148,7 +151,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const mx = dt ? (state.x - px) / dt : 0;
     const tt = Math.max(-1, Math.min(1, mx / 3)) * TILT;
     v.tilt += (tt - v.tilt) * Math.min(1, dt * 10);
-    px = state.x;
+    // 움직이는 조각: 땅에서 간 만큼 바퀴·무한궤도가 구르고, 프로펠러는 떠 있는 내내 돈다(날거나 움직이면 더 빨리)
+    const ground = !state.air && state.alt === 0, dx = state.x - px, dy = state.y - py;
+    const fly = state.robot.move === 'propeller' ? (state.alt > 0 || Math.hypot(dx, dy) > 1e-4 ? 1 : 0.6) : 0;
+    safe(stepMotion, v.motion, { dx: ground ? dx : 0, dy: ground ? dy : 0, spin: fly, light: state.lampOn ? 1 : state.region.dark ? 0.35 : 0 }, dt);
+    px = state.x; py = state.y;
     v.light += (sight(state) - v.light) * Math.min(1, dt * 6);   // 조명을 켜고 끌 때 부드럽게
     v.pose = safe(() => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
     const o = safe(() => fx.offset()) || { x: 0, y: 0 };
@@ -166,6 +173,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   return {
     resize,
     fx,
+    motion: v.motion,   // 움직이는 조각 상태(테스트용)
     // 이벤트를 바로 연출한다(연출 확인 화면·테스트용). before: 집기 직전 물건 자리(id → [x, y])
     fire(evs, before) { pre = before || null; handle(evs); pre = null; },
     stop() {

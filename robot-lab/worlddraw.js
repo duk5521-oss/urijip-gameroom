@@ -1,6 +1,6 @@
 // 탐험 화면 그리기(임시 그림): 땅은 칸마다 단색과 간단한 무늬, 물체는 도형과 그림 글자.
 // 진짜 땅 무늬·물체 그림은 Task 15에서 바꾼다. world.js가 view(카메라·흔들림·로봇 몸짓·연출 fx)를 넘겨준다.
-import { drawRobot, layoutRobot, robotBounds } from './robotview.js';
+import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight, COOK } from './play.js';
 
 // 구역 분위기별 바닥색
@@ -289,7 +289,7 @@ function robot(ctx, s, v, images, sx, sy, Z, now) {
   ctx.translate(gx, foot);
   if (P.rot) { const hc = half(s.robot) * scale; ctx.translate(0, -hc); ctx.rotate(P.rot); ctx.translate(0, hc); }
   if (P.sx !== 1 || P.sy !== 1) ctx.scale(P.sx, P.sy);
-  drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt });
+  drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt, motion: v.motion, pose: armPose(v.motion) });   // 움직이는 조각·집게 쥐기
   ctx.restore();
   if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now);
   if (s.alt > 0.3 && !s.air) {

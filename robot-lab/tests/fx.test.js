@@ -240,3 +240,17 @@ test('웃긴 장면: 부모 크기가 0이면 늘려 그리지 않고 제때 끝
   eq(cv.width, Math.round(320 * Math.min(2, devicePixelRatio || 1)));
   wrap.remove();
 });
+
+test('걸을 때 흔들기: 움직이는 조각이 없는 이동 파츠(다리·스크루·로켓)만', () => {
+  const sway = move => {
+    const s = createPlay(REGIONS.mars, { ...bot, move }, { boxes: [] });
+    const fx = fresh();
+    let max = 0;
+    for (let i = 0; i < 40; i++) { s.x += 0.05; fx.update(1 / 60, s); max = Math.max(max, Math.abs(fx.pose().rot)); }
+    return max;
+  };
+  ok(sway('legs') > 0.01, '다리가 안 흔들림');
+  ok(sway('screw') > 0.01, '스크루가 안 흔들림');
+  eq(sway('wheel'), 0, '바퀴는 굴러가니 몸을 흔들지 않음');
+  eq(sway('tread'), 0, '무한궤도도');
+});

@@ -346,6 +346,27 @@ test('탐험: 위쪽에 목표 글자(아이패드 24px 이상), 조명 버튼�
   ok(g.textContent.includes('조개 ✔'), `목표 글자 ${g.textContent}`);
 });
 
+test('탐험: 움직이면 바퀴가 구르고, 집게 버튼을 누르면 집게가 쥐고, 조명을 켜면 렌즈가 빛난다', async () => {
+  const w = await openWorld('mars', 'core,wheel,lamp,claw');
+  const d = w.document, W = w.__rl.world, m = W.motion;
+  ok(m && m.roll === 0 && !m.grab, '처음부터 굴러감');
+  const stick = d.querySelector('#world .stick'), c = center(stick);
+  touch(w, stick, 'pointerdown', 1, c);
+  touch(w, stick, 'pointermove', 1, { x: c.x + 90, y: c.y });
+  await sleep(250);
+  touch(w, stick, 'pointerup', 1, c);
+  ok(m.roll > 0.2, '오른쪽으로 갔는데 바퀴가 안 구름 ' + m.roll);
+  const claw = d.querySelector('#world .tool[data-side="right"]'), lamp = d.querySelector('#world .tool[data-side="left"]');
+  touch(w, claw, 'pointerdown', 2, center(claw));
+  touch(w, claw, 'pointerup', 2, center(claw));
+  ok(m.grab && m.grab.side === 'right', '집게가 안 쥠');
+  touch(w, lamp, 'pointerdown', 3, center(lamp));
+  touch(w, lamp, 'pointerup', 3, center(lamp));
+  await sleep(500);
+  ok(!m.grab, '집게가 제자리로 안 돌아옴');
+  ok(m.glow > 0.8, '조명을 켰는데 렌즈가 안 빛남 ' + m.glow);
+});
+
 test('탐험 연출: 이벤트를 받으면 fx가 알갱이를 내고 1.5초 뒤 다 사라진다, 배경 생명이 있다', async () => {
   const w = await openWorld('town', 'core,wheel,laser,water');
   const W = w.__rl.world, s = W.state;
