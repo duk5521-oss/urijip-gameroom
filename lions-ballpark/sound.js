@@ -1,7 +1,9 @@
 // 소리: 미리 녹음한 외침(voice.mp3 + voice.json)과 Web Audio로 만든 효과음
 // 소리가 안 나는 상황(파일 실패, 아이패드 소리 잠김)에서도 게임이 멈추지 않게 모든 대기에 제한 시간을 둔다.
 
-let ctx = null, buf = null, VO = {}, muted = false;
+let ctx = null, buf = null, VO = {}, muted = false, quietMs = 400;
+// 소리 없이 외침 하나를 기다리는 시간(테스트 모드에서 줄임)
+export function setQuietMs(ms) { quietMs = ms; }
 try { muted = localStorage.getItem('lions.mute') === '1'; } catch { /* 무시 */ }
 
 export function _reset() { buf = null; VO = {}; }
@@ -39,12 +41,12 @@ export function unlock() {
   try { const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0); } catch { /* 무시 */ }
 }
 
-export function setMuted(b) { muted = !!b; try { localStorage.setItem('lions.mute', muted ? '1' : '0'); } catch { /* 무시 */ } }
+export function setMuted(b, save = true) { muted = !!b; if (save) try { localStorage.setItem('lions.mute', muted ? '1' : '0'); } catch { /* 무시 */ } }
 export const isMuted = () => muted;
 
 function playKey(k) {
   const seg = VO[k];
-  if (muted || !buf || !seg || !ctx || ctx.state !== 'running') return sleep(400);
+  if (muted || !buf || !seg || !ctx || ctx.state !== 'running') return sleep(quietMs);
   const [st, d] = seg;
   return withTimeout(new Promise(res => {
     try {
