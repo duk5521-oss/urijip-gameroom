@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>로봇 조합 미리보기</title>
+<style>
+body{margin:0;background:#12161f;color:#eee;font:14px system-ui}
+h2{margin:8px 12px;font-size:16px}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px}
+.cell{background:#1d2433;border-radius:8px;padding:6px;text-align:center}
+.cell .r{width:70%;margin:6px auto}
+.cell small{display:block;color:#9ab}
+#one{position:relative;margin:20px auto;width:min(80vmin,700px)}
+#one img{width:100%;display:block}
+#one i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:red;border:2px solid #fff}
+</style></head><body>
+<div id="app"></div>
+<script type="module">
+import { PARTS } from '../parts.js';
+import { renderRobotDOM } from '../robotview.js';
+const q = new URLSearchParams(location.search).get('part');
+const app = document.getElementById('app');
+if (q && PARTS[q]) {
+  const p = PARTS[q];
+  app.innerHTML = `<h2>${p.id} · plug ${JSON.stringify(p.plug)}</h2><div id="one"><img src="../${p.img}"><i style="left:${p.plug[0]*100}%;top:${p.plug[1]*100}%"></i></div>`;
+} else {
+  const combos = [
+    ['core','wheel',null,null],['core','tread',null,'claw'],['core','screw','lamp','claw'],['core','propeller',null,'claw'],
+    ['core','tread','lamp','claw'],['core','screw',null,'claw'],['core','propeller','lamp','claw'],['core','wheel','claw','claw'],
+    ['tough','legs','flipper','ladle'],['light','rocket','drill','hook'],['tough','tread','laser','rocketgun'],['light','propeller','water','claw'],
+  ];
+  app.innerHTML = '<h2>대표 조합 12개 (?part=아이디 로 파츠 하나만 크게)</h2><div id="grid"></div>';
+  const g = document.getElementById('grid');
+  for (const [body, move, left, right] of combos) {
+    const c = document.createElement('div'); c.className = 'cell';
+    const r = document.createElement('div'); r.className = 'r';
+    c.append(r);
+    c.insertAdjacentHTML('beforeend', `<small>${[body, move, left, right].filter(Boolean).join(' + ')}</small>`);
+    g.append(c);
+    renderRobotDOM(r, { body, move, left, right }, { imgBase: '../' });
+  }
+}
+</script></body></html>

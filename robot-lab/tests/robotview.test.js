@@ -1,0 +1,48 @@
+import { test, eq, ok, near } from './harness.js';
+import { PARTS } from '../parts.js';
+import { emptyRobot } from '../assembly.js';
+import { layoutRobot, robotBounds } from '../robotview.js';
+
+const by = (ps, slot) => ps.find(p => p.slot === slot);
+
+test('이음새 맞춤', () => {
+  const body = PARTS.core;
+  for (const m of ['wheel', 'screw', 'tread', 'propeller']) {
+    const ps = layoutRobot({ ...emptyRobot(), move: m });
+    const p = by(ps, 'move');
+    near(p.x + PARTS[m].plug[0] * p.w, body.sockets.move[0], 0.001, m);
+    near(p.y + PARTS[m].plug[1] * p.h, body.sockets.move[1] * body.aspect, 0.001, m);
+  }
+});
+
+test('왼팔은 뒤집힘', () => {
+  const body = PARTS.core;
+  const ps = layoutRobot({ ...emptyRobot(), left: 'claw', right: 'claw' });
+  const arms = ps.filter(p => p.slot === 'arm');
+  const L = arms.find(p => p.flip), R = arms.find(p => !p.flip);
+  ok(L && R);
+  near(L.x + (1 - PARTS.claw.plug[0]) * L.w, body.sockets.left[0], 0.001);
+  near(L.y + PARTS.claw.plug[1] * L.h, body.sockets.left[1] * body.aspect, 0.001);
+  near(R.x + PARTS.claw.plug[0] * R.w, body.sockets.right[0], 0.001);
+});
+
+test('z 순서', () => {
+  const ps = layoutRobot({ body: 'core', move: 'wheel', left: 'claw', right: 'lamp' });
+  const z = s => by(ps, s).z;
+  ok(z('arm') < z('move') && z('move') < z('body'));
+  const pr = layoutRobot({ ...emptyRobot(), move: 'propeller' });
+  ok(by(pr, 'move').z > by(pr, 'body').z);
+  eq(pr.map(p => p.z), pr.map(p => p.z).slice().sort((a, b) => a - b));
+});
+
+test('빈 자리는 안 그림', () => {
+  eq(layoutRobot(emptyRobot()).length, 1);
+});
+
+test('bounds가 모든 조각을 감쌈', () => {
+  const ps = layoutRobot({ body: 'core', move: 'tread', left: 'lamp', right: 'claw' });
+  const b = robotBounds(ps);
+  for (const p of ps) {
+    ok(p.x >= b.x - 1e-9 && p.y >= b.y - 1e-9 && p.x + p.w <= b.x + b.w + 1e-9 && p.y + p.h <= b.y + b.h + 1e-9);
+  }
+});
