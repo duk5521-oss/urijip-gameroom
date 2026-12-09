@@ -243,3 +243,30 @@ test('steal(): 항상 투구가 먼저, 볼이나 스트라이크 판정', () =>
     eq(r.events[0].t, 'pitch'); ok(['ball', 'strike'].includes(r.events[1].call), JSON.stringify(r.events[1]));
   }
 });
+
+// 이번 경기 타석 기록
+test('새 경기: 타석 기록 비어 있음(양 팀 9명)', () => {
+  const s = newGame(); eq(s.pa.length, 2); ok(s.pa.every(t => t.length === 9 && t.every(x => Array.isArray(x) && !x.length)));
+});
+test('타석이 끝나면 그 타자 기록에 결과가 쌓임', () => {
+  let s = g({ half: 1, line: [[0], [0]], order: [0, 0] });
+  s = applyInPlay(s, { type: 'line', pos: 8, hit: 1 }).state;                 // 1번 안타
+  s = applyInPlay(s, { type: 'fly', pos: 8, hit: 2 }).state;                  // 2번 2루타
+  s = applyCall({ ...s, strikes: 2 }, 'strike').state;                        // 3번 삼진
+  s = applyInPlay(s, { type: 'ground', pos: 6, hit: 0, gp: 'first' }).state; // 4번 땅볼
+  s = applyCall({ ...s, balls: 3 }, 'ball').state;                            // 5번 볼넷
+  eq(s.pa[1].slice(0, 5), [['안타'], ['2루타'], ['삼진'], ['땅볼'], ['볼넷']]);
+  eq(s.pa[0][0], []);
+});
+test('타석 기록: 홈런·뜬공·병살·희생플라이·몸에 맞는 공', () => {
+  const t = (st, play) => { const r = play.t ? applyCall(st, play.t) : applyInPlay(st, play); return r.state.pa[st.half][st.order[st.half]].at(-1); };
+  eq(t(g(), { type: 'fly', pos: 8, hit: 4 }), '홈런');
+  eq(t(g(), { type: 'fly', pos: 8, hit: 0 }), '뜬공');
+  eq(t(g({ bases: [R(0, 1), null, null] }), { type: 'ground', pos: 6, hit: 0, gp: 'dp' }), '병살');
+  eq(t(g({ bases: [null, null, R(0, 1)] }), { type: 'fly', pos: 8, hit: 0 }), '희생 플라이');
+  eq(t(g(), { t: 'hbp' }), '몸에 맞는 공');
+});
+test('도루 중 삼진도 타석 기록에', () => {
+  const s = g({ half: 1, line: [[0], [0]], bases: [R(1, 0), null, null], order: [0, 1], strikes: 2 });
+  eq(applySteal(s, true, 'strike').state.pa[1][1], ['삼진']);
+});

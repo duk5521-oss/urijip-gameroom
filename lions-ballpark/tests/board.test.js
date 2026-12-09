@@ -53,3 +53,11 @@ test('타석 카드에 좌타·우타 표시', () => {
   const a = div(); renderCard(a, g({ half: 1, order: [0, 0], line: [[0], [0]] })); ok(a.textContent.includes('좌타'), a.textContent);   // 김지찬
   const b = div(); renderCard(b, g({ half: 1, order: [0, 2], line: [[0], [0]] })); ok(b.textContent.includes('우타'), b.textContent);   // 박승규
 });
+test('타석 카드: 이번 경기 이전 타석 결과', () => {
+  const s = g({ half: 1, order: [0, 3], line: [[0], [0]] }); s.pa[1][3] = ['안타', '삼진'];
+  const a = div(); renderCard(a, s);
+  const today = a.querySelector('.today'); ok(today, '오늘 기록 줄'); ok(today.textContent.includes('안타') && today.textContent.includes('삼진'), today.textContent);
+  ok(today.querySelector('.good')?.textContent === '안타');
+  const b = div(); renderCard(b, g({ half: 1, order: [0, 3], line: [[0], [0]] })); ok(b.querySelector('.today').textContent.includes('첫 타석'));
+  const c = div(); const s2 = g({ order: [2, 0] }); s2.pa[0][2] = ['볼넷']; renderCard(c, s2); ok(c.querySelector('.today').textContent.includes('볼넷'));   // 원정 타자도
+});

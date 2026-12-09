@@ -1,7 +1,7 @@
 // 라이온즈 야구장 — 화면 흐름: 시작 화면 → 한 구씩 경기 → 끝 화면
 import { newGame, pitch, steal, canSteal, makeRng } from './engine.js';
-import { PITCHERS, STARTERS, PLAYERS, LINEUP } from './data.js';
-import { describe, introCalls, pitcherCalls } from './calls.js';
+import { PITCHERS, STARTERS } from './data.js';
+import { describe, introCalls, introLine, pitcherCalls } from './calls.js';
 import { renderBoard, renderCard } from './board.js';
 import { initField, playEvents, setRunners } from './field.js';
 import { initSound, unlock, say, sfx, setMuted, isMuted, setQuietMs } from './sound.js';
@@ -88,7 +88,6 @@ async function show(prev, r) {
   msg(d.msg);
   let fw = null;
   if (hr) { sfx('bigCheer'); fw = fireworks(els.fx, { bursts: hr.grand ? 8 : 6, big: true, fast: TEST, onBurst: () => sfx('firework') }); }
-  else if (ev.some(e => e.t === 'hit')) sfx('cheer');
   await tickScore(prev, r.state);
   renderBoard(els.board, r.state);
   await say(d.calls);
@@ -112,7 +111,7 @@ async function show(prev, r) {
 async function introBatter() {
   const { half: t, order } = state, idx = order[t];
   const calls = introCalls(t, idx);
-  if (t === 1) msg(`${idx + 1}번 타자 ${PLAYERS[LINEUP[idx]].name}`);   // 원정 타자는 소개하지 않음(앞 상황 설명을 그대로 둠)
+  if (t === 1) msg(introLine(idx).replace('!', ''));   // 원정 타자는 소개하지 않음(앞 상황 설명을 그대로 둠)
   els.card.classList.remove('enter'); void els.card.offsetWidth; els.card.classList.add('enter');
   await say(calls);
 }

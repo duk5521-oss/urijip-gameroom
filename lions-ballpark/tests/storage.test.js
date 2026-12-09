@@ -31,3 +31,7 @@ test('order 범위 밖이나 score 길이가 틀리면 loadGame null', () => {
   const a = newGame({ innings: 3, starter: 'won' }); a.order = [0, 12]; saveGame(a); eq(loadGame(), null);
   const b = newGame({ innings: 3, starter: 'won' }); b.score = [0]; saveGame(b); eq(loadGame(), null);
 });
+test('예전 저장(타석 기록 없음)도 이어 하기, 기록은 빈 채로', () => {
+  _setBackend(mem()); const s = g(); delete s.pa; saveGame(s);
+  const l = loadGame(); ok(l); eq(l.pa.length, 2); ok(l.pa.every(t => t.length === 9));
+});

@@ -7,7 +7,28 @@ export function newGame({ innings = 3, starter = 'hurado' } = {}) {
     v: 1, innings, inning: 1, half: 0, outs: 0, balls: 0, strikes: 0,
     bases: [null, null, null], score: [0, 0], line: [[0], []], hits: [0, 0], hr: [0, 0],
     order: [0, 0], pitcher: starter, closerIn: false, over: false, winner: null, walkoff: false,
+    pa: emptyPA(),   // 이번 경기 타석 기록: pa[팀][타순] = ['안타', '삼진', ...]
   };
+}
+export const emptyPA = () => [0, 1].map(() => Array.from({ length: 9 }, () => []));
+
+// 한 타석의 결과를 짧은 말로
+const OUT_WORD = { ground: '땅볼', fly: '뜬공', line: '직선타', bunt: '땅볼' };
+function paLabel(ev) {
+  const f = t => ev.find(e => e.t === t);
+  const hit = f('hit'), c = f('contact'), out = f('out');
+  if (hit) return hit.bases === 4 ? '홈런' : hit.bases > 1 ? `${hit.bases}루타` : c && c.type === 'bunt' ? '번트 안타' : '안타';
+  if (f('strikeout')) return '삼진';
+  if (f('walk')) return '볼넷';
+  if (f('hbp')) return '몸에 맞는 공';
+  if (out && out.how === 'dp') return '병살';
+  if (out && out.how === 'sacFly') return '희생 플라이';
+  if (out && out.how === 'sacBunt') return '희생 번트';
+  return c ? OUT_WORD[c.type] || '아웃' : '아웃';
+}
+function recordPA(s, ev) {
+  const t = s.half, i = s.order[t], pa = s.pa || emptyPA();
+  s.pa = pa.map((team, k) => (k === t ? team.map((x, j) => (j === i ? [...x, paLabel(ev)] : x)) : team));
 }
 
 export const battingTeam = s => s.half;
@@ -80,6 +101,7 @@ function gameOver(s, winner, walkoff, ev) {
 
 // 한 타석이 끝난 뒤(또는 도루 아웃 뒤) 정리: 끝내기 → 3아웃 → 다음 타자
 function afterPlay(s, ev, paEnded) {
+  if (paEnded) recordPA(s, ev);
   if (isWalkoff(s)) { if (paEnded) s.order[1] = (s.order[1] + 1) % 9; gameOver(s, 1, true, ev); return; }
   if (paEnded) { s.order[s.half] = (s.order[s.half] + 1) % 9; s.balls = 0; s.strikes = 0; }
   if (s.outs >= 3) { sideChange(s, ev); return; }

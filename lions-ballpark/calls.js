@@ -13,7 +13,12 @@ export function situation(s) { return situationCalls(s).join(' '); }
 const SITUATIONS = OUTS.flatMap(o => Object.values(BASES).map(b => `${o} ${b}`));   // 24가지
 
 export function introCalls(team, idx) {
-  return team === 1 ? [`${idx + 1}번 타자`, PLAYERS[LINEUP[idx]].name] : [];   // 원정 타자는 외치지 않음
+  return team === 1 ? [introLine(idx)] : [];   // 원정 타자는 외치지 않음
+}
+// '1번 타자 중견수 김지찬!' — 한 문장으로 녹음
+export function introLine(idx) {
+  const p = PLAYERS[LINEUP[idx]];
+  return `${idx + 1}번 타자 ${p.pos} ${p.name}!`;
 }
 export function pitcherCalls(id) {
   const p = PITCHERS[id];
@@ -26,8 +31,8 @@ export const VOICE_KEYS = [
   '플레이 볼!', '공수 교대!', '연장전!', '끝내기!', '경기 끝!', '삼성 라이온즈 승리!', '원정팀 승리!',
   ...Object.values(POS_NAMES).flatMap(p => Object.values(TYPE).map(t => `${p} ${t}!`)),
   ...SITUATIONS,
-  ...Array.from({ length: 9 }, (_, i) => `${i + 1}번 타자`), '원정팀', '선발 투수', '마무리 투수',
-  ...LINEUP.map(id => PLAYERS[id].name), ...Object.values(PITCHERS).map(p => p.name),
+  ...LINEUP.map((_, i) => introLine(i)), '선발 투수', '마무리 투수',
+  ...Object.values(PITCHERS).map(p => p.name),
 ];
 
 const HIT_MSG = { 1: '안타! 1루까지', 2: '2루타! 2루까지', 3: '3루타! 3루까지' };

@@ -254,3 +254,15 @@ test('홈런: 큰 축하(금색 홈런 글자, 반짝이 꼬리, 화면 흔들�
   clearInterval(iv); svg.remove(); document.querySelectorAll('.hr-burst').forEach(x => x.remove());
   ok(seen.burst && seen.spark && seen.shake, JSON.stringify(seen)); ok(sounds.includes('homer'), sounds.join());
 });
+test('안타 축하: 통통 튀는 안타 글자, 별가루, 작은 환호(장타일수록 크게)', async () => {
+  for (const [hit, word] of [[1, '안타'], [2, '2루타'], [3, '3루타']]) {
+    const svg = mk(); const s = g({ half: 1, line: [[0], [0]], order: [3, 0] }); setRunners(s);
+    const r = applyInPlay(s, { type: 'line', pos: 8, hit });
+    const sounds = []; let stars = 0, pop = null;
+    const iv = setInterval(() => { stars = Math.max(stars, svg.querySelectorAll('.star').length); pop = pop || svg.querySelector('.badge.hit'); }, 3);
+    await playEvents(r.events, r.state, { fast: true, sfx: (n, o) => sounds.push([n, o]) });
+    clearInterval(iv); svg.remove();
+    ok(pop && pop.textContent.includes(word), `${word} 글자`); ok(stars >= 6 + hit * 2, `별 ${stars}`);
+    const ch = sounds.find(([n]) => n === 'cheer'); ok(ch && ch[1].size === hit, JSON.stringify(sounds));
+  }
+});

@@ -150,7 +150,13 @@ export function sfx(name, opts = {}) {
       const o = ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.1);
       env(ac, o, t, 0.6, 0.003, 0.12); o.start(t); o.stop(t + 0.16);
       const n = noise(ac, 0.05); env(ac, n, t, 0.25, 0.001, 0.04); n.start(t); n.stop(t + 0.05);
-    } else if (name === 'cheer') crowd(ac, t, 1.6, 0.35);
+    } else if (name === 'cheer') {
+      // 안타 환호: 장타일수록 길고 크게 + 짧은 "따단!"
+      const n = opts.size || 1;
+      crowd(ac, t, 1.2 + 0.4 * n, 0.25 + 0.08 * n);
+      [659, 784, 1047].slice(0, n).forEach((f, i) => tone(ac, f, t + 0.05 + i * 0.1, 0.12, 'square', 0.06));
+      if (n > 1) tone(ac, 1319, t + 0.05 + n * 0.1, 0.25, 'square', 0.06);
+    }
     else if (name === 'bigCheer') { crowd(ac, t, 3.2, 0.6); crowd(ac, t + 0.2, 2.8, 0.35); }
     else if (name === 'firework') {
       const n = noise(ac, 0.5); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; n.connect(f);

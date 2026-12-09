@@ -198,6 +198,11 @@ function injectStyle() {
   .batter-tok.run .bat{display:none}                                          /* 뛸 때는 배트를 놓고 */
   .batter-tok.bunt .arm-l{transform:rotate(-80deg)}.batter-tok.bunt .arm-r{transform:rotate(80deg)}
   .trail.foul{stroke-dasharray:10 12;opacity:.5}
+  .star{fill:#FFE37A;stroke:#B7791F;stroke-width:1.5}
+  .badge.hit text{fill:#FFD23F;font-size:76px}
+  .badge.hit{animation:hitpop .5s cubic-bezier(.2,1.8,.4,1)}
+  @keyframes hitpop{0%{scale:.2}60%{scale:1.25}100%{scale:1}}
+  .badge.hit{transform-box:fill-box;transform-origin:center}
   .spark{fill:#FFE37A;opacity:.9;animation:spark .7s ease-out forwards}
   @keyframes spark{to{opacity:0;r:2}}
   .run.hr .arm-l,.run.hr .arm-r{animation:cheerArm .22s ease-in-out infinite alternate}
@@ -573,6 +578,18 @@ export async function playEvents(events, s, opts = {}) {
       await wait(500);
     } else if (e.t === 'hit') {
       if (e.bases === 4) hrBurst(e.grand);
+      else {
+        // 안타 축하: 공이 떨어진 자리에 별가루, 통통 튀는 글자, 작은 환호(장타일수록 크게)
+        const at = ballPos(), n = 6 + e.bases * 4;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2, r = 50 + e.bases * 22;
+          const st = el('path', { d: 'M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6Z', class: 'star', transform: `translate(${at[0]} ${at[1]})` }, layers.trails);
+          tween(520, t => st.setAttribute('transform', `translate(${at[0] + Math.cos(a) * r * t} ${at[1] + Math.sin(a) * r * t}) rotate(${t * 180}) scale(${1.4 - t})`))
+            .then(() => st.remove());
+        }
+        badge(['', '안타!', '2루타!', '3루타!'][e.bases], [at[0], at[1] - 40], 'hit');
+        fx('cheer', { size: e.bases });
+      }
     } else if (e.t === 'steal' && e.ok) {
       // 성공: 뒤따르는 throw + run 이벤트가 움직임을 맡음
     } else if (e.t === 'strikeout') {

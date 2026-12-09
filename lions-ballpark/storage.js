@@ -1,5 +1,6 @@
 // 기기 저장(localStorage). 모든 접근은 try/catch — 막혀 있으면 조용히 기본값.
 import { STARTERS, PITCHERS } from './data.js';
+import { emptyPA } from './engine.js';
 
 const K = { game: 'lions.game', record: 'lions.record', prefs: 'lions.prefs' };
 let backend = null;
@@ -22,6 +23,8 @@ export function loadGame() {
   const pair = a => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite);
   if (!pair(s.score) || !pair(s.hits) || !pair(s.hr) || !Array.isArray(s.order) || s.order.length !== 2) return null;
   if (!s.order.every(n => Number.isInteger(n) && n >= 0 && n <= 8) || !s.line.every(Array.isArray)) return null;
+  const okPA = Array.isArray(s.pa) && s.pa.length === 2 && s.pa.every(t => Array.isArray(t) && t.length === 9 && t.every(Array.isArray));
+  if (!okPA) s.pa = emptyPA();   // 예전 저장엔 타석 기록이 없다
   return s;
 }
 export function clearGame() { del(K.game); }

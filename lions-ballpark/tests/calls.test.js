@@ -88,7 +88,7 @@ test('병살, 희생 플라이, 희생 번트', () => {
   eq(D(s, applyInPlay(s, { type: 'bunt', pos: 5, hit: 1 })).calls[0], '번트 안타!');
 });
 test('타자·투수 소개', () => {
-  eq(introCalls(1, 3), ['4번 타자', '디아즈']); eq(introCalls(0, 3), []);   // 원정 타자는 외치지 않음
+  eq(introCalls(1, 3), ['4번 타자 1루수 디아즈!']); eq(introCalls(0, 3), []);   // 원정 타자는 외치지 않음
   eq(pitcherCalls('won'), ['선발 투수', '원태인']); eq(pitcherCalls('kimjy'), ['마무리 투수', '김재윤']);
 });
 test('시뮬레이션 200판: 모든 calls 키가 VOICE_KEYS에 있고 msg는 30자 이하', () => {
@@ -109,7 +109,7 @@ test('시뮬레이션 200판: 모든 calls 키가 VOICE_KEYS에 있고 msg는 30
 test('VOICE_KEYS: 중복 없음, 수비수×타구 27개 포함', () => {
   eq(new Set(VOICE_KEYS).size, VOICE_KEYS.length);
   ok(VOICE_KEYS.includes('3루수 라인드라이브!') && VOICE_KEYS.includes('투수 땅볼!'));
-  ok(VOICE_KEYS.includes('플레이 볼!') && VOICE_KEYS.includes('9번 타자') && VOICE_KEYS.includes('후라도'));
+  ok(VOICE_KEYS.includes('플레이 볼!') && VOICE_KEYS.includes('9번 타자 2루수 류지혁!') && VOICE_KEYS.includes('후라도'));
 });
 
 test('2루 포스 아웃 설명: "2루에서 아웃", 상황 1사 1루', () => {
@@ -139,4 +139,10 @@ test('도루: 그 공의 판정을 먼저 외치고 도루 결과', () => {
   eq(d.calls, ['스트라이크!', '삼진 아웃!', '도루 실패!', '2사 주자 없음']); ok(d.msg.includes('삼진'), d.msg);
   const w = g({ ...s, balls: 3 });
   eq(D(w, applySteal(w, true, 'ball')).calls, ['볼!', '볼넷!', '무사 1, 2루']);
+});
+test('삼성 타자 소개는 한 문장: 타순·포지션·이름', () => {
+  eq(introCalls(1, 0), ['1번 타자 중견수 김지찬!']);
+  eq(introCalls(1, 4), ['5번 타자 지명타자 최형우!']);
+  for (let i = 0; i < 9; i++) ok(VOICE_KEYS.includes(introCalls(1, i)[0]));
+  ok(!VOICE_KEYS.includes('1번 타자') && !VOICE_KEYS.includes('김지찬'));   // 따로 읽던 조각은 뺌
 });
