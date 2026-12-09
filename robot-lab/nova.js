@@ -56,12 +56,13 @@ export const LINES = {
   'warn.noTool.town': '대장님, 택배를 들 손이 없군요.',
 
   // 못 가는 곳 힌트(땅 종류별)
-  'blocked.water': '물이에요, 대장님. 스크루가 있으면 건널 수 있겠군요.',
+  'blocked.water': '물이에요, 대장님. 스크루로 헤엄치거나 날아서 건너세요.',
   'blocked.pit': '구덩이입니다. 날거나 로켓으로 건너야겠군요.',
   'blocked.gap': '턱이 있군요. 점프하거나 날아서 넘어 보세요.',
   'blocked.rock': '울퉁불퉁 바위입니다. 다른 길로 돌아가 볼까요?',
   'blocked.wall': '벽입니다. 다른 길을 찾아보죠.',
   'blocked.ice': '얼음이 막고 있군요. 레이저라면 녹일 수 있습니다.',
+  'blocked.ice2': '두꺼운 얼음입니다. 레이저 두 개라야 녹겠군요.',
   'blocked.boulder': '바위벽입니다. 드릴이나 로켓포가 필요하겠군요.',
   'blocked.vine': '덩굴이 빽빽하군요. 레이저나 물대포를 써 보죠.',
   'blocked.grease': '미끌미끌 기름때입니다. 물대포로 씻어야겠군요.',
@@ -82,7 +83,7 @@ export const LINES = {
   'newpart.legs': '새 파츠, 다리입니다. 이제 점프도 됩니다.',
   'newpart.rocket': '새 파츠, 로켓 부스터입니다. 하늘로 휙 갑니다.',
   'newpart.ladle': '새 파츠, 국자입니다. 요리가 쉬워지겠군요.',
-  'newpart.drill': '새 파츠, 드릴입니다. 바위야, 비켜라.',
+  'newpart.drill': '새 파츠, 드릴입니다. 이제 바위도 문제없습니다.',
   'newpart.hook': '새 파츠, 택배 걸이입니다. 상자 두 개도 거뜬하죠.',
   'newpart.laser': '새 파츠, 레이저입니다. 아주 멋지군요.',
   'newpart.rocketgun': '새 파츠, 로켓포입니다. 불꽃놀이 준비 완료.',
@@ -152,39 +153,58 @@ function pick(key, variant) {
   return all[i];
 }
 
-function speak(k, g) {
-  if (g !== gen) return Promise.resolve();
+// 대사 하나를 말한다. 끝까지 말했으면 true, hush로 끊겼거나 안 했으면 false. 절대 실패(reject)하지 않는다.
+async function speak(k, g) {
+  if (g !== gen) return false;
   const text = LINES[k];
-  show(text);
-  return new Promise(res => {
-    let t = 0;
-    const done = () => { if (finish !== done) return; finish = null; clearTimeout(t); res(); };
-    finish = done;
-    if (canPlay(k)) playVoice(k).then(done);
-    else t = setTimeout(done, Math.max(1500, text.length * 120) * timeScale);
-  }).then(() => { if (g === gen) quiet(false); });
+  try {
+    show(text);
+    await new Promise(res => {
+      let t = 0;
+      const done = () => { if (finish !== done) return; finish = null; clearTimeout(t); res(); };
+      finish = done;
+      // 제한 시간: 목소리가 이상해도(구간 정보가 깨졌거나 promise가 안 끝나도) 말풍선이 남지 않게
+      const ms = Math.max(1500, text.length * 120) * timeScale;
+      if (canPlay(k)) { playVoice(k).then(done, done); t = setTimeout(done, ms + 15000); }
+      else t = setTimeout(done, ms);
+    });
+  } catch { /* 화면 문제는 무시하고 끝낸다 */ }
+  if (g !== gen) return false;
+  try { quiet(false); } catch { /* 무시 */ }
+  return true;
 }
 
 // 대사 하나를 말한다. 앞 대사가 끝날 때까지 줄을 선다.
 // wait: false면 바로 돌아온다(대사는 줄에 그대로 남아 차례가 되면 나온다).
-export function say(key, { variant, wait = true } = {}) {
+export function say(key, opts) {
+  const p = enqueue(key, opts).then(() => {});
+  return opts && opts.wait === false ? Promise.resolve() : p;
+}
+// 줄에 세우고, 끝까지 말했는지(true/false)를 돌려준다
+function enqueue(key, { variant } = {}) {
   const k = pick(key, variant);
-  if (!k) return Promise.resolve();
+  if (!k) return Promise.resolve(false);
   const g = gen;
   talking++;
-  const p = queue.then(() => speak(k, g)).finally(() => { if (g === gen) talking--; });
-  queue = p.catch(() => {});
-  return wait ? p : Promise.resolve();
+  const p = queue.then(() => speak(k, g)).catch(() => false).finally(() => { if (g === gen) talking--; });
+  queue = p;
+  return p;
 }
 
-// 아직 안 한 말이면 한 번만 말한다(파츠 첫 설명). seen에 더해 기기에 저장한다.
+// 아직 안 한 말이면 한 번만 말한다(파츠 첫 설명). 끝까지 말한 뒤에만 seen에 더해 기기에 저장한다
+// (hush로 끊기면 저장하지 않아 다음에 다시 말한다). 말하는 중에 또 부르면 겹쳐 말하지 않는다.
 // getProgress/setProgress로 부르는 쪽의 progress를 늘 최신으로 유지한다.
+const onceBusy = new Set();
 export async function sayOnce(key, getProgress, setProgress) {
-  const p = getProgress();
-  if (!(key in LINES) || !p || p.seen.includes(key)) return false;
-  setProgress(markSeen(p, key));
-  await say(key);
-  return true;
+  const p0 = getProgress();
+  if (!(key in LINES) || !p0 || p0.seen.includes(key) || onceBusy.has(key)) return false;
+  onceBusy.add(key);
+  try {
+    if (!(await enqueue(key, { variant: 0 }))) return false;
+    const p = getProgress();
+    if (p) setProgress(markSeen(p, key));
+    return true;
+  } finally { onceBusy.delete(key); }
 }
 
 // 줄과 지금 대사를 멈춘다(화면을 떠날 때)

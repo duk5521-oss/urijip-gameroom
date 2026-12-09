@@ -3,7 +3,7 @@ import { test, eq, ok, near } from './harness.js';
 import { LINES, VOICE_KEYS, say, sayOnce, hush, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
-import { SFX_NAMES, sfx, playVoice } from '../sound.js';
+import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, _setContext, _setVoice, _reset } from '../sound.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const REGIONS = ['sea', 'kitchen', 'mars', 'town'];
@@ -14,7 +14,7 @@ function expectedKeys() {
   for (const id of Object.keys(PARTS)) k.push(`part.${id}`);
   for (const id of Object.keys(PARTS).filter(id => !START_PARTS.includes(id))) k.push(`newpart.${id}`);
   k.push('equip', 'equip.1', 'equip.2', 'equip.pair', 'launch', 'launch.noMove');
-  for (const b of ['water', 'pit', 'gap', 'rock', 'wall', 'ice', 'boulder', 'vine', 'grease']) k.push(`blocked.${b}`);
+  for (const b of ['water', 'pit', 'gap', 'rock', 'wall', 'ice', 'ice2', 'boulder', 'vine', 'grease']) k.push(`blocked.${b}`);
   k.push('funny.sea.wheel', 'funny.sea.propeller', 'scene.mars.screw', 'scene.kitchen.screw', 'scene.kitchen.flipfail');
   k.push('box.found', 'goal.one', 'goal.one.1', 'back');
   return k;
@@ -144,8 +144,83 @@ test('sayOnce는 처음 한 번만 말하고 seen에 저장', async () => {
   eq(p.seen.filter(s => s === 'part.claw').length, 1);
   eq(await sayOnce('없는.대사', get, set), false, '없는 대사는 말하지 않음');
   ok(JSON.parse(mem['robot-lab-progress-v1']).seen.includes('part.claw'), '기기에 저장됨');
+  // 끝까지 듣기 전에 hush로 끊기면 저장하지 않고, 다음에 다시 말한다
+  _setTimeScale(0.01);
+  const cut = sayOnce('part.lamp', get, set);
+  eq(await sayOnce('part.lamp', get, set), false, '말하는 중에 또 부르면 겹치지 않음');
+  await sleep(0);
+  hush();
+  eq(await cut, false);
+  ok(!p.seen.includes('part.lamp'), '끊겼는데 seen에 저장됨');
+  eq(await sayOnce('part.lamp', get, set), true);
+  ok(p.seen.includes('part.lamp'));
   _setBackend(null);
   _setTimeScale(1);
+});
+
+// 가짜 AudioContext와 가짜 녹음으로 목소리 길을 확인한다
+function fakeAudio() {
+  const log = [];
+  const ctx = {
+    state: 'running', destination: {}, currentTime: 0,
+    createBufferSource() {
+      return { buffer: null, connect() {}, start(...a) { log.push(['start', ...a]); }, stop() { log.push(['stop']); } };
+    },
+  };
+  _setContext(ctx);
+  _setVoice({ hello: [1.5, 0.05], bad: ['x', 1], bad2: [0, -1], bad3: 'oops' }, { fake: true });
+  return log;
+}
+function realAudio() { _reset(); _setContext(null); setMuted(false); }
+
+test('목소리 길: 녹음이 있으면 구간 길이 + 0.15초 뒤 끝남', async () => {
+  hush();
+  const log = fakeAudio();
+  try {
+    ok(canPlay('hello'), 'canPlay');
+    ok(!canPlay('bad') && !canPlay('bad2') && !canPlay('bad3') && !canPlay('nope'), '깨진 구간 정보는 재생하지 않음');
+    _setTimeScale(1);   // 목소리 길은 글자 길이 시간과 상관없어야 한다
+    const t0 = performance.now();
+    await say('hello');
+    near(performance.now() - t0, 200, 40, '목소리 길이');
+    eq(log[0], ['start', 0, 1.5, 0.05]);
+  } finally { realAudio(); }
+});
+
+test('목소리 길: hush와 소리 끄기는 바로 멈춤', async () => {
+  hush();
+  const nova = fakeNova();
+  const log = fakeAudio();
+  try {
+    _setVoice({ hello: [0, 5] }, { fake: true });   // 5초짜리
+    let t0 = performance.now();
+    let p = say('hello');
+    await sleep(20);
+    hush();
+    await p;
+    ok(performance.now() - t0 < 80, `hush가 늦음 ${performance.now() - t0}`);
+    ok(log.some(e => e[0] === 'stop'), '소리를 멈추지 않음');
+    ok(!nova.classList.contains('talking'));
+    t0 = performance.now();
+    p = say('hello');
+    await sleep(20);
+    setMuted(true);
+    await p;
+    ok(performance.now() - t0 < 80, `소리 끄기가 늦음 ${performance.now() - t0}`);
+    ok(!nova.classList.contains('talking'), '빛 고리가 계속 출렁임');
+  } finally { realAudio(); hush(); nova.remove(); }
+});
+
+test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async () => {
+  hush();
+  const nova = fakeNova();
+  fakeAudio();
+  try {
+    _setVoice({ hello: [0, NaN] }, { fake: true });
+    _setTimeScale(0.01);
+    await say('hello');
+    ok(!nova.classList.contains('talking'));
+  } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
 test('효과음 이름 14개, 소리가 잠겨 있어도 멈추지 않음', async () => {

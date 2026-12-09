@@ -148,7 +148,7 @@ test('끄는 중 pointercancel → 끌던 그림 사라지고 로봇 그대로',
   eq(saved().move, 'propeller');
 });
 
-test('파츠를 처음 집으면 노바가 말풍선으로 설명하고 seen에 저장, 두 번째는 설명 없음', async () => {
+test('파츠를 처음 집으면 노바가 말풍선으로 설명하고 다 말하면 seen에 저장, 두 번째는 설명 없음', async () => {
   const w = await open();
   const { LINES } = await import('../nova.js');
   const bubble = w.document.querySelector('#nova .bubble');
@@ -156,6 +156,7 @@ test('파츠를 처음 집으면 노바가 말풍선으로 설명하고 seen에 
   await sleep(0);
   eq(bubble.textContent, LINES['part.lamp']);
   ok(w.document.querySelector('#nova').classList.contains('talking'), '빛 고리가 출렁이지 않음');
+  for (let i = 0; i < 80 && !w.__rl.getProgress().seen.includes('part.lamp'); i++) await sleep(25);   // 다 말한 뒤 저장
   ok(JSON.parse(localStorage.getItem(KEY)).seen.includes('part.lamp'), 'seen에 저장 안 됨');
   ok(w.__rl.getProgress().seen.includes('part.lamp'));
   const seen = [];

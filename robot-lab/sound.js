@@ -10,6 +10,7 @@ let cur = null;   // 지금 나오는 목소리 { src, done }
 export function setQuietMs(ms) { quietMs = ms; }
 export function _reset() { buf = null; VO = {}; }
 export function _setContext(c) { ctx = c; }   // 테스트용
+export function _setVoice(vo, b) { VO = vo || {}; buf = b; }   // 테스트용: 가짜 녹음
 
 function audio() {
   if (ctx) return ctx;
@@ -50,8 +51,11 @@ export function setMuted(b) { muted = !!b; if (muted) stopVoice(); }
 export const isMuted = () => muted;
 
 // 이 대사를 지금 목소리로 낼 수 있나(녹음이 있고, 소리가 켜져 있고, 잠금이 풀렸나)
+// voice.json이 깨져 있어도 넘어가게 [시작, 길이] 숫자 두 개인지 확인한다
 export function canPlay(key) {
-  return !muted && !!buf && !!VO[key] && !!ctx && ctx.state === 'running';
+  const seg = VO[key];
+  const okSeg = Array.isArray(seg) && seg.length >= 2 && Number.isFinite(seg[0]) && Number.isFinite(seg[1]) && seg[0] >= 0 && seg[1] > 0;
+  return !muted && !!buf && okSeg && !!ctx && ctx.state === 'running';
 }
 
 // 대사 하나 재생: 구간 길이 + 0.15초 뒤에 끝난다. 못 내면 바로(quietMs 뒤) 끝난다.
