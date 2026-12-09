@@ -64,12 +64,12 @@ export function canOpen(tile, tools) {
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-// 시작 칸에서 갈 수 있는 칸을 "x,y"로 모은다.
-export function reachable(region, robot) {
-  const { body, move, tools } = abilities(robot);
-  void body;
-  const out = new Set();
-  if (!move || isFunnyFail(move, region.medium)) return out;
+// 시작 칸에서 넓게 퍼져 나간다. "x,y" → {d: 걸음 수, prev: 바로 앞 칸 "x,y" 또는 null}
+// 한 칸 걷기, 점프 한 번, 링크 한 번이 모두 1걸음이다.
+function search(region, robot) {
+  const { move, tools } = abilities(robot);
+  const seen = new Map();
+  if (!move || isFunnyFail(move, region.medium)) return seen;
   const { map, medium } = region;
   const tileAt = (x, y) => (y >= 0 && y < map.length && x >= 0 && x < map[y].length ? map[y][x] : '#');
   // 그 칸에 설 수 있나: 걸을 수 있거나, 열 수 있는 장애물(열린 뒤엔 평지)
@@ -81,13 +81,15 @@ export function reachable(region, robot) {
 
   const [sx, sy] = region.start;
   const queue = [[sx, sy]];
-  out.add(`${sx},${sy}`);
-  const push = (x, y) => {
-    const k = `${x},${y}`;
-    if (!out.has(k)) { out.add(k); queue.push([x, y]); }
-  };
-  while (queue.length) {
-    const [x, y] = queue.shift();
+  seen.set(`${sx},${sy}`, { d: 0, prev: null });
+  for (let qi = 0; qi < queue.length; qi++) {
+    const [x, y] = queue[qi];
+    const here = `${x},${y}`;
+    const d = seen.get(here).d + 1;
+    const push = (nx, ny) => {
+      const k = `${nx},${ny}`;
+      if (!seen.has(k)) { seen.set(k, { d, prev: here }); queue.push([nx, ny]); }
+    };
     for (const [dx, dy] of DIRS) {
       const t = tileAt(x + dx, y + dy);
       if (standable(t)) { push(x + dx, y + dy); continue; }
@@ -101,7 +103,29 @@ export function reachable(region, robot) {
     }
     for (const l of links) if (l.from[0] === x && l.from[1] === y) push(l.to[0], l.to[1]);
   }
+  return seen;
+}
+
+// 시작 칸에서 갈 수 있는 칸을 "x,y"로 모은다.
+export function reachable(region, robot) {
+  return new Set(search(region, robot).keys());
+}
+
+// 갈 수 있는 칸마다 가장 짧은 걸음 수: Map "x,y" → 걸음 수
+export function distances(region, robot) {
+  const out = new Map();
+  for (const [k, v] of search(region, robot)) out.set(k, v.d);
   return out;
+}
+
+// 시작 칸에서 (x,y)까지 가장 짧은 길: ["x,y", …] (시작과 끝 포함), 못 가면 null
+export function pathTo(region, robot, x, y) {
+  const seen = search(region, robot);
+  let k = `${x},${y}`;
+  if (!seen.has(k)) return null;
+  const path = [];
+  while (k) { path.push(k); k = seen.get(k).prev; }
+  return path.reverse();
 }
 
 // 출동 전 점검

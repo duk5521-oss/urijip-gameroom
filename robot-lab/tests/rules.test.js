@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { speedOn, isFunnyFail, canOpen, reachable, launchCheck, unlockOrder } from '../rules.js';
+import { speedOn, isFunnyFail, canOpen, reachable, distances, pathTo, launchCheck, unlockOrder } from '../rules.js';
 import { emptyRobot } from '../assembly.js';
 
 const bot = (move, left = null, right = null) => ({ ...emptyRobot(), move, left, right });
@@ -103,4 +103,15 @@ test('상자 열림 순서', () => {
   eq(unlockOrder(regions, []), ['A', 'B']);
   eq(unlockOrder({ r: { boxes: [{ id: 'B', part: 'drill', needs: [['laser']] }] } }, []), []);
   eq(unlockOrder(regions, ['laser']), ['B', 'A']); // 이미 가졌으면 목록 순서대로
+});
+
+test('걸음 수와 가장 짧은 길: 걷기·점프·링크 모두 1걸음', () => {
+  const d = distances(land(['....']), bot('wheel'));
+  eq([...d.entries()], [['0,0', 0], ['1,0', 1], ['2,0', 2], ['3,0', 3]]);
+  eq(distances(land(['.g.']), bot('legs')).get('2,0'), 1);
+  eq(distances(land(['.#..'], { links: [{ from: [0, 0], to: [3, 0] }] }), bot('wheel')).get('2,0'), 2);
+  eq(distances({ medium: 'water', map: ['..'], start: [0, 0] }, bot('wheel')).size, 0);
+  eq(pathTo(land(['...', '.#.', '...']), bot('wheel'), 2, 2).length, 5);
+  eq(pathTo(land(['..', '#.']), bot('wheel'), 1, 1), ['0,0', '1,0', '1,1']);
+  eq(pathTo(land(['.#.']), bot('wheel'), 2, 0), null);
 });
