@@ -1,0 +1,40 @@
+// 기기 저장(localStorage). 모든 접근은 try/catch — 막혀 있으면 조용히 기본값.
+import { STARTERS } from './data.js';
+
+const K = { game: 'lions.game', record: 'lions.record', prefs: 'lions.prefs' };
+let backend = null;
+export function _setBackend(b) { backend = b; }
+function store() { if (backend) return backend; try { return window.localStorage; } catch { return null; } }
+function get(k) { try { const st = store(); return st ? st.getItem(k) : null; } catch { return null; } }
+function set(k, v) { try { const st = store(); if (st) st.setItem(k, v); } catch { /* 저장 못 함 */ } }
+function del(k) { try { const st = store(); if (st) st.removeItem(k); } catch { /* 무시 */ } }
+function getJSON(k) { const v = get(k); if (v == null) return null; try { return JSON.parse(v); } catch { return null; } }
+
+const NEED = ['innings', 'inning', 'half', 'outs', 'balls', 'strikes', 'bases', 'score', 'line', 'hits', 'hr', 'order', 'pitcher'];
+export function saveGame(s) { set(K.game, JSON.stringify(s)); }
+export function loadGame() {
+  const s = getJSON(K.game);
+  if (!s || typeof s !== 'object' || s.v !== 1 || s.over) return null;
+  if (!NEED.every(k => k in s)) return null;
+  if (!Array.isArray(s.bases) || s.bases.length !== 3 || !Array.isArray(s.line) || s.line.length !== 2) return null;
+  return s;
+}
+export function clearGame() { del(K.game); }
+
+export function getRecord() {
+  const r = getJSON(K.record) || {};
+  const n = x => (Number.isFinite(x) && x >= 0 ? x : 0);
+  return { w: n(r.w), l: n(r.l), hr: n(r.hr) };
+}
+export function addResult(winner, samsungHR) {
+  const r = getRecord();
+  if (winner === 1) r.w++; else r.l++;
+  r.hr += samsungHR || 0;
+  set(K.record, JSON.stringify(r));
+}
+
+export function getPrefs() {
+  const p = getJSON(K.prefs) || {};
+  return { innings: [3, 5, 7, 9].includes(p.innings) ? p.innings : 3, starter: STARTERS.includes(p.starter) ? p.starter : 'hurado' };
+}
+export function setPrefs(p) { set(K.prefs, JSON.stringify({ innings: p.innings, starter: p.starter })); }
