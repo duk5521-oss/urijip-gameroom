@@ -19,6 +19,8 @@
 - 음성은 미리 녹음한 파일만(`speechSynthesis` 금지). 외침이 끝나기 전에는 다음 투구로 넘어가지 않는다.
 - localStorage 접근은 모두 try/catch.
 - 선수 데이터 출처: 아티팩트 "2027 삼성 뎁스 차트" slug `a627d989-dadf-41e9-ae82-8891a12125f8`(공개). 실제 사진 사용은 아빠가 결정함.
+- 경기 길이: 3·5·7·9회(기본 3).
+- 상황 표시(아빠 강조): 한 타석 결과·주자 이동이 끝날 때마다 "1사 1루", "2사 2, 3루", "무사 만루", "2사 주자 없음"을 전광판에 크게, 한 줄 설명과 짧은 음성으로. 야구장에서 일어나는 일이 명확하고 다이내믹하게 보일 것.
 - 목표 수치: 승률 약 66%(무작위·섞어 쓰기 0.62~0.70, 어떤 버튼 하나만 고집해도 0.50~0.80), 3회 경기 삼성 홈런 평균 약 1.2개(1.0~1.4), 원정팀 홈런은 그보다 적게. 점수에 따라 몰래 확률을 바꾸는 도움 금지.
 - `.claude/` 커밋 금지. 푸시(배포)는 아빠에게 묻고 한다.
 
@@ -101,7 +103,7 @@ lions-ballpark/
 **Interfaces:**
 - Consumes: `data.js`의 `LINEUP, PLAYERS, CLOSER`
 - Produces (`engine.js`), 모두 입력 상태를 바꾸지 않고 새 상태를 돌려줌(`structuredClone`):
-  - `type State = {v:1, innings:3|5|9, inning:number, half:0|1, outs:0..2, balls:0..3, strikes:0..2, bases:[Runner|null,Runner|null,Runner|null], score:[away,home], line:[number[],number[]], hits:[number,number], hr:[number,number], order:[number,number], pitcher:string, closerIn:boolean, over:boolean, winner:0|1|null, walkoff:boolean}`
+  - `type State = {v:1, innings:3|5|7|9, inning:number, half:0|1, outs:0..2, balls:0..3, strikes:0..2, bases:[Runner|null,Runner|null,Runner|null], score:[away,home], line:[number[],number[]], hits:[number,number], hr:[number,number], order:[number,number], pitcher:string, closerIn:boolean, over:boolean, winner:0|1|null, walkoff:boolean}`
     - `half 0` = 초(원정 공격, 삼성 수비), `half 1` = 말(삼성 공격). 팀 번호 0=원정, 1=삼성(홈).
     - `Runner = {team:0|1, idx:0..8}`
   - `type Event` = 다음 중 하나:
@@ -195,6 +197,7 @@ lions-ballpark/
   - `한 버튼만 고집해도 0.50~0.80`: 수비 구종 4개 × 공격 `swing`·`take`·`bunt`의 조합 7개(나머지 쪽은 mixed) 각 2000판
   - `삼성 홈런 평균 3회 경기 1.0~1.4, 원정 홈런 평균 < 삼성`
   - `9회 경기 한 판 평균 득점 합이 4~14` (너무 큰 점수 방지)
+  - `7회 경기도 승률 0.60~0.72`
 - [ ] **Step 2:** 테스트 → FAIL.
 - [ ] **Step 3:** `makeRng`, `pitch`, `steal`과 `ODDS` 첫 값을 구현.
 - [ ] **Step 4: 조정.** 시뮬레이션 테스트가 통과할 때까지 `ODDS`와 원정팀 능력치만 바꾼다. 엔진 규칙이나 점수에 따른 보정은 건드리지 않는다. 통과한 수치(승률, 홈런)를 커밋 메시지에 적는다.
@@ -210,6 +213,9 @@ lions-ballpark/
 - Consumes: `Event`, `POS_NAMES`, `PLAYERS`, `LINEUP`, `PITCHERS`
 - Produces:
   - `describe(events: Event[], s: State): {calls: string[], msg: string}` — `calls`는 차례로 재생할 음성 키, `msg`는 화면 한 줄(짧게, 이유 포함).
+  - `situation(s: State): string` — `"무사 주자 없음"`, `"1사 1루"`, `"2사 2, 3루"`, `"1사 1, 3루"`, `"무사 만루"`. 3아웃·경기 끝이면 `''`.
+  - `situationCalls(s): string[]` — 예 `['1사', '1루']`, `['무사', '만루']`, `['2사', '주자 없음']`. 3아웃이면 `[]`.
+  - `describe`는 타석이 끝났거나(안타·아웃·볼넷 등) 주자가 움직였을 때(도루 등) `calls` 끝에 `situationCalls`를 붙이고 `msg` 끝에 상황을 붙인다. 단순 볼·스트라이크에는 붙이지 않는다.
   - `introCalls(team, idx): string[]` — 삼성: `['4번 타자', '디아즈']`, 원정: `['원정팀', '4번 타자']`
   - `pitcherCalls(id): string[]` — 선발 `['선발 투수', '원태인']`, 마무리 `['마무리 투수', '김재윤']`
   - `VOICE_KEYS: string[]` — 녹음해야 할 모든 키. 키 = 화면에 보이는 그대로의 한국어. 목록:
@@ -217,6 +223,7 @@ lions-ballpark/
     - 결과: `안타!`, `2루타!`, `3루타!`, `홈런!`, `만루 홈런!`, `아웃!`, `세이프!`, `병살!`, `희생 플라이!`, `희생 번트!`, `번트 안타!`, `도루 성공!`, `도루 실패!`
     - 흐름: `플레이 볼!`, `공수 교대!`, `연장전!`, `끝내기!`, `경기 끝!`, `삼성 라이온즈 승리!`, `원정팀 승리!`
     - 수비수 9명 × {`땅볼!`, `뜬공!`, `라인드라이브!`}: 예 `유격수 땅볼!`, `중견수 뜬공!`, `3루수 라인드라이브!`
+    - 상황: `무사`, `1사`, `2사`, `주자 없음`, `1루`, `2루`, `3루`, `1, 2루`, `1, 3루`, `2, 3루`, `만루`
     - 소개: `1번 타자`~`9번 타자`, `원정팀`, `선발 투수`, `마무리 투수`, 타자 9명과 투수 5명 이름
 - 예시 매핑:
   - 유격수 땅볼 아웃 → `calls ['유격수 땅볼!','아웃!']`, `msg '유격수 땅볼! 1루에서 아웃'`
@@ -228,6 +235,8 @@ lions-ballpark/
   - `유격수 땅볼 아웃 → calls`: 위 예시 그대로
   - `볼넷`, `2스트라이크 파울`, `3아웃 공수교대`, `만루 홈런 → '만루 홈런!'(홈런! 대신)`, `끝내기 → '끝내기!'와 '삼성 라이온즈 승리!'`
   - `모든 calls 키가 VOICE_KEYS에 있음`: Task 3의 `simulate`로 200판 이벤트를 모아 `describe`를 돌리고, 나온 모든 키가 `VOICE_KEYS`에 포함
+  - `situation: 1아웃 1루 → '1사 1루', 2아웃 2·3루 → '2사 2, 3루', 0아웃 만루 → '무사 만루', 2아웃 빈 루 → '2사 주자 없음'`
+  - `단타 후 calls 끝이 situationCalls`, `볼 하나에는 상황 없음`
   - `msg는 30자 이하`
 - [ ] **Step 2:** FAIL 확인.
 - [ ] **Step 3:** `calls.js` 구현.
@@ -244,7 +253,7 @@ lions-ballpark/
   - `saveGame(s: State): void`, `loadGame(): State|null`, `clearGame(): void`
     - `loadGame`은 JSON 깨짐, `v !== 1`, `over === true`, 필수 필드 없음이면 `null`.
   - `getRecord(): {w, l, hr}`, `addResult(winner: 0|1, samsungHR: number): void`
-  - `getPrefs(): {innings:3|5|9, starter:string}`(기본 `{innings:3, starter:'hurado'}`), `setPrefs(p): void`
+  - `getPrefs(): {innings:3|5|7|9, starter:string}`(기본 `{innings:3, starter:'hurado'}`), `setPrefs(p): void`
   - 모든 localStorage 접근 try/catch. 예외가 나면 저장은 조용히 실패하고 읽기는 기본값.
   - 테스트용 `_setBackend(obj|null)`: getItem/setItem/removeItem을 가진 가짜 저장소로 바꿔 끼운다.
 - [ ] **Step 1: 실패하는 테스트 작성:**
@@ -299,6 +308,7 @@ lions-ballpark/
   - `renderBoard(el: HTMLElement, s: State): void`
     - 회별 점수표: 열은 `max(innings, 진행 중인 회)`. 아직 안 한 칸은 빈칸, 공격 중인 칸은 깜박. R, H. 팀 이름 `원정`·`삼성`.
     - B 초록 3, S 노랑 2, O 빨강 2 불.
+    - **상황 글자** `situation(s)`를 전광판에 크게(예: "1사 1루"), 바뀌면 반짝.
     - 주자 미니 다이아몬드, 현재 회·초말.
   - `renderCard(el, s): void` — 지금 타자(삼성이면 사진·이름·등번호·포지션·타순, 원정이면 회색 실루엣과 등번호)와 지금 투수 작은 줄.
   - 레이아웃:
@@ -310,6 +320,7 @@ lions-ballpark/
   - `3회 경기 시작 → 점수표 칸 3개 + R + H`
   - `연장 4회 → 칸 4개`
   - `B2 S1 O2 → 켜진 불 개수 2/1/2`
+  - `1아웃 1루 → 전광판에 '1사 1루' 글자`
   - `삼성 타석 카드에 사진 img와 이름`
   - `원정 타석 카드에 img 없음`
 - [ ] **Step 2:** FAIL 확인.
@@ -397,7 +408,7 @@ lions-ballpark/
   - 시작 화면:
     - 제목, 통산 전적(승·패·홈런)
     - "이어 하기"(저장 있을 때만), "새 경기"
-    - 선발 투수 4명 사진 카드 고르기, 경기 길이 3·5·9
+    - 선발 투수 4명 사진 카드 고르기, 경기 길이 3·5·7·9
     - "플레이 볼!" → `unlock()`, `say(['플레이 볼!'])`, 첫 타자 소개
   - 경기 버튼(`#pad`):
     - 초(삼성 수비): `직구`, `슬라이더`, `커브`, `체인지업`(구종 그림)
