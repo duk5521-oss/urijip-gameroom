@@ -43,7 +43,7 @@ export function labelY(p, off, size) {
 }
 
 export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }) {
-  let busy = false;
+  let busy = false, toldAgain = false;   // 번개 신발·황금 주사위 대사가 이미 '한 번 더'를 말했는지
   const at = n => cellPos(n);
 
   async function zoomIn(n, scale = ZOOM) { const p = at(n); fx.zoomTo(p.x, p.y, scale, IN); await wait(IN); return p; }
@@ -61,18 +61,22 @@ export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }
     return say(`${word}-${n}`);
   }
 
+  // 한 칸씩 뛰고 닿을 때 숫자를 말한다. 숫자를 다 말한 뒤에 다음 칸으로(목소리가 끊기지 않게)
   async function hop(s, pl) {
     const color = COLOR[pl[s.who].color] ?? '#fff';
-    let lastV = null;
-    await anim.hop(s.who, s.path, s.path.length * T.hop, (k, cell) => {
-      const p = at(cell);
-      sound('hop'); lastV = say('n' + (k + 1));
-      fx.text(p.x, labelY(p, 80, 70), String(k + 1), { color: '#fff', size: 70, dur: 0.75, stroke: color });
-      fx.glowRing(p.x, p.y, color, { r1: 70, width: 8, dur: 0.5 });
-    });
+    for (let k = 0; k < s.path.length; k++) {
+      let v = null;
+      await anim.hop(s.who, [s.path[k]], T.hop, (_, cell) => {
+        const p = at(cell);
+        sound('hop'); v = say('n' + (k + 1));
+        fx.text(p.x, labelY(p, 80, 70), String(k + 1), { color: '#fff', size: 70, dur: 0.75, stroke: color });
+        fx.glowRing(p.x, p.y, color, { r1: 70, width: 8, dur: 0.5 });
+      });
+      await v;
+    }
     const end = at(s.path.at(-1));
     fx.glowRing(end.x, end.y, color, { r1: 110, width: 12, dur: 0.7 });
-    await Promise.all([wait(0.5), lastV]);   // 마지막 숫자 소리가 끝나도록
+    await wait(0.3);
   }
 
   async function step(s, state, next) {
@@ -120,6 +124,7 @@ export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }
       case 'item': {
         const it = ITEM_FX[s.item], p = await zoomIn(s.at);
         sound(s.item === 'shield' ? 'shield' : 'sparkle'); const v = say('item-' + s.item);
+        if (s.item === 'boots' || s.item === 'golddice') toldAgain = true;
         banner(s.item, it.c[0], 1.6, it.cap);
         fx.flash('rgba(255,255,255,0.8)', 0.2);
         fx.burst(p.x, p.y, { count: 240, colors: it.c, shape: 'star', speed: 600, life: 1.2, size: 9 });
@@ -215,7 +220,7 @@ export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }
         break;
       }
       case 'again':
-        await say('again');
+        if (!toldAgain) await say('again');
         break;
       case 'next': {
         const p = pl[s.who];
@@ -238,7 +243,7 @@ export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }
   }
 
   async function play(steps, state) {
-    busy = true;
+    busy = true; toldAgain = false;
     try {
       for (let i = 0; i < steps.length; i++) {
         let nx = steps[i + 1];

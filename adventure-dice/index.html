@@ -67,7 +67,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 #dice.wait{filter:grayscale(.7) brightness(.7)}
 @keyframes roll{0%{transform:rotate(0) scale(1.05)}50%{transform:rotate(14deg) scale(.95)}100%{transform:rotate(0) scale(1.05)}}
 @keyframes ready{50%{transform:scale(1.06);box-shadow:0 12px 0 #6a5acd,0 0 70px #ffd54f,0 20px 34px #000c}}
-#dice-hint{font-size:28px;color:#ffe082;min-height:34px}
+#dice-hint{font-size:28px;color:#ffe082;min-height:34px;margin-top:22px}   /* 주사위 아래 두께·커지는 효과에 가리지 않게 */
 #order{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:auto}
 #order .op{display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:16px;background:#ffffff14;border-left:10px solid}
 #order .op img{height:52px}
@@ -109,6 +109,7 @@ body.port #hud{left:0;top:1000px;width:1190px;height:450px;flex-direction:row;fl
 body.port #hud .tools{position:absolute;right:18px;top:18px;flex-direction:column}
 body.port #now{width:230px}
 body.port .dicebox{display:flex;flex-direction:column;align-items:center;gap:26px}
+body.port #dice-hint{margin-top:0}
 body.port #order{width:430px;margin-top:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 body.port #order .op img{height:46px}
 body.port #roll .rays{left:calc(50% - 450px)}

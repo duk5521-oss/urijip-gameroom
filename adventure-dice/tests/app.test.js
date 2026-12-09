@@ -62,3 +62,13 @@ test('굴리는 중에 회전하면 끝난 뒤 세로 배치로, 말은 새 칸 
   if (alone) { near(pc.x, c.x, 30, '말 x'); near(pc.y, c.y, 30, '말 y'); }
   } finally { clearInterval(drive); }
 });
+test('"톡! 눌러 굴려요"가 주사위 그림자에 가리지 않음 (가로·세로)', async () => {
+  for (const [w, h] of [[1180, 820], [820, 1180], [412, 915]]) {
+    const x = await open(w, h), d = x.document;
+    const dice = d.getElementById('dice'), hint = d.getElementById('dice-hint');
+    const scale = dice.getBoundingClientRect().width / dice.offsetWidth;   // 무대 확대 비율
+    const shadow = 12 + dice.offsetHeight * 0.03;   // 아래 두께 12px + 준비 상태에서 커지는 만큼
+    const gap = (hint.getBoundingClientRect().top - dice.getBoundingClientRect().bottom) / scale;
+    ok(gap >= shadow, `${w}×${h} 글자와 주사위 사이 ${gap.toFixed(1)}px (그림자 ${shadow.toFixed(1)}px)`);
+  }
+});
