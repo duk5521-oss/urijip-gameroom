@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>효과음 녹음(데모)</title>
+<style>body{font:16px system-ui;background:#111;color:#eee}</style></head>
+<body><h1>효과음 데모 녹음</h1><pre id="log"></pre>
+<script type="module">
+// render_demos.py가 헤드리스 Edge로 연다. 게임과 같은 sound.js·world.js 연결(eventSound, moveLoop)로
+// OfflineAudioContext에 장면을 렌더해 WAV로 보낸다(POST /__out/<이름>). 게임에서 나는 소리를 그대로 담는다.
+import * as S from '../sound.js';
+import { eventSound, moveLoop } from '../world.js';
+
+const SR = 44100, FPS = 30;
+const log = s => { document.getElementById('log').textContent += s + '\n'; };
+const post = (name, body) => fetch('/__out/' + name, { method: 'POST', body });
+
+const [seg, data] = await Promise.all([fetch('../sfx.json').then(r => r.json()), fetch('../sfx.mp3').then(r => r.arrayBuffer())]);
+const sprite = await new OfflineAudioContext(1, SR, SR).decodeAudioData(data);
+
+function wav(buf) {
+  const d = buf.getChannelData(0), n = d.length, ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, buf.sampleRate, true);
+  v.setUint32(28, buf.sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true);
+  return ab;
+}
+
+// 장면: dur초 동안, events [[시각, 함수]]를 그 시각에, frame(t)를 1/30초마다 부른다(게임의 그리기 고리처럼)
+async function scene(dur, events, frame, withSprite = true) {
+  const off = new OfflineAudioContext(1, Math.round(SR * dur), SR);
+  S._setContext(off);
+  if (withSprite) S._setSprite(seg, sprite); else S._setSprite(null);
+  const evs = events.slice().sort((a, b) => a[0] - b[0]);
+  let k = 0;
+  for (let i = 0; i < dur * FPS; i++) {
+    const t = i / FPS;
+    off.suspend(t).then(() => {
+      for (; k < evs.length && evs[k][0] <= t + 1e-6; k++) evs[k][1]();
+      if (frame) frame(t);
+      off.resume();
+    });
+  }
+  const out = await off.startRendering();
+  S._setContext(null);
+  return out;
+}
+const ev = e => () => { const n = eventSound(e); if (n) S.sfx(n); };   // 게임 world.js와 같은 이벤트 → 소리
+const lerp = (a, b, k) => a + (b - a) * Math.max(0, Math.min(1, k));
+
+// ── 1. 랩 조립 ──
+function labScene() {
+  let drag = null, d0 = 0, d1 = 0;
+  const grab = (a, b) => [a, () => { S.sfx('lift'); drag = { gain: 1, rate: 0, hot: false }; d0 = a; d1 = b; }];
+  const put = (t, slot, body) => [t, () => { drag = null; S.stopLoop('hum'); S.sfx('snap', { slot, body }); }];
+  return scene(9.8, [
+    [0.0, () => S.sfx('power')],                       // 랩 불 켜기
+    grab(2.2, 3.4), put(3.4, 'move', 'core'),           // 바퀴를 끌어 이동 자리에
+    [4.2, () => S.sfx('lift')], put(4.45, 'right', 'core'),   // 집게를 톡 → 오른팔(0.22초 날아가 붙음)
+    grab(5.2, 6.1), put(6.1, 'body', 'tough'),          // 튼튼한 몸통으로 바꾸기
+    [6.9, () => S.sfx('eject')],                       // 붙은 바퀴를 톡 → 빠짐
+    [7.4, () => S.sfx('bump')],                        // 준비 중인 지역을 톡
+    [7.9, () => S.sfx('ui')],                          // 화성 고르기
+    [8.4, () => S.sfx('beam')],                        // 출동!
+  ], t => {
+    if (!drag) return;
+    const k = (t - d0) / (d1 - d0);
+    drag.rate = Math.sin(Math.PI * Math.min(1, k)) * 0.9;   // 끄는 빠르기: 천천히 → 빠르게 → 천천히
+    drag.hot = k > 0.7;                                     // 맞는 자리 근처
+    S.setLoop('hum', drag);
+  });
+}
+
+// ── 2. 화성 바퀴 주행 + 벽에 콩 + 돌 줍기 ──
+function marsScene() {
+  const lp = { gain: 0, rate: 0, soft: false }, dp = { gain: 0 };
+  // [시작, 끝, 빠르기(칸/초), 땅]
+  const drive = [[0, 0.4, 0, '.'], [0.4, 1.0, 'up', '.'], [1.0, 2.8, 4.8, '.'], [2.8, 4.4, 1.5, 's'], [4.4, 5.5, 4.8, '.'],
+    [5.5, 6.0, 0, '.'], [6.0, 7.0, 4.8, '.'], [7.0, 7.9, 0, '.'], [7.9, 8.9, 4.8, '.'], [8.9, 10, 0, '.']];
+  return scene(10, [
+    [5.5, ev({ type: 'blocked', tile: 'r' })],
+    [7.3, ev({ type: 'tool', part: 'claw', side: 'right' })], [7.3, ev({ type: 'grab', id: 'rock1' })],
+    [9.0, ev({ type: 'deliver', id: 'rock1' })],
+  ], t => {
+    S.ambient('mars');
+    const [a, b, v, tile] = drive.find(r => t >= r[0] && t < r[1]) || drive[0];
+    const spd = v === 'up' ? lerp(0, 4.8, (t - a) / (b - a)) : v;
+    const name = moveLoop('wheel', spd, 0, tile, lp);
+    S.setLoop(name, lp);
+    const d = t < 2.2 ? lerp(7, 1.2, t / 2.2) : lerp(1.2, 8, (t - 2.2) / 2);   // 먼지 회오리 곁을 지나감
+    const k = Math.max(0, 1 - d / 6);
+    dp.gain = k * k;
+    S.setLoop('devil', dp);
+  });
+}
+
+// ── 3. 프로펠러 비행 + 레이저로 얼음 녹이기 ──
+function flyScene() {
+  const lp = { gain: 0, rate: 0, soft: false };
+  return scene(8.2, [
+    [1.0, ev({ type: 'takeoff' })],
+    [4.2, ev({ type: 'tool', part: 'laser', side: 'right' })], [4.2, ev({ type: 'open', tile: 'i', x: 0, y: 0, by: 'laser' })],
+    [5.4, ev({ type: 'tool', part: 'laser', side: 'right' })], [5.4, ev({ type: 'open', tile: 'i', x: 0, y: 0, by: 'laser' })],
+    [6.4, ev({ type: 'land' })],
+  ], t => {
+    S.ambient('mars');
+    const fly = t < 1.0 ? 0.6 : t < 6.4 ? 1 : 0.6;   // 땅에서 떠 있기만(0.6) → 날기(1) → 내려앉음
+    S.setLoop(moveLoop('propeller', 0, fly, '.', lp), lp);
+  });
+}
+
+// ── 소리 크기 재기: 효과음마다 따로 렌더해 2.5초 간격으로 잇는다 ──
+async function levels(withSprite) {
+  const STEP = 2.5, all = new Float32Array(Math.round(SR * STEP * S.SFX_NAMES.length));
+  for (const [i, n] of S.SFX_NAMES.entries()) {
+    const b = await scene(2.2, [[0, () => S.sfx(n, { slot: 'right', body: 'core' })]], null, withSprite);
+    all.set(b.getChannelData(0), Math.round(SR * STEP * i));
+  }
+  const buf = new OfflineAudioContext(1, all.length, SR).createBuffer(1, all.length, SR);
+  buf.copyToChannel(all, 0);
+  return buf;
+}
+
+const want = new URLSearchParams(location.search).get('scene') || 'all';
+const jobs = { lab: labScene, mars: marsScene, fly: flyScene };
+try {
+  for (const [name, fn] of Object.entries(jobs)) {
+    if (want !== 'all' && want !== name) continue;
+    await post(`demo-${name}.wav`, wav(await fn()));
+    log(name + ' 완료');
+  }
+  if (want === 'all' || want === 'levels') {
+    await post('levels-sprite.wav', wav(await levels(true)));
+    await post('levels-synth.wav', wav(await levels(false)));
+    await post('levels.json', JSON.stringify({ names: S.SFX_NAMES, step: 2.5, loops: S.LOOP_NAMES }));
+    // 고리 소리: 하나씩 1.5초(크기 1, 빠르기 1)
+    const lp = { gain: 1, rate: 1, soft: false };
+    const L = await scene(1.6 * S.LOOP_NAMES.length, [], t => {
+      const i = Math.floor(t / 1.6), n = S.LOOP_NAMES[i];
+      for (const m of S.LOOP_NAMES) if (m !== n) S.stopLoop(m);
+      if (n) S.setLoop(n, lp);
+    });
+    await post('levels-loops.wav', wav(L));
+  }
+  await post('done', 'ok');
+} catch (e) { log('오류 ' + e); await post('error', String(e && e.stack || e)); }
+</script></body></html>

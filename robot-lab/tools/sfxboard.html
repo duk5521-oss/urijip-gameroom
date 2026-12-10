@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="color-scheme" content="dark">
+<title>로봇랩 효과음 듣기 판</title>
+<style>
+@font-face { font-family: Ssurround; src: url('../../Cafe24Ssurround.woff') format('woff'); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  background: #0d1420; color: #e8f1ff; font: 17px/1.4 Ssurround, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+h1 { font-size: 24px; margin: 4px 0 2px; } h2 { font-size: 19px; margin: 22px 0 8px; color: #8fd3ff; }
+p.note { margin: 2px 0; color: #9fb3c8; font-size: 14px; }
+#status { font-size: 13px; color: #9fb3c8; margin: 6px 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+button { font: inherit; color: inherit; min-height: 56px; border-radius: 14px; border: 2px solid #2b4a6b; background: #16263a; padding: 6px 10px; touch-action: manipulation; }
+button:active, button.on { background: #1f5d8c; border-color: #6cc4ff; }
+button small { display: block; font-size: 12px; color: #9fb3c8; font-family: ui-monospace, monospace; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; } .seg button { min-height: 48px; flex: 1; min-width: 90px; }
+.loop { display: grid; grid-template-columns: 150px 1fr auto; gap: 10px; align-items: center; margin: 6px 0; }
+.loop input[type=range] { width: 100%; height: 40px; }
+.loop label { font-size: 14px; white-space: nowrap; }
+.loop .v { font-size: 13px; color: #9fb3c8; display: block; }
+#gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 10, 18, 0.94); z-index: 5; }
+#gate button { font-size: 28px; padding: 24px 40px; min-height: 96px; }
+@media (max-width: 600px) { .loop { grid-template-columns: 1fr; } }
+</style></head>
+<body>
+<div id="gate"><button id="go">🔊 눌러서 소리 켜기</button></div>
+<h1>로봇랩 효과음 듣기 판</h1>
+<p class="note">게임과 같은 sound.js를 씁니다. 아이폰은 옆 무음 스위치를 끄세요. 게임에는 연결되어 있지 않은 아빠용 화면입니다.</p>
+<div id="status">불러오는 중…</div>
+<div class="seg" id="opts">
+  <button data-opt="sprite" class="on">진짜 녹음 섞기</button>
+  <button data-opt="duck">노바 말하는 중(줄이기)</button>
+  <button data-opt="stop">모두 멈춤</button>
+</div>
+
+<h2>랩(조립)</h2>
+<p class="note">철컥(snap)은 아래에서 자리와 몸통 무게를 고른 뒤 누르세요.</p>
+<div class="seg" id="slot"><button data-v="move" class="on">이동 자리</button><button data-v="right">팔 자리</button><button data-v="body">몸통 자리</button></div>
+<div class="seg" id="body"><button data-v="tough">튼튼한 몸통</button><button data-v="core" class="on">보통 몸통</button><button data-v="light">가벼운 몸통</button></div>
+<div class="grid" id="lab"></div>
+
+<h2>화성 탐사 — 한 번 나는 소리</h2>
+<div class="grid" id="mars"></div>
+
+<h2>계속 나는 소리(움직임에 따라)</h2>
+<p class="note">켜고 막대를 움직여 보세요. 게임에서는 로봇이 움직이는 빠르기로 이 막대가 정해집니다.</p>
+<div id="loops"></div>
+
+<h2>그 밖의 소리(다른 지역·예전 소리)</h2>
+<div class="grid" id="etc"></div>
+
+<script type="module">
+import * as S from '../sound.js';
+import { moveLoop } from '../world.js';
+
+const $ = s => document.querySelector(s);
+const LAB = [['power', '랩 불 켜기'], ['lift', '파츠 들어 올리기'], ['snap', '철컥! 붙이기'], ['eject', '파츠 빠짐'], ['bump', '잠긴 곳 통'],
+  ['ui', '버튼 톡'], ['newpart', '새 파츠 진열'], ['beam', '출동! 빛 기둥']];
+const MARS = [['land', '착지 쿵'], ['bump', '벽에 콩'], ['claw', '집게 위잉 짤깍'], ['pickup', '붉은 돌 줍기'], ['goal', '기지에 내려놓기'],
+  ['boxopen', '상자 열기'], ['fanfare', '미션 성공'], ['laser', '레이저'], ['melt', '얼음 녹아 깨짐'], ['drill', '드릴'], ['crumble', '바위벽 무너짐'],
+  ['rocketgun', '로켓포 발사'], ['firework', '로켓포 펑'], ['rocket', '로켓 뛰기'], ['geyser', '간헐천'], ['switch', '조명 딸깍'],
+  ['whoosh', '이륙·대시'], ['step', '다리 한 걸음']];
+const used = new Set([...LAB, ...MARS].map(r => r[0]));
+const ETC = S.SFX_NAMES.filter(n => !used.has(n)).map(n => [n, { clack: '철컥(작게)', pop: '뽁', chime: '띠링', splash: '첨벙', funny: '뿌우웅', sizzle: '치이익' }[n] || n]);
+const pick = id => $(`#${id} .on`).dataset.v;
+function buttons(el, rows) {
+  for (const [n, label] of rows) {
+    const b = document.createElement('button');
+    b.innerHTML = `${label}<small>${n}</small>`;
+    b.addEventListener('click', () => S.sfx(n, { slot: pick('slot'), body: pick('body') }));
+    el.append(b);
+  }
+}
+buttons($('#lab'), LAB); buttons($('#mars'), MARS); buttons($('#etc'), ETC);
+for (const id of ['slot', 'body']) {
+  $(`#${id}`).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const o of $(`#${id}`).children) o.classList.toggle('on', o === b);
+  });
+}
+
+// 계속 나는 소리: [고리 이름, 글, 막대 뜻, 막대 최대, 막대 처음 값, 덧붙임]
+const LOOPS = [
+  ['wheel', '바퀴', '빠르기(칸/초)', 4.8, 3, 'sand'], ['tread', '무한궤도', '빠르기(칸/초)', 3, 2],
+  ['propeller', '프로펠러', '날개(0.6 = 떠 있기)', 1, 0.6], ['legs', '다리', '빠르기(칸/초)', 3, 2],
+  ['screw', '스크루(땅)', '빠르기(칸/초)', 0.75, 0.5], ['rocket', '로켓(땅)', '빠르기(칸/초)', 3, 2],
+  ['hum', '끄는 홀로그램', '끄는 빠르기', 1, 0.5, 'hot'], ['devil', '먼지 회오리', '가까움', 1, 0.7], ['wind', '화성 바람(배경)', '', 0, 0],
+];
+const on = {}, lp = { gain: 0, rate: 0, soft: false, hot: false };
+let wind = false;
+for (const [n, label, what, max, v0, extra] of LOOPS) {
+  const row = document.createElement('div');
+  row.className = 'loop';
+  row.innerHTML = `<button data-loop="${n}">${label}<small>${n}</small></button>` +
+    (max ? `<div><input type="range" min="0" max="${max}" step="${max / 100}" value="${v0}"><span class="v">${what}: <b>${v0}</b></span></div>` : '<div></div>') +
+    (extra === 'sand' ? '<label><input type="checkbox"> 모래 위</label>' : extra === 'hot' ? '<label><input type="checkbox"> 맞는 자리 근처</label>' : '<span></span>');
+  const r = row.querySelector('input[type=range]');
+  if (r) r.addEventListener('input', () => { row.querySelector('b').textContent = (+r.value).toFixed(2); });
+  row.querySelector('button').addEventListener('click', e => {
+    const b = e.currentTarget, now = !b.classList.contains('on');
+    b.classList.toggle('on', now);
+    if (n === 'wind') { wind = now; S.ambient(now ? 'mars' : null); return; }
+    on[n] = now ? { r, c: row.querySelector('input[type=checkbox]') } : null;
+    if (!now) S.stopLoop(n);
+  });
+  $('#loops').append(row);
+}
+// 게임의 그리기 고리처럼 1/30초마다 값을 준다(게임 world.js와 같은 moveLoop로 크기·음높이를 정한다)
+setInterval(() => {
+  if (wind) S.ambient('mars');   // 잠금이 늦게 풀려도 이어서 켠다
+  for (const [n, o] of Object.entries(on)) {
+    if (!o) continue;
+    const v = o.r ? +o.r.value : 1, c = !!(o.c && o.c.checked);
+    if (n === 'hum') { lp.gain = 1; lp.rate = v; lp.hot = c; S.setLoop(n, lp); }
+    else if (n === 'devil') { lp.gain = v * v; S.setLoop(n, lp); }
+    else if (n === 'propeller') { S.setLoop(moveLoop(n, 0, v, '.', lp), lp); }
+    else { S.setLoop(moveLoop(n, v, 0, c ? 's' : '.', lp), lp); }
+  }
+}, 33);
+
+$('#opts').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.opt;
+  if (k === 'stop') {
+    S.stopLoops(); S.ambient(null); wind = false;
+    for (const x of document.querySelectorAll('[data-loop].on')) x.classList.remove('on');
+    for (const n in on) on[n] = null;
+    return;
+  }
+  b.classList.toggle('on');
+  if (k === 'sprite') { S._useSprite(b.classList.contains('on')); S.stopLoops(); }   // 고리는 다음 값에서 새로 만들어진다
+  if (k === 'duck') S._duck(b.classList.contains('on'));
+});
+
+function status() {
+  const s = S._state();
+  $('#status').textContent = `녹음: ${s.sprite ? `불러옴(${s.families.length}묶음, 맞춤 ${Math.round(s.shift * 1000)}ms)` : '없음 → 합성으로'} · 고리: ${s.loops.join(', ') || '없음'} · 바람: ${s.ambient || '꺼짐'}`;
+}
+setInterval(status, 500);
+
+// 아이패드: 처음 한 번 눌러야 소리가 난다(소리 잠금 풀기)
+S.initSound('../', { voice: false }).then(status);
+$('#go').addEventListener('click', () => { S.unlock(); $('#gate').remove(); });
+for (const ev of ['touchend', 'click']) window.addEventListener(ev, S.unlock, { capture: true, passive: true });
+</script>
+</body></html>
