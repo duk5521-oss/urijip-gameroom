@@ -5,7 +5,8 @@
 
 조각마다 아이용으로 손본다: 앞뒤 조용한 곳 자르기 → 너무 낮은/높은 소리 깎기(날카로운 고음 줄이기)
 → 길이 제한 → 같은 묶음끼리 크기 맞추기(꼭짓점 -1dB 넘지 않게) → 짧은 페이드.
-계속 나는 소리(고리)는 끝과 처음을 겹쳐 이어 붙여 끊김 없이 돈다.
+계속 나는 소리(고리)는 끝과 처음을 겹쳐 이어 붙여 끊김 없이 돈다. 묶음에는 [고리 끝 60ms | 고리 | 고리 처음 60ms]로 적고
+JSON은 가운데를 가리킨다. 그래서 고리 점이 몇 샘플 어긋나거나 MP3가 가장자리를 번지게 해도 이어지는 소리가 맞다.
 
 맨 앞에는 재생하지 않는 "맞춤 표시"(짧은 딱 소리)를 둔다. 브라우저마다 MP3 앞쪽 지연을 다르게 처리해서,
 sound.js가 디코딩한 소리에서 이 표시를 찾아 어긋난 만큼 모든 구간을 옮긴다.
@@ -28,6 +29,7 @@ SR = 44100
 GAP = 0.08        # 조각 사이 무음(초)
 SYNC_T = 0.05     # 맞춤 표시 자리(초)
 SYNC_LEVEL = 0.4  # 맞춤 표시를 찾는 크기(sound.js와 같게)
+PAD = 0.06        # 고리 앞뒤에 붙이는 이어지는 소리(초)
 KBPS = 96
 
 # 묶음: 이름 → 설정
@@ -39,6 +41,9 @@ FAM = {
     # 철컥: 파츠가 붙을 때의 묵직한 몸통 소리(무게는 재생 속도로 바꾼다)
     'clunk': dict(files=[(IMP, 'impactPlate_heavy_001'), (IMP, 'impactPlate_heavy_003'), (IMP, 'impactPlate_heavy_000')],
                   max=0.38, hp=60, lp=7000, shelf=(3500, -4), fout=60),
+    # 철컥 뒤의 낮은 금속 울림(꼬리)
+    'ring': dict(files=[(IMP, 'impactBell_heavy_002'), (IMP, 'impactBell_heavy_003')],
+                 max=0.42, hp=60, lp=2500, fout=200),
     # 금속 "딱": 철컥의 앞머리
     'metalHeavy': dict(files=[(IMP, 'impactMetal_heavy_000'), (IMP, 'impactMetal_heavy_002'), (IMP, 'impactMetal_heavy_004')],
                        max=0.18, hp=80, lp=7500, shelf=(4000, -3), fout=40),
@@ -78,7 +83,7 @@ FAM = {
     'foot': dict(files=[(IMP, 'footstep_concrete_000'), (IMP, 'footstep_concrete_003'), (IMP, 'footstep_concrete_004')],
                  max=0.12, hp=80, lp=5000, fout=30),
     # 버튼 "톡"
-    'click': dict(files=[(UI, 'select_001'), (UI, 'select_002'), (UI, 'click_003')],
+    'click': dict(files=[(UI, 'select_001'), (UI, 'select_002')],
                   max=0.05, hp=200, lp=7000, shelf=(4000, -4), fout=10),
     # 스위치 "딸깍"(조명)
     'switch': dict(files=[(UI, 'switch_002'), (UI, 'switch_005')],
@@ -204,15 +209,20 @@ def main():
     for name, c in FAM.items():
         seg[name] = []
         for fn, y in build_family(name, c):
-            seg[name].append([round(pos / SR, 4), round(len(y) / SR, 4)])
             rows.append((name, fn, len(y) / SR, 20 * np.log10(np.abs(y).max() + 1e-12), 20 * np.log10(loudness(y) + 1e-12)))
+            if 'loop' in c:
+                p = int(PAD * SR)
+                y = np.concatenate([y[-p:], y, y[:p]])   # 고리 점 양쪽이 이어지는 소리가 되게
+                seg[name].append([round((pos + p) / SR, 6), round((len(y) - 2 * p) / SR, 6)])
+            else:
+                seg[name].append([round(pos / SR, 6), round(len(y) / SR, 6)])
             pcm += [y, np.zeros(int(GAP * SR))]
             pos += len(y) + int(GAP * SR)
     pcm.append(np.zeros(int(0.3 * SR)))   # 끝: 디코더 꼬리
     x = np.concatenate(pcm)
     x = np.clip(x, -1, 1)
     # 맞춤 표시: 처음으로 0.4를 넘는 샘플 시각(sound.js가 디코딩한 소리에서 같은 기준으로 찾는다)
-    seg['_sync'] = round(int(np.argmax(np.abs(x) > SYNC_LEVEL)) / SR, 5)
+    seg['_sync'] = round(int(np.argmax(np.abs(x) > SYNC_LEVEL)) / SR, 6)
     enc = lameenc.Encoder()
     enc.set_bit_rate(KBPS)
     enc.set_in_sample_rate(SR)

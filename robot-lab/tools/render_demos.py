@@ -78,6 +78,23 @@ def metrics(x, sr):
     return db(pk), db(loudest(x, sr)), db(loudest(pad, sr)), hi
 
 
+def snap_metrics(x, sr):
+    """철컥 무게 재기: 크기, 아이패드 어림, 무게 중심 주파수, 낮은 소리 비율, 울림 길이(가장 큰 곳에서 -30dB까지)."""
+    _, loud, ipad, _ = metrics(x, sr)
+    spec = np.abs(np.fft.rfft(x)) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / sr)
+    tot = spec.sum() + 1e-12
+    cen = (spec * f).sum() / tot
+    w = int(0.01 * sr)
+    env = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, mode='same'))
+    k = int(np.argmax(env))
+    below = np.where(env[k:] < env[k] * 10 ** (-30 / 20))[0]
+    tail = (below[0] if len(below) else len(env) - k) / sr * 1000
+    band = lambda a, b: 100 * spec[(f >= a) & (f < b)].sum() / tot
+    low_db = 10 * np.log10(2 * spec[(f >= 60) & (f <= 120)].sum() / len(x) ** 2 + 1e-12)   # 60~120Hz 평균 세기(dBFS)
+    return loud, ipad, cen, band(0, 150), band(60, 120), low_db, band(150, 400), band(2000, sr), tail
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(ROOT, '.superpowers', 'sdd', '2026-12-10-robot-lab'))
@@ -125,6 +142,11 @@ def main():
             seg = x[int((i * 1.6 + 0.5) * sr):int((i * 1.6 + 1.5) * sr)]
             rms = np.sqrt((seg ** 2).mean()) + 1e-12
             print(f'고리 {n:9s} RMS {20 * np.log10(rms):6.1f}dB (빠르기 1, 크기 1)')
+        x, sr = sf.read(os.path.join(tmp, 'levels-snaps.wav'))
+        names = json.load(open(os.path.join(tmp, 'levels-snaps.json'), encoding='utf-8'))
+        print('철컥(snap)      loud   ipad  centroid  <150Hz 60-120Hz 60-120dB 150-400Hz  >2kHz  꼬리(-30dB)')
+        for i, n in enumerate(names):
+            print(f'  {n:12s} ' + '%6.1f %6.1f %7.0fHz %6.1f%% %6.1f%% %7.1f %7.1f%% %6.2f%% %7.0fms' % snap_metrics(x[i * sr:(i + 1) * sr], sr))
 
 
 if __name__ == '__main__':

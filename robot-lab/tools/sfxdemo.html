@@ -10,7 +10,7 @@ import { eventSound, moveLoop } from '../world.js';
 
 const SR = 44100, FPS = 30;
 const log = s => { document.getElementById('log').textContent += s + '\n'; };
-const post = (name, body) => fetch('/__out/' + name, { method: 'POST', body });
+const post = (name, body) => fetch('../../__out/' + name, { method: 'POST', body });   // render_demos.py가 받는다
 
 const [seg, data] = await Promise.all([fetch('../sfx.json').then(r => r.json()), fetch('../sfx.mp3').then(r => r.arrayBuffer())]);
 const sprite = await new OfflineAudioContext(1, SR, SR).decodeAudioData(data);
@@ -140,6 +140,21 @@ try {
       if (n) S.setLoop(n, lp);
     });
     await post('levels-loops.wav', wav(L));
+    // 철컥(snap): 몸통 무게 × 자리마다 1초씩. 같은 조각·같은 음높이로 비교하려고 Math.random을 고정한다
+    const rnd = Math.random, SN = [];
+    Math.random = () => 0.5;
+    const snaps = new Float32Array(SR * 9);
+    let i = 0;
+    for (const body of ['tough', 'core', 'light']) for (const slot of ['move', 'right', 'body']) {
+      const b = await scene(1, [[0, () => S.sfx('snap', { slot, body })]]);
+      snaps.set(b.getChannelData(0), SR * i++);
+      SN.push(`${body}/${slot}`);
+    }
+    Math.random = rnd;
+    const sb = new OfflineAudioContext(1, snaps.length, SR).createBuffer(1, snaps.length, SR);
+    sb.copyToChannel(snaps, 0);
+    await post('levels-snaps.wav', wav(sb));
+    await post('levels-snaps.json', JSON.stringify(SN));
   }
   await post('done', 'ok');
 } catch (e) { log('오류 ' + e); await post('error', String(e && e.stack || e)); }

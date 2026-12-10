@@ -163,9 +163,12 @@ export function _setSprite(seg, b) {
   SEG = S;
   sbuf = Object.keys(S).length ? b : null;
 }
+// 맞춤 표시는 t0 ± 0.06초 안에서만 찾는다(표시가 없어졌으면 다음 소리를 표시로 착각하지 않게 0)
+const SYNC_WIN = 0.06;
 function findShift(b, t0) {
-  const d = b.getChannelData(0), sr = b.sampleRate, n = Math.min(d.length, Math.floor(sr * (t0 + 0.2)));
-  for (let i = 0; i < n; i++) if (Math.abs(d[i]) > 0.4) return Math.max(-0.1, Math.min(0.1, i / sr - t0));
+  const d = b.getChannelData(0), sr = b.sampleRate;
+  const a = Math.max(0, Math.floor(sr * (t0 - SYNC_WIN))), z = Math.min(d.length, Math.ceil(sr * (t0 + SYNC_WIN)));
+  for (let i = a; i < z; i++) if (Math.abs(d[i]) > 0.4) return i / sr - t0;
   return 0;
 }
 export function _useSprite(on) { useSprite = !!on; }   // 소리 듣기 판: 녹음 끄고 합성만 들어 보기
@@ -174,8 +177,10 @@ const has = fam => useSprite && !!sbuf && !!SEG[fam];
 // 녹음 조각 하나를 t에 낸다. 묶음에서 무작위로 하나 고르고 음높이를 ±4% 흔든다(같은 소리가 기계 같지 않게).
 // o: to(보낼 곳), lp(높은 소리 깎기 Hz), max(최대 길이), r1·r1t(재생 속도를 r1까지 r1t초 동안 바꾸기)
 // 낸 길이(초)를 돌려준다. 녹음이 없으면 0
+let usedSample = false;   // 지금 내는 한 번 소리가 녹음 조각을 하나라도 썼나(크기 맞춤 고르기)
 function smp(ac, fam, t, vol = 1, rate = 1, o) {
   if (!has(fam)) return 0;
+  usedSample = true;
   const list = SEG[fam], [st, d] = list[(Math.random() * list.length) | 0];
   const r = rate * (1 + (Math.random() * 2 - 1) * 0.04);
   const s = ac.createBufferSource(); s.buffer = sbuf;
@@ -272,8 +277,8 @@ function grain(ac, to, t, freq, q, vol, dur) {
 // ---------- 한 번 소리 ----------
 // 이름 → (ac, t, opts) 소리를 내고 대략 길이(초)를 돌려준다. 녹음이 없으면 같은 느낌을 합성으로 낸다.
 const NONE = {};
-// 몸통 무게: [음높이, 크기]. 튼튼한 몸통은 낮고 무겁게, 가벼운 몸통은 밝고 가볍게
-const WEIGHT = { tough: [0.8, 1], core: [1, 0.9], light: [1.22, 0.75] };
+// 몸통 무게: [음높이, 크기, 낮은 쿵 시작 Hz, 낮은 쿵 크기]. 튼튼한 몸통은 낮고 무겁게, 가벼운 몸통은 밝고 가볍게
+const WEIGHT = { tough: [0.8, 1, 105, 0.6], core: [0.9, 0.9, 125, 0.48], light: [1.1, 0.75, 160, 0.3] };
 const SFX = {
   // 철컥: 작은 것이 제자리에 들어감(내려놓기, 놀거리)
   clack(ac, t) {
@@ -419,26 +424,31 @@ const SFX = {
     tone(ac, 2093, t + 0.06, 0.12, 'sine', 0.025);
     return 0.3;
   },
-  // 파츠가 로봇에 붙음: 묵직한 "철컥" + 짧은 모터 "위잉" + 작은 "치직". opts {slot, body}
-  // 이동 파츠는 더 낮게, 팔 도구는 "짤깍" + 모터, 몸통은 "쿵"이 더해진다. 몸통 무게(WEIGHT)에 따라 높낮이가 바뀐다
+  // 파츠가 로봇에 붙음: 묵직한 "철컹" + 낮은 "쿵"(60~120Hz) + 금속 울림 꼬리 + 짧은 모터 "위잉". opts {slot, body}
+  // 이동 파츠는 더 낮게, 팔 도구는 "짤깍" + 모터, 몸통은 "쿵"이 더 크다. 몸통 무게(WEIGHT)에 따라 높낮이·무게가 바뀐다
   snap(ac, t, o) {
-    const [r, v] = WEIGHT[o.body] || WEIGHT.core;
+    const [r, v, f0, lv] = WEIGHT[o.body] || WEIGHT.core;
     const arm = o.slot === 'left' || o.slot === 'right' || o.slot === 'arm';
-    const low = o.slot === 'move' ? 0.86 : 1;
+    const low = o.slot === 'move' ? 0.88 : 1, big = o.slot === 'body' ? 1.3 : 1;
+    // 낮은 쿵: 사인이 f0 → f0/2로 내려가며 0.25초쯤 울린다(작은 스피커에서는 아래 "몸통" 층이 대신 들린다)
+    slide(ac, f0 * low, f0 * low * 0.45, t, 0.28, 'sine', lv * big);
     if (has('clunk')) {
-      smp(ac, 'clunk', t, v, r * low);
-      smp(ac, 'metalHeavy', t, 0.45 * v, r * 1.1);
-      if (o.slot === 'body') smp(ac, 'thud', t, 0.5, r);
+      smp(ac, 'clunk', t, v, r * low * 0.9);
+      smp(ac, 'punch', t, 0.45 * v * big, r * 0.75);            // 150~400Hz 몸통(작은 스피커에서도 묵직하게)
+      smp(ac, 'thud', t, 0.5 * big, r);
+      smp(ac, 'ring', t + 0.01, 0.3 * v, r * low * 0.7, { lp: 1800 });   // 낮은 금속 울림 꼬리
+      smp(ac, 'metalHeavy', t, 0.18 * v, r * 0.95, { lp: 3000 });         // 앞머리 "딱"은 살짝만
     } else {
-      tick(ac, t, 3200 * r, 0.6); tick(ac, t + 0.05, 2000 * r, 0.7);
-      slide(ac, 240 * r * low, 70 * r, t, 0.2, 'sine', 0.5 * v);
+      tick(ac, t, 2200 * r, 0.35); tick(ac, t + 0.04, 1500 * r, 0.45);
+      slide(ac, 240 * r * low, 90 * r, t, 0.25, 'triangle', 0.25 * v);
+      tone(ac, 330 * r * low, t + 0.01, 0.45, 'triangle', 0.06 * v);       // 합성 울림 꼬리
     }
     if (arm) {
-      if (!smp(ac, 'clack', t + 0.06, 0.4, 1.05)) tick(ac, t + 0.06, 2600, 0.4);
-      servo(ac, t + 0.07, 0.17, 380, 820, 0.05);
-    } else servo(ac, t + 0.08, 0.2, 200 * r, 440 * r, 0.045);
-    zap(ac, t + 0.015, 0.08);
-    return 0.45;
+      if (!smp(ac, 'clack', t + 0.06, 0.3, 0.95)) tick(ac, t + 0.06, 2200, 0.3);
+      servo(ac, t + 0.07, 0.17, 340, 720, 0.045);
+    } else servo(ac, t + 0.09, 0.2, 180 * r, 400 * r, 0.035);
+    zap(ac, t + 0.015, 0.04);
+    return 0.6;
   },
   // 버튼 "톡"(지역 고르기, 탭, 닫기, 소리 켜기)
   ui(ac, t) { if (!smp(ac, 'click', t, 0.5)) tick(ac, t, 2400, 0.3); return 0.06; },
@@ -479,6 +489,7 @@ const SFX = {
   // 붉은 돌 줍기: 맑은 "띵" + 반짝
   pickup(ac, t) {
     if (!smp(ac, 'ting', t, 0.5)) tone(ac, 1760, t, 0.25, 'sine', 0.12);
+    if (!smp(ac, 'clack', t + 0.02, 0.3, 1.15)) tick(ac, t + 0.02, 2600, 0.3);   // 돌이 집게에 "짤깍"
     tone(ac, 2349, t + 0.06, 0.2, 'sine', 0.04);
     return 0.3;
   },
@@ -541,18 +552,18 @@ const SFX = {
 };
 export const SFX_NAMES = Object.keys(SFX);
 // 녹음 조각을 쓰는 묶음(sfx.json에 있어야 한다)
-export const SAMPLE_FAMILIES = ['clunk', 'metalHeavy', 'clack', 'soft', 'knock', 'thud', 'punch', 'glassCrack', 'ting', 'mining', 'crumble',
+export const SAMPLE_FAMILIES = ['clunk', 'ring', 'metalHeavy', 'clack', 'soft', 'knock', 'thud', 'punch', 'glassCrack', 'ting', 'mining', 'crumble',
   'field', 'laser', 'foot', 'click', 'switch', 'drop', 'confirm', 'rise', 'bong', 'thrust', 'motor', 'engine'];
 
 // 소리마다 크기 맞춤(dB): [녹음이 있을 때, 합성만일 때]. render_demos.py --levels로 잰 크기를 목표에 맞춘 값이다.
 // 목표(가장 큰 30ms): 노바 목소리(약 -10dB)보다 작게. 큰 순간 -12~-14, 보통 -15~-18, 작은 버튼 -20~-24
 const LEVEL = {
-  clack: [4.8, 5.8], eject: [2.5, 9.2], whoosh: [2.6, 7.7], land: [3.6, 11.8], bump: [4.0, 9.7], laser: [1.5, 18.3],
-  pop: [6.4, 6.4], firework: [5.8, 6.7], chime: [3.1, 3.1], fanfare: [8.5, 13.0], splash: [0.8, 0.6], drill: [-0.4, 0.2],
-  boxopen: [-3.9, 13.2], funny: [3.7, 3.7], power: [-2.5, 7.2], lift: [-4.4, 15.9], snap: [7.2, 13.3], ui: [10.1, 22],
-  newpart: [-3.2, 10.4], beam: [-2.3, 11.5], claw: [-0.5, 16.2], pickup: [13.3, 12.1], goal: [-0.4, 5.1], switch: [-3.6, 17.0],
-  rocket: [4.5, 5.1], rocketgun: [4.5, 7.1], melt: [-1.1, 16.3], sizzle: [14.9, 14.8], crumble: [4.0, 10.0], geyser: [3.9, 5.9],
-  step: [9.3, 9.9],
+  clack: [4.6, 6.0], eject: [2.7, 9.2], whoosh: [0.8, 8.7], land: [3.4, 12.7], bump: [3.9, 9.7], laser: [0.8, 18.0],
+  pop: [6.4, 6.4], firework: [5.5, 6.4], chime: [3.1, 3.1], fanfare: [9.1, 13.0], splash: [0.8, 0.5], drill: [-0.7, 0.2],
+  boxopen: [-4.0, 13.2], funny: [3.7, 3.7], power: [-2.7, 7.2], lift: [-4.2, 15.4], snap: [7.9, 15.5], ui: [10.0, 22],
+  newpart: [-3.3, 10.4], beam: [-0.9, 11.6], claw: [-0.5, 16.2], pickup: [11.1, 12.3], goal: [1.6, 5.1], switch: [-3.6, 16.2],
+  rocket: [4.4, 5.7], rocketgun: [4.4, 7.3], melt: [-0.7, 16.9], sizzle: [13.9, 14.6], crumble: [3.2, 9.6], geyser: [3.7, 5.7],
+  step: [9.4, 9.9],
 };
 const dB = v => Math.pow(10, v / 20);
 
@@ -568,10 +579,13 @@ function play(ac, name, o) {
   if (k < 0) { stats.dropped++; return; }
   lastAt[name] = t;
   try {
-    const b = getBus(ac), lv = LEVEL[name];
+    const b = getBus(ac), lv = LEVEL[name], trim = lv ? ac.createGain() : null;
     dst = b.fx;
-    if (lv) { dst = ac.createGain(); dst.gain.value = dB(useSprite && sbuf ? lv[0] : lv[1]); dst.connect(b.fx); }
+    if (trim) { trim.connect(b.fx); dst = trim; }
+    usedSample = false;
     ends[k] = t + (SFX[name](ac, t + 0.01, o || NONE) || 0.3);
+    // 크기 맞춤은 이 소리가 녹음 조각을 실제로 썼는지로 고른다(묶음 하나가 빠져 합성으로 나도 알맞은 크기)
+    if (trim) trim.gain.value = dB(usedSample ? lv[0] : lv[1]);
     stats.played++;
   } catch { /* 소리 실패는 무시 */ }
 }
@@ -604,7 +618,7 @@ function rig(ac, out, vol) {
   L.run = node => { node.start(ac.currentTime); L.srcs.push(node); return node; };
   L.level = (gain, t) => {
     const v = clamp(gain, 0, 1) * vol;
-    if (Math.abs(v - L.g) > 0.003) { L.g = v; amp.gain.setTargetAtTime(v, t, FADE); }
+    if (Math.abs(v - L.g) > 0.015 * vol || (v === 0 && L.g > 0)) { L.g = v; amp.gain.setTargetAtTime(v, t, FADE); }
   };
   L.stop = t => {
     amp.gain.cancelScheduledValues(t);
@@ -643,7 +657,7 @@ const LOOPS = {
     L.set = (p, t, dt) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1.3);
-      if (Math.abs(r - L.r) > 0.01) { L.r = r; pitch(r); }
+      if (Math.abs(r - L.r) > 0.02) { L.r = r; pitch(r); }
       L.acc += dt * (p.soft ? 10 + r * 20 : r * 22);   // 모래는 느려도 쉬익쉬익 계속
       for (; L.acc >= 1; L.acc--) {
         if (L.g > 0.01) grain(ac, L.amp, t + Math.random() * 0.03, p.soft ? 3000 : 1500, p.soft ? 0.7 : 1.4, (p.soft ? 0.3 : 0.45) * (0.5 + Math.random() * 0.5), p.soft ? 0.06 : 0.025);
@@ -666,7 +680,7 @@ const LOOPS = {
     L.set = (p, t, dt) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1.3);
-      if (Math.abs(r - L.r) > 0.01) { L.r = r; pitch(r); }
+      if (Math.abs(r - L.r) > 0.02) { L.r = r; pitch(r); }
       L.acc += dt * r * 7;
       for (; L.acc >= 1; L.acc--) {
         if (L.g < 0.01) continue;
@@ -687,7 +701,7 @@ const LOOPS = {
     L.set = (p, t) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1.3);
-      if (Math.abs(r - L.r) < 0.01) return;
+      if (Math.abs(r - L.r) < 0.02) return;
       L.r = r;
       setP(beat.frequency, 14 + 14 * r, t);
       setP(wh.frequency, 140 + 180 * r, t);
@@ -702,7 +716,7 @@ const LOOPS = {
     L.set = (p, t, dt) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1.3);
-      if (Math.abs(r - L.r) > 0.01) { L.r = r; setP(sv.frequency, 140 + 120 * r, t); }
+      if (Math.abs(r - L.r) > 0.02) { L.r = r; setP(sv.frequency, 140 + 120 * r, t); }
       L.acc += dt * (r > 0.02 ? 1.5 + 2.5 * r : 0);
       for (; L.acc >= 1; L.acc--) {
         if (L.g < 0.01) continue;
@@ -725,7 +739,7 @@ const LOOPS = {
     L.set = (p, t, dt) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1.3);
-      if (Math.abs(r - L.r) > 0.01) { L.r = r; setP(o.frequency, 50 + 45 * r, t); }
+      if (Math.abs(r - L.r) > 0.02) { L.r = r; setP(o.frequency, 50 + 45 * r, t); }
       L.acc += dt * (r > 0.02 ? 2.5 + 3 * r : 0);
       for (; L.acc >= 1; L.acc--) {
         if (L.g < 0.01) continue;
@@ -744,7 +758,7 @@ const LOOPS = {
     L.set = (p, t) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1.3);
-      if (Math.abs(r - L.r) < 0.01) return;
+      if (Math.abs(r - L.r) < 0.02) return;
       L.r = r;
       if (m) setP(m.playbackRate, 0.8 + 0.4 * r, t);
     };
@@ -760,7 +774,7 @@ const LOOPS = {
     L.set = (p, t) => {
       L.level(p.gain, t);
       const r = clamp(p.rate, 0, 1) + (p.hot ? 0.5 : 0);
-      if (Math.abs(r - L.r) < 0.01) return;
+      if (Math.abs(r - L.r) < 0.02) return;
       L.r = r;
       for (const [o, f] of os) setP(o.frequency, f * (1 + 0.18 * r), t);
     };

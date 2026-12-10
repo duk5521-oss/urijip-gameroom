@@ -89,11 +89,67 @@ test('녹음이 없거나 깨져도 모든 효과음이 합성으로 남(조용�
     for (const bad of [null, { clunk: 'x', _sync: 'y' }]) {
       _setSprite(bad, null);
       for (const n of SFX_NAMES) {
-        const l = loud(await render(n, { slot: 'move', body: 'tough' }));
+        const out = await render(n, { slot: 'move', body: 'tough' }), l = loud(out), [pk] = level(out);
         ok(l > 0.02, `${n}: 합성 소리가 안 남 ${l}`);
+        ok(pk < 1, `${n}: 합성 꼭짓점 ${pk}`);
       }
     }
   } finally { done(); }
+});
+
+test('고리 이음새: 고리 끝→처음으로 넘어갈 때 튀는 소리가 몸통 소리 수준(딸깍 없음)', async () => {
+  const { seg, b } = await sprite();
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    _setSprite(seg, b);
+    const sh = _state().shift, d = b.getChannelData(0), sr = b.sampleRate;
+    const at = t => { const x = t * sr, i = Math.floor(x), f = x - i; return d[i] * (1 - f) + d[i + 1] * f; };   // 브라우저처럼 선형 보간
+    for (const f of ['thrust', 'motor', 'engine']) {
+      const [st, len] = seg[f][0], a = st + sh, z = a + len;
+      // 몸통 안에서 이웃 샘플끼리의 차이(99.9번째 백분위)
+      const steps = [];
+      for (let i = Math.ceil(a * sr); i < Math.floor(z * sr) - 1; i++) steps.push(Math.abs(d[i + 1] - d[i]));
+      steps.sort((p, q) => p - q);
+      const p999 = steps[Math.floor(steps.length * 0.999)];
+      // 고리 끝 바로 앞 샘플 → 고리 처음
+      const wrap = Math.abs(at(a) - at(z - 1 / sr));
+      ok(wrap <= 2 * p999, `${f}: 이음새 ${wrap.toFixed(4)} > 몸통 ${p999.toFixed(4)}×2`);
+      // 고리 바깥 양쪽도 조용한 틈이 아니라 이어지는 소리여야 한다(몇 샘플 어긋나도 괜찮게)
+      ok(level({ getChannelData: () => d, sampleRate: sr, duration: b.duration }, a - 0.05, a)[1] > 0.01, `${f}: 고리 앞이 비어 있음`);
+      ok(level({ getChannelData: () => d, sampleRate: sr, duration: b.duration }, z, z + 0.05)[1] > 0.01, `${f}: 고리 뒤가 비어 있음`);
+    }
+  } finally { _setSprite(null); done(); }
+});
+
+test('맞춤 표시: ±0.06초 안에서만 찾고, 없으면 어긋남 0(다음 소리를 표시로 착각하지 않음)', () => {
+  const mk = at => {
+    const b = new OfflineAudioContext(1, SR, SR).createBuffer(1, SR, SR);
+    b.getChannelData(0)[Math.round(at * SR)] = 0.8;
+    return b;
+  };
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    _setSprite({ _sync: 0.05, x: [[0.3, 0.1]] }, mk(0.075));
+    ok(Math.abs(_state().shift - 0.025) < 1e-4, `어긋남 ${_state().shift}`);
+    _setSprite({ _sync: 0.05, x: [[0.3, 0.1]] }, mk(0.154));   // 표시가 없어지고 0.154초에 첫 소리
+    eq(_state().shift, 0);
+  } finally { _setSprite(null); done(); }
+});
+
+test('크기 맞춤은 그 소리가 녹음을 실제로 썼는지로 고름(묶음 하나가 빠져도 합성 크기 그대로)', async () => {
+  const { seg, b } = await sprite();
+  try {
+    for (const [n, fams] of [['laser', ['laser']], ['ui', ['click']], ['claw', ['clack']]]) {
+      const S = { ...seg };
+      for (const f of fams) delete S[f];
+      _setSprite(S, b);
+      const part = loud(await render(n));
+      _setSprite(null);
+      const syn = loud(await render(n));
+      const diff = 20 * Math.log10(part / syn);
+      ok(Math.abs(diff) < 4, `${n}: 묶음이 빠졌을 때 합성보다 ${diff.toFixed(1)}dB 다름`);
+    }
+  } finally { _setSprite(null); done(); }
 });
 
 test('철컥(snap): 튼튼한 몸통은 낮게, 가벼운 몸통은 높게', async () => {
@@ -184,7 +240,7 @@ test('목소리가 나오는 동안 효과음을 줄이고(-8dB), 끝나면 되�
   try {
     _setContext(ac);
     if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise(r => setTimeout(r, 300))]);
-    if (ac.state !== 'running') return;   // 이 브라우저에서는 소리를 못 켬(헤드리스 정책)
+    ok(ac.state === 'running', `소리판이 안 켜짐(${ac.state}): 이 테스트는 소리가 실제로 돌아야 검사할 수 있음`);
     sfx('ui');   // 효과음 길(버스)을 만든다
     const g = _state().duckGain;
     ok(g, '줄이기 노드가 없음');
