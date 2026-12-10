@@ -223,8 +223,10 @@ test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async (
   } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
-test('효과음 이름 14개, 소리가 잠겨 있어도 멈추지 않음', async () => {
-  eq(SFX_NAMES, ['clack', 'eject', 'whoosh', 'land', 'bump', 'laser', 'pop', 'firework', 'chime', 'fanfare', 'splash', 'drill', 'boxopen', 'funny']);
+test('효과음 이름 31개(처음 14개 + 랩·화성 17개), 소리가 잠겨 있어도 멈추지 않음', async () => {
+  eq(SFX_NAMES, ['clack', 'eject', 'whoosh', 'land', 'bump', 'laser', 'pop', 'firework', 'chime', 'fanfare', 'splash', 'drill', 'boxopen', 'funny',
+    'power', 'lift', 'snap', 'ui', 'newpart', 'beam',
+    'claw', 'pickup', 'goal', 'switch', 'rocket', 'rocketgun', 'melt', 'sizzle', 'crumble', 'geyser', 'step']);
   for (const n of SFX_NAMES) sfx(n);
   sfx('없는소리');
   const t0 = performance.now();

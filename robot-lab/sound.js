@@ -1,4 +1,6 @@
-// 소리: 미리 녹음한 노바 목소리(voice.mp3 + voice.json {키: [시작, 길이]})와 Web Audio로 만든 효과음.
+// 소리: 미리 녹음한 노바 목소리(voice.mp3 + voice.json {키: [시작, 길이]})와 효과음.
+// 효과음은 진짜 녹음 조각(sfx.mp3 + sfx.json, Kenney CC0)과 Web Audio 합성을 섞는다.
+// 녹음을 못 불러오거나 깨져 있으면 같은 이름을 합성만으로 낸다(조용해지지 않게).
 // 라이온즈 야구장 sound.js와 같은 구조다. 파일이 없거나 아이패드 소리가 잠겨 있어도
 // 게임이 멈추지 않게 모든 대기에 제한 시간을 둔다.
 // 소리 켜고 끄기는 저장(Progress.muted)이 기준이다. app.js가 setMuted로 알려 준다.
@@ -9,7 +11,14 @@ let cur = null;   // 지금 나오는 목소리 { src, done }
 // 목소리를 못 낼 때 playVoice가 기다리는 시간(기본 0 = 바로 끝남)
 export function setQuietMs(ms) { quietMs = ms; }
 export function _reset() { buf = null; VO = {}; }
-export function _setContext(c) { ctx = c; }   // 테스트용
+// 테스트·녹음 페이지용: 다른 AudioContext(OfflineAudioContext 포함)로 바꾼다. 고리와 기록은 비운다
+export function _setContext(c) {
+  for (const L of loops.values()) { try { L.stop(L.ac.currentTime); } catch { /* 무시 */ } }
+  loops.clear();
+  if (amb) { try { amb.stop(amb.ac.currentTime); } catch { /* 무시 */ } amb = null; }
+  ctx = c; bus = null; NB = null; ends.fill(0);
+  for (const k in lastAt) delete lastAt[k];
+}
 export function _setVoice(vo, b) { VO = vo || {}; buf = b; }   // 테스트용: 가짜 녹음
 
 function audio() {
@@ -21,44 +30,57 @@ function audio() {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const withTimeout = (p, ms) => Promise.race([p, sleep(ms)]);
+// 소리를 낼 수 있는 상태인가(녹음 페이지의 OfflineAudioContext는 렌더 전에도 된다)
+const live = ac => !!ac && (ac.state === 'running' || (typeof OfflineAudioContext !== 'undefined' && ac instanceof OfflineAudioContext));
+// [시작, 길이] 숫자 두 개인가
+const okSeg = s => Array.isArray(s) && s.length >= 2 && Number.isFinite(s[0]) && Number.isFinite(s[1]) && s[0] >= 0 && s[1] > 0;
+function decode(ac, data) {
+  return new Promise((res, rej) => {
+    const p = ac.decodeAudioData(data, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+}
+const getJson = url => fetch(url).then(r => (r.ok ? r.json() : null));
+const getBin = url => fetch(url).then(r => (r.ok ? r.arrayBuffer() : null));
 
-export async function initSound(base = '') {
-  const job = (async () => {
-    const [vo, data] = await Promise.all([
-      fetch(base + 'voice.json').then(r => (r.ok ? r.json() : null)),
-      fetch(base + 'voice.mp3').then(r => (r.ok ? r.arrayBuffer() : null)),
-    ]);
-    if (!vo || !data) return;
-    VO = vo;
-    const ac = audio(); if (!ac) return;
-    buf = await new Promise((res, rej) => {
-      const p = ac.decodeAudioData(data, res, rej);
-      if (p && p.then) p.then(res, rej);
-    });
-  })().catch(() => {});
-  await withTimeout(job, 8000);
+// opts.voice=false: 효과음만 불러온다(소리 듣기 판)
+export async function initSound(base = '', { voice = true } = {}) {
+  const jobs = [loadSprite(base)];
+  if (voice) {
+    jobs.push((async () => {
+      const [vo, data] = await Promise.all([getJson(base + 'voice.json'), getBin(base + 'voice.mp3')]);
+      if (!vo || !data) return;
+      VO = vo;
+      const ac = audio(); if (!ac) return;
+      buf = await decode(ac, data);
+    })().catch(() => {}));
+  }
+  await withTimeout(Promise.all(jobs), 8000);
 }
 
 // 첫 터치 때 불러서 소리 잠금을 푼다(아이패드). 여러 번 불러도 괜찮다.
+let pend = null, pendAt = 0;   // 잠금 푸는 중(resume)이면 그 약속
 export function unlock() {
   const ac = audio(); if (!ac || ac.state === 'running') return;
   // 'suspended'뿐 아니라 아이패드의 'interrupted'(전화·앱 전환 뒤)도 다시 켠다
-  if (ac.resume) ac.resume().catch(() => {});
+  if (ac.resume) { try { pend = ac.resume().catch(() => {}); pendAt = performance.now(); } catch { /* 무시 */ } }
   try { const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0); } catch { /* 무시 */ }
 }
 
-export function setMuted(b) { muted = !!b; if (muted) stopVoice(); }
+export function setMuted(b) {
+  muted = !!b;
+  if (muted) { stopVoice(); stopLoops(); stopAmb(); } else startAmb();
+}
 export const isMuted = () => muted;
 
 // 이 대사를 지금 목소리로 낼 수 있나(녹음이 있고, 소리가 켜져 있고, 잠금이 풀렸나)
 // voice.json이 깨져 있어도 넘어가게 [시작, 길이] 숫자 두 개인지 확인한다
 export function canPlay(key) {
-  const seg = VO[key];
-  const okSeg = Array.isArray(seg) && seg.length >= 2 && Number.isFinite(seg[0]) && Number.isFinite(seg[1]) && seg[0] >= 0 && seg[1] > 0;
-  return !muted && !!buf && okSeg && !!ctx && ctx.state === 'running';
+  return !muted && !!buf && okSeg(VO[key]) && !!ctx && ctx.state === 'running';
 }
 
 // 대사 하나 재생: 구간 길이 + 0.15초 뒤에 끝난다. 못 내면 바로(quietMs 뒤) 끝난다.
+// 말하는 동안 효과음·고리 소리는 작게 줄인다(노바 목소리가 잘 들리게)
 export function playVoice(key) {
   if (!canPlay(key)) return sleep(quietMs);
   stopVoice();
@@ -72,8 +94,9 @@ export function playVoice(key) {
       src.start(0, st, d);
       me.src = src;
     } catch { cur = null; res(); return; }
+    duck(true);
     // onended에 기대지 않고 시간으로 끝낸다(아이패드에서 onended가 안 올 때가 있음)
-    setTimeout(() => { if (cur === me) cur = null; res(); }, (d + 0.15) * 1000);
+    setTimeout(() => { if (cur === me) { cur = null; duck(false); } res(); }, (d + 0.15) * 1000);
   });
 }
 
@@ -82,20 +105,117 @@ export function stopVoice() {
   const c = cur; cur = null;
   if (!c) return;
   try { c.src && c.src.stop(); } catch { /* 이미 멈춤 */ }
+  duck(false);
   c.done();
 }
 
-// ---------- 효과음 (합성) ----------
-function noise(ac, sec) {
-  const b = ac.createBuffer(1, Math.max(1, Math.floor(ac.sampleRate * sec)), ac.sampleRate);
-  const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const s = ac.createBufferSource(); s.buffer = b; return s;
+// ---------- 효과음 묶음(버스) ----------
+// 한 번 소리(fx)와 고리(loops) → 줄이기(duck) → 전체(master) → 높은 소리 살짝 깎기 → 부드러운 리미터 → 스피커
+// 목소리는 이 길을 지나지 않는다(그대로 스피커로).
+const DUCK = 0.4;     // 목소리가 나오는 동안 효과음 크기(약 -8dB)
+let bus = null, ducked = false, dst = null;
+function getBus(ac) {
+  if (bus && bus.ac === ac) return bus;
+  bus = { ac, fx: ac.destination, loops: ac.destination, duck: null };
+  try {
+    const duckG = ac.createGain(), master = ac.createGain(), shelf = ac.createBiquadFilter(), comp = ac.createDynamicsCompressor();
+    duckG.gain.value = ducked ? DUCK : 1;
+    master.gain.value = 0.85;
+    shelf.type = 'highshelf'; shelf.frequency.value = 6500; shelf.gain.value = -4;
+    comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.15;
+    duckG.connect(master); master.connect(shelf); shelf.connect(comp); comp.connect(ac.destination);
+    bus = { ac, fx: duckG, loops: duckG, duck: duckG, comp };
+  } catch { /* 오래된 기기: 그냥 스피커로 */ }
+  return bus;
+}
+function duck(on) {
+  ducked = on;
+  const b = bus;
+  if (!b || !b.duck || b.ac !== ctx) return;
+  try {
+    const t = b.ac.currentTime, g = b.duck.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(on ? DUCK : 1, t, on ? 0.05 : 0.25);   // 빨리 줄이고 천천히 돌아온다
+  } catch { /* 무시 */ }
+}
+
+// ---------- 녹음 조각 ----------
+// sfx.json: {묶음 이름: [[시작, 길이], ...], _sync: 맞춤 표시 시각}
+// 브라우저마다 MP3 앞쪽 지연을 다르게 처리해서, 맨 앞 맞춤 표시(짧은 딱 소리)를 찾아 어긋난 만큼 옮긴다.
+let sbuf = null, SEG = {}, shift = 0, useSprite = true;
+async function loadSprite(base) {
+  try {
+    const [seg, data] = await Promise.all([getJson(base + 'sfx.json'), getBin(base + 'sfx.mp3')]);
+    if (!seg || !data) return;
+    const ac = audio(); if (!ac) return;
+    _setSprite(seg, await decode(ac, data));
+  } catch { /* 합성으로 낸다 */ }
+}
+// 테스트·소리 듣기 판용으로도 쓴다. b가 없거나 seg가 깨져 있으면 녹음 없이(합성)
+export function _setSprite(seg, b) {
+  const S = {};
+  for (const [k, v] of Object.entries((b && seg) || {})) {
+    if (!Array.isArray(v)) continue;
+    const ok = v.filter(s => okSeg(s) && s[0] + s[1] <= b.duration + 0.01);
+    if (ok.length) S[k] = ok;
+  }
+  shift = b && Number.isFinite(seg && seg._sync) ? findShift(b, seg._sync) : 0;
+  SEG = S;
+  sbuf = Object.keys(S).length ? b : null;
+}
+function findShift(b, t0) {
+  const d = b.getChannelData(0), sr = b.sampleRate, n = Math.min(d.length, Math.floor(sr * (t0 + 0.2)));
+  for (let i = 0; i < n; i++) if (Math.abs(d[i]) > 0.4) return Math.max(-0.1, Math.min(0.1, i / sr - t0));
+  return 0;
+}
+export function _useSprite(on) { useSprite = !!on; }   // 소리 듣기 판: 녹음 끄고 합성만 들어 보기
+const has = fam => useSprite && !!sbuf && !!SEG[fam];
+
+// 녹음 조각 하나를 t에 낸다. 묶음에서 무작위로 하나 고르고 음높이를 ±4% 흔든다(같은 소리가 기계 같지 않게).
+// o: to(보낼 곳), lp(높은 소리 깎기 Hz), max(최대 길이), r1·r1t(재생 속도를 r1까지 r1t초 동안 바꾸기)
+// 낸 길이(초)를 돌려준다. 녹음이 없으면 0
+function smp(ac, fam, t, vol = 1, rate = 1, o) {
+  if (!has(fam)) return 0;
+  const list = SEG[fam], [st, d] = list[(Math.random() * list.length) | 0];
+  const r = rate * (1 + (Math.random() * 2 - 1) * 0.04);
+  const s = ac.createBufferSource(); s.buffer = sbuf;
+  s.playbackRate.setValueAtTime(r, t);
+  if (o && o.r1) s.playbackRate.linearRampToValueAtTime(o.r1, t + (o.r1t || d));
+  const g = ac.createGain(); g.gain.value = vol;
+  let head = s;
+  if (o && o.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; s.connect(f); head = f; }
+  head.connect(g).connect((o && o.to) || dst);
+  const len = o && o.max ? Math.min(d, o.max) : d;
+  if (len < d) { g.gain.setValueAtTime(vol, t + (len / r) * 0.6); g.gain.linearRampToValueAtTime(0.0001, t + len / r); }
+  s.start(t, Math.max(0, st + shift), len);
+  return len / r;
+}
+// 고리용: 묶음의 첫 조각을 끝없이 돈다. 녹음이 없으면 null
+function loopSrc(ac, fam, to, rate = 1) {
+  if (!has(fam)) return null;
+  const [st, d] = SEG[fam][0], a = Math.max(0, st + shift);
+  const s = ac.createBufferSource(); s.buffer = sbuf; s.loop = true;
+  s.loopStart = a; s.loopEnd = a + d;
+  s.playbackRate.value = rate;
+  s.connect(to); s.start(ac.currentTime, a);
+  return s;
+}
+
+// ---------- 합성 도구 ----------
+let NB = null;   // 2초짜리 잡음(만들어 두고 같이 쓴다)
+function noise(ac) {
+  if (!NB || NB.ac !== ac) {
+    const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    NB = { ac, b };
+  }
+  const s = ac.createBufferSource(); s.buffer = NB.b; return s;
 }
 function env(ac, node, t, peak, attack, decay) {
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-  node.connect(g).connect(ac.destination); return g;
+  node.connect(g).connect(dst); return g;
 }
 function tone(ac, freq, t, dur, type = 'triangle', vol = 0.18) {
   const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -109,52 +229,112 @@ function slide(ac, f0, f1, t, dur, type = 'sine', vol = 0.2) {
 }
 // 걸러 낸 잡음(바람, 물, 먼지)
 function hiss(ac, t, dur, type, f0, f1, vol, q = 1) {
-  const n = noise(ac, dur); const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+  const n = noise(ac); const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
   n.connect(f);
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  f.connect(g).connect(ac.destination); n.start(t); n.stop(t + dur);
+  f.connect(g).connect(dst); n.start(t, Math.random()); n.stop(t + dur);
 }
 // 짧은 금속 "딱"
 function tick(ac, t, freq, vol) {
-  const n = noise(ac, 0.05); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2; n.connect(f);
-  env(ac, f, t, vol, 0.001, 0.045); n.start(t); n.stop(t + 0.06);
+  const n = noise(ac); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2; n.connect(f);
+  env(ac, f, t, vol, 0.001, 0.045); n.start(t, Math.random()); n.stop(t + 0.06);
+}
+// 모터 "위잉"(서보): 올라갔다 살짝 내려온다
+function servo(ac, t, dur, f0, f1, vol) {
+  const o = ac.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6);
+  o.frequency.exponentialRampToValueAtTime(f1 * 0.85, t + dur);
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = f1 * 1.5; f.Q.value = 1.4; o.connect(f);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  f.connect(g).connect(dst); o.start(t); o.stop(t + dur + 0.02);
+}
+// 작은 전기 "치직"(파츠가 이어질 때)
+function zap(ac, t, vol) {
+  hiss(ac, t, 0.05, 'highpass', 3000, 2200, vol, 0.7);
+  slide(ac, 2400, 1200, t, 0.04, 'square', vol * 0.12);
+}
+// 반짝이 몇 개(높은 사인 "띵")
+function sparkle(ac, t, n, vol, lo = 1800, hi = 3200) {
+  for (let i = 0; i < n; i++) tone(ac, lo + Math.random() * (hi - lo), t + i * 0.06 + Math.random() * 0.02, 0.12, 'sine', vol);
+}
+// 알갱이 하나(자갈, 모래): 짧게 걸러 낸 잡음
+function grain(ac, to, t, freq, q, vol, dur) {
+  const n = noise(ac), f = ac.createBiquadFilter(), g = ac.createGain();
+  f.type = 'bandpass'; f.frequency.value = freq * (0.8 + Math.random() * 0.4); f.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  n.connect(f).connect(g).connect(to); n.start(t, Math.random() * 1.8); n.stop(t + dur + 0.01);
 }
 
+// ---------- 한 번 소리 ----------
+// 이름 → (ac, t, opts) 소리를 내고 대략 길이(초)를 돌려준다. 녹음이 없으면 같은 느낌을 합성으로 낸다.
+const NONE = {};
+// 몸통 무게: [음높이, 크기]. 튼튼한 몸통은 낮고 무겁게, 가벼운 몸통은 밝고 가볍게
+const WEIGHT = { tough: [0.8, 1], core: [1, 0.9], light: [1.22, 0.75] };
 const SFX = {
-  // 철컥: 파츠가 자리에 붙음
+  // 철컥: 작은 것이 제자리에 들어감(내려놓기, 놀거리)
   clack(ac, t) {
+    if (has('metalHeavy')) { smp(ac, 'metalHeavy', t, 0.5, 1.15); smp(ac, 'clack', t + 0.012, 0.4); return 0.25; }
     tick(ac, t, 3200, 0.7); tick(ac, t + 0.07, 2200, 0.8);
     slide(ac, 340, 160, t + 0.07, 0.1, 'square', 0.08);
+    return 0.2;
   },
-  // 튕김: 파츠가 떨어져 날아감
-  eject(ac, t) { tick(ac, t, 2600, 0.5); slide(ac, 300, 900, t + 0.02, 0.22, 'triangle', 0.16); },
-  // 이륙·출동 바람
-  whoosh(ac, t) { hiss(ac, t, 0.7, 'bandpass', 400, 2400, 0.5, 1.2); slide(ac, 180, 520, t, 0.6, 'triangle', 0.07); },
+  // 파츠가 빠짐: 놓는 "탁" + 아래로 내려가는 바람
+  eject(ac, t) {
+    if (!smp(ac, 'drop', t, 0.7)) tick(ac, t, 2600, 0.5);
+    hiss(ac, t + 0.02, 0.35, 'bandpass', 2200, 500, 0.3, 1.2);
+    slide(ac, 700, 240, t + 0.02, 0.3, 'triangle', 0.08);
+    return 0.4;
+  },
+  // 이륙·대시·점프 바람
+  whoosh(ac, t) {
+    hiss(ac, t, 0.6, 'bandpass', 350, 2200, 0.45, 1.1);
+    slide(ac, 180, 480, t, 0.5, 'triangle', 0.05);
+    smp(ac, 'field', t, 0.18, 1.4, { max: 0.4 });
+    return 0.6;
+  },
   // 착지 "쿵"
   land(ac, t) {
+    if (has('punch')) {
+      smp(ac, 'punch', t, 0.75, 0.9); smp(ac, 'thud', t, 0.5);
+      smp(ac, 'knock', t, 0.55, 0.7);                         // 작은 스피커에서도 들리는 "툭"
+      hiss(ac, t + 0.01, 0.3, 'lowpass', 1600, 300, 0.18);   // 먼지
+      return 0.4;
+    }
     slide(ac, 150, 45, t, 0.3, 'sine', 0.6);
     hiss(ac, t, 0.35, 'lowpass', 900, 200, 0.35);
+    return 0.35;
   },
-  // 못 가는 곳에 살짝 튕김 "통"
-  bump(ac, t) { slide(ac, 260, 110, t, 0.1, 'sine', 0.35); tick(ac, t, 900, 0.25); },
+  // 못 가는 곳·잠긴 것 "통"(오류 삐 소리가 아니라 말랑하게)
+  bump(ac, t) {
+    smp(ac, 'soft', t, 0.7); smp(ac, 'knock', t, 0.85, 0.9);
+    slide(ac, 440, 200, t, 0.12, 'sine', 0.3);   // 작은 스피커에서도 들리는 "통" 음
+    if (!has('knock')) tick(ac, t, 900, 0.25);
+    return 0.2;
+  },
   // 레이저 "삐융"
   laser(ac, t) {
+    if (smp(ac, 'laser', t, 0.7)) { tone(ac, 2637, t + 0.02, 0.15, 'sine', 0.03); return 0.4; }
     slide(ac, 1800, 320, t, 0.35, 'sawtooth', 0.07);
     slide(ac, 1810, 330, t, 0.35, 'square', 0.04);
+    return 0.4;
   },
-  // 뽁(놀거리, 거품, 물건 집기)
-  pop(ac, t) { slide(ac, 420, 1100, t, 0.07, 'sine', 0.3); },
-  // 불꽃 "쾅" + 반짝이
+  // 뽁(놀거리, 거품)
+  pop(ac, t) { slide(ac, 420, 1100, t, 0.07, 'sine', 0.3); return 0.1; },
+  // 불꽃 "펑" + 반짝이
   firework(ac, t) {
-    hiss(ac, t, 0.6, 'lowpass', 1600, 300, 0.55);
+    smp(ac, 'thrust', t, 0.45, 1.5, { max: 0.3 });
+    hiss(ac, t, 0.6, 'lowpass', 1600, 300, 0.45);
     slide(ac, 120, 40, t, 0.35, 'sine', 0.4);
-    for (let i = 0; i < 6; i++) tone(ac, 1800 + Math.random() * 1600, t + 0.15 + i * 0.07, 0.08, 'sine', 0.05);
+    if (has('ting')) for (let i = 0; i < 4; i++) smp(ac, 'ting', t + 0.15 + i * 0.08, 0.22, 1.2 + Math.random() * 0.5);
+    else sparkle(ac, t + 0.15, 6, 0.05);
+    return 0.7;
   },
-  // 띠링: 목표 하나 달성, 새 파츠
-  chime(ac, t) { [1047, 1319, 1568].forEach((f, i) => tone(ac, f, t + i * 0.09, 0.35, 'sine', 0.13)); },
+  // 띠링: 생물 발견 등
+  chime(ac, t) { [1047, 1319, 1568].forEach((f, i) => tone(ac, f, t + i * 0.09, 0.35, 'sine', 0.13)); return 0.6; },
   // 미션 성공 팡파르
   fanfare(ac, t) {
     const notes = [[523, 0, .12], [659, .13, .12], [784, .26, .12], [1047, .39, .3], [784, .72, .1], [1047, .84, .7]];
@@ -165,29 +345,44 @@ const SFX = {
         env(ac, lp, t + at, 0.07, 0.02, d); o.start(t + at); o.stop(t + at + d + 0.06);
       }
     }
+    smp(ac, 'bong', t + 0.84, 0.5, 1.5);
+    if (has('ting')) for (let i = 0; i < 5; i++) smp(ac, 'ting', t + 0.9 + i * 0.1, 0.18, 1 + i * 0.12);
+    return 1.6;
   },
   // 첨벙
   splash(ac, t) {
     hiss(ac, t, 0.5, 'bandpass', 2400, 600, 0.6, 0.8);
     for (let i = 0; i < 4; i++) slide(ac, 500 + Math.random() * 500, 1400, t + 0.05 + i * 0.06, 0.06, 'sine', 0.12);
+    return 0.5;
   },
-  // 드릴 "드르르륵"
+  // 드릴 "드르르륵" + 바위 긁는 소리
   drill(ac, t) {
     const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(90, t); o.frequency.linearRampToValueAtTime(140, t + 0.7);
     const lfo = ac.createOscillator(); lfo.frequency.value = 28;
     const lg = ac.createGain(); lg.gain.value = 0.5; lfo.connect(lg);
     const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.12, t + 0.04); g.gain.setValueAtTime(0.12, t + 0.6);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.04); g.gain.setValueAtTime(0.09, t + 0.6);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
     lg.connect(g.gain);
-    o.connect(g).connect(ac.destination);
+    o.connect(g).connect(dst);
     o.start(t); o.stop(t + 0.8); lfo.start(t); lfo.stop(t + 0.8);
-    hiss(ac, t, 0.75, 'bandpass', 1800, 2200, 0.18, 2);
+    if (has('mining')) { smp(ac, 'mining', t + 0.04, 0.7); smp(ac, 'mining', t + 0.32, 0.6, 1.1); }
+    else hiss(ac, t, 0.75, 'bandpass', 1800, 2200, 0.18, 2);
+    return 0.8;
   },
-  // 상자 열림: 딸깍 + 올라가는 반짝
+  // 상자 열림: 걸쇠 "딸깍" + 뚜껑 "우웅" + 올라가는 반짝
   boxopen(ac, t) {
+    if (has('switch')) {
+      smp(ac, 'switch', t, 0.6);
+      smp(ac, 'field', t + 0.05, 0.3, 0.8, { lp: 1800, max: 0.45 });
+      smp(ac, 'rise', t + 0.15, 0.45);
+      for (let i = 0; i < 3; i++) smp(ac, 'ting', t + 0.38 + i * 0.09, 0.22, 1.1 + i * 0.15);
+      [784, 988, 1175, 1568].forEach((f, i) => tone(ac, f, t + 0.15 + i * 0.08, 0.22, 'sine', 0.05));
+      return 0.8;
+    }
     tick(ac, t, 1800, 0.6);
     [784, 988, 1175, 1568].forEach((f, i) => tone(ac, f, t + 0.12 + i * 0.08, 0.22, 'square', 0.06));
+    return 0.6;
   },
   // 웃긴 실패 "뿌우웅~"
   funny(ac, t) {
@@ -198,12 +393,464 @@ const SFX = {
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; o.connect(lp);
     env(ac, lp, t, 0.12, 0.02, 0.9);
     o.start(t); o.stop(t + 1); vib.start(t); vib.stop(t + 1);
+    return 1;
   },
+
+  // ── 랩(조립) ──
+  // 랩 불 켜기: 낮은 웅 소리가 올라오고 → 홀로그램 반짝 → 부드러운 "봉"
+  power(ac, t) {
+    const o = ac.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(55, t); o.frequency.exponentialRampToValueAtTime(110, t + 1.1);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(180, t); lp.frequency.exponentialRampToValueAtTime(1400, t + 1.1);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+    o.connect(lp).connect(g).connect(dst); o.start(t); o.stop(t + 1.55);
+    smp(ac, 'engine', t, 0.2, 0.6, { r1: 1.25, r1t: 1.1, max: 1.3 });
+    if (!smp(ac, 'field', t + 0.55, 0.55, 1.1)) hiss(ac, t + 0.55, 0.6, 'bandpass', 800, 2400, 0.12, 3);
+    sparkle(ac, t + 0.75, 4, 0.03, 2200, 3600);
+    smp(ac, 'bong', t + 1.1, 0.6);
+    tone(ac, 392, t + 1.1, 1.0, 'sine', 0.12); tone(ac, 784, t + 1.1, 0.8, 'sine', 0.05);
+    return 2;
+  },
+  // 진열대에서 파츠를 들어 올림: 높고 가벼운 홀로그램 "슈잉"
+  lift(ac, t) {
+    if (!smp(ac, 'field', t, 0.32, 1.7, { max: 0.32 })) hiss(ac, t, 0.25, 'bandpass', 1200, 3200, 0.15, 2);
+    slide(ac, 600, 1500, t, 0.14, 'sine', 0.06);
+    tone(ac, 2093, t + 0.06, 0.12, 'sine', 0.025);
+    return 0.3;
+  },
+  // 파츠가 로봇에 붙음: 묵직한 "철컥" + 짧은 모터 "위잉" + 작은 "치직". opts {slot, body}
+  // 이동 파츠는 더 낮게, 팔 도구는 "짤깍" + 모터, 몸통은 "쿵"이 더해진다. 몸통 무게(WEIGHT)에 따라 높낮이가 바뀐다
+  snap(ac, t, o) {
+    const [r, v] = WEIGHT[o.body] || WEIGHT.core;
+    const arm = o.slot === 'left' || o.slot === 'right' || o.slot === 'arm';
+    const low = o.slot === 'move' ? 0.86 : 1;
+    if (has('clunk')) {
+      smp(ac, 'clunk', t, v, r * low);
+      smp(ac, 'metalHeavy', t, 0.45 * v, r * 1.1);
+      if (o.slot === 'body') smp(ac, 'thud', t, 0.5, r);
+    } else {
+      tick(ac, t, 3200 * r, 0.6); tick(ac, t + 0.05, 2000 * r, 0.7);
+      slide(ac, 240 * r * low, 70 * r, t, 0.2, 'sine', 0.5 * v);
+    }
+    if (arm) {
+      if (!smp(ac, 'clack', t + 0.06, 0.4, 1.05)) tick(ac, t + 0.06, 2600, 0.4);
+      servo(ac, t + 0.07, 0.17, 380, 820, 0.05);
+    } else servo(ac, t + 0.08, 0.2, 200 * r, 440 * r, 0.045);
+    zap(ac, t + 0.015, 0.08);
+    return 0.45;
+  },
+  // 버튼 "톡"(지역 고르기, 탭, 닫기, 소리 켜기)
+  ui(ac, t) { if (!smp(ac, 'click', t, 0.5)) tick(ac, t, 2400, 0.3); return 0.06; },
+  // 새 파츠 진열: 올라가는 반짝 + 띠리링
+  newpart(ac, t) {
+    smp(ac, 'rise', t, 0.35, 1, { lp: 4500 });
+    [1047, 1319, 1568, 2093].forEach((f, i) => tone(ac, f, t + 0.12 + i * 0.07, 0.3, 'sine', 0.08));
+    if (has('ting')) for (let i = 0; i < 4; i++) smp(ac, 'ting', t + 0.45 + i * 0.07, 0.2, 1 + i * 0.1);
+    else sparkle(ac, t + 0.45, 4, 0.04);
+    return 0.9;
+  },
+  // [출동!]: 빛 기둥이 차오르고(올라가는 소리) → "슈와앙"
+  beam(ac, t) {
+    const o = ac.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.45);
+    const trem = ac.createOscillator(); trem.frequency.setValueAtTime(8, t); trem.frequency.linearRampToValueAtTime(24, t + 0.45);
+    const tg = ac.createGain(); tg.gain.value = 0.04; trem.connect(tg);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.42);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    tg.connect(g.gain);
+    o.connect(g).connect(dst); o.start(t); o.stop(t + 0.6); trem.start(t); trem.stop(t + 0.6);
+    hiss(ac, t, 0.5, 'bandpass', 500, 3000, 0.12, 2);
+    const w = t + 0.45;
+    hiss(ac, w, 0.7, 'bandpass', 2400, 400, 0.4, 0.9);
+    smp(ac, 'field', w, 0.55, 1);
+    smp(ac, 'thrust', w, 0.3, 1.2, { max: 0.7 });
+    slide(ac, 620, 240, w, 0.6, 'sine', 0.07);
+    return 1.2;
+  },
+
+  // ── 탐험 ──
+  // 집게·걸이를 씀: 모터 "위잉" + "짤깍"
+  claw(ac, t) {
+    servo(ac, t, 0.2, 300, 700, 0.06);
+    if (!smp(ac, 'clack', t + 0.17, 0.5, 0.95)) tick(ac, t + 0.17, 2200, 0.5);
+    return 0.35;
+  },
+  // 붉은 돌 줍기: 맑은 "띵" + 반짝
+  pickup(ac, t) {
+    if (!smp(ac, 'ting', t, 0.5)) tone(ac, 1760, t, 0.25, 'sine', 0.12);
+    tone(ac, 2349, t + 0.06, 0.2, 'sine', 0.04);
+    return 0.3;
+  },
+  // 목표 하나·기지에 내려놓기: 확인 "띠링"
+  goal(ac, t) {
+    if (!smp(ac, 'confirm', t, 0.55)) return SFX.chime(ac, t);
+    tone(ac, 1568, t + 0.12, 0.3, 'sine', 0.04);
+    return 0.5;
+  },
+  // 조명 켜고 끄기 "딸깍"
+  switch(ac, t) { if (!smp(ac, 'switch', t, 0.7)) { tick(ac, t, 2800, 0.5); tick(ac, t + 0.07, 2000, 0.4); } return 0.15; },
+  // 로켓 뛰기: 분사 "푸화아"
+  rocket(ac, t) {
+    if (!smp(ac, 'thrust', t, 0.6, 1.15, { max: 1.0 })) hiss(ac, t, 0.9, 'lowpass', 1400, 300, 0.5);
+    hiss(ac, t, 0.9, 'bandpass', 1100, 450, 0.3, 0.8);   // 작은 스피커에서도 들리는 "푸화"
+    slide(ac, 90, 50, t, 0.8, 'sine', 0.15);
+    return 1;
+  },
+  // 로켓포: 짧은 분사 + 휘익 날아감(펑은 firework가 따로)
+  rocketgun(ac, t) {
+    if (!smp(ac, 'thrust', t, 0.45, 1.4, { max: 0.3 })) hiss(ac, t, 0.3, 'lowpass', 1800, 500, 0.35);
+    hiss(ac, t, 0.3, 'bandpass', 1500, 700, 0.25, 1);
+    slide(ac, 500, 1400, t + 0.03, 0.25, 'sine', 0.08);
+    return 0.35;
+  },
+  // 레이저로 얼음이 녹음: "치이익" + 깨지는 "쨍"
+  melt(ac, t) {
+    SFX.sizzle(ac, t);
+    if (smp(ac, 'glassCrack', t + 0.28, 0.6)) smp(ac, 'ting', t + 0.3, 0.25, 0.8);
+    else { tick(ac, t + 0.28, 3000, 0.5); tone(ac, 1700, t + 0.3, 0.2, 'sine', 0.06); }
+    return 0.6;
+  },
+  // 녹는·타는 "치이익"(높지만 작게)
+  sizzle(ac, t) {
+    const n = noise(ac), f = ac.createBiquadFilter(), g = ac.createGain(), am = ac.createGain();
+    f.type = 'bandpass'; f.frequency.value = 3000; f.Q.value = 0.9;
+    const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 37;
+    const lg = ac.createGain(); lg.gain.value = 0.35; lfo.connect(lg).connect(am.gain); am.gain.value = 0.6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    n.connect(f).connect(am).connect(g).connect(dst);
+    n.start(t, Math.random()); n.stop(t + 0.6); lfo.start(t); lfo.stop(t + 0.6);
+    return 0.55;
+  },
+  // 드릴·로켓포로 바위벽이 무너짐(낮게 깎아 무섭지 않게)
+  crumble(ac, t) {
+    if (smp(ac, 'crumble', t, 0.7, 0.95, { lp: 2400 })) { smp(ac, 'thud', t, 0.4); smp(ac, 'mining', t + 0.05, 0.4, 0.9); return 0.9; }
+    hiss(ac, t, 0.6, 'lowpass', 1200, 150, 0.5);
+    slide(ac, 120, 45, t, 0.4, 'sine', 0.4);
+    return 0.6;
+  },
+  // 간헐천 "푸슉"
+  geyser(ac, t) {
+    hiss(ac, t, 0.9, 'bandpass', 900, 2600, 0.35, 0.9);
+    slide(ac, 95, 55, t, 0.4, 'sine', 0.25);
+    smp(ac, 'thrust', t + 0.02, 0.3, 1.5, { max: 0.6, lp: 2600 });
+    return 0.9;
+  },
+  // 다리 발소리 한 걸음
+  step(ac, t) { if (!smp(ac, 'foot', t, 0.6, 1)) { slide(ac, 220, 90, t, 0.08, 'sine', 0.3); tick(ac, t, 900, 0.25); } return 0.12; },
 };
 export const SFX_NAMES = Object.keys(SFX);
+// 녹음 조각을 쓰는 묶음(sfx.json에 있어야 한다)
+export const SAMPLE_FAMILIES = ['clunk', 'metalHeavy', 'clack', 'soft', 'knock', 'thud', 'punch', 'glassCrack', 'ting', 'mining', 'crumble',
+  'field', 'laser', 'foot', 'click', 'switch', 'drop', 'confirm', 'rise', 'bong', 'thrust', 'motor', 'engine'];
 
-export function sfx(name) {
+// 소리마다 크기 맞춤(dB): [녹음이 있을 때, 합성만일 때]. render_demos.py --levels로 잰 크기를 목표에 맞춘 값이다.
+// 목표(가장 큰 30ms): 노바 목소리(약 -10dB)보다 작게. 큰 순간 -12~-14, 보통 -15~-18, 작은 버튼 -20~-24
+const LEVEL = {
+  clack: [4.8, 5.8], eject: [2.5, 9.2], whoosh: [2.6, 7.7], land: [3.6, 11.8], bump: [4.0, 9.7], laser: [1.5, 18.3],
+  pop: [6.4, 6.4], firework: [5.8, 6.7], chime: [3.1, 3.1], fanfare: [8.5, 13.0], splash: [0.8, 0.6], drill: [-0.4, 0.2],
+  boxopen: [-3.9, 13.2], funny: [3.7, 3.7], power: [-2.5, 7.2], lift: [-4.4, 15.9], snap: [7.2, 13.3], ui: [10.1, 22],
+  newpart: [-3.2, 10.4], beam: [-2.3, 11.5], claw: [-0.5, 16.2], pickup: [13.3, 12.1], goal: [-0.4, 5.1], switch: [-3.6, 17.0],
+  rocket: [4.5, 5.1], rocketgun: [4.5, 7.1], melt: [-1.1, 16.3], sizzle: [14.9, 14.8], crumble: [4.0, 10.0], geyser: [3.9, 5.9],
+  step: [9.3, 9.9],
+};
+const dB = v => Math.pow(10, v / 20);
+
+// 같은 소리는 0.06초에 한 번만, 한꺼번에 8개까지만(시끄럽게 쌓이지 않게)
+const GAP = 0.06, MAX_ON = 8;
+const lastAt = {}, ends = new Float64Array(MAX_ON);
+const stats = { played: 0, dropped: 0 };
+function play(ac, name, o) {
+  const t = ac.currentTime;
+  if (t - (lastAt[name] ?? -1) < GAP) { stats.dropped++; return; }
+  let k = -1;
+  for (let i = 0; i < MAX_ON; i++) if (ends[i] <= t) { k = i; break; }
+  if (k < 0) { stats.dropped++; return; }
+  lastAt[name] = t;
+  try {
+    const b = getBus(ac), lv = LEVEL[name];
+    dst = b.fx;
+    if (lv) { dst = ac.createGain(); dst.gain.value = dB(useSprite && sbuf ? lv[0] : lv[1]); dst.connect(b.fx); }
+    ends[k] = t + (SFX[name](ac, t + 0.01, o || NONE) || 0.3);
+    stats.played++;
+  } catch { /* 소리 실패는 무시 */ }
+}
+
+// name: SFX_NAMES 중 하나. o: 소리마다 쓰는 값(snap은 {slot, body})
+export function sfx(name, o) {
   if (muted || !SFX[name]) return;
-  const ac = audio(); if (!ac || ac.state !== 'running') return;
-  try { SFX[name](ac, ac.currentTime + 0.01); } catch { /* 소리 실패는 무시 */ }
+  const ac = audio(); if (!ac) return;
+  if (!live(ac)) {
+    // 잠금을 막 풀고 있으면(첫 터치) 풀리자마자 낸다
+    if (pend && performance.now() - pendAt < 600) pend.then(() => { if (!muted && live(ac)) play(ac, name, o); });
+    return;
+  }
+  play(ac, name, o);
+}
+
+// ---------- 계속 나는 소리(고리) ----------
+// setLoop(name, {gain 0~1, rate 0~1.3, soft, hot})를 매 프레임 불러 값을 바꾼다(처음 부르면 시작).
+// 크기·음높이는 0.12초쯤에 걸쳐 부드럽게 바뀐다(딸깍 소리 없게). stopLoop·stopLoops는 0.12초 동안 줄이고 멈춘다.
+// 소리를 끄거나, 화면이 숨으면(앱 전환) 모두 멈춘다. 탐험 화면이 매 프레임 다시 부르니 돌아오면 다시 난다.
+const FADE = 0.04;   // 시간 상수(초): 3배(0.12초)면 95% 바뀐다
+const loops = new Map();
+let hidden = false;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v) || 0;
+
+// 고리 하나의 뼈대: amp(크기) → out. 안의 소리는 srcs에 모아 두었다가 함께 멈춘다
+function rig(ac, out, vol) {
+  const amp = ac.createGain(); amp.gain.value = 0; amp.connect(out);
+  const L = { ac, amp, vol, srcs: [], g: -1, r: -1, acc: 0, last: ac.currentTime };
+  L.run = node => { node.start(ac.currentTime); L.srcs.push(node); return node; };
+  L.level = (gain, t) => {
+    const v = clamp(gain, 0, 1) * vol;
+    if (Math.abs(v - L.g) > 0.003) { L.g = v; amp.gain.setTargetAtTime(v, t, FADE); }
+  };
+  L.stop = t => {
+    amp.gain.cancelScheduledValues(t);
+    amp.gain.setTargetAtTime(0, t, FADE);
+    for (const s of L.srcs) { try { s.stop(t + 0.5); } catch { /* 무시 */ } }
+  };
+  return L;
+}
+function osc(L, type, freq, to) {
+  const o = L.ac.createOscillator(); o.type = type; o.frequency.value = freq; o.connect(to); return L.run(o);
+}
+function gainNode(ac, v, to) { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; }
+function filt(ac, type, freq, q, to) { const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; f.connect(to); return f; }
+// LFO: 느린 떨림으로 param을 흔든다
+function lfo(L, freq, depth, param, type = 'sine') {
+  const o = L.ac.createOscillator(); o.type = type; o.frequency.value = freq;
+  o.connect(gainNode(L.ac, depth, param));
+  return L.run(o);
+}
+function noiseLoop(L, to) { const n = noise(L.ac); n.loop = true; n.connect(to); n.start(L.ac.currentTime, Math.random() * 1.8); L.srcs.push(n); return n; }
+function sampleLoop(L, fam, to, rate) { const s = loopSrc(L.ac, fam, to, rate); if (s) L.srcs.push(s); return s; }
+const setP = (p, v, t) => p.setTargetAtTime(v, t, FADE);
+
+const LOOPS = {
+  // 바퀴: 모터 "위이잉"(빠를수록 높게) + 자갈 "자글자글"(빠를수록 촘촘). 모래(soft)는 더 부드럽고 쉿 소리
+  wheel(ac, out) {
+    const L = rig(ac, out, 0.55);
+    const mg = filt(ac, 'highpass', 160, 0.7, gainNode(ac, 0.5, L.amp));   // 작은 스피커가 못 내는 웅웅은 뺀다
+    const m = sampleLoop(L, 'motor', mg, 0.6);
+    let pitch;
+    if (m) pitch = r => setP(m.playbackRate, 0.55 + 0.6 * r, L.ac.currentTime);
+    else {
+      const o = osc(L, 'sawtooth', 70, filt(ac, 'lowpass', 650, 0.7, gainNode(ac, 0.5, mg)));
+      pitch = r => setP(o.frequency, 60 + 110 * r, L.ac.currentTime);
+    }
+    L.set = (p, t, dt) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) > 0.01) { L.r = r; pitch(r); }
+      L.acc += dt * (p.soft ? 10 + r * 20 : r * 22);   // 모래는 느려도 쉬익쉬익 계속
+      for (; L.acc >= 1; L.acc--) {
+        if (L.g > 0.01) grain(ac, L.amp, t + Math.random() * 0.03, p.soft ? 3000 : 1500, p.soft ? 0.7 : 1.4, (p.soft ? 0.3 : 0.45) * (0.5 + Math.random() * 0.5), p.soft ? 0.06 : 0.025);
+      }
+    };
+    return L;
+  },
+  // 무한궤도: 낮은 엔진 "웅" + 마디 "철컥철컥"(빠를수록 촘촘)
+  tread(ac, out) {
+    const L = rig(ac, out, 0.45);
+    const eg = filt(ac, 'highpass', 110, 0.7, gainNode(ac, 0.55, L.amp));
+    const m = sampleLoop(L, 'engine', eg, 0.6);
+    const mo = sampleLoop(L, 'motor', filt(ac, 'highpass', 160, 0.7, gainNode(ac, 0.22, L.amp)), 0.4);   // 가운데 소리(작은 스피커)
+    let pitch;
+    if (m) pitch = r => { const t = L.ac.currentTime; setP(m.playbackRate, 0.6 + 0.45 * r, t); if (mo) setP(mo.playbackRate, 0.4 + 0.35 * r, t); };
+    else {
+      const o = osc(L, 'sawtooth', 45, filt(ac, 'lowpass', 380, 0.7, gainNode(ac, 0.6, eg)));
+      pitch = r => setP(o.frequency, 40 + 35 * r, L.ac.currentTime);
+    }
+    L.set = (p, t, dt) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) > 0.01) { L.r = r; pitch(r); }
+      L.acc += dt * r * 7;
+      for (; L.acc >= 1; L.acc--) {
+        if (L.g < 0.01) continue;
+        const at = t + Math.random() * 0.02;
+        if (!smp(ac, 'clack', at, 0.35, 0.7, { to: L.amp })) { dst = L.amp; tick(ac, at, 1500, 0.4); }
+      }
+    };
+    return L;
+  },
+  // 프로펠러: 날개 "후두두두"(바람 소리를 20~30번/초 떨게) + 작은 모터. 떠 있기만 해도 작게 돈다
+  propeller(ac, out) {
+    const L = rig(ac, out, 0.5);
+    const am = gainNode(ac, 0.55, L.amp);
+    noiseLoop(L, filt(ac, 'bandpass', 800, 0.8, am));
+    const beat = lfo(L, 16, 0.45, am.gain);
+    const wh = osc(L, 'triangle', 170, filt(ac, 'lowpass', 1200, 0.7, gainNode(ac, 0.12, L.amp)));
+    const m = sampleLoop(L, 'motor', gainNode(ac, 0.15, L.amp), 1.3);
+    L.set = (p, t) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) < 0.01) return;
+      L.r = r;
+      setP(beat.frequency, 14 + 14 * r, t);
+      setP(wh.frequency, 140 + 180 * r, t);
+      if (m) setP(m.playbackRate, 1.1 + 0.5 * r, t);
+    };
+    return L;
+  },
+  // 다리: 작은 서보 "위잉" + 걸음마다 "쿵"(빠를수록 촘촘)
+  legs(ac, out) {
+    const L = rig(ac, out, 0.9);
+    const sv = osc(L, 'sawtooth', 160, filt(ac, 'bandpass', 900, 2, gainNode(ac, 0.04, L.amp)));
+    L.set = (p, t, dt) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) > 0.01) { L.r = r; setP(sv.frequency, 140 + 120 * r, t); }
+      L.acc += dt * (r > 0.02 ? 1.5 + 2.5 * r : 0);
+      for (; L.acc >= 1; L.acc--) {
+        if (L.g < 0.01) continue;
+        const at = t + 0.01;
+        dst = L.amp;
+        if (!smp(ac, 'foot', at, 0.7, 0.85, { to: L.amp })) { slide(ac, 160, 60, at, 0.08, 'sine', 0.35); tick(ac, at, 700, 0.15); }
+        servo(ac, at + 0.05, 0.12, 300, 520, 0.03);
+      }
+    };
+    return L;
+  },
+  // 스크루로 땅 위: 웃기게 헛도는 "부르르르륵" + 꿀렁꿀렁
+  screw(ac, out) {
+    const L = rig(ac, out, 0.3);
+    const o = osc(L, 'sawtooth', 55, filt(ac, 'lowpass', 450, 1, gainNode(ac, 0.4, L.amp)));
+    lfo(L, 6, 12, o.frequency);
+    const am = gainNode(ac, 0.25, L.amp);
+    noiseLoop(L, filt(ac, 'lowpass', 750, 0.7, am));
+    lfo(L, 4.5, 0.2, am.gain);
+    L.set = (p, t, dt) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) > 0.01) { L.r = r; setP(o.frequency, 50 + 45 * r, t); }
+      L.acc += dt * (r > 0.02 ? 2.5 + 3 * r : 0);
+      for (; L.acc >= 1; L.acc--) {
+        if (L.g < 0.01) continue;
+        dst = L.amp; slide(ac, 280 + Math.random() * 80, 110, t + 0.01, 0.09, 'sine', 0.18);
+      }
+    };
+    return L;
+  },
+  // 로켓 파츠로 땅에서 움직임: 낮은 엔진 + 약한 분사
+  rocket(ac, out) {
+    const L = rig(ac, out, 0.36);
+    const m = sampleLoop(L, 'engine', gainNode(ac, 0.45, L.amp), 0.8);
+    const th = sampleLoop(L, 'thrust', filt(ac, 'lowpass', 1300, 0.7, gainNode(ac, 0.25, L.amp)), 0.9);
+    if (!m) { osc(L, 'sawtooth', 60, filt(ac, 'lowpass', 300, 0.7, gainNode(ac, 0.4, L.amp))); }
+    if (!th) noiseLoop(L, filt(ac, 'lowpass', 500, 0.7, gainNode(ac, 0.3, L.amp)));
+    L.set = (p, t) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) < 0.01) return;
+      L.r = r;
+      if (m) setP(m.playbackRate, 0.8 + 0.4 * r, t);
+    };
+    return L;
+  },
+  // 랩에서 파츠를 끄는 동안: 홀로그램 "우우웅"(끄는 속도에 따라 살짝 높게, 맞는 자리 근처(hot)면 더 높게)
+  hum(ac, out) {
+    const L = rig(ac, out, 0.14);
+    const trem = gainNode(ac, 0.75, L.amp);
+    lfo(L, 5.5, 0.25, trem.gain);
+    const os = [[196, 0.35], [294, 0.3], [297.5, 0.25]].map(([f, v]) => [osc(L, 'sine', f, gainNode(ac, v, trem)), f]);
+    noiseLoop(L, filt(ac, 'bandpass', 2600, 6, gainNode(ac, 0.12, trem)));
+    L.set = (p, t) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1) + (p.hot ? 0.5 : 0);
+      if (Math.abs(r - L.r) < 0.01) return;
+      L.r = r;
+      for (const [o, f] of os) setP(o.frequency, f * (1 + 0.18 * r), t);
+    };
+    return L;
+  },
+  // 먼지 회오리 가까이: 휘도는 바람(가까울수록 크게)
+  devil(ac, out) {
+    const L = rig(ac, out, 0.3);
+    const sw = gainNode(ac, 0.7, L.amp);
+    const f = filt(ac, 'bandpass', 900, 1.3, sw);
+    noiseLoop(L, f);
+    lfo(L, 0.8, 500, f.frequency);
+    lfo(L, 0.37, 0.3, sw.gain);
+    L.set = (p, t) => L.level(p.gain, t);
+    return L;
+  },
+};
+export const LOOP_NAMES = Object.keys(LOOPS);
+
+export function setLoop(name, p) {
+  if (muted || hidden || !LOOPS[name]) return;
+  const ac = audio(); if (!live(ac)) return;
+  let L = loops.get(name);
+  if (!L) {
+    try { L = LOOPS[name](ac, getBus(ac).loops); } catch { return; }
+    loops.set(name, L);
+  }
+  const t = ac.currentTime, dt = Math.min(0.1, Math.max(0, t - L.last));
+  L.last = t;
+  try { L.set(p || NONE, t, dt); } catch { /* 무시 */ }
+}
+const ON = { gain: 1, rate: 1 };
+export function loop(name) { setLoop(name, ON); }
+export function stopLoop(name) {
+  const L = loops.get(name);
+  if (!L) return;
+  loops.delete(name);
+  try { L.stop(L.ac.currentTime); } catch { /* 무시 */ }
+}
+export function stopLoops() { for (const n of [...loops.keys()]) stopLoop(n); }
+
+// ---------- 배경 소리(지역마다) ----------
+// ambient('mars')를 매 프레임 불러도 된다(이미 나고 있으면 그대로). ambient(null)이면 끈다.
+// 소리를 끄거나 화면이 숨으면 멈췄다가, 다시 켜지면 이어서 난다.
+const AMB = {
+  // 화성: 아주 작은 낮은 바람, 느리게 불었다 잦아든다
+  mars(ac, out) {
+    const L = rig(ac, out, 1);
+    const g1 = gainNode(ac, 0.55, L.amp);
+    noiseLoop(L, filt(ac, 'lowpass', 380, 0.7, g1));
+    lfo(L, 0.09, 0.4, g1.gain);
+    const g2 = gainNode(ac, 0.3, L.amp);
+    noiseLoop(L, filt(ac, 'bandpass', 700, 3, g2));            // 휘이잉(작은 스피커에서도 살짝)
+    lfo(L, 0.055, 0.25, g2.gain);
+    L.amp.gain.setTargetAtTime(0.25, ac.currentTime, 0.5);   // 1.5초쯤에 걸쳐 들어온다
+    return L;
+  },
+};
+let ambWant = null, amb = null;
+export function ambient(name) {
+  const want = AMB[name] ? name : null;
+  if (want === ambWant && (amb || !want)) { if (!amb) startAmb(); return; }
+  ambWant = want;
+  stopAmb();
+  startAmb();
+}
+function startAmb() {
+  if (!ambWant || amb || muted || hidden) return;
+  const ac = audio(); if (!live(ac)) return;
+  try { amb = AMB[ambWant](ac, getBus(ac).loops); amb.name = ambWant; } catch { amb = null; }
+}
+function stopAmb() {
+  if (!amb) return;
+  try { amb.stop(amb.ac.currentTime); } catch { /* 무시 */ }
+  amb = null;
+}
+
+// 화면이 숨으면(앱 전환, 잠금) 고리와 배경 소리를 멈추고, 돌아오면 배경 소리를 다시 낸다
+function pageHidden(h) {
+  hidden = !!h;
+  if (hidden) { stopLoops(); stopAmb(); } else startAmb();
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => pageHidden(document.hidden));
+
+// 테스트·소리 듣기 판용
+export const _pageHidden = pageHidden;
+export const _duck = duck;
+export function _state() {
+  return {
+    loops: [...loops.keys()], ambient: amb ? amb.name : null, ducked, sprite: !!sbuf, families: Object.keys(SEG),
+    shift, played: stats.played, dropped: stats.dropped, duckGain: bus && bus.duck ? bus.duck.gain : null,
+  };
 }

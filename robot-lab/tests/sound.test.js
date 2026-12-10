@@ -1,0 +1,205 @@
+// 효과음 테스트: 녹음 묶음(sfx.mp3 + sfx.json), 소리마다 실제로 소리가 나는지(OfflineAudioContext로 렌더),
+// 녹음이 없을 때 합성으로 나는지, 같은 소리 겹침 막기, 고리 소리 켜고 끄기, 목소리 동안 줄이기.
+import { test, eq, ok } from './harness.js';
+import {
+  sfx, SFX_NAMES, SAMPLE_FAMILIES, LOOP_NAMES, setLoop, stopLoops, ambient, setMuted, playVoice, stopVoice,
+  _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden,
+} from '../sound.js';
+
+const SR = 44100;
+// 헤드리스 테스트는 가상 시간이라, 다른 스레드 일(디코딩·렌더)을 기다리는 동안 아무 할 일이 없으면 시간이 끝까지 건너뛴다.
+// 기다리는 동안 메시지를 주고받아 바쁘게 둔다(가상 시간은 흐르지 않는다)
+function hold(p) {
+  let on = true;
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => { if (on) ch.port2.postMessage(0); };
+  ch.port2.postMessage(0);
+  return p.finally(() => { on = false; ch.port1.close(); });
+}
+let spriteP = null;
+const sprite = () => spriteP || (spriteP = hold((async () => {
+  const [seg, data] = await Promise.all([fetch('sfx.json').then(r => r.json()), fetch('sfx.mp3').then(r => r.arrayBuffer())]);
+  const bytes = data.byteLength;
+  const b = await new OfflineAudioContext(1, SR, SR).decodeAudioData(data);
+  return { seg, b, bytes };
+})()));
+
+// 렌더한 소리의 크기: [꼭짓점, RMS]
+function level(buf, from = 0, to = buf.duration) {
+  const d = buf.getChannelData(0), a = Math.floor(from * buf.sampleRate), z = Math.min(d.length, Math.floor(to * buf.sampleRate));
+  let pk = 0, s = 0;
+  for (let i = a; i < z; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; s += v * v; }
+  return [pk, Math.sqrt(s / Math.max(1, z - a))];
+}
+// 가장 큰 30ms 구간의 RMS(짧은 효과음이 얼마나 크게 들리나)
+function loud(buf) {
+  const d = buf.getChannelData(0), w = Math.round(0.03 * buf.sampleRate);
+  let best = 0;
+  for (let a = 0; a + w <= d.length; a += w >> 1) {
+    let s = 0;
+    for (let i = a; i < a + w; i++) s += d[i] * d[i];
+    best = Math.max(best, Math.sqrt(s / w));
+  }
+  return best;
+}
+// 소리 하나를 새 오프라인 소리판에 내고 렌더한다
+async function render(name, o, sec = 2.2) {
+  const off = new OfflineAudioContext(1, Math.round(SR * sec), SR);
+  _setContext(off);
+  sfx(name, o);
+  return hold(off.startRendering());
+}
+function done() { _setContext(null); setMuted(false); _pageHidden(false); }
+
+test('효과음 묶음: 600KB 이하, 모든 묶음에 구간이 있고, 디코딩하면 맞춤 표시를 찾음', async () => {
+  const { seg, b, bytes } = await sprite();
+  ok(bytes <= 600 * 1024, `sfx.mp3가 너무 큼 ${bytes}`);
+  ok(Number.isFinite(seg._sync), '_sync가 없음');
+  for (const f of SAMPLE_FAMILIES) {
+    ok(Array.isArray(seg[f]) && seg[f].length >= 1, `${f} 구간이 없음`);
+    for (const [st, d] of seg[f]) ok(st >= 0 && d > 0 && st + d <= b.duration, `${f} 구간이 소리 밖 ${st}+${d} > ${b.duration}`);
+  }
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    _setSprite(seg, b);
+    const s = _state();
+    ok(s.sprite, '녹음이 안 붙음');
+    eq(SAMPLE_FAMILIES.filter(f => !s.families.includes(f)), [], '빠진 묶음');
+    ok(Math.abs(s.shift) < 0.06, `맞춤 어긋남이 너무 큼 ${s.shift}`);
+  } finally { _setSprite(null); done(); }
+});
+
+test('녹음이 있으면 효과음마다 실제로 소리가 나고, 리미터 덕에 꼭짓점이 1을 넘지 않음', async () => {
+  const { seg, b } = await sprite();
+  try {
+    for (const n of SFX_NAMES) {
+      const off = new OfflineAudioContext(1, Math.round(SR * 2.2), SR);
+      _setContext(off);
+      _setSprite(seg, b);
+      sfx(n, { slot: 'right', body: 'core' });
+      const out = await hold(off.startRendering()), [pk] = level(out), l = loud(out);
+      ok(l > 0.02, `${n}: 소리가 안 남 ${l}`);
+      ok(pk < 1, `${n}: 꼭짓점 ${pk}`);
+    }
+  } finally { _setSprite(null); done(); }
+});
+
+test('녹음이 없거나 깨져도 모든 효과음이 합성으로 남(조용하지 않음)', async () => {
+  try {
+    for (const bad of [null, { clunk: 'x', _sync: 'y' }]) {
+      _setSprite(bad, null);
+      for (const n of SFX_NAMES) {
+        const l = loud(await render(n, { slot: 'move', body: 'tough' }));
+        ok(l > 0.02, `${n}: 합성 소리가 안 남 ${l}`);
+      }
+    }
+  } finally { done(); }
+});
+
+test('철컥(snap): 튼튼한 몸통은 낮게, 가벼운 몸통은 높게', async () => {
+  const { seg, b } = await sprite();
+  const rnd = Math.random;
+  Math.random = () => 0.5;   // 같은 조각·같은 음높이로 비교
+  // 소리의 무게 중심 주파수(영교차 수로 어림)
+  const zc = buf => { const d = buf.getChannelData(0); let n = 0; for (let i = 1; i < 0.3 * SR; i++) if ((d[i - 1] < 0) !== (d[i] < 0)) n++; return n; };
+  try {
+    const z = {};
+    for (const body of ['tough', 'core', 'light']) {
+      const off = new OfflineAudioContext(1, SR, SR);
+      _setContext(off); _setSprite(seg, b);
+      sfx('snap', { slot: 'move', body });
+      z[body] = zc(await hold(off.startRendering()));
+    }
+    ok(z.tough < z.core && z.core < z.light, `무게 순서가 틀림 ${JSON.stringify(z)}`);
+  } finally { Math.random = rnd; _setSprite(null); done(); }
+});
+
+test('겹침 막기: 같은 소리는 0.06초에 한 번, 한꺼번에 8개까지', async () => {
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    let s0 = _state();
+    sfx('bump'); sfx('bump'); sfx('bump');
+    let s = _state();
+    eq(s.played - s0.played, 1, '같은 소리가 겹쳐 남');
+    eq(s.dropped - s0.dropped, 2);
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    s0 = _state();
+    for (const n of SFX_NAMES.slice(0, 12)) sfx(n);
+    s = _state();
+    eq(s.played - s0.played, 8, '8개보다 많이 남');
+  } finally { done(); }
+});
+
+test('고리 소리: 소리 끄기·화면 숨김에 멈추고, 다시 부르면 이어서 남. 배경 소리도 같음', async () => {
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    for (const n of LOOP_NAMES) setLoop(n, { gain: 1, rate: 0.5 });
+    eq(_state().loops, LOOP_NAMES, '고리가 다 안 켜짐');
+    ambient('mars');
+    eq(_state().ambient, 'mars');
+    setMuted(true);
+    eq(_state().loops, [], '소리 끄기에 고리가 안 멈춤');
+    eq(_state().ambient, null, '소리 끄기에 바람이 안 멈춤');
+    setLoop('wheel', { gain: 1, rate: 1 });
+    eq(_state().loops, [], '소리를 껐는데 고리가 켜짐');
+    setMuted(false);
+    eq(_state().ambient, 'mars', '소리를 켜도 바람이 안 돌아옴');
+    setLoop('wheel', { gain: 1, rate: 1 });
+    eq(_state().loops, ['wheel']);
+    _pageHidden(true);
+    eq(_state().loops, [], '화면이 숨었는데 고리가 남');
+    eq(_state().ambient, null, '화면이 숨었는데 바람이 남');
+    setLoop('wheel', { gain: 1, rate: 1 });
+    eq(_state().loops, [], '숨은 화면에서 고리가 켜짐');
+    _pageHidden(false);
+    eq(_state().ambient, 'mars', '돌아와도 바람이 안 남');
+    setLoop('wheel', { gain: 1, rate: 1 });
+    eq(_state().loops, ['wheel']);
+    stopLoops(); ambient(null);
+    eq(_state().loops, []); eq(_state().ambient, null);
+  } finally { done(); }
+});
+
+test('고리 소리: 빠르기 따라 나고, 멈추면 0.12초쯤에 걸쳐 조용해짐(녹음 없이도)', async () => {
+  for (const withSprite of [true, false]) {
+    const { seg, b } = await sprite();
+    try {
+      const off = new OfflineAudioContext(1, SR * 1.2, SR);
+      _setContext(off);
+      if (withSprite) _setSprite(seg, b); else _setSprite(null);
+      const p = { gain: 1, rate: 1, soft: false };
+      // 1/30초마다 값을 주다가 0.5초에 멈춘다
+      for (let i = 0; i < 15; i++) off.suspend(i / 30).then(() => { setLoop('wheel', p); off.resume(); });
+      off.suspend(0.5).then(() => { stopLoops(); off.resume(); });
+      const out = await hold(off.startRendering());
+      const [, on] = level(out, 0.25, 0.5), [, quiet] = level(out, 0.9, 1.2);
+      ok(on > 0.01, `바퀴 소리가 작음 ${on} (녹음 ${withSprite})`);
+      ok(quiet < on * 0.02, `멈췄는데 소리가 남 ${quiet} (녹음 ${withSprite})`);
+    } finally { _setSprite(null); done(); }
+  }
+});
+
+test('목소리가 나오는 동안 효과음을 줄이고(-8dB), 끝나면 되돌림', async () => {
+  const ac = new AudioContext();
+  try {
+    _setContext(ac);
+    if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise(r => setTimeout(r, 300))]);
+    if (ac.state !== 'running') return;   // 이 브라우저에서는 소리를 못 켬(헤드리스 정책)
+    sfx('ui');   // 효과음 길(버스)을 만든다
+    const g = _state().duckGain;
+    ok(g, '줄이기 노드가 없음');
+    const calls = [];
+    g.setTargetAtTime = (v, t, k) => { calls.push(v); return g; };
+    _setVoice({ hello: [0, 0.1] }, ac.createBuffer(1, SR, SR));
+    const p = playVoice('hello');
+    ok(_state().ducked, '말하는 동안 안 줄임');
+    eq(calls[0], 0.4);
+    await p;
+    ok(!_state().ducked, '말이 끝났는데 계속 줄임');
+    eq(calls[calls.length - 1], 1);
+    // 중간에 끊어도 되돌린다
+    playVoice('hello');
+    stopVoice();
+    ok(!_state().ducked);
+  } finally { _reset(); done(); ac.close(); }
+});

@@ -34,3 +34,12 @@
 - 라이선스: CC BY-SA 4.0
 - 라이선스 주소: https://creativecommons.org/licenses/by-sa/4.0/
 - 원본: https://commons.wikimedia.org/wiki/File:Connect_Robotics_Delivery_Drone.jpg
+
+# 효과음 출처
+
+`sfx.mp3`(+ `sfx.json`)에 든 녹음 조각은 Kenney(www.kenney.nl)의 효과음 묶음에서 골랐다. 모두 CC0(퍼블릭 도메인)라 출처를 안 적어도 되지만 고마워서 적는다.
+
+- Sci-fi Sounds, Impact Sounds, Interface Sounds — Kenney, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+- 고친 것: 앞뒤 무음 자르기, 낮은·높은 소리 깎기(날카로운 고음 줄이기), 크기 맞추기, 짧은 페이드, 계속 나는 소리는 끊김 없이 잇기, 모노 MP3로 바꾸기
+- 다시 만들기: `python robot-lab/tools/build_sfx.py` (원본 .ogg는 저장소 밖 `.superpowers/art/sfx/`에 있다)
+- 바람, 프로펠러, 모래, 모터 같은 계속 나는 소리 일부와 반짝이·팡파르는 Web Audio로 합성한다(`sound.js`).
