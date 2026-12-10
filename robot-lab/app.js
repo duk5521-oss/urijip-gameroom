@@ -5,7 +5,7 @@ import { load, save, setRobot, openBox, finishMission } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx } from './sound.js';
 import { say, sayOnce, busy, hush, _setTimeScale, LINES } from './nova.js';
-import { REGIONS } from './regions.js';
+import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
 import { launchCheck } from './rules.js';
 import { createPlay } from './play.js';
@@ -53,8 +53,11 @@ async function run(fn) {
 let flow = 0;
 function cut() { flow++; if (introRunning) seeIntro(); hush(); }   // 안내 중에 아이가 뭔가 하면 안내는 본 것으로 친다
 
+// 지도에서 고를 수 있는 지역. 테스트는 ?lock=1을 붙일 때만 잠금이 적용된다(?test=1&world=<id> 바로가기도 그대로)
+const regionOpen = id => (TEST && !new URLSearchParams(location.search).has('lock')) || isOpen(id);
 const lab = initLab(labEl, {
   getProgress,
+  isOpen: regionOpen,
   setRobot(robot) { progress = setRobot(progress, robot); },
   // 파츠를 처음 집으면 노바가 한 번 설명한다(그다음부터는 효과음만)
   onPick(id) { sayOnce(`part.${id}`, getProgress, setProgress); },

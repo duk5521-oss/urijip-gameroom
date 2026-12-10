@@ -419,3 +419,7 @@ const town = {
 
 export const REGIONS = { sea, kitchen, mars, town };
 export const REGION_ORDER = ['sea', 'kitchen', 'mars', 'town'];
+// 1차 공개: 여기 든 지역만 아이가 고를 수 있다. 나머지는 지도에 "준비 중"으로 보인다(데이터·규칙·테스트는 그대로).
+// 나중에 열 때는 이 목록에 id만 더하면 된다.
+export const OPEN_REGIONS = ['mars'];
+export const isOpen = id => OPEN_REGIONS.includes(id);

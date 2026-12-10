@@ -2,7 +2,7 @@
 import { PARTS, BODY_IDS, MOVE_IDS, ARM_IDS } from './parts.js';
 import { attach, detach, autoSlot, slotKind, launchBlock } from './assembly.js';
 import { layoutRobot, robotBounds, renderRobotDOM } from './robotview.js';
-import { REGIONS, REGION_ORDER } from './regions.js';
+import { REGIONS, REGION_ORDER, isOpen as regionOpen } from './regions.js';
 import { sfx } from './sound.js';
 
 // 로봇 틀(단위: 몸통 폭 1, 가로 2.3 × 세로 2.05). 몸통 왼쪽 끝은 늘 BX에 둔다.
@@ -42,9 +42,10 @@ function cellHTML(id) {
   const p = PARTS[id];
   return `<button class="cell" data-part="${id}"><img src="${p.img}" alt="" draggable="false"><span class="nm">${p.name}</span><i class="q">?</i></button>`;
 }
-function markup() {
+function markup(isOpen) {
   const regions = REGION_ORDER.map(id => {
     const r = REGIONS[id];
+    if (!isOpen(id)) return `<button class="rg soon" data-region="${id}" aria-disabled="true"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="cs"><i class="lk" aria-hidden="true">🔒</i>준비 중</span></span><i class="tip" aria-hidden="true">곧 열려요!</i></button>`;
     return `<button class="rg" data-region="${id}"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="bx"><span class="w">찾은 상자 </span><b></b></span></span><span class="star">★</span></button>`;
   }).join('');
   const shelves = SHELVES.map(s =>
@@ -66,11 +67,16 @@ ${shelves}
 export function initLab(root, opts) {
   const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop } = opts;
   const hidden = opts.hidden || (() => []);   // 가졌지만 아직 소개 전이라 진열대에서 잠가 둘 파츠
-  root.innerHTML = markup();
+  // 아이가 고를 수 있는 지역(테스트가 다른 지역도 열 수 있게 바꿀 수 있다)
+  const isOpen = opts.isOpen || regionOpen;
+  root.innerHTML = markup(isOpen);
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const stage = $('#stage'), rig = $('#rig'), fig = $('#fig'), bot = fig.firstElementChild, hits = $('#hits'), go = $('#go');
   const p0 = getProgress();
-  let region = REGION_ORDER.find(id => !p0.missions[id]) || REGION_ORDER[0];
+  // 열린 지역 중 아직 못 깬 곳부터. 닫힌 지역은 고를 수 없으니 없으면 화성으로
+  const openIds = REGION_ORDER.filter(isOpen);
+  const fallback = () => openIds.find(id => !getProgress().missions[id]) || openIds[0] || 'mars';
+  let region = fallback();
   let tab = 'move';
   let u = 100;          // 몸통 폭 1 = u px
   let drag = null;      // 끌고 있는 파츠
@@ -128,7 +134,7 @@ export function initLab(root, opts) {
       c.setAttribute('aria-label', own ? PARTS[id].name : '아직 못 찾은 파츠');
       c.classList.toggle('on', on.has(id));
     }
-    for (const b of $$('.rg')) {
+    for (const b of $$('.rg:not(.soon)')) {
       const id = b.dataset.region, boxes = REGIONS[id].boxes;
       const n = boxes.filter(x => p.boxes.includes(x.id)).length;
       b.querySelector('.bx b').textContent = `${n}/${boxes.length}`;
@@ -152,7 +158,7 @@ export function initLab(root, opts) {
     for (const t of $$('.tab')) t.classList.toggle('sel', t.dataset.tab === k);
   }
   function setRegion(id) {
-    if (!REGIONS[id]) return;
+    if (!REGIONS[id] || !isOpen(id)) return;
     region = id;
     for (const b of $$('.rg')) {
       b.classList.toggle('sel', b.dataset.region === id);
@@ -260,7 +266,15 @@ export function initLab(root, opts) {
       onNoMove();
       return;
     }
+    if (!isOpen(region)) region = fallback();
     onLaunch(region);
+  }
+  // 준비 중인 지역을 누르면: 선택은 안 되고 살짝 통통 튕기며 "곧 열려요!"
+  function tapSoon(b) {
+    sfx('bump');
+    b.classList.remove('wig'); void b.offsetWidth; b.classList.add('wig');
+    clearTimeout(b._t);
+    b._t = setTimeout(() => b.classList.remove('wig'), 1400);
   }
 
   // ── 끌어 놓기 (Pointer Events) ──
@@ -375,6 +389,7 @@ export function initLab(root, opts) {
     if (!t) return;
     if (t.matches('.shelf .cell')) { if (!t.classList.contains('locked')) tapCell(t); }
     else if (t.matches('.piece')) tapPiece(t);
+    else if (t.matches('.rg.soon')) tapSoon(t);
     else if (t.matches('.rg')) { setRegion(t.dataset.region); onMission(t.dataset.region); }
     else if (t.matches('.tab')) setTab(t.dataset.tab);
     else if (t === go) launch();

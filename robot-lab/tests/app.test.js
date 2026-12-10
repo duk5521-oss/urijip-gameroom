@@ -9,21 +9,21 @@ let frame;
 
 // robot을 주면 그 로봇으로 저장해 두고 연다. 첫 안내는 본 것으로 하고(intro: true면 처음 켠 것처럼),
 // [랩 불 켜기]를 누르고(start: false면 안 누름) 인사가 끝나 조용해질 때까지 기다린다. patch: 저장에 덮어쓸 값
-async function open(robot, { intro = false, start = true, patch = {}, size } = {}) {
+async function open(robot, { intro = false, start = true, patch = {}, size, lock } = {}) {
   const p = { ...fresh(), ...patch };
   if (robot) p.robot = robot;
   p.introSeen = !intro;
   localStorage.setItem(KEY, JSON.stringify(p));
-  const w = await reopen({ start: start && !intro, size });
+  const w = await reopen({ start: start && !intro, size, lock });
   if (start && !intro) await waitFor(() => w.__rl.idle(), 4000, '인사가 안 끝남');
   return w;
 }
 // 저장은 그대로 두고 앱을 다시 연다. start면 [랩 불 켜기]를 누른다
-async function reopen({ start = true, size = [1366, 1024] } = {}) {
+async function reopen({ start = true, size = [1366, 1024], lock = false } = {}) {
   if (frame) frame.remove();
   frame = document.createElement('iframe');
   frame.style.cssText = `width:${size[0]}px;height:${size[1]}px;position:fixed;left:-3000px;top:0;border:0`;
-  frame.src = `index.html?test=1&v=${Date.now()}`;
+  frame.src = `index.html?test=1${lock ? '&lock=1' : ''}&v=${Date.now()}`;
   document.body.append(frame);
   for (let i = 0; i < 400; i++) {
     await sleep(25);
@@ -666,4 +666,54 @@ test('흐름: 이미 성공한 지역을 또 해내면 카드 없이 짧게 칭�
   ok(!said.includes(LINES['done.sea']) && !said.includes(LINES['real.sea']), 'done·카드를 또 함');
   ok(w.__rl.idle(), '흐름이 잠김');
   eq(w.getComputedStyle(d.querySelector('#world .back')).pointerEvents, 'auto');
+});
+
+// ── 1차 공개: 화성만 연다(?lock=1이면 잠금이 걸린 채로 연다) ──
+test('잠금: 화성만 열려 있고 나머지는 준비 중, 누르면 선택·출동이 안 된다', async () => {
+  const { OPEN_REGIONS } = await import('../regions.js');
+  eq(OPEN_REGIONS, ['mars']);
+  const w = await open(null, { lock: true });
+  w.__rl.skipSay(true);
+  const d = w.document, said = record(w);
+  for (const id of ['sea', 'kitchen', 'town']) {
+    const b = d.querySelector(`.rg[data-region="${id}"]`);
+    ok(b.classList.contains('soon') && b.textContent.includes('준비 중') && b.querySelector('.lk'), `${id} 준비 중 표시`);
+    b.click();
+    ok(!b.classList.contains('sel') && b.getAttribute('aria-pressed') === null, `${id}가 선택됨`);
+    ok(b.classList.contains('wig'), `${id} 흔들림 없음`);
+  }
+  await sleep(200);
+  ok(!said.includes(LINES['brief.sea']) && !said.includes(LINES['brief.town']), '잠긴 지역 브리핑이 나옴');
+  w.__rl.lab.setRegion('sea');
+  ok(!d.querySelector('.rg[data-region="sea"]').classList.contains('sel'), 'setRegion으로 선택됨');
+  // 눌러도 화성이 계속 선택 상태이고, 출동하면 화성으로 간다
+  ok(d.querySelector('.rg[data-region="mars"]').classList.contains('sel'), '화성이 선택 안 됨');
+  d.querySelector('#go').click();
+  await waitFor(() => w.__rl.launches.length > 0, 2000, '출동이 안 됨');
+  eq(w.__rl.launches.at(-1), 'mars');
+});
+
+test('잠금: 화성은 고를 수 있다(브리핑 + 선택)', async () => {
+  const w = await open(null, { lock: true });
+  const d = w.document, said = record(w);
+  const b = d.querySelector('.rg[data-region="mars"]');
+  ok(!b.classList.contains('soon'));
+  b.click();
+  await waitFor(() => said.includes(LINES['brief.mars']), 2000, '브리핑이 없음');
+  ok(b.classList.contains('sel') && b.getAttribute('aria-pressed') === 'true');
+});
+
+test('잠금: 화성을 이미 깼어도 닫힌 지역(예전 기본 선택)이 아니라 화성이 선택된다', async () => {
+  const w = await open(null, { lock: true, patch: { missions: { mars: true } } });
+  const d = w.document;
+  eq([...d.querySelectorAll('.rg.sel')].map(b => b.dataset.region), ['mars']);
+});
+
+test('잠금: ?test=1 바로가기는 잠긴 지역도 연다(잠금은 아이 화면에만)', async () => {
+  const w = await open(null);
+  const d = w.document;
+  ok(!d.querySelector('.rg[data-region="sea"]').classList.contains('soon'));
+  const lw = await open(null, { lock: true });
+  const world = await lw.__rl.enterWorld('sea');
+  ok(world && lw.__rl.entered.includes('sea'), '잠긴 지역 탐험이 안 열림');
 });

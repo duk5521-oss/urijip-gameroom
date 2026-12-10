@@ -124,6 +124,17 @@ img { -webkit-user-drag: none; }
 .rg.done .star { display: block; }
 .rg.sel { border-color: var(--cy); background: linear-gradient(#11496ef2, #0b2c4af2); box-shadow: 0 0 20px #36e6ff88, inset 0 0 18px #36e6ff4d; transform: translateY(2px); }
 .rg:active { transform: scale(.96); }
+.rg .lk, .rg .tip { display: none; }
+/* 준비 중: 흐리게, 점선, 자물쇠 배지. 눌러도 선택은 안 된다(통통 튕기며 "곧 열려요!") */
+.rg.soon { background: linear-gradient(#17222fcc, #101922cc); border: 2px dashed #8fdcef55; box-shadow: none; color: #b9c9d1; cursor: default; }
+.rg.soon .em { filter: grayscale(1) opacity(.55); }
+.rg.soon .nm { opacity: .6; }
+.rg.soon .cs { font-size: calc(var(--fs) * .78); color: #c8d7de; white-space: nowrap; background: #ffffff1c; border-radius: 99px; padding: .05em .55em; }
+.rg.soon .lk { display: inline-block; font-style: normal; font-size: .95em; line-height: 1; margin-right: .2em; }
+.rg.soon .tip { display: none; position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 40; white-space: nowrap; pointer-events: none; font-style: normal; font-size: var(--fs); background: #ffe27a; color: #3a2a00; border-radius: 12px; padding: .2em .7em; box-shadow: 0 3px 10px #000a; }
+.rg.soon.wig { animation: wig .5s ease-in-out; }
+.rg.soon.wig .tip { display: block; }
+@keyframes wig { 0%, 100% { transform: translateX(0) } 20% { transform: translateX(-7px) rotate(-2deg) } 45% { transform: translateX(6px) rotate(2deg) } 70% { transform: translateX(-3px) } }
 
 /* ── 노바(빛 고리 + 말풍선). 말하는 동안(.talking) 빛이 출렁인다 ── */
 #nova { grid-area: nova; justify-self: end; align-self: start; pointer-events: none; }   /* 노바는 누르는 것이 아니다(말풍선이 버튼을 덮어도 톡이 지나간다) */
