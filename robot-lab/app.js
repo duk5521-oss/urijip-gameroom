@@ -71,12 +71,16 @@ const lab = initLab(labEl, {
     const pair = slot !== 'move' && slot !== 'body' && r.left === id && r.right === id;
     say(pair ? 'equip.pair' : 'equip', { wait: false });
   },
-  onMission(id) { if (locked) return; cut(); say(`brief.${id}`, { wait: false }); },
+  onMission(id) { if (locked) return; cut(); brief(id); },
   onNoMove() { if (locked) return; cut(); say('launch.noMove', { wait: false }); },
   onLaunch,
   hidden: () => pending(),
   onSound() { progress = { ...progress, muted: !progress.muted }; save(progress); setMuted(progress.muted); },
 });
+
+// 미션 브리핑. 끝까지 들으면 기억해 둔다(이번에 앱을 켠 동안). 기다리지 않는다(대사는 줄에서 차례로)
+const briefed = new Set();
+function brief(id) { say(`brief.${id}`).then(done => { if (done) briefed.add(id); }); }
 
 // ── 화면 바꾸기 ──
 let world = null, images = null, entering = 0, funnyStop = null;
@@ -145,6 +149,9 @@ async function launchTo(id, robot) {
     sfx('geyser');   // 모래 분수 푸슉
     say(scene, { wait: false });
   }
+  // 지도를 안 누르고 바로 출동해서(또는 브리핑이 끊겨서) 할 일을 못 들었으면, 내린 뒤 한 번 알려 준다.
+  // 이미 깬 곳이나 끝까지 들은 곳은 다시 말하지 않는다
+  if (!progress.missions[id] && !briefed.has(id)) brief(id);
 }
 
 // 웃긴 실패: 지역에 착지하자마자 웃긴 장면(5초) → 노바 한마디 → 랩으로. 로봇은 그대로

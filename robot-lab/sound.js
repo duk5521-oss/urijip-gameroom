@@ -10,7 +10,7 @@ let cur = null;   // 지금 나오는 목소리 { src, done }
 
 // 목소리를 못 낼 때 playVoice가 기다리는 시간(기본 0 = 바로 끝남)
 export function setQuietMs(ms) { quietMs = ms; }
-export function _reset() { buf = null; VO = {}; }
+export function _reset() { buf = null; VO = {}; voiceLoading = null; resuming = null; }
 // 테스트·녹음 페이지용: 다른 AudioContext(OfflineAudioContext 포함)로 바꾼다. 고리와 기록은 비운다
 export function _setContext(c) {
   for (const L of loops.values()) { try { L.stop(L.ac.currentTime); } catch { /* 무시 */ } }
@@ -47,23 +47,33 @@ const getBin = url => fetch(url).then(r => (r.ok ? r.arrayBuffer() : null));
 export async function initSound(base = '', { voice = true } = {}) {
   const jobs = [loadSprite(base)];
   if (voice) {
-    jobs.push((async () => {
+    const job = (async () => {
       const [vo, data] = await Promise.all([getJson(base + 'voice.json'), getBin(base + 'voice.mp3')]);
       if (!vo || !data) return;
       VO = vo;
       const ac = audio(); if (!ac) return;
       buf = await decode(ac, data);
-    })().catch(() => {}));
+    })().catch(() => {});
+    voiceLoading = job;
+    job.then(() => { if (voiceLoading === job) voiceLoading = null; });
+    jobs.push(job);
   }
   await withTimeout(Promise.all(jobs), 8000);
 }
 
 // 첫 터치 때 불러서 소리 잠금을 푼다(아이패드). 여러 번 불러도 괜찮다.
 let pend = null, pendAt = 0;   // 잠금 푸는 중(resume)이면 그 약속
+let resuming = null, voiceLoading = null;   // 목소리 준비: 잠금 푸는 중, voice.mp3 받아 푸는 중(끝나면 null)
 export function unlock() {
   const ac = audio(); if (!ac || ac.state === 'running') return;
   // 'suspended'뿐 아니라 아이패드의 'interrupted'(전화·앱 전환 뒤)도 다시 켠다
-  if (ac.resume) { try { pend = ac.resume().catch(() => {}); pendAt = performance.now(); } catch { /* 무시 */ } }
+  if (ac.resume) {
+    try {
+      const r = pend = ac.resume().catch(() => {}); pendAt = performance.now();
+      resuming = r;
+      r.then(() => { if (resuming === r) resuming = null; });
+    } catch { /* 무시 */ }
+  }
   try { const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 22050); s.connect(ac.destination); s.start(0); } catch { /* 무시 */ }
 }
 
@@ -77,6 +87,20 @@ export const isMuted = () => muted;
 // voice.json이 깨져 있어도 넘어가게 [시작, 길이] 숫자 두 개인지 확인한다
 export function canPlay(key) {
   return !muted && !!buf && okSeg(VO[key]) && !!ctx && ctx.state === 'running';
+}
+
+// 이 대사를 목소리로 낼 준비(잠금 풀기, voice.mp3 풀기)가 아직 진행 중이면 끝날 때까지(최대 ms) 기다리는 약속.
+// 기다릴 것이 없으면 null. sfx가 잠금 푸는 중(pend)을 기다리는 것과 같은 생각이다(첫 인사가 조용히 지나가지 않게).
+// 제한 시간이 지나도 안 끝났으면 그 준비는 포기한다(다음 대사부터는 기다리지 않고 글자로, 준비되면 그때부터 목소리로)
+export function voiceReady(key, ms) {
+  if (muted) return null;
+  if (Object.keys(VO).length && !okSeg(VO[key])) return null;   // 녹음이 없는 대사
+  const a = !buf && voiceLoading, b = !live(ctx) && resuming;
+  if (!a && !b) return null;
+  return withTimeout(Promise.all([a, b]), ms).then(() => {
+    if (a && voiceLoading === a && !buf) voiceLoading = null;
+    if (b && resuming === b && !live(ctx)) resuming = null;
+  });
 }
 
 // 대사 하나 재생: 구간 길이 + 0.15초 뒤에 끝난다. 못 내면 바로(quietMs 뒤) 끝난다.

@@ -72,29 +72,32 @@ function pieceBox(p, b, scale) {
 export function drawRobot(ctx, robot, cx, footY, scale, images, opts = {}) {
   const pieces = layoutRobot(robot);
   const b = robotBounds(pieces);
+  // 그리다 멈춰도(예외) save·restore 짝이 맞게: 바깥과 파츠마다 try/finally
   ctx.save();
-  ctx.translate(cx, footY);
-  if (opts.tilt) ctx.rotate(opts.tilt);
-  for (const p of pieces) {
-    const img = images.get(p.part);
-    if (!img || !img.complete || !img.naturalWidth) continue;
-    const { x, y, w, h, ax, ay } = pieceBox(p, b, scale);
-    const pose = opts.pose && opts.pose(pieceKey(p), p);
-    ctx.save();
-    if (pose) {
-      ctx.translate(ax + (pose.dx || 0) * scale, ay + (pose.dy || 0) * scale);
-      if (pose.rot) ctx.rotate(pose.rot);
-      ctx.translate(-ax, -ay);
+  try {
+    ctx.translate(cx, footY);
+    if (opts.tilt) ctx.rotate(opts.tilt);
+    for (const p of pieces) {
+      const img = images.get(p.part);
+      if (!img || !img.complete || !img.naturalWidth) continue;
+      const { x, y, w, h, ax, ay } = pieceBox(p, b, scale);
+      const pose = opts.pose && opts.pose(pieceKey(p), p);
+      ctx.save();
+      try {
+        if (pose) {
+          ctx.translate(ax + (pose.dx || 0) * scale, ay + (pose.dy || 0) * scale);
+          if (pose.rot) ctx.rotate(pose.rot);
+          ctx.translate(-ax, -ay);
+        }
+        // 여기부터 파츠 그림 안 좌표(0~w, 0~h). 왼팔은 좌우를 뒤집는다
+        ctx.translate(x, y);
+        if (p.flip) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(img, 0, 0, w, h);
+        const extra = opts.motion && PARTS[p.part].pieces;
+        if (extra) drawPieces(ctx, extra, img, w, h, images, opts.motion);
+      } finally { ctx.restore(); }
     }
-    // 여기부터 파츠 그림 안 좌표(0~w, 0~h). 왼팔은 좌우를 뒤집는다
-    ctx.translate(x, y);
-    if (p.flip) { ctx.translate(w, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(img, 0, 0, w, h);
-    const extra = opts.motion && PARTS[p.part].pieces;
-    if (extra) drawPieces(ctx, extra, img, w, h, images, opts.motion);
-    ctx.restore();
-  }
-  ctx.restore();
+  } finally { ctx.restore(); }
 }
 
 // ── 움직이는 조각 ──

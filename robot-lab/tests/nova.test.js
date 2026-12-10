@@ -3,7 +3,7 @@ import { test, eq, ok, near } from './harness.js';
 import { LINES, VOICE_KEYS, say, sayOnce, hush, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
-import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, _setContext, _setVoice, _reset } from '../sound.js';
+import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const REGIONS = ['sea', 'kitchen', 'mars', 'town'];
@@ -232,4 +232,84 @@ test('효과음 이름 31개(처음 14개 + 랩·화성 17개), 소리가 잠겨
   const t0 = performance.now();
   await playVoice('hello');   // 녹음 없음 → 바로 끝남
   ok(performance.now() - t0 < 50);
+});
+
+// 아이패드 첫 터치: 소리 잠금이 비동기로 풀리고(resume), voice.mp3는 아직 받아 푸는 중(decode)인 가짜 AudioContext.
+// resumeMs 뒤 running, voice.mp3는 decodeMs 뒤 풀림(null이면 영영 안 풀림). 효과음 묶음은 못 푼 셈 친다
+function slowAudio({ resumeMs = 120, decodeMs = 600, state = 'suspended' } = {}) {
+  const log = [];
+  const ctx = {
+    state, destination: {}, currentTime: 0,
+    resume() { return new Promise(r => setTimeout(() => { ctx.state = 'running'; r(); }, resumeMs)); },
+    createBuffer() { return {}; },
+    createBufferSource() {
+      return { buffer: null, connect() {}, start(...a) { log.push(['start', ...a]); }, stop() { log.push(['stop']); } };
+    },
+    decodeAudioData(data, ok, bad) {
+      if (data.byteLength < 1e6) { setTimeout(() => bad(new Error('효과음 묶음은 안 씀')), 0); return; }
+      if (decodeMs != null) setTimeout(() => ok({ duration: 400 }), decodeMs);
+    },
+  };
+  _reset();
+  _setContext(ctx);
+  return log;
+}
+async function waitFor(fn, ms, msg) {
+  for (let t = 0; t < ms; t += 10) { if (fn()) return; await sleep(10); }
+  throw new Error(msg);
+}
+
+test('첫 인사: 소리 잠금이 풀리는 중이고 voice.mp3를 아직 푸는 중이어도 목소리로 말하고, 다 말하기 전엔 안 끝남', async () => {
+  hush();
+  const nova = fakeNova();
+  const log = slowAudio();
+  const VO = await fetch('voice.json').then(r => r.json());
+  try {
+    const loading = initSound();   // voice.mp3를 받아 0.6초 걸려 푼다
+    unlock();                      // [랩 불 켜기]: 잠금 푸는 중(0.12초)
+    const t0 = performance.now();
+    let done = false;
+    const p = say('hello').then(() => { done = true; });
+    const voiced = () => log.find(e => e[0] === 'start' && e.length === 4);
+    await waitFor(voiced, 3000, '첫 인사가 목소리 없이 지나감');
+    ok(performance.now() - t0 < 2600, `목소리가 너무 늦음 ${Math.round(performance.now() - t0)}ms`);
+    eq(voiced().slice(2), VO.hello, '인사 구간');
+    eq(nova.querySelector('.bubble').textContent, LINES.hello, '말풍선');
+    await sleep(300);
+    ok(!done, '목소리가 끝나기 전에 say가 끝남');
+    hush();
+    await p;
+    await loading;
+  } finally { realAudio(); hush(); nova.remove(); }
+});
+
+test('목소리 준비 기다리기는 2.5초까지: 그 뒤엔 글자로 말하고 글자 길이만큼, 다음 대사부터는 안 기다림, hush하면 바로 멈춤', async () => {
+  hush();
+  const nova = fakeNova();
+  slowAudio({ decodeMs: null, state: 'running' });   // voice.mp3가 영영 안 풀림
+  try {
+    initSound();
+    _setTimeScale(0.01);
+    const key = 'blocked.wall', textMs = Math.max(1500, LINES[key].length * 120) * 0.01;
+    let t0 = performance.now();
+    const p = say(key);
+    await sleep(5);
+    eq(nova.querySelector('.bubble').textContent, '', '기다리는 동안 글자가 먼저 뜸');
+    await p;
+    const took = performance.now() - t0;
+    ok(took >= 2400 && took < 2500 + textMs + 400, `기다린 시간 ${Math.round(took)}ms`);
+    t0 = performance.now();
+    await say(key);
+    ok(performance.now() - t0 < textMs + 100, `두 번째 대사도 기다림 ${Math.round(performance.now() - t0)}ms`);
+    // 기다리는 중 hush → 바로 끝나고 말하지 않음
+    slowAudio({ decodeMs: null, state: 'running' });
+    initSound();
+    t0 = performance.now();
+    const q = say('hello');
+    await sleep(30);
+    hush();
+    await q;
+    ok(performance.now() - t0 < 150, `hush가 늦음 ${Math.round(performance.now() - t0)}ms`);
+    eq(nova.querySelector('.bubble').textContent, '', 'hush 뒤 말풍선');
+  } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });

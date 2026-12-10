@@ -1,7 +1,7 @@
 // 노바(AI 비서): 대사 목록과 말하기.
 // 대사는 늘 말풍선(#nova .bubble)에 글자로 뜨고, 녹음이 있으면 목소리도 낸다.
 // 한 번에 한 대사만 말하고, 다음 대사는 앞 대사가 끝날 때까지 줄을 선다.
-import { canPlay, playVoice, stopVoice } from './sound.js';
+import { canPlay, playVoice, stopVoice, voiceReady } from './sound.js';
 import { markSeen } from './storage.js';
 
 // 키 → 문장. 같은 상황의 다른 말은 key.1, key.2로 둔다(say가 차례로 돌려 쓴다).
@@ -111,6 +111,7 @@ export const LINES = {
 export const VOICE_KEYS = Object.keys(LINES);
 
 const HIDE_MS = 1200;   // 다 말한 뒤 말풍선을 치우기까지
+const READY_MS = 2500;  // 목소리 준비(소리 잠금 풀기·voice.mp3 풀기)를 기다리는 최대 시간
 let timeScale = 1;      // 녹음 없을 때 기다리는 시간에 곱한다(테스트용)
 let queue = Promise.resolve();   // 대사 줄
 let gen = 0;            // hush 할 때마다 올라간다. 줄에 선 대사는 자기 gen이 지나면 말하지 않는다
@@ -158,6 +159,17 @@ function pick(key, variant) {
 async function speak(k, g) {
   if (g !== gen) return false;
   const text = LINES[k];
+  // 첫 인사처럼 소리 잠금이 막 풀리는 중이거나 voice.mp3를 아직 푸는 중이면 잠깐(최대 2.5초) 기다렸다가 말한다.
+  // 그래도 안 되면 글자로 말한다(시간 규칙은 그대로). 기다리는 중에 hush하면 바로 멈춘다
+  const ready = !canPlay(k) && voiceReady(k, READY_MS);
+  if (ready) {
+    await new Promise(res => {
+      const done = () => { if (finish === done) finish = null; res(); };
+      finish = done;
+      ready.then(done, done);
+    });
+    if (g !== gen) return false;
+  }
   try {
     show(text);
     await new Promise(res => {
@@ -175,10 +187,10 @@ async function speak(k, g) {
   return true;
 }
 
-// 대사 하나를 말한다. 앞 대사가 끝날 때까지 줄을 선다.
+// 대사 하나를 말한다. 앞 대사가 끝날 때까지 줄을 선다. 끝까지 말했으면 true, hush로 끊겼으면 false로 끝난다.
 // wait: false면 바로 돌아온다(대사는 줄에 그대로 남아 차례가 되면 나온다).
 export function say(key, opts) {
-  const p = enqueue(key, opts).then(() => {});
+  const p = enqueue(key, opts);
   return opts && opts.wait === false ? Promise.resolve() : p;
 }
 // 줄에 세우고, 끝까지 말했는지(true/false)를 돌려준다

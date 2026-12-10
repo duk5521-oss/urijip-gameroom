@@ -272,9 +272,12 @@ function sized(img, px) {
     const cur = l[i];
     if (cur.width / 2 < px || cur.width < 48) return cur;
     if (!l[i + 1]) {
+      if (l.failed) return cur;
       const c = document.createElement('canvas');
       c.width = Math.round(cur.width / 2); c.height = Math.round(cur.height / 2);
       const g = c.getContext('2d');
+      // 캔버스 메모리가 모자라면(iOS) 줄인 사본 없이 지금 것을 그대로 줄여 그린다
+      if (!g) { c.width = c.height = 0; l.failed = true; return cur; }
       g.imageSmoothingQuality = 'high';
       g.drawImage(cur, 0, 0, c.width, c.height);
       l[i + 1] = c;
@@ -292,35 +295,67 @@ function pattern(ctx, src) {
 function texRect(ctx, t, ox, oy, Z, dpr, x, y, w, h) {
   const src = sized(t.img, t.tile * Z * dpr), k = t.tile * Z / src.width;
   ctx.save();
-  ctx.translate(ox, oy); ctx.scale(k, k);
-  ctx.fillStyle = pattern(ctx, src);
-  ctx.fillRect((x - ox) / k, (y - oy) / k, w / k, h / k);
-  ctx.restore();
+  try {
+    ctx.translate(ox, oy); ctx.scale(k, k);
+    ctx.fillStyle = pattern(ctx, src);
+    ctx.fillRect((x - ox) / k, (y - oy) / k, w / k, h / k);
+  } finally { ctx.restore(); }
 }
 // 딱 맞는 크기 사본: 같은 크기를 두 프레임 이어 그리면 그 크기로 한 번 줄여 두고, 그다음부터는 늘리지 않고 붙인다
 // (회전·확대 중이거나 날아오르며 크기가 바뀌는 동안은 줄인 사본을 늘려 그린다)
-let tick = 0;
+// 줌이 움직이는 동안(날아오르기·내려앉기, settled=false)은 새로 만들지 않는다: 크기가 프레임마다 바뀌어 사본이 수백 개 생긴다.
+// 모두 합쳐 EXACT_BUDGET까지만 들고, 넘으면 오래 안 쓴 것부터 버린다(이번 프레임에 쓴 것은 안 버리고, 자리가 없으면 안 만든다).
+// 버린 사본은 크기를 바로 0으로(iOS는 GC 때까지 캔버스 메모리를 안 돌려준다)
+const EXACT_BUDGET = 24 * 1024 * 1024;
+let tick = 0, settled = true, exactBytes = 0, exactOffUntil = 0, exactMade = 0;
 const exact = new WeakMap();   // 그림 → { map: 'w,h,뒤집기' → 캔버스, seen: 크기 → 마지막으로 요청한 프레임 }
+const exactLru = new Map();    // 사본 캔버스 → [그 그림의 map, 키]. 앞쪽일수록 오래 안 쓴 것
+function dropExact(c) {
+  const [map, key] = exactLru.get(c);
+  exactLru.delete(c); map.delete(key);
+  exactBytes -= c.width * c.height * 4;
+  c.width = c.height = 0;
+}
 function exactCopy(img, w, h, flip) {
   let e = exact.get(img);
   if (!e) exact.set(img, e = { map: new Map(), seen: new Map() });
   const key = w + ',' + h + (flip ? 'f' : '');
   let c = e.map.get(key);
-  if (c) return c;
+  if (c) {
+    if (c.used !== tick) { c.used = tick; exactLru.delete(c); exactLru.set(c, [e.map, key]); }   // 맨 뒤로(방금 씀)
+    return c;
+  }
+  if (!settled || tick < exactOffUntil) return null;
   const at = e.seen.get(key);
   if (at !== tick) {
     if (e.seen.size > 16) e.seen.clear();
     e.seen.set(key, tick);
   }
   if (at !== tick - 1) return null;
+  const bytes = w * h * 4;
+  if (bytes > EXACT_BUDGET / 4) return null;   // 아주 큰 것은 사본 없이
+  // 그림당 8벌(뒤집기 × 높이 3가지가 다 들어가게). 넘으면 그 그림의 가장 먼저 만든 것을 버린다
+  if (e.map.size >= 8) {
+    const old = e.map.values().next().value;
+    if (old.used === tick) return null;
+    dropExact(old);
+  }
+  for (const old of exactLru.keys()) {
+    if (exactBytes + bytes <= EXACT_BUDGET || old.used === tick) break;
+    dropExact(old);
+  }
+  if (exactBytes + bytes > EXACT_BUDGET) return null;
   c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
+  // 캔버스 메모리가 모자라면(iOS) 5초쯤 사본을 만들지 않고 줄인 그림을 늘려 그린다
+  if (!g) { c.width = c.height = 0; exactOffUntil = tick + 300; return null; }
   g.imageSmoothingQuality = 'high';
   if (flip) { g.translate(w, 0); g.scale(-1, 1); }
   g.drawImage(sized(img, w), 0, 0, w, h);
-  if (e.map.size >= 8) e.map.delete(e.map.keys().next().value);   // 그림당 8벌(뒤집기 × 높이 3가지가 다 들어가게)
-  e.map.set(key, c);
+  c.used = tick;
+  e.map.set(key, c); exactLru.set(c, [e.map, key]);
+  exactBytes += bytes; exactMade++;
   return c;
 }
 // 그림을 바닥 가운데(cx, by)에 세운다. w: 폭(px)
@@ -332,17 +367,17 @@ function stand(ctx, img, cx, by, w, dpr, flip, hk = 1) {
     if (Wd < 0) { X += Wd; Wd = -Wd; f = !f; }
     const Y = m.d * (by - h) + m.f, c = Wd >= 2 && exactCopy(img, Math.round(Wd), Math.round(m.d * h), f);
     if (c) {
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(c, Math.round(X), Math.round(Y));
-      ctx.restore();
+      ctx.save();
+      try { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, Math.round(X), Math.round(Y)); }
+      finally { ctx.restore(); }
       return;
     }
   }
   const src = sized(img, w * dpr);
   if (!flip) { ctx.drawImage(src, cx - w / 2, by - h, w, h); return; }
-  ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1);
-  ctx.drawImage(src, -w / 2, by - h, w, h);
-  ctx.restore();
+  ctx.save();
+  try { ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.drawImage(src, -w / 2, by - h, w, h); }
+  finally { ctx.restore(); }
 }
 const spriteAt = (ctx, sp, px, py, Z, dpr, flip, hk) => stand(ctx, sp.img, px + Z / 2, py + sp.foot * Z, sp.w * Z, dpr, flip, hk);
 // 줄지어 선 막힘 칸(절벽·바위)이 벽돌처럼 똑같아 보이지 않게: 칸마다 좌우 뒤집기, 높이 3가지, 옆으로 살짝 비키기
@@ -429,7 +464,9 @@ function blendPlan(keys, order, thin = []) {
     a = boxBlur(a, w, h, MP / 4);
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    const g = c.getContext('2d'), img = g.createImageData(w, h);
+    const g = c.getContext('2d');
+    if (!g) { c.width = c.height = 0; throw new Error('경계 가림판 캔버스를 못 만듦(메모리)'); }   // artPrep가 받아 도형으로
+    const img = g.createImageData(w, h);
     for (let i = 0; i < a.length; i++) img.data[i * 4 + 3] = Math.round(a[i] * 255);
     g.putImageData(img, 0, 0);
     mask[k] = c;
@@ -474,6 +511,8 @@ function blendKey(ctx, G, A, key, r, sx, sy, Z, ox, oy, dpr) {
     scratch.width = Math.max(scratch.width, cv.width); scratch.height = Math.max(scratch.height, cv.height);
   }
   const g = scratch.getContext('2d');
+  // 캔버스 메모리가 모자라면(iOS) 경계 섞기만 건너뛴다(다음에 다시 만들어 본다)
+  if (!g) { scratch.width = scratch.height = 0; scratch = null; return; }
   const X = sx(r.x0), Y = sy(r.y0), Wd = (r.x1 - r.x0 + 1) * Z, Hd = (r.y1 - r.y0 + 1) * Z;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.globalCompositeOperation = 'source-over';
@@ -546,8 +585,13 @@ export function releaseWorldArt() {
   for (const c of pool) c.width = c.height = 0;
   pool.length = 0;
   if (scratch) { scratch.width = scratch.height = 0; scratch = null; }
+  for (const c of [...exactLru.keys()]) dropExact(c);   // 딱 맞는 크기 사본도
 }
+// 테스트용 기록: 지금까지 만든 땅 조각 수(그중 보이는 조각을 그 프레임에 만든 수), 딱 맞는 크기 사본
+let chunkBuilds = 0, chunkSync = 0;
+export const _artStats = () => ({ chunkBuilds, chunkSync, exactLive: exactLru.size, exactMB: exactBytes / 1048576, exactMade });
 function makeChunk(cache, s, G, A, i, j) {
+  chunkBuilds++;
   const zd = cache.zd, H = G.base.length, W = G.base[0].length;
   const px0 = Math.floor(i * CH * zd), py0 = Math.floor(j * CH * zd);
   const w = Math.floor(Math.min(W, (i + 1) * CH) * zd) - px0 + 1, h = Math.floor(Math.min(H, (j + 1) * CH) * zd) - py0 + 1;
@@ -562,8 +606,10 @@ function makeChunk(cache, s, G, A, i, j) {
   groundLayer(g, s, G, A, r, x => x * zd - px0, y => y * zd - py0, zd, -px0, -py0, 1);
   return c;
 }
-function groundArt(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr, zoom, vw, vh, water, now) {
-  const zd = Z / zoom * dpr;   // 줌 1일 때 칸 크기(기기 px)
+// zd: 줌 1일 때 칸 크기(기기 px) = v.T × dpr. Z / zoom × dpr로 다시 계산하면 줌이 움직이는 동안 소수 오차로
+// 값이 프레임마다 살짝 달라져 조각을 모두 버리고 다시 만든다(날아오를 때마다 끊김). 그래서 그대로 받는다.
+// 줌이 움직이는 동안은 조각을 다시 만들지 않고 늘이거나 줄여 붙인다(blit)
+function groundArt(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr, zoom, vw, vh, water, now, zd) {
   if (!chunks || chunks.G !== G || chunks.zd !== zd) {
     if (chunks) clearChunks(chunks, dropChunk);
     chunks = Object.assign(newChunkCache(CHUNK_BUDGET), { G, zd });
@@ -586,6 +632,7 @@ function groundArt(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr, zoom, vw, vh, water,
   try {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     chunkFrame(cache, view, Math.ceil(W / CH), Math.ceil(H / CH), cache.make, dropChunk, cache.blit);
+    chunkSync += cache.sync;
   } finally {
     ctx.restore();
   }
@@ -702,16 +749,17 @@ function toyArt(ctx, o, A, px, py, Z, now, age, dpr) {
   const w = sp.w * Z, h = w * sp.img.height / sp.img.width, by = py + sp.foot * Z;
   shadow(ctx, px + Z / 2, by - Z * 0.06, w * 0.36, Z * 0.1, 0.25);
   ctx.save();
-  ctx.translate(px + Z / 2 + dx, by - h / 2 + dy);
-  if (o.kind === 'dustDevil') {
-    rot += Math.sin(now * 1.7 + px * 0.01) * 0.08;
-    dx = Math.sin(now * 0.9 + py * 0.01) * Z * 0.06;
-    ctx.translate(dx, 0);
-    ctx.globalAlpha = 0.88;
-  }
-  ctx.rotate(rot); ctx.scale(sx * sc, sc);
-  stand(ctx, sp.img, 0, h / 2, w, dpr);
-  ctx.restore();
+  try {
+    ctx.translate(px + Z / 2 + dx, by - h / 2 + dy);
+    if (o.kind === 'dustDevil') {
+      rot += Math.sin(now * 1.7 + px * 0.01) * 0.08;
+      dx = Math.sin(now * 0.9 + py * 0.01) * Z * 0.06;
+      ctx.translate(dx, 0);
+      ctx.globalAlpha = 0.88;
+    }
+    ctx.rotate(rot); ctx.scale(sx * sc, sc);
+    stand(ctx, sp.img, 0, h / 2, w, dpr);
+  } finally { ctx.restore(); }
 }
 
 // 숨은 파츠 상자: 밀 수 있는 나무 상자와 헷갈리지 않게 하늘색 빛이 숨 쉬듯 크게 퍼지고, 빛 고리가 1.6초마다 번진다
@@ -788,11 +836,12 @@ function robot(ctx, s, v, images, sx, sy, Z, now, A, dpr) {
   ctx.beginPath(); ctx.ellipse(gx, gy, Z * 0.4 * (1 - a * 0.45) * persp, Z * 0.14 * (1 - a * 0.45) * persp, 0, 0, Math.PI * 2); ctx.fill();
   const scale = Z * 0.68 * persp * (1 + 0.12 * a), foot = gy - lift + P.dy * Z;
   ctx.save();
-  ctx.translate(gx, foot);
-  if (P.rot) { const hc = half(s.robot) * scale; ctx.translate(0, -hc); ctx.rotate(P.rot); ctx.translate(0, hc); }
-  if (P.sx !== 1 || P.sy !== 1) ctx.scale(P.sx, P.sy);
-  drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt, motion: v.motion, pose: armPose(v.motion) });   // 움직이는 조각·집게 쥐기
-  ctx.restore();
+  try {
+    ctx.translate(gx, foot);
+    if (P.rot) { const hc = half(s.robot) * scale; ctx.translate(0, -hc); ctx.rotate(P.rot); ctx.translate(0, hc); }
+    if (P.sx !== 1 || P.sy !== 1) ctx.scale(P.sx, P.sy);
+    drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt, motion: v.motion, pose: armPose(v.motion) });   // 움직이는 조각·집게 쥐기
+  } finally { ctx.restore(); }
   if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now, A, dpr);
   if (s.alt > 0.3 && !s.air) {
     ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = Math.max(2, Z * 0.025); ctx.lineCap = 'round';
@@ -820,10 +869,11 @@ export function drawWorld(ctx, s, v, images, now) {
   let A = G && art;
   const dpr = (ctx.getTransform && ctx.getTransform().a) || 1;
   tick++;
+  settled = v.settled !== false;   // 줌이 멈췄나(world.js). 움직이는 동안은 딱 맞는 크기 사본을 새로 만들지 않는다
 
   // 1) 땅. 그림 땅을 못 그리면(캔버스 메모리 부족 등) 이 지역은 이번 프레임부터 도형으로 그린다
   if (A) {
-    try { groundArt(ctx, s, G, A, { x0, x1, y0, y1 }, sx, sy, Z, ox, oy, dpr, v.zoom || 1, v.w, v.h, water, now); }
+    try { groundArt(ctx, s, G, A, { x0, x1, y0, y1 }, sx, sy, Z, ox, oy, dpr, v.zoom || 1, v.w, v.h, water, now, v.T * dpr); }
     catch (err) { console.error(err); broken.add(s.region.id); releaseWorldArt(); A = null; }
   }
   if (!A) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -837,8 +887,9 @@ export function drawWorld(ctx, s, v, images, now) {
     ctx.strokeRect(sx(z.x) + 3, sy(z.y) + 3, z.w * Z - 6, z.h * Z - 6);
     if (ZONE[id]) {
       const fs = Math.max(13, Z * 0.18);
-      ctx.save(); ctx.translate(sx(z.x) + Z * 0.12 + fs * ZONE[id].length * 0.5, sy(z.y) + Z * 0.06 + fs * 0.7);
-      label(ctx, ZONE[id], 0, 0, fs); ctx.restore();
+      ctx.save();
+      try { ctx.translate(sx(z.x) + Z * 0.12 + fs * ZONE[id].length * 0.5, sy(z.y) + Z * 0.06 + fs * 0.7); label(ctx, ZONE[id], 0, 0, fs); }
+      finally { ctx.restore(); }
     }
   }
   ctx.setLineDash([]);

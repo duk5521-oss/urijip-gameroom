@@ -741,3 +741,36 @@ test('잠금: ?test=1 바로가기는 잠긴 지역도 연다(잠금은 아이 �
   const world = await lw.__rl.enterWorld('sea');
   ok(world && lw.__rl.entered.includes('sea'), '잠긴 지역 탐험이 안 열림');
 });
+
+const MARS_OK = { body: 'core', move: 'wheel', left: null, right: 'claw' };
+test('흐름: 지도를 안 누르고 바로 출동해도 화성에 내리면 브리핑을 한 번 듣는다(이미 깬 곳은 안 함)', async () => {
+  const w = await open(MARS_OK, { lock: true });
+  w.__rl.skipSay(true);
+  const d = w.document, said = record(w);
+  d.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 3000, '탐험 화면으로 안 감');
+  await waitFor(() => said.includes(LINES['brief.mars']), 2000, '화성 브리핑이 없음');
+  ok(said.indexOf(LINES['brief.mars']) > said.indexOf(LINES.launch), '브리핑이 출동 대사보다 먼저');
+  await sleep(300);
+  eq(said.filter(t => t === LINES['brief.mars']).length, 1, '브리핑 횟수');
+  // 이미 깬 화성: 내려도 브리핑 없음
+  const w2 = await open(MARS_OK, { lock: true, patch: { missions: { mars: true } } });
+  w2.__rl.skipSay(true);
+  const said2 = record(w2);
+  w2.document.querySelector('#go').click();
+  await waitFor(() => w2.__rl.screen() === 'world' && w2.__rl.world, 3000, '탐험 화면으로 안 감');
+  await sleep(400);
+  ok(!said2.includes(LINES['brief.mars']), '깬 곳인데 브리핑');
+});
+
+test('흐름: 지도에서 브리핑을 끝까지 들은 뒤 출동하면 내려서 또 말하지 않는다', async () => {
+  const w = await open(MARS_OK, { lock: true });
+  w.__rl.skipSay(true);
+  const d = w.document, said = record(w);
+  d.querySelector('.rg[data-region="mars"]').click();
+  await waitFor(() => said.includes(LINES['brief.mars']) && w.__rl.idle(), 2000, '브리핑이 안 끝남');
+  d.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 3000, '탐험 화면으로 안 감');
+  await sleep(400);
+  eq(said.filter(t => t === LINES['brief.mars']).length, 1, '브리핑 횟수');
+});

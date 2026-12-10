@@ -100,7 +100,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
   fx.setRegion(state.region);
   // 화면 상태: 크기, 칸 크기 T, 카메라(왼쪽 위 칸 좌표), 흔들림(px), 로봇 몸짓(pose), 연출(fx)
   // toys: 놀거리 id → 건드린 뒤 지난 초(fx가 센다), light: 어둠 속 보이는 반경(부드럽게 바뀜), motion: 움직이는 조각(바퀴·날개·조명·집게)
-  const v = { w: 1, h: 1, T: 1, port: false, pad: 0, zoom: 1, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
+  // dpr: 기기 픽셀 배율(그리기 전에 매 프레임 변환을 이것으로 되돌린다), settled: 줌이 멈췄나
+  const v = { w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
   let snap = true, alive = true, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)
@@ -111,6 +112,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     v.w = w; v.h = h;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(v.w * dpr); canvas.height = Math.round(v.h * dpr);
+    v.dpr = dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     v.T = Math.min(v.w, v.h) / 7;   // 칸 크기 = 화면 짧은 변의 1/7
     v.port = v.w / v.h <= 1.1;      // 랩 화면과 같은 기준(세로·정사각에 가까우면 아래 띠)
@@ -127,7 +129,9 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 지도 아래 끝에서는 지도 끝이 조종 버튼 바로 위에 오게 해서 로봇이 버튼 밑에 숨지 않는다.
   function aimCamera(dt) {
     const zt = 1 - 0.1 * Math.min(1, state.alt);   // 날아오르면 살짝 멀어진다(0.9배)
-    v.zoom = snap ? zt : v.zoom + (zt - v.zoom) * Math.min(1, dt * 4);
+    // 거의 다 왔으면 딱 맞춘다(줌이 멈춰야 worlddraw가 딱 맞는 크기 그림 사본을 만든다)
+    v.zoom = snap || Math.abs(zt - v.zoom) < 0.001 ? zt : v.zoom + (zt - v.zoom) * Math.min(1, dt * 4);
+    v.settled = v.zoom === zt;
     const Z = v.T * v.zoom, vw = v.w / Z, vh = v.h / Z;
     const clampTo = (c, size, view) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, c)));
     const tx = clampTo(state.x - vw / 2, W, vw);
@@ -159,7 +163,19 @@ export function startWorld(canvas, state, images, hooks = {}) {
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
   }
 
-  function draw() { safe(drawWorld, ctx, state, v, images, now); }
+  // 매 프레임 변환·투명도·섞기를 처음으로 되돌리고 그린다. 한 번 그리다 멈춰(예외) restore를 못 해도
+  // 다음 프레임부터 지도가 밀리거나 커지지 않게. 멈춘 프레임에 남은 save는 모두 푼다(빈 상태에서 restore는 아무 일 없음)
+  function draw() {
+    ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (ctx.setLineDash) ctx.setLineDash([]);
+    try { drawWorld(ctx, state, v, images, now); }
+    catch (err) {
+      if (errs++ < 5) console.error(err);
+      for (let i = 0; i < 64; i++) ctx.restore();
+      ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    }
+  }
 
   // 계속 나는 소리: 이동 파츠(빠르기에 따라), 지역 바람, 가까운 먼지 회오리. lp·dp는 매 프레임 다시 쓴다(새로 만들지 않음)
   const lp = { gain: 0, rate: 0, soft: false }, dp = { gain: 0 };
