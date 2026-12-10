@@ -123,7 +123,20 @@ function getBus(ac) {
     master.gain.value = 0.85;
     shelf.type = 'highshelf'; shelf.frequency.value = 6500; shelf.gain.value = -4;
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.15;
-    duckG.connect(master); master.connect(shelf); shelf.connect(comp); comp.connect(ac.destination);
+    duckG.connect(master); master.connect(shelf); shelf.connect(comp);
+    // 압축기는 벽이 아니라(자동으로 키우기도 함) 여러 소리가 겹치면 0dB를 넘길 수 있다.
+    // 마지막에 부드러운 안전 벽: 0.8까지는 그대로, 그 위는 tanh로 눌러 0.93을 넘지 않게(가장 큰 순간에만 걸린다)
+    let out = comp;
+    try {
+      const clip = ac.createWaveShaper(), N = 2049, c = new Float32Array(N), K = 0.8, H = 0.15;
+      for (let i = 0; i < N; i++) {
+        const x = i / (N - 1) * 2 - 1, a = Math.abs(x);
+        c[i] = Math.sign(x) * (a <= K ? a : K + H * Math.tanh((a - K) / H));
+      }
+      clip.curve = c; clip.oversample = 'none';   // 덧샘플링 필터가 꼭짓점을 다시 넘기지 않게
+      comp.connect(clip); out = clip;
+    } catch { /* 없으면 압축기까지만 */ }
+    out.connect(ac.destination);
     bus = { ac, fx: duckG, loops: duckG, duck: duckG, comp };
   } catch { /* 오래된 기기: 그냥 스피커로 */ }
   return bus;
@@ -430,13 +443,14 @@ const SFX = {
     const [r, v, f0, lv] = WEIGHT[o.body] || WEIGHT.core;
     const arm = o.slot === 'left' || o.slot === 'right' || o.slot === 'arm';
     const low = o.slot === 'move' ? 0.88 : 1, big = o.slot === 'body' ? 1.3 : 1;
+    let tail = 0.46;   // 합성 울림 꼬리 길이
     // 낮은 쿵: 사인이 f0 → f0/2로 내려가며 0.25초쯤 울린다(작은 스피커에서는 아래 "몸통" 층이 대신 들린다)
     slide(ac, f0 * low, f0 * low * 0.45, t, 0.28, 'sine', lv * big);
     if (has('clunk')) {
       smp(ac, 'clunk', t, v, r * low * 0.9);
       smp(ac, 'punch', t, 0.45 * v * big, r * 0.75);            // 150~400Hz 몸통(작은 스피커에서도 묵직하게)
       smp(ac, 'thud', t, 0.5 * big, r);
-      smp(ac, 'ring', t + 0.01, 0.3 * v, r * low * 0.7, { lp: 1800 });   // 낮은 금속 울림 꼬리
+      tail = 0.01 + smp(ac, 'ring', t + 0.01, 0.3 * v, r * low * 0.7, { lp: 1800 });   // 낮은 금속 울림 꼬리(튼튼한 몸통은 0.85초쯤)
       smp(ac, 'metalHeavy', t, 0.18 * v, r * 0.95, { lp: 3000 });         // 앞머리 "딱"은 살짝만
     } else {
       tick(ac, t, 2200 * r, 0.35); tick(ac, t + 0.04, 1500 * r, 0.45);
@@ -448,7 +462,7 @@ const SFX = {
       servo(ac, t + 0.07, 0.17, 340, 720, 0.045);
     } else servo(ac, t + 0.09, 0.2, 180 * r, 400 * r, 0.035);
     zap(ac, t + 0.015, 0.04);
-    return 0.6;
+    return Math.max(0.6, tail);   // 실제 울림 길이만큼 자리를 잡는다(겹침 수 세기)
   },
   // 버튼 "톡"(지역 고르기, 탭, 닫기, 소리 켜기)
   ui(ac, t) { if (!smp(ac, 'click', t, 0.5)) tick(ac, t, 2400, 0.3); return 0.06; },

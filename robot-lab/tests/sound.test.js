@@ -152,6 +152,28 @@ test('크기 맞춤은 그 소리가 녹음을 실제로 썼는지로 고름(묶
   } finally { _setSprite(null); done(); }
 });
 
+test('여유 높이: 가장 무거운 철컥 3번(0.08초 간격) + 바퀴 모터 + 바람이 겹쳐도 꼭짓점 < 0.95', async () => {
+  const { seg, b } = await sprite();
+  const peaks = [];
+  try {
+    for (const withSprite of [true, false]) {
+      for (let k = 0; k < 3; k++) {   // 무작위 조각·음높이가 바뀌니 여러 번
+        const off = new OfflineAudioContext(1, SR * 2, SR);
+        _setContext(off);
+        if (withSprite) _setSprite(seg, b); else _setSprite(null);
+        const p = { gain: 1, rate: 1.25, soft: false };
+        for (let i = 0; i < 45; i++) off.suspend(i / 30).then(() => { setLoop('wheel', p); ambient('mars'); off.resume(); });
+        for (const t of [0.4, 0.48, 0.56]) off.suspend(t).then(() => { sfx('snap', { slot: 'body', body: 'tough' }); off.resume(); });
+        const out = await hold(off.startRendering()), [pk] = level(out);
+        peaks.push(pk);
+        stopLoops(); ambient(null);
+      }
+    }
+    const worst = Math.max(...peaks);
+    ok(worst < 0.95, `겹친 꼭짓점 ${worst.toFixed(3)} (${(20 * Math.log10(worst)).toFixed(2)}dBFS) 모두: ${peaks.map(v => v.toFixed(3)).join(' ')}`);
+  } finally { _setSprite(null); done(); }
+});
+
 test('철컥(snap): 튼튼한 몸통은 낮게, 가벼운 몸통은 높게', async () => {
   const { seg, b } = await sprite();
   const rnd = Math.random;
