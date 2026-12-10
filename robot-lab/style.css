@@ -288,6 +288,11 @@ img { -webkit-user-drag: none; }
   .rg .nm, .rg .bx .w { display: none; }
   .rg .em { font-size: calc(var(--fs) * 1.5); }
   .rg .tx { align-items: center; }
+  /* 잠긴 지역은 이름을 작게라도 보여 준다(위: 이름, 아래: 자물쇠 알약) */
+  .rg.soon { gap: .25em; padding: .2em .3em; }
+  .rg.soon .nm { display: block; font-size: calc(var(--fs) * .78); }
+  .rg.soon .cs { font-size: calc(var(--fs) * .62); padding: 0 .4em; }
+  .rg.soon .em { font-size: calc(var(--fs) * 1.25); }
   #go { min-height: 44px; font-size: 20px; }
   #go.blocked { font-size: 18px; line-height: 1.15; padding: .15em .5em; }
 }
@@ -515,13 +520,13 @@ body.flowing #lab { pointer-events: none; }
   #card .anim canvas { width: min(100cqw, 140cqh); height: min(100cqh, 100cqw); }
   #card .close { justify-self: start; }
 }
-/* 휴대폰 가로: 위 글줄을 줄이고, 장면은 사진 왼쪽 아래 구석에 겹쳐 둔다 */
+/* 휴대폰 가로: 위 글줄을 줄이고, 장면은 사진 왼쪽 위 구석에 겹쳐 둔다 */
 @media (min-aspect-ratio: 11/10) and (max-height: 520px) {
   #card .kicker { display: none; }
-  #card .real { gap: 6px; column-gap: 14px; grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  #card .real { gap: 6px; column-gap: 14px; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto;   /* 오른쪽 글줄이 한 줄에 들어가게 */
     grid-template-areas: "title title" "photo list" "photo list" "photo like" "photo close"; }
   #card h1 { font-size: clamp(20px, 6.5vh, 30px); }
-  #card .anim { grid-area: photo; z-index: 2; width: clamp(84px, 27vh, 130px); height: clamp(84px, 27vh, 130px); align-self: end; justify-self: start; margin: 0 0 22px 6px; }
+  #card .anim { grid-area: photo; z-index: 2; width: clamp(84px, 27vh, 130px); height: clamp(84px, 27vh, 130px); align-self: start; justify-self: start; margin: 6px 0 0 6px; }   /* 사진 왼쪽 위 하늘 쪽(출처 글자를 안 가리게) */
   #card .anim canvas { width: 100%; height: 100%; border-radius: 16px; }
   #card ul { font-size: clamp(15px, 4.4vh, 20px); align-self: end; }
   #card .like { font-size: clamp(14px, 4vh, 18px); }

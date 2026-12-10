@@ -1,0 +1,152 @@
+// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
+// 쓰는 법: http://localhost:8775/robot-lab/index.html?test=1&lock=1 을 원하는 창 크기로 열고,
+//   const { check } = await import('./tests/layoutcheck.js'); await check()
+// (test=1은 __rl 훅이 있어야 하고, lock=1은 잠긴 지역 카드를 보려고 붙인다.) 결과 problems가 []이면 통과.
+import { loadPartImages } from '../robotview.js';
+import { showCard } from '../cards.js';
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const $ = s => document.querySelector(s);
+const vis = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+const box = e => e.getBoundingClientRect();
+const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+const insideView = r => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+
+// 문서가 스크롤되면 안 된다(꽉 찬 화면)
+const scroll = () => ({ x: document.documentElement.scrollWidth - innerWidth, y: document.documentElement.scrollHeight - innerHeight });
+// 보이는 버튼 중 가장 낮은 것(최소 56px, 휴대폰 44px)
+function buttons(sel) {
+  const list = [...document.querySelectorAll(sel)].filter(vis).map(b => ({ name: (b.id || b.className || b.tagName) + ':' + (b.textContent || '').trim().slice(0, 8), h: Math.round(box(b).height) }));
+  return list;
+}
+// 겹치면 안 되는 것들(보이는 것만)
+function overlaps(sels) {
+  const els = sels.flatMap(s => [...document.querySelectorAll(s)].filter(vis).map(e => ({ s, e })));
+  const out = [];
+  for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+    if (els[i].e.contains(els[j].e) || els[j].e.contains(els[i].e)) continue;
+    if (overlap(box(els[i].e), box(els[j].e))) out.push(`${els[i].s}×${els[j].s}`);
+  }
+  return out;
+}
+// 글자가 잘리면 안 된다
+function clipped(sels) {
+  return sels.flatMap(s => [...document.querySelectorAll(s)].filter(vis).filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map(() => s));
+}
+
+// stage: 'lab' | 'lock' | 'world' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
+export async function check(stage) {
+  const small = Math.min(innerWidth, innerHeight) < 500;   // 휴대폰
+  const minH = small ? 44 : 56;
+  const out = (window.__lc = window.__lc || { w: innerWidth, h: innerHeight, minH, problems: [] }), problems = out.problems;
+  const want = n => !stage || stage === n;
+  const bad = (scr, msg) => problems.push(`${scr}: ${msg}`);
+  const base = (scr) => {
+    const s = scroll();
+    if (s.x > 1 || s.y > 1) bad(scr, `문서 스크롤 x${s.x} y${s.y}`);
+    return s;
+  };
+  const RL = window.__rl;
+  if (!RL) return { problems: ['?test=1 로 열어야 해요(__rl 없음)'] };
+
+  // ── 랩 ──
+  if (want('lab')) {
+  if (!RL.idle() && $('#start') && !$('#start').hidden) RL.tapStart();
+  await wait(1500);
+  out.lab = { scroll: base('랩') };
+  const labBtns = buttons('#lab button, #lab a.btn');
+  out.lab.minBtn = Math.min(...labBtns.map(b => b.h));
+  for (const b of labBtns) if (b.h < minH) bad('랩', `버튼 낮음 ${b.name} ${b.h}px`);
+  // 진열대(보이는 것)·로봇 무대·출동·위쪽 줄은 서로 겹치면 안 된다
+  const ov = overlaps(['.shelf', '#stage', '#go', '#map', '.top .btn', '#tabs']);
+  out.lab.overlap = ov;
+  for (const o of ov) bad('랩', `겹침 ${o}`);
+
+  }
+  // ── 잠긴 지역 카드: 이름이 보이고, 눌렀을 때 말풍선이 화면 안 ──
+  if (want('lock')) {
+  const soon = [...document.querySelectorAll('.rg.soon')].filter(vis);
+  out.lock = { n: soon.length };
+  for (const rg of soon) {
+    const nm = rg.querySelector('.nm');
+    const r = box(nm);
+    const cut = nm.scrollWidth > nm.clientWidth + 1 || r.width < 8 || getComputedStyle(nm).display === 'none';
+    if (cut) bad('잠금', `${nm.textContent} 이름이 안 보임(폭 ${Math.round(r.width)}px)`);
+    if (!insideView(box(rg))) bad('잠금', `${nm.textContent} 카드가 화면 밖`);
+    if (box(rg).height < minH) bad('잠금', `${nm.textContent} 카드 낮음 ${Math.round(box(rg).height)}px`);
+  }
+  if (soon[0]) {
+    soon[0].click();
+    await wait(250);
+    const tip = soon[0].querySelector('.tip');
+    const tr = box(tip);
+    out.lock.tip = { visible: getComputedStyle(tip).opacity, left: Math.round(tr.left), right: Math.round(tr.right), top: Math.round(tr.top) };
+    if (getComputedStyle(tip).opacity < 0.5) bad('잠금', '"곧 열려요!"가 안 뜸');
+    else if (!insideView(tr)) bad('잠금', `"곧 열려요!"가 화면 밖 (${Math.round(tr.left)}~${Math.round(tr.right)})`);
+    if (RL.screen() !== 'lab') bad('잠금', '잠긴 지역을 눌렀는데 화면이 바뀜');
+  }
+  out.lock.nova = checkNova('잠금', bad);
+  }
+
+  // ── 탐험(화성) ──
+  if (want('world')) {
+  await RL.enterWorld('mars');
+  await wait(1800);
+  out.world = { scroll: base('탐험') };
+  const wb = buttons('#world button, #world .tool, #world .sp');
+  out.world.minBtn = Math.min(...wb.map(b => b.h));
+  for (const b of wb) if (b.h < minH) bad('탐험', `버튼 낮음 ${b.name} ${b.h}px`);
+  const wov = overlaps(['#world .stick', '#world .tool', '#world .sp', '#world .back, #world .btn', '#world .goal']);
+  out.world.overlap = wov;
+  for (const o of wov) bad('탐험', `겹침 ${o}`);
+  for (const s of ['#world .stick', '#world .tool', '#world .sp', '#world .goal']) for (const e of document.querySelectorAll(s)) if (vis(e) && !insideView(box(e))) bad('탐험', `${s} 화면 밖`);
+  out.world.nova = checkNova('탐험', bad);
+  }
+
+  // ── 진짜 로봇 카드 ──
+  if (want('card')) {
+  $('#lab').hidden = true; $('#world').hidden = true; $('#card').hidden = false;
+  RL.world && RL.world.stop && RL.world.stop();
+  const images = await loadPartImages();
+  const done = showCard($('#card'), 'mars', { images });
+  await wait(1500);
+  out.card = { scroll: base('카드') };
+  const card = $('#card .real');
+  out.card.clipped = clipped(['#card .real h1', '#card .real li', '#card .real .like']);
+  for (const c of out.card.clipped) bad('카드', `글자가 잘림 ${c}`);
+  for (const s of ['#card .real h1', '#card .real .photo', '#card .real .anim', '#card .real ul', '#card .real .like']) {
+    const e = card.querySelector(s.replace('#card .real ', ''));
+    if (e && !insideView(box(e))) bad('카드', `${s} 화면 밖`);
+  }
+  // 폰 가로에서는 그림체 장면이 사진 귀퉁이에 겹쳐 놓이도록 만든 것이다(사진 안에 들어가면 정상)
+  const cov = overlaps(['#card .real h1', '#card .real .photo', '#card .real .anim', '#card .real ul', '#card .real .like', '#card .real .close']).filter(o => {
+    if (o !== '#card .real .photo×#card .real .anim') return true;
+    const ph = box(card.querySelector('.photo')), an = box(card.querySelector('.anim'));
+    return !(an.left >= ph.left - 1 && an.right <= ph.right + 1 && an.top >= ph.top - 1 && an.bottom <= ph.bottom + 1);
+  });
+  out.card.overlap = cov;
+  for (const o of cov) bad('카드', `겹침 ${o}`);
+  // [닫기]는 노바가 다 읽어야 나온다(테스트 모드는 대사가 빨라서 곧 나온다)
+  for (let i = 0; i < 40 && $('#card .close')?.hidden; i++) await wait(250);
+  const cl = $('#card .close');
+  if (!cl || cl.hidden) bad('카드', '[닫기]가 안 나옴');
+  else {
+    const h = Math.round(box(cl).height);
+    out.card.close = { h, inView: insideView(box(cl)) };
+    if (h < minH) bad('카드', `[닫기] 낮음 ${h}px`);
+    if (!insideView(box(cl))) bad('카드', '[닫기]가 화면 밖');
+    out.card.scrollAfter = base('카드(닫기 뒤)');
+    if (!stage) { cl.click(); await done; }   // 한 화면만 잴 때는 스크린샷을 찍도록 열어 둔다
+  }
+  }
+  return out;
+}
+
+// 노바 말풍선이 보이면 화면 안에 있어야 한다
+function checkNova(scr, bad) {
+  const b = document.querySelector('#nova .bubble');
+  if (!b || !vis(b) || !b.textContent.trim()) return 'no-bubble';
+  const r = box(b);
+  if (!insideView(r)) bad(scr, `말풍선이 화면 밖 (${Math.round(r.left)},${Math.round(r.top)} ~ ${Math.round(r.right)},${Math.round(r.bottom)})`);
+  return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+}
