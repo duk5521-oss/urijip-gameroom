@@ -120,20 +120,8 @@ async function levels(withSprite) {
   return buf;
 }
 
-// ── 4. 조립 소리 비교: 몸통 무게(튼튼·보통·가벼움) × 자리(몸통·이동·팔) 한 번씩, 1.3초 간격. 끝에 빼기 한 번 ──
-function snapScene() {
-  const ev = [];
-  let t = 0.3;
-  for (const body of ['tough', 'core', 'light']) {
-    for (const slot of ['body', 'move', 'right']) { ev.push([t, () => S.sfx('snap', { slot, body })]); t += 1.3; }
-    t += 0.5;
-  }
-  ev.push([t, () => S.sfx('eject')]);
-  return scene(t + 1, ev);
-}
-
 const want = new URLSearchParams(location.search).get('scene') || 'all';
-const jobs = { lab: labScene, mars: marsScene, fly: flyScene, snap: snapScene };
+const jobs = { lab: labScene, mars: marsScene, fly: flyScene };
 try {
   for (const [name, fn] of Object.entries(jobs)) {
     if (want !== 'all' && want !== name) continue;

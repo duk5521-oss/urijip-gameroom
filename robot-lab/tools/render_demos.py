@@ -119,7 +119,7 @@ def main():
     if 'done' not in got:
         raise SystemExit('시간 초과: ' + ', '.join(got))
     os.makedirs(a.out, exist_ok=True)
-    for n in ('lab', 'mars', 'fly', 'snap'):
+    for n in ('lab', 'mars', 'fly'):
         w = os.path.join(tmp, f'demo-{n}.wav')
         out = os.path.join(a.out, f'sfx-demo-{n}.mp3')
         to_mp3(w, out)
