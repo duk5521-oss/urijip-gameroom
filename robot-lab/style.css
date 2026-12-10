@@ -133,6 +133,7 @@ img { -webkit-user-drag: none; }
 .rg.soon .lk { display: inline-block; font-style: normal; font-size: .95em; line-height: 1; margin-right: .2em; }
 .rg.soon .tip { display: none; position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); z-index: 40; white-space: nowrap; pointer-events: none; font-style: normal; font-size: var(--fs); background: #ffe27a; color: #3a2a00; border-radius: 12px; padding: .2em .7em; box-shadow: 0 3px 10px #000a; }
 .rg.soon.wig { animation: wig .5s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .rg.soon.wig { animation: none; } }
 .rg.soon.wig .tip { display: block; }
 @keyframes wig { 0%, 100% { transform: translateX(0) } 20% { transform: translateX(-7px) rotate(-2deg) } 45% { transform: translateX(6px) rotate(2deg) } 70% { transform: translateX(-3px) } }
 

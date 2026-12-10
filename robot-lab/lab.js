@@ -272,6 +272,7 @@ export function initLab(root, opts) {
   // 준비 중인 지역을 누르면: 선택은 안 되고 살짝 통통 튕기며 "곧 열려요!"
   function tapSoon(b) {
     sfx('bump');
+    for (const o of $$('.rg.wig')) if (o !== b) o.classList.remove('wig');   // 말풍선은 하나만
     b.classList.remove('wig'); void b.offsetWidth; b.classList.add('wig');
     clearTimeout(b._t);
     b._t = setTimeout(() => b.classList.remove('wig'), 1400);

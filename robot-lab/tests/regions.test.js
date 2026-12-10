@@ -188,6 +188,10 @@ test('상자 needs가 지도와 맞음', () => {
   }
 });
 
+test('1차 공개: 화성만으로 상자 3개를 다 열 수 있음', () => {
+  eq(unlockOrder({ mars: REGIONS.mars }, START_PARTS).length, 3);
+});
+
 test('모든 상자를 결국 열 수 있음', () => {
   eq(unlockOrder(REGIONS, START_PARTS).length, 11);
 });

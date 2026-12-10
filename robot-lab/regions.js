@@ -61,7 +61,7 @@ const sea = {
     { id: 'crate3', type: 'crate', x: 29, y: 15 },
   ],
   boxes: [
-    { id: 'sea-laser', x: 27, y: 10, part: 'laser', needs: [['drill'], ['rocketgun']] },
+    { id: 'sea-laser', x: 27, y: 10, part: 'legs', needs: [['drill'], ['rocketgun']] },
     { id: 'sea-rocket', x: 41, y: 1, part: 'rocket', needs: [['laser']] },
     { id: 'sea-tough', x: 35, y: 25, part: 'tough', needs: [['screw']] },
   ],
@@ -266,7 +266,7 @@ const mars = {
   boxes: [
     { id: 'mars-tread', x: 21, y: 19, part: 'tread', needs: [['propeller'], ['rocket']] },
     { id: 'mars-drill', x: 37, y: 5, part: 'drill', needs: [['laser']] },
-    { id: 'mars-legs', x: 7, y: 18, part: 'legs', needs: [['propeller'], ['wheel']] },
+    { id: 'mars-legs', x: 7, y: 18, part: 'laser', needs: [['propeller'], ['wheel']] },
   ],
   goal: { type: 'collect', item: 'sample', count: 3, to: 'home', needsAny: ['claw', 'hook'] },
   areas: [
