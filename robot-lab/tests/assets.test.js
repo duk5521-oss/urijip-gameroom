@@ -84,3 +84,22 @@ test('움직이는 조각 그림이 모두 로드되고 모서리가 투명함',
     ok(cornerAlpha(img) === 0, id + ' 모서리가 투명하지 않음');
   }
 });
+
+// 지역 그림(땅 무늬·물체): 모두 불러와지고, 물체는 네 모서리가 투명(땅 무늬는 꽉 찬 정사각)
+test('지역 그림 모두 로드', async () => {
+  const { artFiles, WORLD_ART } = await import('../worldart.js');
+  const files = artFiles();
+  ok(WORLD_ART.mars && files.length >= 30, `그림 수 ${files.length}`);
+  ok(files.some(([src]) => src.startsWith('img/world/common/')), '공통 그림이 없음');
+  for (const [src, tile] of files) {
+    ok(/^img\/world\/(mars|common)\/[A-Za-z0-9]+\.webp$/.test(src), `경로 ${src}`);
+    const img = await load(src);
+    ok(img, src + '를 못 불러옴');
+    if (tile) {
+      ok(img.naturalWidth === img.naturalHeight && img.naturalWidth >= 256 && img.naturalWidth <= 512, `${src} 땅 무늬 크기 ${img.naturalWidth}×${img.naturalHeight}`);
+    } else {
+      ok(Math.max(img.naturalWidth, img.naturalHeight) >= 150, `${src} 그림이 너무 작음`);
+      ok(cornerAlpha(img) === 0, src + ' 모서리가 투명하지 않음');
+    }
+  }
+});

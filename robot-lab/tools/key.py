@@ -11,14 +11,24 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-def key(src):
-    im = np.asarray(Image.open(src).convert("RGB")).astype(np.float32)
+def key(src, bg="green", crop=True):
+    """src: 파일 경로나 PIL 그림. bg: 'green'(#00FF00) 또는 'magenta'(#FF00FF, 초록 물체용). crop: 물체 둘레로 자르기."""
+    im = src if isinstance(src, Image.Image) else Image.open(src)
+    im = np.asarray(im.convert("RGB")).astype(np.float32)
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
-    green = g - np.maximum(r, b)                   # 초록이 얼마나 우세한가
-    alpha = np.clip(1 - (green - 18) / 50, 0, 1)   # >68 완전 투명, <18 완전 불투명
-    g2 = np.where(green > 0, np.maximum(r, b) + np.clip(green, 0, None) * 0.15, g)  # 초록 번짐 줄이기
+    if bg == "magenta":
+        mag = np.minimum(r, b) - g                 # 자홍이 얼마나 우세한가
+        alpha = np.clip(1 - (mag - 18) / 50, 0, 1)
+        spill = np.clip(mag, 0, None) * 0.85       # 자홍 번짐 줄이기
+        r, b, g2 = r - spill, b - spill, g
+    else:
+        green = g - np.maximum(r, b)                   # 초록이 얼마나 우세한가
+        alpha = np.clip(1 - (green - 18) / 50, 0, 1)   # >68 완전 투명, <18 완전 불투명
+        g2 = np.where(green > 0, np.maximum(r, b) + np.clip(green, 0, None) * 0.15, g)  # 초록 번짐 줄이기
     out = np.dstack([r, g2, b, alpha * 255]).clip(0, 255).astype(np.uint8)
     img = Image.fromarray(out, "RGBA")
+    if not crop:
+        return img
     return img.crop(img.getchannel("A").point(lambda a: 255 if a > 40 else 0).getbbox())
 
 

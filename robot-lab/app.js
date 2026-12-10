@@ -11,6 +11,7 @@ import { launchCheck } from './rules.js';
 import { createPlay } from './play.js';
 import { startWorld } from './world.js';
 import { loadPartImages } from './robotview.js';
+import { loadRegionArt } from './worldart.js';
 import { playFunny } from './fx.js';
 import { showCard } from './cards.js';
 import { createScreens } from './screens.js';
@@ -167,7 +168,8 @@ async function enterWorld(regionId, robot = progress.robot) {
   const region = REGIONS[regionId];
   if (!region) return null;
   const my = ++entering;   // 여러 번 불리면 마지막 부름만 들어간다
-  images = images || await loadPartImages();
+  // 파츠 그림과 지역 그림(땅 무늬·물체)을 다 불러 온 뒤 연다. 지역 그림이 없거나 못 불러오면 도형으로 그린다
+  [images] = await Promise.all([images || loadPartImages(), loadRegionArt(regionId)]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
   const state = createPlay(region, robot, progress);

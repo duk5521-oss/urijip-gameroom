@@ -2,6 +2,7 @@
 // 진짜 땅 무늬·물체 그림은 Task 15에서 바꾼다. world.js가 view(카메라·흔들림·로봇 몸짓·연출 fx)를 넘겨준다.
 import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight, COOK } from './play.js';
+import { regionArt } from './worldart.js';
 
 // 구역 분위기별 바닥색
 const THEME = {
@@ -177,12 +178,11 @@ function bob(ctx, ch, px, py, Z, now, k = 0.55) {
 }
 
 // 놀거리: 건드린 지 age초. 0.7초 동안 종류별로 움직인다
-function toy(ctx, o, px, py, Z, now, age, state) {
-  const ch = o.kind === 'flowerbed' && state === 'bloom' ? '🌷' : TOY[o.kind] || '❓';
+function react(kind, age, Z) {
   const p = age != null && age < REACT_T ? age / REACT_T : 1, k = Math.sin(p * Math.PI);
   let dx = 0, dy = 0, sc = 1, sx = 1, rot = 0;
   if (p < 1) {
-    const r = REACT[o.kind];
+    const r = REACT[kind];
     if (r === 'hop') dy = -k * Z * 0.6;
     else if (r === 'fly') dy = -k * Z * 1.4;
     else if (r === 'squash') { sc = 1 + k * 0.25; dy = k * Z * 0.08; }
@@ -192,6 +192,11 @@ function toy(ctx, o, px, py, Z, now, age, state) {
     else if (r === 'spin') sx = Math.cos(p * Math.PI * 4);
     else if (r === 'wobble') rot = Math.sin(p * Math.PI * 6) * (1 - p) * 0.45;
   }
+  return { dx, dy, sc, sx, rot };
+}
+function toy(ctx, o, px, py, Z, now, age, state) {
+  const ch = o.kind === 'flowerbed' && state === 'bloom' ? '🌷' : TOY[o.kind] || '❓';
+  const { dx, dy, sc, sx, rot } = react(o.kind, age, Z);
   ctx.fillStyle = '#00000040';
   ctx.beginPath(); ctx.ellipse(px + Z / 2, py + Z * 0.72, Z * 0.26, Z * 0.08, 0, 0, Math.PI * 2); ctx.fill();
   ctx.save();
@@ -233,9 +238,11 @@ function pan(ctx, it, px, py, Z, now) {
 }
 
 // 묻힌 돌: 반짝이는 자국
-function buried(ctx, px, py, Z, now) {
-  ctx.fillStyle = '#00000038';
-  ctx.beginPath(); ctx.ellipse(px + Z / 2, py + Z * 0.6, Z * 0.3, Z * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+function buried(ctx, px, py, Z, now, noShadow) {
+  if (!noShadow) {
+    ctx.fillStyle = '#00000038';
+    ctx.beginPath(); ctx.ellipse(px + Z / 2, py + Z * 0.6, Z * 0.3, Z * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+  }
   for (let i = 0; i < 3; i++) {
     const a = 0.5 + 0.5 * Math.sin(now * 4 + i * 2.1), r = Z * (0.05 + a * 0.05);
     const x = px + Z * (0.3 + i * 0.2), y = py + Z * (0.52 + (i % 2) * 0.1);
@@ -253,8 +260,376 @@ function creature(ctx, px, py, Z, now) {
   emoji(ctx, '🪼', cx, cy, Z * 0.55);
 }
 
+// ── 지역 그림(worldart.js): 그림이 있는 지역은 땅 무늬를 깔고 물체를 그림으로 세운다 ──
+// 줄인 사본: 그림을 크게 줄여 그리면 거칠어져서(밉맵 없음) 절반씩 줄인 사본 중 알맞은 것을 쓴다
+const mips = new WeakMap();
+function sized(img, px) {
+  let l = mips.get(img);
+  if (!l) mips.set(img, l = [img]);
+  for (let i = 0; ; i++) {
+    const cur = l[i];
+    if (cur.width / 2 < px || cur.width < 48) return cur;
+    if (!l[i + 1]) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(cur.width / 2); c.height = Math.round(cur.height / 2);
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(cur, 0, 0, c.width, c.height);
+      l[i + 1] = c;
+    }
+  }
+}
+const pats = new WeakMap();   // ctx → (그림 → 무늬)
+function pattern(ctx, src) {
+  let m = pats.get(ctx);
+  if (!m) pats.set(ctx, m = new Map());
+  if (!m.has(src)) m.set(src, ctx.createPattern(src, 'repeat'));
+  return m.get(src);
+}
+// 땅 무늬로 사각형을 채운다. 무늬는 지도 (0,0)에 맞춰 깔려서 칸이 달라도 이어진다
+function texRect(ctx, t, ox, oy, Z, dpr, x, y, w, h) {
+  const src = sized(t.img, t.tile * Z * dpr), k = t.tile * Z / src.width;
+  ctx.save();
+  ctx.translate(ox, oy); ctx.scale(k, k);
+  ctx.fillStyle = pattern(ctx, src);
+  ctx.fillRect((x - ox) / k, (y - oy) / k, w / k, h / k);
+  ctx.restore();
+}
+// 딱 맞는 크기 사본: 같은 크기를 두 프레임 이어 그리면 그 크기로 한 번 줄여 두고, 그다음부터는 늘리지 않고 붙인다
+// (회전·확대 중이거나 날아오르며 크기가 바뀌는 동안은 줄인 사본을 늘려 그린다)
+let tick = 0;
+const exact = new WeakMap();   // 그림 → { map: 'w,h,뒤집기' → 캔버스, seen: 크기 → 마지막으로 요청한 프레임 }
+function exactCopy(img, w, h, flip) {
+  let e = exact.get(img);
+  if (!e) exact.set(img, e = { map: new Map(), seen: new Map() });
+  const key = w + ',' + h + (flip ? 'f' : '');
+  let c = e.map.get(key);
+  if (c) return c;
+  const at = e.seen.get(key);
+  if (at !== tick) {
+    if (e.seen.size > 8) e.seen.clear();
+    e.seen.set(key, tick);
+  }
+  if (at !== tick - 1) return null;
+  c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  if (flip) { g.translate(w, 0); g.scale(-1, 1); }
+  g.drawImage(sized(img, w), 0, 0, w, h);
+  if (e.map.size >= 4) e.map.delete(e.map.keys().next().value);
+  e.map.set(key, c);
+  return c;
+}
+// 그림을 바닥 가운데(cx, by)에 세운다. w: 폭(px)
+function stand(ctx, img, cx, by, w, dpr, flip) {
+  const h = w * img.height / img.width;
+  const m = ctx.getTransform && ctx.getTransform();
+  if (m && !m.b && !m.c && m.d > 0) {   // 회전 없음: 기기 픽셀로 바꿔 딱 맞는 사본을 쓴다
+    let X = m.a * (cx - w / 2) + m.e, Wd = m.a * w, f = !!flip;
+    if (Wd < 0) { X += Wd; Wd = -Wd; f = !f; }
+    const Y = m.d * (by - h) + m.f, c = Wd >= 2 && exactCopy(img, Math.round(Wd), Math.round(m.d * h), f);
+    if (c) {
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(c, Math.round(X), Math.round(Y));
+      ctx.restore();
+      return;
+    }
+  }
+  const src = sized(img, w * dpr);
+  if (!flip) { ctx.drawImage(src, cx - w / 2, by - h, w, h); return; }
+  ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1);
+  ctx.drawImage(src, -w / 2, by - h, w, h);
+  ctx.restore();
+}
+const spriteAt = (ctx, sp, px, py, Z, dpr, flip) => stand(ctx, sp.img, px + Z / 2, py + sp.foot * Z, sp.w * Z, dpr, flip);
+function shadow(ctx, cx, cy, rx, ry, a = 0.3) {
+  ctx.fillStyle = `rgba(0,0,0,${a})`;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// 지역마다 한 번: 칸별 땅 무늬(keys), 칸마다 바탕 무늬(base)와 겹칠 무늬(mix), 무늬별 부드러운 가림판(mask).
+// 만들다 실패하면 null(그 지역은 도형으로)
+const artCache = new WeakMap();
+function artPrep(region, A) {
+  const c = artCache.get(A);
+  if (c && c.region === region) return c.G;
+  let G = null;
+  try {
+    if (!A.ground[A.base]) throw new Error('지역 그림: 기본 땅 무늬가 없음');
+    const keys = region.map.map((row, y) => [...row].map((t, x) => {
+      const a = (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+      const th = a && A.ground[a.theme] ? a.theme : A.base;
+      const k = t === 's' && A.ground[A.sand] ? A.sand : (A.firm && A.firm[th]) || th;
+      return A.ground[k] ? k : A.base;
+    }));
+    G = { keys, ...blendPlan(keys, Object.keys(A.ground)) };
+  } catch (err) { console.error(err); }
+  artCache.set(A, { region, G });
+  return G;
+}
+
+// 경계 섞기: 무늬 경계 양쪽 반 칸씩(한 칸 너비)에 걸쳐 이웃 무늬가 부드럽게 섞인다.
+// 칸마다 바탕 = 칸과 둘레 8칸에 있는 무늬 중 순서가 가장 앞선 것, 겹칠 무늬 = 나머지.
+// 무늬마다 칸 구역을 흐리게 한 가림판(mask, 칸당 MP px)을 한 번 만들어 두고, 그릴 때는
+// 무늬별로 [무늬 × 가림판]을 작은 캔버스에서 한 번에 합쳐 붙인다(무늬당 그리기 3번, 픽셀 읽기 없음).
+// 이 섞기는 땅 조각을 처음 그릴 때만 한다(아래 땅 조각 기억).
+// 바탕 무늬 위에 같은 무늬를 겹치면 그대로라서, 이웃 칸과 같은 식이 되어 경계에 줄이 안 생긴다
+const MP = 8;
+function blendPlan(keys, order) {
+  const H = keys.length, W = keys[0].length;
+  const rank = k => order.indexOf(k);
+  const base = [], mix = [], used = new Set();
+  for (let y = 0; y < H; y++) {
+    base.push([]); mix.push([]);
+    for (let x = 0; x < W; x++) {
+      const near = new Set();
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (keys[y + dy] && keys[y + dy][x + dx]) near.add(keys[y + dy][x + dx]);
+      const ks = [...near].sort((a, b) => rank(a) - rank(b));
+      base[y].push(ks[0]);
+      mix[y].push(ks.slice(1));
+      ks.slice(1).forEach(k => used.add(k));
+    }
+  }
+  // 가림판: 무늬 칸 = 1, 나머지 0을 두 번 흐린다(상자 흐림 2번 ≈ 부드러운 언덕, 폭 한 칸)
+  const mask = {}, w = W * MP, h = H * MP;
+  for (const k of [...used].sort((a, b) => rank(a) - rank(b))) {
+    let a = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = keys[(y / MP) | 0][(x / MP) | 0] === k ? 1 : 0;
+    for (let pass = 0; pass < 2; pass++) a = boxBlur(a, w, h, MP / 4);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d'), img = g.createImageData(w, h);
+    for (let i = 0; i < a.length; i++) img.data[i * 4 + 3] = Math.round(a[i] * 255);
+    g.putImageData(img, 0, 0);
+    mask[k] = c;
+  }
+  return { base, mix, mask };
+}
+// 상자 흐림(가로·세로, 반지름 r px). 끝은 가장자리 값을 늘려 쓴다
+function boxBlur(a, w, h, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), n = 2 * r + 1;
+  const line = (src, dst, len, at) => {
+    let sum = 0;
+    for (let i = -r; i <= r; i++) sum += src[at(Math.min(len - 1, Math.max(0, i)))];
+    for (let i = 0; i < len; i++) {
+      dst[at(i)] = sum / n;
+      sum += src[at(Math.min(len - 1, i + r + 1))] - src[at(Math.max(0, i - r))];
+    }
+  };
+  for (let y = 0; y < h; y++) line(a, t, w, i => y * w + i);
+  for (let x = 0; x < w; x++) line(t, o, h, i => i * w + x);
+  return o;
+}
+// 무늬 하나를 가림판만큼 겹친다(땅 조각 캔버스에). 그 무늬를 겹칠 칸들의 둘레 사각형(칸 r)만 다룬다
+let scratch = null;
+function blendKey(ctx, G, A, key, r, sx, sy, Z, ox, oy, dpr) {
+  const cv = ctx.canvas;
+  if (!scratch) scratch = document.createElement('canvas');
+  if (scratch.width < cv.width || scratch.height < cv.height) {   // 커지기만 한다(크기를 바꾸면 새로 만드는 셈이라)
+    scratch.width = Math.max(scratch.width, cv.width); scratch.height = Math.max(scratch.height, cv.height);
+  }
+  const g = scratch.getContext('2d');
+  const X = sx(r.x0), Y = sy(r.y0), Wd = (r.x1 - r.x0 + 1) * Z, Hd = (r.y1 - r.y0 + 1) * Z;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  texRect(g, A.ground[key], ox, oy, Z, dpr, X, Y, Wd, Hd);   // 무늬는 불투명이라 칠한 곳은 새로 덮인다
+  g.globalCompositeOperation = 'destination-in';             // 가림판 밖(사각형 밖 포함)은 지워진다
+  g.drawImage(G.mask[key], r.x0 * MP, r.y0 * MP, (r.x1 - r.x0 + 1) * MP, (r.y1 - r.y0 + 1) * MP, X, Y, Wd, Hd);
+  g.globalCompositeOperation = 'source-over';
+  // 같은 크기 캔버스라 기기 픽셀 그대로 옮긴다
+  const bx = Math.max(0, Math.floor(X * dpr)), by = Math.max(0, Math.floor(Y * dpr));
+  const bw = Math.min(cv.width, Math.ceil((X + Wd) * dpr)) - bx, bh = Math.min(cv.height, Math.ceil((Y + Hd) * dpr)) - by;
+  if (bw <= 0 || bh <= 0) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(scratch, bx, by, bw, bh, bx, by, bw, bh);
+  ctx.restore();
+}
+
+// 움직이지 않는 땅(무늬·경계 섞기·구덩이)을 칸 r 범위만 그린다. 같은 바탕 무늬가 이어지는 칸은 한 번에 채운다
+function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
+  const { x0, x1, y0, y1 } = r;
+  for (let y = y0; y <= y1; y++) {
+    for (let xs = x0; xs <= x1;) {
+      const k = G.base[y][xs];
+      let xe = xs;
+      while (xe < x1 && G.base[y][xe + 1] === k) xe++;
+      texRect(ctx, A.ground[k], ox, oy, Z, dpr, sx(xs), sy(y), (xe - xs + 1) * Z + 1, Z + 1);
+      xs = xe + 1;
+    }
+  }
+  // 경계 섞기: 겹칠 무늬마다 그 무늬를 겹칠 칸들의 둘레 사각형을 구해 한 번에
+  const box = {};
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    for (const k of G.mix[y][x]) {
+      const b = box[k];
+      if (!b) box[k] = { x0: x, x1: x, y0: y, y1: y };
+      else { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y1 = y; }
+    }
+  }
+  // 사각형을 한 칸 넓힌다: 사각형 가장자리 반투명 픽셀이 경계 줄로 보이지 않게(넓힌 칸에서는 겹쳐도 그대로)
+  const H = G.base.length, W = G.base[0].length;
+  for (const k of Object.keys(G.mask)) {
+    const b = box[k];
+    if (b) blendKey(ctx, G, A, k, { x0: Math.max(0, b.x0 - 1), x1: Math.min(W - 1, b.x1 + 1), y0: Math.max(0, b.y0 - 1), y1: Math.min(H - 1, b.y1 + 1) }, sx, sy, Z, ox, oy, dpr);
+  }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (s.region.map[y][x] === 'p') pitArt(ctx, s, G, A, x, y, sx(x), sy(y), Z, ox, oy, dpr);
+  }
+}
+
+// 땅 조각 기억: 지도를 CH×CH 칸 조각으로 나눠 기기 해상도로 한 번 그려 두고, 매 프레임은 조각을 그대로 붙인다
+// (무늬 늘리기·섞기는 비싸서 아이패드에서 매 프레임 하면 느리다). 화면 둘레 한 줄은 프레임마다 2개씩 미리 그린다.
+// 날아올라 화면이 멀어질 때(zoom<1)만 조각을 줄여 붙인다. 오래 안 쓴 조각은 지운다
+const CH = 2;
+let chunks = null;
+function chunkAt(cache, s, G, A, i, j) {
+  const key = i + ',' + j;
+  let c = cache.map.get(key);
+  if (!c) {
+    const zd = cache.zd, H = G.base.length, W = G.base[0].length;
+    const px0 = Math.floor(i * CH * zd), py0 = Math.floor(j * CH * zd);
+    c = document.createElement('canvas');
+    c.width = Math.floor(Math.min(W, (i + 1) * CH) * zd) - px0 + 1;
+    c.height = Math.floor(Math.min(H, (j + 1) * CH) * zd) - py0 + 1;
+    c.px0 = px0; c.py0 = py0;
+    // 조각 테두리가 칸 경계와 딱 맞지 않아서(기기 px 반올림) 둘레 한 칸까지 그린다. 캔버스 밖은 잘려서 거의 공짜
+    const r = { x0: Math.max(0, i * CH - 1), x1: Math.min(W, (i + 1) * CH + 1) - 1, y0: Math.max(0, j * CH - 1), y1: Math.min(H, (j + 1) * CH + 1) - 1 };
+    groundLayer(c.getContext('2d'), s, G, A, r, x => x * zd - px0, y => y * zd - py0, zd, -px0, -py0, 1);
+    cache.map.set(key, c);
+  }
+  c.used = cache.frame;
+  return c;
+}
+function groundArt(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr, zoom, vw, vh, water, now) {
+  const zd = Z / zoom * dpr;   // 줌 1일 때 칸 크기(기기 px)
+  if (!chunks || chunks.G !== G || chunks.zd !== zd) chunks = { G, zd, map: new Map(), frame: 0 };
+  const cache = chunks, H = G.base.length, W = G.base[0].length;
+  cache.frame++;
+  // 화면에 실제로 보이는 칸만(r은 세운 물체용 여유가 더 있다)
+  const cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+  const i0 = Math.floor(cl(Math.floor(-ox / Z), W) / CH), i1 = Math.floor(cl(Math.floor((vw - ox) / Z), W) / CH);
+  const j0 = Math.floor(cl(Math.floor(-oy / Z), H) / CH), j1 = Math.floor(cl(Math.floor((vh - oy) / Z), H) / CH);
+  const X0 = ox * dpr, Y0 = oy * dpr, one = Math.abs(zoom - 1) < 1e-4;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const c = chunkAt(cache, s, G, A, i, j);
+    if (one) ctx.drawImage(c, Math.round(X0) + c.px0, Math.round(Y0) + c.py0);   // 늘리지 않고 그대로(빠름)
+    else ctx.drawImage(c, X0 + c.px0 * zoom, Y0 + c.py0 * zoom, c.width * zoom, c.height * zoom);
+  }
+  ctx.restore();
+  // 화면 둘레 조각을 미리(프레임마다 2개까지)
+  let todo = 2;
+  for (let j = j0 - 1; j <= j1 + 1 && todo; j++) for (let i = i0 - 1; i <= i1 + 1 && todo; i++) {
+    if (i < 0 || j < 0 || i * CH >= W || j * CH >= H || cache.map.has(i + ',' + j)) continue;
+    chunkAt(cache, s, G, A, i, j);
+    todo--;
+  }
+  // 화면에 필요한 수보다 많이 쌓이면 오래 안 쓴 것부터 지운다
+  const keep = (i1 - i0 + 3) * (j1 - j0 + 3);
+  if (cache.map.size > keep) {
+    const old = [...cache.map].sort((a, b) => a[1].used - b[1].used);
+    for (let n = 0; n < old.length - keep; n++) cache.map.delete(old[n][0]);
+  }
+  // 매 프레임 바뀌는 땅: 물결, 기름때(물로 닦으면 사라짐)
+  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
+    const t = s.tiles[y][x];
+    if (t === 'x' && A.sprite.x) spriteAt(ctx, A.sprite.x, sx(x), sy(y), Z, dpr);
+    else if (t === 'w') ground(ctx, t, '#2f7fd0', x, y, sx(x), sy(y), Z, water, now);
+  }
+}
+
+// 구덩이: 홀로 있으면 구덩이 그림, 이어진 구덩이(크레이터 고리)는 깊은 도랑으로 — 위쪽 벽면이 보이고 안은 깜깜하다
+function pitArt(ctx, s, G, A, x, y, px, py, Z, ox, oy, dpr) {
+  const P = (xx, yy) => (s.region.map[yy] && s.region.map[yy][xx]) === 'p';
+  if (A.sprite.p && !P(x - 1, y) && !P(x + 1, y) && !P(x, y - 1) && !P(x, y + 1)) { spriteAt(ctx, A.sprite.p, px, py, Z, dpr); return; }
+  // 반투명을 겹쳐 칠하면 칸 경계에 줄이 생겨서 칸 모서리를 정수 px로 맞춘다
+  const L = Math.round(px), T = Math.round(py), cw = Math.round(px + Z) - L, ch = Math.round(py + Z) - T;
+  ctx.fillStyle = 'rgba(14,7,4,0.86)';   // 바닥: 땅 무늬가 아주 어둡게 비친다
+  ctx.fillRect(L, T, cw, ch);
+  const edge = (x0, y0, x1, y1, a) => {
+    const e = ctx.createLinearGradient(x0, y0, x1, y1);
+    e.addColorStop(0, `rgba(0,0,0,${a})`); e.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = e;
+    ctx.fillRect(L, T, cw, ch);
+  };
+  if (!P(x - 1, y)) edge(px, 0, px + Z * 0.22, 0, 0.6);
+  if (!P(x + 1, y)) edge(px + Z, 0, px + Z * 0.78, 0, 0.6);
+  if (!P(x, y - 1)) {   // 위쪽 벽면: 위 칸 땅 무늬가 아래로 내려가며 어두워진다
+    const h = Z * 0.46, k = (G.keys[y - 1] || G.keys[y])[x];
+    texRect(ctx, A.ground[k], ox, oy, Z, dpr, L, T, cw, h);
+    const w = ctx.createLinearGradient(0, T, 0, T + h);
+    w.addColorStop(0, 'rgba(40,18,8,0.2)'); w.addColorStop(1, 'rgba(17,9,6,0.97)');
+    ctx.fillStyle = w;
+    ctx.fillRect(L, T, cw, h);
+    ctx.fillStyle = 'rgba(255,225,195,0.4)';
+    ctx.fillRect(L, T, cw, Math.max(2, Math.round(Z * 0.025)));
+  }
+  if (!P(x, y + 1)) {   // 아래쪽 가장자리: 땅이 다시 시작하는 턱
+    const lh = Math.max(2, Math.round(Z * 0.02));
+    ctx.fillStyle = 'rgba(255,225,195,0.3)';
+    ctx.fillRect(L, T + ch - lh, cw, lh);
+  }
+}
+
+// 큰 볼거리: 차지하는 칸 폭에 맞추고(너무 높으면 줄임) 바닥을 맞춘다
+function landmarkArt(ctx, l, sp, px, py, Z, dpr) {
+  const w = Math.min(l.w * Z, (l.h + 0.9) * Z * sp.img.width / sp.img.height);
+  const cx = px + l.w * Z / 2, by = py + l.h * Z;
+  shadow(ctx, cx, by - Z * 0.22, w * 0.46, Z * 0.26, 0.28);
+  stand(ctx, sp.img, cx, by - Z * 0.04, w, dpr);
+}
+
+// 놀거리 그림: 반응 움직임은 도형 그림과 같고, 간헐천은 솟는 동안 솟는 그림, 먼지 회오리는 늘 살랑인다
+function toyArt(ctx, o, A, px, py, Z, now, age, dpr) {
+  let sp = A.sprite[o.kind];
+  if (o.kind === 'geyser' && age != null && age < 1 && A.sprite.geyserOn) sp = A.sprite.geyserOn;
+  let { dx, dy, sc, sx, rot } = react(o.kind, age, Z);
+  if (o.kind === 'geyser') sc = 1 + (sc - 1) * 0.25;   // 솟는 그림이 있으니 부풀기는 살짝만
+  const w = sp.w * Z, h = w * sp.img.height / sp.img.width, by = py + sp.foot * Z;
+  shadow(ctx, px + Z / 2, by - Z * 0.06, w * 0.36, Z * 0.1, 0.25);
+  ctx.save();
+  ctx.translate(px + Z / 2 + dx, by - h / 2 + dy);
+  if (o.kind === 'dustDevil') {
+    rot += Math.sin(now * 1.7 + px * 0.01) * 0.08;
+    dx = Math.sin(now * 0.9 + py * 0.01) * Z * 0.06;
+    ctx.translate(dx, 0);
+    ctx.globalAlpha = 0.88;
+  }
+  ctx.rotate(rot); ctx.scale(sx * sc, sc);
+  stand(ctx, sp.img, 0, h / 2, w, dpr);
+  ctx.restore();
+}
+
+// 숨은 파츠 상자: 눈에 띄게 은은한 빛 + 상자 그림
+function boxArt(ctx, sp, px, py, Z, now, dpr) {
+  const cx = px + Z / 2, cy = py + Z * 0.55, a = 0.35 + 0.2 * Math.sin(now * 3);
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Z * 0.62);
+  g.addColorStop(0, `rgba(120,230,255,${a})`); g.addColorStop(1, 'rgba(120,230,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, Z * 0.62, 0, Math.PI * 2); ctx.fill();
+  shadow(ctx, cx, py + sp.foot * Z - Z * 0.05, Z * 0.34, Z * 0.1);
+  spriteAt(ctx, sp, px, py + Math.sin(now * 2.2 + px) * Z * 0.02, Z, dpr);
+}
+
+// 물건 그림: 붉은 돌은 은은히 빛나고, 묻힌 돌은 흙 둔덕 위에 반짝임
+function itemArt(ctx, it, sp, px, py, Z, now, dpr) {
+  if (it.type === 'sample') {
+    const cx = px + Z / 2, cy = py + Z * 0.6, a = 0.3 + 0.15 * Math.sin(now * 3 + px);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Z * 0.5);
+    g.addColorStop(0, `rgba(255,150,70,${a})`); g.addColorStop(1, 'rgba(255,150,70,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, Z * 0.5, 0, Math.PI * 2); ctx.fill();
+  }
+  shadow(ctx, px + Z / 2, py + sp.foot * Z - Z * 0.05, sp.w * Z * 0.4, Z * 0.09, 0.25);
+  spriteAt(ctx, sp, px, py, Z, dpr);
+  if (it.type === 'buried') buried(ctx, px, py - Z * 0.08, Z, now, true);
+}
+
 // 든 물건: 로봇 앞(바라보는 쪽)에 둥실 떠 있다. 빛 테두리로 잘 보이게
-function carried(ctx, s, gx, footY, scale, Z, now) {
+function carried(ctx, s, gx, footY, scale, Z, now, A, dpr) {
   const fx = s.facing[0] || 0, fy = s.facing[1] || 0;
   s.carrying.forEach((it, i) => {
     const ch = it.type === 'plate' && it.full ? '🥞' : ITEM[it.type] || '📦';
@@ -263,7 +638,9 @@ function carried(ctx, s, gx, footY, scale, Z, now) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, Z * 0.36);
     g.addColorStop(0, 'rgba(190,250,255,0.75)'); g.addColorStop(1, 'rgba(190,250,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, Z * 0.36, 0, Math.PI * 2); ctx.fill();
-    emoji(ctx, ch, x, y, Z * 0.48);
+    const sp = A && !(it.type === 'plate' && it.full) && A.sprite[it.type];
+    if (sp) stand(ctx, sp.img, x, y + Z * 0.22, Z * 0.48, dpr);
+    else emoji(ctx, ch, x, y, Z * 0.48);
   });
 }
 
@@ -275,7 +652,7 @@ function half(robot) {
 }
 
 // 로봇 + 그림자 + 날 때 바람 선. v.pose: 막힘 튕김·공중제비·착지 찌그러짐·걸을 때 흔들림(fx.js)
-function robot(ctx, s, v, images, sx, sy, Z, now) {
+function robot(ctx, s, v, images, sx, sy, Z, now, A, dpr) {
   const P = v.pose || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
   const persp = 1 + 0.08 * (s.y / s.tiles.length);       // 아래로 갈수록 아주 조금 크게(최대 +8%)
   const hover = s.ab.move === 'propeller' ? Z * (0.1 + Math.sin(now * 6) * 0.025) : 0;
@@ -291,7 +668,7 @@ function robot(ctx, s, v, images, sx, sy, Z, now) {
   if (P.sx !== 1 || P.sy !== 1) ctx.scale(P.sx, P.sy);
   drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt, motion: v.motion, pose: armPose(v.motion) });   // 움직이는 조각·집게 쥐기
   ctx.restore();
-  if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now);
+  if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now, A, dpr);
   if (s.alt > 0.3 && !s.air) {
     ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = Math.max(2, Z * 0.025); ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
@@ -313,9 +690,15 @@ export function drawWorld(ctx, s, v, images, now) {
   const x0 = Math.max(0, Math.floor(v.camX) - 1), x1 = Math.min(P.W - 1, Math.ceil(v.camX + v.w / Z) + 1);
   const y0 = Math.max(0, Math.floor(v.camY) - 1), y1 = Math.min(P.H - 1, Math.ceil(v.camY + v.h / Z) + 2);
   const raised = RAISED[s.region.medium] || RAISED.land;
+  // 지역 그림이 있으면 그림으로(A·G), 없으면 도형으로 그린다
+  const art = regionArt(s.region.id), G = art && artPrep(s.region, art), A = G && art;
+  const dpr = (ctx.getTransform && ctx.getTransform().a) || 1;
+  tick++;
+  const spr = k => A && A.sprite[k];
 
   // 1) 땅
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+  if (A) groundArt(ctx, s, G, A, { x0, x1, y0, y1 }, sx, sy, Z, ox, oy, dpr, v.zoom || 1, v.w, v.h, water, now);
+  else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     ground(ctx, s.tiles[y][x], P.color[y][x], x, y, sx(x), sy(y), Z, water, now);
   }
   // 놓는 자리 표시
@@ -335,24 +718,40 @@ export function drawWorld(ctx, s, v, images, now) {
   const list = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const t = s.tiles[y][x], spec = raised[t];
-    if (spec && !P.covered.has(`${x},${y}`)) list.push([y + 1, () => block(ctx, t, spec, x, y, sx(x), sy(y), Z)]);
+    if (P.covered.has(`${x},${y}`)) continue;
+    if (spr(t) && t !== 'p' && t !== 'x') list.push([t === 'r' ? y + 0.5 : y + 1, () => spriteAt(ctx, A.sprite[t], sx(x), sy(y), Z, dpr, hash(x, y) > 0.5)]);
+    else if (spec) list.push([y + 1, () => block(ctx, t, spec, x, y, sx(x), sy(y), Z)]);
   }
   const inView = (x, y, w = 1, h = 1) => x + w >= x0 && x <= x1 + 1 && y + h >= y0 && y <= y1 + 2;
-  for (const l of s.region.landmarks || []) if (inView(l.x, l.y, l.w, l.h)) list.push([l.y + l.h, () => landmark(ctx, l, sx(l.x), sy(l.y), Z, water)]);
-  for (const o of s.region.toys || []) {
-    if (inView(o.x, o.y)) list.push([o.y + 0.5, () => toy(ctx, o, sx(o.x), sy(o.y), Z, now, v.toys && v.toys[o.id], s.toyState && s.toyState[o.id])]);
+  for (const l of s.region.landmarks || []) {
+    if (!inView(l.x, l.y, l.w, l.h)) continue;
+    if (spr(l.kind)) list.push([l.y + l.h, () => landmarkArt(ctx, l, A.sprite[l.kind], sx(l.x), sy(l.y), Z, dpr)]);
+    else list.push([l.y + l.h, () => landmark(ctx, l, sx(l.x), sy(l.y), Z, water)]);
   }
-  for (const b of s.boxesLeft) if ((!b.hidden || b.seen) && inView(b.x, b.y)) list.push([b.y + 0.5, () => crate(ctx, sx(b.x), sy(b.y), Z)]);
+  for (const o of s.region.toys || []) {
+    if (!inView(o.x, o.y)) continue;
+    const age = v.toys && v.toys[o.id];
+    if (spr(o.kind)) list.push([o.y + 0.5, () => toyArt(ctx, o, A, sx(o.x), sy(o.y), Z, now, age, dpr)]);
+    else list.push([o.y + 0.5, () => toy(ctx, o, sx(o.x), sy(o.y), Z, now, age, s.toyState && s.toyState[o.id])]);
+  }
+  // 즐길거리 자리(점프대·바람 구멍·바위 꼭대기·징검다리): 그림이 있을 때만. 로봇이 그 위로 지나간다
+  if (A) for (const f of s.region.fun || []) if (spr(f.kind) && inView(f.x, f.y)) list.push([f.y + 0.3, () => spriteAt(ctx, A.sprite[f.kind], sx(f.x), sy(f.y), Z, dpr)]);
+  for (const b of s.boxesLeft) {
+    if ((b.hidden && !b.seen) || !inView(b.x, b.y)) continue;
+    if (spr('box')) list.push([b.y + 0.5, () => boxArt(ctx, A.sprite.box, sx(b.x), sy(b.y), Z, now, dpr)]);
+    else list.push([b.y + 0.5, () => crate(ctx, sx(b.x), sy(b.y), Z)]);
+  }
   for (const it of s.items) {
     if (s.carrying.includes(it) || !inView(it.x, it.y)) continue;
     const px = sx(it.x), py = sy(it.y);
-    if (it.type === 'crate') list.push([it.y + 1, () => woodCrate(ctx, px, py, Z)]);
+    if (spr(it.type) && it.type !== 'pan') list.push([it.y + (it.type === 'crate' ? 1 : it.type === 'buried' ? 0.4 : 0.5), () => itemArt(ctx, it, A.sprite[it.type], px, py, Z, now, dpr)]);
+    else if (it.type === 'crate') list.push([it.y + 1, () => woodCrate(ctx, px, py, Z)]);
     else if (it.type === 'pan') list.push([it.y + 0.5, () => pan(ctx, it, px, py, Z, now)]);
     else if (it.type === 'buried') list.push([it.y + 0.4, () => buried(ctx, px, py, Z, now)]);
     else if (it.type === 'plate' && it.full) list.push([it.y + 0.5, () => bob(ctx, '🥞', px, py, Z, now, 0.5)]);
     else if (ITEM[it.type]) list.push([it.y + 0.5, () => bob(ctx, ITEM[it.type], px, py, Z, now, 0.5)]);
   }
-  list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now)]);
+  list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
   // 배경 생명·흙먼지(물빛·어둠 아래)

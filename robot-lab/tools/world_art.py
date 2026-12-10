@@ -1,0 +1,168 @@
+"""지역 그림(땅 무늬·물체) 만들기: 원본 그림을 키잉·자르기·채도 낮추기 해서 webp로 저장한다.
+
+사용: python robot-lab/tools/world_art.py <지역> <원본 폴더>
+  예: python robot-lab/tools/world_art.py mars .superpowers/art/raw/mars
+결과: robot-lab/img/world/<지역>/*.webp, 공통 물체는 robot-lab/img/world/common/*.webp
+
+원본(초록 #00FF00 배경, 땅 무늬만 배경 없음):
+  rl-<지역>-tile_<무늬>.png     정사각 땅 무늬(이어 붙임)
+  rl-<지역>-sheet_<묶음>.png    여러 물체를 격자로 한 장에(SHEETS 순서대로)
+  rl-<지역>-vine_magenta.png    덩굴(초록 물체라 자홍 배경)
+"""
+import os
+import sys
+import numpy as np
+from PIL import Image, ImageEnhance
+
+sys.path.insert(0, os.path.dirname(__file__))
+from key import key  # noqa: E402
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "img", "world")
+
+# 지역별: 땅 무늬 이름, 격자 묶음(가로 칸, 세로 칸, 칸마다 이름. None은 버림, "common/"은 공통 폴더)
+REGIONS = {
+    "mars": {
+        "tiles": ["redsoil", "dune", "crater", "metal", "ice"],
+        "sheets": {
+            "blocks": (3, 3, ["rock", "cliff", "boulder", "ice1", "ice2", "ledge", "pit", "sample", "buried"]),
+            "landmarks": (3, 2, ["lander", "radar", "solar", "mesa", "rover", "crate"]),
+            "toys": (3, 3, ["rollingRock", "dustDevil", "oldProbe", "geyser", "geyserOn", "ramp", "windVent", "peak", "stones"]),
+            "common": (2, 2, ["common/box", None, "common/grease", None]),   # 덩굴은 초록 위 초록이라 자홍 배경 그림을 쓴다. 힌트 돌은 안 씀
+        },
+        "vine": "common/vine",
+    },
+}
+
+# 세계는 로봇보다 채도 한 단계 낮게(설계서). 숨은 파츠 상자는 눈에 띄게 그대로
+TILE_COLOR, TILE_BRIGHT = 0.8, 0.92
+TILE_BRIGHT_BY = {"metal": 0.8}   # 밝은 금속 바닥은 흰 로봇이 묻혀서 조금 더 어둡게
+SPRITE_COLOR = 0.85
+POP = {"common/box"}
+# 반투명 물체(먼지 회오리·김): 초록과 섞인 픽셀을 이 색과 초록 사이 어디쯤인지로 알파를 다시 잰다
+SOFT = {"dustDevil": (205, 120, 70), "geyserOn": (240, 246, 250), "windVent": (236, 242, 248)}
+BG = np.array([4, 250, 3], float)
+
+
+def soft_key(img, fg):
+    """초록 키잉 + 반투명 보정: 알파 = max(초록 키잉 알파, 색 fg 쪽으로 간 정도), 색은 초록을 빼고 되살린다"""
+    base = key(img, crop=False)
+    c = np.asarray(img.convert("RGB")).astype(float)
+    F = np.array(fg, float)
+    d = F - BG
+    proj = np.clip(((c - BG) @ d) / (d @ d), 0, 1)
+    a = np.maximum(np.asarray(base.getchannel("A")) / 255.0, proj)
+    a = np.where(a < 0.08, 0, a)
+    rgb = (c - (1 - a[..., None]) * BG) / np.maximum(a[..., None], 1e-3)
+    rgb[..., 1] = np.minimum(rgb[..., 1], np.maximum(rgb[..., 0], rgb[..., 2]) * (fg[1] / max(fg[0], fg[2])) + 8)   # 남은 초록 빼기
+    out = np.dstack([rgb.clip(0, 255), a * 255]).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+MAX_SPRITE = 560   # 긴 변 상한(px). 큰 볼거리도 화면에서 이 정도면 충분
+
+
+def tone(img, color, bright=1.0):
+    a = img.getchannel("A") if img.mode == "RGBA" else None
+    rgb = ImageEnhance.Color(img.convert("RGB")).enhance(color)
+    if bright != 1.0:
+        rgb = ImageEnhance.Brightness(rgb).enhance(bright)
+    if a is None:
+        return rgb
+    rgb.putalpha(a)
+    return rgb
+
+
+def fit(img, side):
+    k = side / max(img.size)
+    return img if k >= 1 else img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+
+
+def save(img, name, region):
+    path = os.path.join(OUT, name + ".webp") if name.startswith("common/") else os.path.join(OUT, region, name + ".webp")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path, "WEBP", quality=86, method=6, exact=True)
+    print(os.path.normpath(path), img.size)
+
+
+def seam(a):
+    """이음매 차이 / 안쪽 이웃 차이(1에 가까울수록 이음매가 안 보임)"""
+    a = np.asarray(a.convert("RGB")).astype(float)
+    inner = (np.abs(np.diff(a, axis=1)).mean() + np.abs(np.diff(a, axis=0)).mean()) / 2
+    edge = (np.abs(a[:, 0] - a[:, -1]).mean() + np.abs(a[0] - a[-1]).mean()) / 2
+    return edge / inner
+
+
+def components(mask):
+    """8방향으로 이어진 덩어리 번호(0은 빈 곳)와 덩어리 수. mask는 작은 bool 배열"""
+    lab = np.zeros(mask.shape, int)
+    n = 0
+    h, w = mask.shape
+    for y0, x0 in zip(*np.nonzero(mask)):
+        if lab[y0, x0]:
+            continue
+        n += 1
+        lab[y0, x0] = n
+        stack = [(y0, x0)]
+        while stack:
+            y, x = stack.pop()
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < h and 0 <= xx < w and mask[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n
+                        stack.append((yy, xx))
+    return lab, n
+
+
+def cut(sheet, box, fg=None, margin=64, step=4):
+    """격자 칸(box)의 물체: 칸보다 넓게 잘라 키잉하고, 무게중심이 칸 안에 있는 덩어리만 남긴다
+    (물체가 칸 끝을 살짝 넘어도 잘리지 않고, 옆 칸 물체 조각은 빠진다)"""
+    x0, y0, x1, y1 = box
+    ex = (max(0, x0 - margin), max(0, y0 - margin), min(sheet.width, x1 + margin), min(sheet.height, y1 + margin))
+    img = soft_key(sheet.crop(ex), fg) if fg else key(sheet.crop(ex), crop=False)
+    a = np.asarray(img.getchannel("A"))
+    h, w = a.shape
+    small = a[: h - h % step, : w - w % step].reshape(h // step, step, w // step, step).max(axis=(1, 3)) > 40
+    lab, n = components(small)
+    keep = np.zeros(small.shape, bool)
+    for i in range(1, n + 1):
+        ys, xs = np.nonzero(lab == i)
+        cx, cy = ex[0] + (xs.mean() + 0.5) * step, ex[1] + (ys.mean() + 0.5) * step
+        if x0 <= cx < x1 and y0 <= cy < y1:
+            keep |= lab == i
+    # 남길 덩어리를 한 칸 넓혀(가장자리 반투명 픽셀 보존) 원래 크기로
+    grow = keep.copy()
+    grow[1:] |= keep[:-1]; grow[:-1] |= keep[1:]; grow[:, 1:] |= grow[:, :-1].copy(); grow[:, :-1] |= grow[:, 1:].copy()
+    full = np.zeros((h, w), bool)
+    full[: grow.shape[0] * step, : grow.shape[1] * step] = grow.repeat(step, 0).repeat(step, 1)
+    out = np.asarray(img).copy()
+    out[..., 3] = np.where(full, out[..., 3], 0)
+    img = Image.fromarray(out, "RGBA")
+    return img.crop(img.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+
+
+def sprite(img, name, region):
+    if name not in POP:
+        img = tone(img, SPRITE_COLOR)
+    save(fit(img, MAX_SPRITE), name, region)
+
+
+def main(region, raw):
+    cfg = REGIONS[region]
+    for t in cfg["tiles"]:
+        img = Image.open(os.path.join(raw, f"rl-{region}-tile_{t}.png"))
+        print(f"  {t} 이음매 {seam(img):.2f}")
+        save(tone(img, TILE_COLOR, TILE_BRIGHT_BY.get(t, TILE_BRIGHT)).resize((512, 512), Image.LANCZOS), t, region)
+    for sheet, (cols, rows, names) in cfg["sheets"].items():
+        img = Image.open(os.path.join(raw, f"rl-{region}-sheet_{sheet}.png")).convert("RGB")
+        cw, ch = img.width / cols, img.height / rows
+        for i, name in enumerate(names):
+            if not name:
+                continue
+            c, r = i % cols, i // cols
+            box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
+            sprite(cut(img, box, SOFT.get(name)), name, region)
+    if cfg.get("vine"):
+        sprite(key(os.path.join(raw, f"rl-{region}-vine_magenta.png"), "magenta"), cfg["vine"], region)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
