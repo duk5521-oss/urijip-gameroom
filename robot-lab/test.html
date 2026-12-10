@@ -4,7 +4,7 @@
 <body><h1>로봇랩 테스트</h1><ul id="out"></ul><pre id="result"></pre>
 <script type="module">
 import { run } from './tests/harness.js';
-const ALL = ['parts', 'assembly', 'rules', 'regions', 'storage', 'robotview', 'app', 'nova', 'play', 'fx', 'assets', 'cards'];
+const ALL = ['parts', 'assembly', 'rules', 'regions', 'storage', 'robotview', 'app', 'nova', 'play', 'fx', 'assets', 'cards', 'worldart'];
 const only = new URLSearchParams(location.search).get('t');
 const list = only ? only.split(',') : ALL;
 try {

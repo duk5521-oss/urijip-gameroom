@@ -2,7 +2,7 @@
 // 움직임 규칙은 play.js(순수), 그림은 worlddraw.js, 연출(알갱이·흔들림·배경 생명)은 fx.js에 있다.
 import { step, useTool, goalParts, sight } from './play.js';
 import { initInput } from './input.js';
-import { drawWorld } from './worlddraw.js';
+import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
 import { sfx } from './sound.js';
 import { createFx, fxEvent, reducedMotion } from './fx.js';
@@ -178,6 +178,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     fire(evs, before) { pre = before || null; handle(evs); pre = null; },
     stop() {
       alive = false;
+      releaseWorldArt();   // 땅 조각 캔버스 메모리를 돌려준다(아이패드)
       window.removeEventListener('resize', resize);
       input.destroy();
       back.remove();

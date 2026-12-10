@@ -28,6 +28,7 @@ REGIONS = {
             "landmarks": (3, 2, ["lander", "radar", "solar", "mesa", "rover", "crate"]),
             "toys": (3, 3, ["rollingRock", "dustDevil", "oldProbe", "geyser", "geyserOn", "ramp", "windVent", "peak", "stones"]),
             "common": (2, 2, ["common/box", None, "common/grease", None]),   # 덩굴은 초록 위 초록이라 자홍 배경 그림을 쓴다. 힌트 돌은 안 씀
+            "ambient": (2, 1, ["miniRover", "tumbleweed"]),   # 배경 생명(fx.js가 돌아다니게 한다)
         },
         "vine": "common/vine",
     },
@@ -39,7 +40,7 @@ TILE_BRIGHT_BY = {"metal": 0.8}   # 밝은 금속 바닥은 흰 로봇이 묻혀
 SPRITE_COLOR = 0.85
 POP = {"common/box"}
 # 반투명 물체(먼지 회오리·김): 초록과 섞인 픽셀을 이 색과 초록 사이 어디쯤인지로 알파를 다시 잰다
-SOFT = {"dustDevil": (205, 120, 70), "geyserOn": (240, 246, 250), "windVent": (236, 242, 248)}
+SOFT = {"dustDevil": (205, 120, 70), "geyserOn": (240, 246, 250), "windVent": (236, 242, 248), "tumbleweed": (205, 115, 60)}
 BG = np.array([4, 250, 3], float)
 
 
@@ -139,8 +140,47 @@ def cut(sheet, box, fg=None, margin=64, step=4):
     return img.crop(img.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
 
 
+def plain_wood(img):
+    """밀 수 있는 상자: 숨은 파츠 상자(주황·하늘색 빛)와 헷갈리지 않게 수수한 나무·올리브색으로.
+    하늘색 빛줄은 꺼진 회색 홈으로, 주황 나무와 노란 손잡이는 누런 올리브 나무색으로 바꾼다"""
+    a = img.getchannel("A")
+    hsv = np.asarray(img.convert("RGB").convert("HSV")).astype(float)
+    h, s, v = hsv[..., 0] * 360 / 255, hsv[..., 1], hsv[..., 2]
+    cyan = (h > 150) & (h < 230) & (s > 60)
+    warm = (h < 70) | (h > 340)
+    h2 = np.where(warm, 38, h)                       # 주황·노랑 → 올리브빛 나무
+    s2 = np.where(cyan, s * 0.15, s * 0.6)
+    v2 = np.where(cyan, v * 0.45, np.where(warm, v * 0.7, v * 0.88))
+    out = np.dstack([h2 * 255 / 360, s2, v2]).clip(0, 255).astype(np.uint8)
+    rgb = Image.fromarray(out, "HSV").convert("RGB")
+    rgb.putalpha(a)
+    return rgb
+
+
+def ice_steam(img):
+    """솟는 간헐천: 김 기둥의 민트빛(초록 키잉 흔적)과 보라 테두리를 흰빛·얼음 파랑으로. 붉은 바위(따뜻한 색)는 그대로"""
+    a = img.getchannel("A")
+    hsv = np.asarray(img.convert("RGB").convert("HSV")).astype(float)
+    h, s, v = hsv[..., 0] * 360 / 255, hsv[..., 1], hsv[..., 2]
+    cold = (h > 70) & (h < 340)
+    h2 = np.where(cold, 200, h)
+    s2 = np.where(cold, np.minimum(s * 0.35, 40), s)
+    v2 = np.where(cold, np.maximum(v, 200), v)
+    out = np.dstack([h2 * 255 / 360, s2, v2]).clip(0, 255).astype(np.uint8)
+    rgb = Image.fromarray(out, "HSV").convert("RGB")
+    rgb.putalpha(a)
+    return rgb
+
+
+# 이름별 색 고치기. crate는 색을 직접 정해서 채도 낮추기(tone)를 건너뛴다
+RECOLOR = {"crate": plain_wood, "geyserOn": ice_steam}
+OWN_TONE = {"crate"}
+
+
 def sprite(img, name, region):
-    if name not in POP:
+    if name in RECOLOR:
+        img = RECOLOR[name](img)
+    if name not in POP and name not in OWN_TONE:
         img = tone(img, SPRITE_COLOR)
     save(fit(img, MAX_SPRITE), name, region)
 

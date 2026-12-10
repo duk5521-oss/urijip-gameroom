@@ -91,6 +91,7 @@ test('지역 그림 모두 로드', async () => {
   const files = artFiles();
   ok(WORLD_ART.mars && files.length >= 30, `그림 수 ${files.length}`);
   ok(files.some(([src]) => src.startsWith('img/world/common/')), '공통 그림이 없음');
+  for (const k of ['miniRover', 'tumbleweed']) ok(files.some(([src]) => src === `img/world/mars/${k}.webp`), k + ' 배경 생명 그림이 없음');
   for (const [src, tile] of files) {
     ok(/^img\/world\/(mars|common)\/[A-Za-z0-9]+\.webp$/.test(src), `경로 ${src}`);
     const img = await load(src);

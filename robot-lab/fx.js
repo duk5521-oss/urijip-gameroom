@@ -30,7 +30,7 @@ export const AMBIENT = {
   manta: { draw: 'manta', n: 2, speed: 0.8, size: 0.7, swim: true },
   mouse: { ch: '🐁', n: 2, speed: 1.6, size: 0.3, tiles: '.s' },
   cat: { ch: '🐈', n: 1, speed: 0.7, size: 0.45, tiles: '.s' },
-  tumbleweed: { draw: 'weed', n: 2, speed: 1.2, size: 0.42, tiles: '.sr' },
+  tumbleweed: { draw: 'weed', n: 2, speed: 1.2, size: 0.42, tiles: '.sr', roll: true },
   miniRover: { ch: '🚙', n: 1, speed: 0.6, size: 0.4, tiles: '.sr' },
   bird: { ch: '🐦', n: 3, speed: 0.9, size: 0.32, fly: true, school: true, tiles: '.sgr' },
   duck: { ch: '🦆', n: 2, speed: 0.5, size: 0.38, tiles: 'w' },
@@ -396,6 +396,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     if (c.flee > 0 && nx !== c.x) { c.fvy = (c.fvy >= 0 ? 1 : -1) * Math.max(Math.abs(c.fvy), Math.abs(c.fvx)); c.fvx = 0; }
     if (c.flee > 0 && ny !== c.y) { c.fvx = (c.fvx >= 0 ? 1 : -1) * Math.max(Math.abs(c.fvx), Math.abs(c.fvy)); c.fvy = 0; }
     c.moving = Math.hypot(vx, vy) > 0.05;
+    c.roll = (c.roll || 0) + Math.hypot(vx, vy) * dt / (sp.size * 0.5) * c.face;   // 구르는 것: 간 거리만큼 돈다
   }
 
   // ── 매 프레임 ──
@@ -460,7 +461,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     try {
       if (layer === 'under') {
         if (region && region.medium === 'water') snow(ctx, cam);
-        for (const c of critters) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h);
+        for (const c of critters) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h, cam);
         for (const p of parts) if (!p.over && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
       } else {
         for (const p of parts) if (p.over && !p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
@@ -620,18 +621,33 @@ function drawPart(ctx, p, sx, sy, Z, sh) {
 }
 
 // 배경 생명 하나(화면 밖이면 건너뛴다)
-function drawCritter(ctx, c, x, y, Z, w, h) {
+// cam.art: 지역 그림이 있으면 kind 이름의 그림({img, w: 폭(칸)})으로 그린다(cam.sized로 알맞게 줄인 사본)
+function drawCritter(ctx, c, x, y, Z, w, h, cam) {
   if (x < -Z || y < -Z || x > w + Z || y > h + Z) return;
   const sp = c.spec, s = Z * sp.size, bob = Math.sin(c.ph) * Z * (sp.swim ? 0.06 : sp.fly && c.z > 0 ? 0.08 : 0.02);
   const yy = y - c.z * Z * 0.8 - (sp.swim ? Z * 0.25 : 0) + bob;
+  const art = cam && cam.art && cam.art[c.kind];
   if (!sp.swim) {
     ctx.globalAlpha = 0.3; ctx.fillStyle = 'rgb(0,0,0)';
-    ctx.beginPath(); ctx.ellipse(x, y + s * 0.35, s * 0.4, s * 0.12, 0, 0, TAU); ctx.fill();
+    const rw = art ? art.w * Z * 0.42 : s * 0.4;
+    ctx.beginPath(); ctx.ellipse(x, y + s * 0.35, rw, s * 0.12, 0, 0, TAU); ctx.fill();
   }
   ctx.globalAlpha = sp.swim ? 0.85 : 1;
   ctx.save();
   ctx.translate(x, yy);
-  if (sp.draw === 'weed') {   // 회전초: 굴러가는 갈색 덤불
+  if (art) {
+    // 그림: 바닥(y + s×0.4)에 맞춰 세운다. 구르는 것(roll)은 가운데를 축으로 돌고, 나머지는 가는 쪽을 본다(그림은 왼쪽을 봄)
+    const iw = art.w * Z, ih = iw * art.img.height / art.img.width, img = cam.sized ? cam.sized(art.img, iw * 2) : art.img;
+    if (sp.roll) {
+      ctx.translate(0, s * 0.4 - ih / 2);
+      ctx.rotate(c.roll || 0);
+      ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+    } else {
+      if (c.face > 0) ctx.scale(-1, 1);
+      const hop = c.moving ? -Math.abs(Math.sin(c.ph * 1.5)) * s * 0.05 : 0;
+      ctx.drawImage(img, -iw / 2, s * 0.4 - ih + hop, iw, ih);
+    }
+  } else if (sp.draw === 'weed') {   // 회전초: 굴러가는 갈색 덤불
     ctx.rotate(c.x * 2);
     ctx.strokeStyle = 'rgb(190,140,80)'; ctx.lineWidth = Math.max(1.5, s * 0.08);
     for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * (0.2 + i * 0.07), i * 0.7, 0, TAU); ctx.stroke(); }
