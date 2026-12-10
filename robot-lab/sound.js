@@ -270,10 +270,43 @@ function servo(ac, t, dur, f0, f1, vol) {
   g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   f.connect(g).connect(dst); o.start(t); o.stop(t + dur + 0.02);
 }
-// 작은 전기 "치직"(파츠가 이어질 때)
-function zap(ac, t, vol) {
-  hiss(ac, t, 0.05, 'highpass', 3000, 2200, vol, 0.7);
-  slide(ac, 2400, 1200, t, 0.04, 'square', vol * 0.12);
+// 전동 드라이버 "위잉": 빨리 돌기 시작 → 조여지며 음이 내려가고 "드르르" 결이 거칠어짐 → 다 조이면 "틱".
+// dir < 0이면 풀기: 버티다가 "틱" 풀리고 빨리 돌다가 음이 내려가며 멈춤. 높은 소리는 2.4kHz 아래로 눌러 둔다
+function screwdriver(ac, t, dur, f, vol, dir = 1) {
+  const end = t + dur, lp = ac.createBiquadFilter(), am = ac.createGain(), g = ac.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = Math.min(2400, f * 11); lp.Q.value = 3;
+  // 작은 스피커에서도 들리게: 바닥 음은 조금 덜고 1kHz 언저리 "잉"을 살린다
+  const hp = ac.createBiquadFilter(), pk = ac.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = 200; hp.Q.value = 0.7;
+  pk.type = 'peaking'; pk.frequency.value = 1000; pk.gain.value = 5; pk.Q.value = 1;
+  lp.connect(hp).connect(pk);
+  for (const [type, k, lv] of [['sawtooth', 1, 1], ['square', 2.01, 0.35]]) {
+    const o = ac.createOscillator(), og = ac.createGain(), fr = o.frequency;
+    o.type = type; og.gain.value = lv;
+    if (dir > 0) {   // 조이기: 0.55f → f(빠르게) → 버티며 0.78f
+      fr.setValueAtTime(f * 0.55 * k, t); fr.exponentialRampToValueAtTime(f * k, t + dur * 0.2);
+      fr.setValueAtTime(f * k, t + dur * 0.45); fr.exponentialRampToValueAtTime(f * 0.78 * k, end);
+    } else {         // 풀기: 0.8f → 1.05f(풀림) → 0.45f(멈춤)
+      fr.setValueAtTime(f * 0.8 * k, t); fr.exponentialRampToValueAtTime(f * 1.05 * k, t + dur * 0.25);
+      fr.exponentialRampToValueAtTime(f * 0.45 * k, end);
+    }
+    o.connect(og).connect(lp); o.start(t); o.stop(end + 0.02);
+  }
+  // 나사산 "드르르": 모터 빠르기를 따라가는 떨림(조일수록 깊게)
+  const lfo = ac.createOscillator(), depth = ac.createGain();
+  lfo.type = 'square'; lfo.frequency.setValueAtTime(f / 7, t); lfo.frequency.linearRampToValueAtTime(f / (dir > 0 ? 9 : 5), end);
+  am.gain.value = 0.75; depth.gain.setValueAtTime(0.1, t); depth.gain.linearRampToValueAtTime(dir > 0 ? 0.25 : 0.1, end);
+  lfo.connect(depth).connect(am.gain); lfo.start(t); lfo.stop(end + 0.02);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
+  g.gain.setValueAtTime(vol, end - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, end);
+  pk.connect(am).connect(g).connect(dst);
+  // 나사산 알갱이: 뒤로 갈수록(조일수록) 촘촘하게
+  const n = Math.round(dur * 26);
+  for (let i = 0; i < n; i++) {
+    const k = i / n, at = t + dur * (dir > 0 ? Math.sqrt(k) : k);
+    grain(ac, dst, at, 1700, 5, vol * (dir > 0 ? 0.5 + 0.6 * k : 1.1 - 0.6 * k) * 0.9, 0.012);
+  }
+  if (dir > 0) tick(ac, end, 2600, vol * 6);   // 다 조였다 "틱"
 }
 // 반짝이 몇 개(높은 사인 "띵")
 function sparkle(ac, t, n, vol, lo = 1800, hi = 3200) {
@@ -291,6 +324,12 @@ function grain(ac, to, t, freq, q, vol, dur) {
 // 이름 → (ac, t, opts) 소리를 내고 대략 길이(초)를 돌려준다. 녹음이 없으면 같은 느낌을 합성으로 낸다.
 const NONE = {};
 // 몸통 무게: [음높이, 크기, 낮은 쿵 시작 Hz, 낮은 쿵 크기]. 튼튼한 몸통은 낮고 무겁게, 가벼운 몸통은 밝고 가볍게
+// 조립 자리마다: [철컥 음높이, 쿵 크기, 철→컥 간격, 컥→위잉 간격, 나사 길이(초), 나사 모터 Hz]
+const SNAP_SLOT = {
+  body: [0.85, 1.3, 0.045, 0.1, 0.55, 150],
+  move: [0.9, 1.1, 0.04, 0.09, 0.45, 175],
+  arm: [1.12, 0.7, 0.03, 0.07, 0.32, 230],
+};
 const WEIGHT = { tough: [0.8, 1, 105, 0.6], core: [0.9, 0.9, 125, 0.48], light: [1.1, 0.75, 160, 0.3] };
 const SFX = {
   // 철컥: 작은 것이 제자리에 들어감(내려놓기, 놀거리)
@@ -302,10 +341,14 @@ const SFX = {
   },
   // 파츠가 빠짐: 놓는 "탁" + 아래로 내려가는 바람
   eject(ac, t) {
-    if (!smp(ac, 'drop', t, 0.7)) tick(ac, t, 2600, 0.5);
-    hiss(ac, t + 0.02, 0.35, 'bandpass', 2200, 500, 0.3, 1.2);
-    slide(ac, 700, 240, t + 0.02, 0.3, 'triangle', 0.08);
-    return 0.4;
+    // 조립의 거꾸로: 꽉 조인 나사가 "틱" 풀림 → 나사 푸는 "위잉↘" → 걸쇠가 풀리는 "철컥"(가볍게) → 쏙 빠짐
+    tick(ac, t, 2000, 0.25);
+    screwdriver(ac, t + 0.02, 0.28, 190, 0.06, -1);
+    const tr = t + 0.3;
+    if (!smp(ac, 'latch', tr, 0.4, 0.95, { lp: 5000 })) tick(ac, tr, 2600, 0.4);
+    if (!smp(ac, 'clack', tr + 0.035, 0.3, 0.9)) tick(ac, tr + 0.035, 2000, 0.3);
+    hiss(ac, tr + 0.05, 0.25, 'bandpass', 1800, 500, 0.12, 1.2);
+    return 0.6;
   },
   // 이륙·대시·점프 바람
   whoosh(ac, t) {
@@ -437,32 +480,34 @@ const SFX = {
     tone(ac, 2093, t + 0.06, 0.12, 'sine', 0.025);
     return 0.3;
   },
-  // 파츠가 로봇에 붙음: 묵직한 "철컹" + 낮은 "쿵"(60~120Hz) + 금속 울림 꼬리 + 짧은 모터 "위잉". opts {slot, body}
-  // 이동 파츠는 더 낮게, 팔 도구는 "짤깍" + 모터, 몸통은 "쿵"이 더 크다. 몸통 무게(WEIGHT)에 따라 높낮이·무게가 바뀐다
+  // 파츠가 로봇에 붙음: 금속끼리 맞물리는 "철-컥" → 전동 드라이버로 나사를 조이는 "위잉…틱". opts {slot, body}
+  // 몸통은 가장 낮은 철컥 + 긴 나사, 이동 파츠는 묵직한 철컥 + 보통 나사, 팔 도구는 가벼운 철컥 + 짧고 빠른 나사.
+  // 몸통 무게(WEIGHT)에 따라 높낮이·무게·나사 길이가 바뀐다(튼튼 > 보통 > 가벼움)
   snap(ac, t, o) {
     const [r, v, f0, lv] = WEIGHT[o.body] || WEIGHT.core;
     const arm = o.slot === 'left' || o.slot === 'right' || o.slot === 'arm';
-    const low = o.slot === 'move' ? 0.88 : 1, big = o.slot === 'body' ? 1.3 : 1;
-    let tail = 0.46;   // 합성 울림 꼬리 길이
-    // 낮은 쿵: 사인이 f0 → f0/2로 내려가며 0.25초쯤 울린다(작은 스피커에서는 아래 "몸통" 층이 대신 들린다)
-    slide(ac, f0 * low, f0 * low * 0.45, t, 0.28, 'sine', lv * big);
-    if (has('clunk')) {
-      smp(ac, 'clunk', t, v, r * low * 0.9);
-      smp(ac, 'punch', t, 0.45 * v * big, r * 0.75);            // 150~400Hz 몸통(작은 스피커에서도 묵직하게)
-      smp(ac, 'thud', t, 0.5 * big, r);
-      tail = 0.01 + smp(ac, 'ring', t + 0.01, 0.3 * v, r * low * 0.7, { lp: 1800 });   // 낮은 금속 울림 꼬리(튼튼한 몸통은 0.85초쯤)
-      smp(ac, 'metalHeavy', t, 0.18 * v, r * 0.95, { lp: 3000 });         // 앞머리 "딱"은 살짝만
+    const [sr, big, gap, wait, sd, sf] = SNAP_SLOT[arm ? 'arm' : o.slot] || SNAP_SLOT.move;
+    const w = r / 0.9;                      // 튼튼 0.89, 보통 1, 가벼움 1.22
+    const tc = t + gap;                     // "컥"
+    // 철: 금속끼리 맞닿는 또렷한 걸쇠
+    if (!smp(ac, 'latch', t, 0.5 * v, r * sr * 1.05, { lp: 5000 })) tick(ac, t, 3000 * w, 0.4);
+    // 컥: 무거운 금속판 + 금속 "깡" + 몸통(펀치·쿵) + 낮은 쿵 사인
+    slide(ac, f0 * sr, f0 * sr * 0.45, tc, 0.26, 'sine', lv * big);
+    if (smp(ac, 'clunk', tc, v, r * sr * 0.95)) {
+      smp(ac, 'metalHeavy', tc, 0.35 * v, r * sr, { lp: 4200 });
+      smp(ac, 'punch', tc, 0.4 * v * big, r * 0.75);
+      smp(ac, 'thud', tc, 0.4 * big, r);
+      smp(ac, 'ring', tc + 0.01, 0.12 * v, r * sr * 0.8, { lp: 1800, max: 0.2 });   // 짧고 옅은 울림
     } else {
-      tick(ac, t, 2200 * r, 0.35); tick(ac, t + 0.04, 1500 * r, 0.45);
-      slide(ac, 240 * r * low, 90 * r, t, 0.25, 'triangle', 0.25 * v);
-      tone(ac, 330 * r * low, t + 0.01, 0.45, 'triangle', 0.06 * v);       // 합성 울림 꼬리
+      tick(ac, tc, 1600 * w, 0.5);
+      slide(ac, 260 * w * sr, 90 * w, tc, 0.22, 'triangle', 0.25 * v);
+      tone(ac, 520 * w * sr, tc + 0.01, 0.18, 'triangle', 0.05 * v);
     }
-    if (arm) {
-      if (!smp(ac, 'clack', t + 0.06, 0.3, 0.95)) tick(ac, t + 0.06, 2200, 0.3);
-      servo(ac, t + 0.07, 0.17, 340, 720, 0.045);
-    } else servo(ac, t + 0.09, 0.2, 180 * r, 400 * r, 0.035);
-    zap(ac, t + 0.015, 0.04);
-    return Math.max(0.6, tail);   // 실제 울림 길이만큼 자리를 잡는다(겹침 수 세기)
+    // 위잉: 전동 드라이버로 나사 조이기 → 다 조이면 "틱"
+    const ts = tc + wait, dur = sd * (o.body === 'tough' ? 1.12 : o.body === 'light' ? 0.88 : 1);
+    screwdriver(ac, ts, dur, sf * w, 0.07 * (0.8 + 0.2 * v));
+    smp(ac, 'click', ts + dur, 0.09, 0.8 * w);   // 자리 잡는 작은 "딸깍"(틱과 함께)
+    return ts + dur + 0.08 - t;             // 나사가 다 조여질 때까지 자리를 잡는다(겹침 수 세기)
   },
   // 버튼 "톡"(지역 고르기, 탭, 닫기, 소리 켜기)
   ui(ac, t) { if (!smp(ac, 'click', t, 0.5)) tick(ac, t, 2400, 0.3); return 0.06; },
@@ -566,15 +611,15 @@ const SFX = {
 };
 export const SFX_NAMES = Object.keys(SFX);
 // 녹음 조각을 쓰는 묶음(sfx.json에 있어야 한다)
-export const SAMPLE_FAMILIES = ['clunk', 'ring', 'metalHeavy', 'clack', 'soft', 'knock', 'thud', 'punch', 'glassCrack', 'ting', 'mining', 'crumble',
+export const SAMPLE_FAMILIES = ['clunk', 'latch', 'ring', 'metalHeavy', 'clack', 'soft', 'knock', 'thud', 'punch', 'glassCrack', 'ting', 'mining', 'crumble',
   'field', 'laser', 'foot', 'click', 'switch', 'drop', 'confirm', 'rise', 'bong', 'thrust', 'motor', 'engine'];
 
 // 소리마다 크기 맞춤(dB): [녹음이 있을 때, 합성만일 때]. render_demos.py --levels로 잰 크기를 목표에 맞춘 값이다.
 // 목표(가장 큰 30ms): 노바 목소리(약 -10dB)보다 작게. 큰 순간 -12~-14, 보통 -15~-18, 작은 버튼 -20~-24
 const LEVEL = {
-  clack: [4.6, 6.0], eject: [2.7, 9.2], whoosh: [0.8, 8.7], land: [3.4, 12.7], bump: [3.9, 9.7], laser: [0.8, 18.0],
+  clack: [4.6, 6.0], eject: [0.1, 12.1], whoosh: [0.8, 8.7], land: [3.4, 12.7], bump: [3.9, 9.7], laser: [0.8, 18.0],
   pop: [6.4, 6.4], firework: [5.5, 6.4], chime: [3.1, 3.1], fanfare: [9.1, 13.0], splash: [0.8, 0.5], drill: [-0.7, 0.2],
-  boxopen: [-4.0, 13.2], funny: [3.7, 3.7], power: [-2.7, 7.2], lift: [-4.2, 15.4], snap: [7.9, 15.5], ui: [10.0, 22],
+  boxopen: [-4.0, 13.2], funny: [3.7, 3.7], power: [-2.7, 7.2], lift: [-4.2, 15.4], snap: [5.2, 13.4], ui: [10.0, 22.0],
   newpart: [-3.3, 10.4], beam: [-0.9, 11.6], claw: [-0.5, 16.2], pickup: [11.1, 12.3], goal: [1.6, 5.1], switch: [-3.6, 16.2],
   rocket: [4.4, 5.7], rocketgun: [4.4, 7.3], melt: [-0.7, 16.9], sizzle: [13.9, 14.6], crumble: [3.2, 9.6], geyser: [3.7, 5.7],
   step: [9.4, 9.9],

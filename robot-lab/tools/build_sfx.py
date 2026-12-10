@@ -41,6 +41,9 @@ FAM = {
     # 철컥: 파츠가 붙을 때의 묵직한 몸통 소리(무게는 재생 속도로 바꾼다)
     'clunk': dict(files=[(IMP, 'impactPlate_heavy_001'), (IMP, 'impactPlate_heavy_003'), (IMP, 'impactPlate_heavy_000')],
                   max=0.38, hp=60, lp=7000, shelf=(3500, -4), fout=60),
+    # 걸쇠 "철": 금속끼리 맞닿는 또렷한 첫 소리(철-컥의 앞)
+    'latch': dict(files=[(IMP, 'impactMetal_medium_001'), (IMP, 'impactMetal_medium_002'), (IMP, 'impactMetal_medium_004')],
+                  max=0.12, hp=150, lp=6500, shelf=(3500, -4), fout=40),
     # 철컥 뒤의 낮은 금속 울림(꼬리)
     'ring': dict(files=[(IMP, 'impactBell_heavy_002'), (IMP, 'impactBell_heavy_003')],
                  max=0.42, hp=60, lp=2500, fout=200),
