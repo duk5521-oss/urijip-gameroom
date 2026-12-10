@@ -3,7 +3,7 @@
 // 탐험을 멈추고, 웃긴 장면을 끊는다.
 import { load, save, setRobot, openBox, finishMission } from './storage.js';
 import { initLab } from './lab.js';
-import { initSound, unlock, setMuted, sfx } from './sound.js';
+import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
 import { say, sayOnce, busy, hush, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
@@ -33,6 +33,10 @@ if (!TEST) initSound();
 else _setTimeScale(0.05);   // 테스트에서는 노바 대사를 빨리 넘긴다
 // 첫 터치 때 소리 잠금을 푼다(아이패드는 touchend·click에서만 풀리기도 해서 셋 다 듣는다)
 for (const ev of ['pointerdown', 'touchend', 'click']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+// 버튼 "톡": 지역 고르기, 진열대 탭, 소리 켜기, 닫기, 경고창 버튼, [랩으로] (파츠·출동은 따로 소리가 있다)
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('.rg:not(.soon), .tab, #sound, .real .close, #warn [data-act], .btn.back')) sfx('ui');
+});
 
 const ui = createScreens();
 const labEl = ui.el.lab, worldEl = ui.el.world;
@@ -121,7 +125,7 @@ document.getElementById('warn').addEventListener('click', e => {
 async function beamUp() {
   cut();
   await say('launch');
-  sfx('whoosh');
+  sfx('beam');   // 빛 기둥이 차오르고 슈와앙
   ui.pillarUp(800 * pace);
   await wait(800);
 }
@@ -138,7 +142,7 @@ async function launchTo(id, robot) {
   if (robot.move === 'screw' && REGIONS[id].medium === 'land' && scene in LINES) {
     const s = w.state, c = id === 'kitchen' ? '245,240,228' : undefined;
     try { for (let i = 0; i < 90; i++) w.fx.spawn('sandJet', { x: s.x + (Math.random() - 0.5) * 0.6, y: s.y, c }); } catch (err) { console.error(err); }
-    sfx('splash');
+    sfx('geyser');   // 모래 분수 푸슉
     say(scene, { wait: false });
   }
 }
@@ -249,7 +253,7 @@ function pending() {
 async function revealNew() {
   for (let id = pending()[0]; id; id = pending()[0]) {
     revealing = id;
-    sfx('chime');
+    sfx('newpart');
     const [, told] = await Promise.all([lab.showNewPart(id), sayOnce(`newpart.${id}`, getProgress, setProgress)]);
     revealing = null;
     if (!told) break;
@@ -309,6 +313,7 @@ function begin() {
   if (started) return;
   started = true;
   unlock();
+  sfx('power');   // 잠금이 풀리자마자 웅 → 반짝 → 봉
   startEl.hidden = true;
   lightsOn();
   if (!progress.introSeen) intro();
@@ -333,6 +338,7 @@ if (TEST) {
     idle: () => started && !locked && !busy() && !introRunning && !greeting,
     tapStart: begin,
     skipSay(on) { pace = on ? 0 : 0.05; _setTimeScale(pace); },
+    sound: soundState,   // 고리·배경 소리 상태(테스트용)
   };
 }
 // ?test=1&world=mars&robot=core,wheel,,claw 로 바로 탐험 화면을 연다(화면 확인용)

@@ -1,26 +1,52 @@
 // 탐험 화면: 그리기 고리(requestAnimationFrame), 카메라, 조종, 효과음.
 // 움직임 규칙은 play.js(순수), 그림은 worlddraw.js, 연출(알갱이·흔들림·배경 생명)은 fx.js에 있다.
-import { step, useTool, goalParts, sight } from './play.js';
+import { step, useTool, goalParts, sight, tileAt } from './play.js';
 import { initInput } from './input.js';
 import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
-import { sfx } from './sound.js';
+import { sfx, setLoop, stopLoops, ambient } from './sound.js';
 import { createFx, fxEvent, reducedMotion } from './fx.js';
 import { newMotion, stepMotion, startGrab } from './robotview.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
-  takeoff: 'whoosh', jump: 'whoosh', rocket: 'whoosh', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
-  grab: 'pop', drop: 'clack', deliver: 'chime', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
-  funny: 'funny', plated: 'pop', lamp: 'clack', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump',
+  takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
+  grab: 'pickup', drop: 'clack', deliver: 'goal', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
+  funny: 'funny', plated: 'pop', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
 };
-const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'whoosh' };
+const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'rocketgun', claw: 'claw', hook: 'claw' };
+// 도구로 연 땅: 얼음은 녹아 깨지고, 바위벽은 무너지고, 덩굴은 타고, 기름때는 씻긴다
+const OPEN_SOUND = { i: 'melt', I: 'melt', b: 'crumble', v: 'sizzle', x: 'splash' };
 const PAN_SOUND = { raw: 'splash', golden: 'chime', flipped: 'whoosh', done: 'chime' };
 // 놀거리 효과음(꽃이 피면 chime)
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
-  rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'whoosh', fountain: 'splash', flowerbed: 'chime', pigeons: 'whoosh', trampoline: 'pop',
+  rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'whoosh', trampoline: 'pop',
 };
+
+// 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에 따로 낸다
+export function eventSound(e) {
+  if (SOUND[e.type]) return SOUND[e.type];
+  if (e.type === 'tool') return TOOL_SOUND[e.part] || null;
+  if (e.type === 'pan') return PAN_SOUND[e.state] || null;
+  if (e.type === 'toy') return e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop';
+  if (e.type === 'open') return OPEN_SOUND[e.tile] || null;
+  return null;
+}
+
+// 이동 파츠의 계속 나는 소리: 땅에서 간 빠르기(칸/초)로 크기·음높이를 정해 lp에 적는다(매 프레임 같은 lp를 다시 쓴다).
+// top: 그 파츠가 가장 빨리 가는 빠르기. 프로펠러는 날개 도는 정도(fly 0~1, 떠 있기만 하면 0.6)를 그대로 쓴다.
+// 돌려주는 값: 고리 이름(없으면 null)
+const TOP = { wheel: 4.8, tread: 3, legs: 3, rocket: 3, screw: 0.75 };
+export function moveLoop(move, speed, fly, tile, lp) {
+  if (move === 'propeller') { lp.gain = fly; lp.rate = fly; lp.soft = false; return 'propeller'; }
+  if (!TOP[move]) return null;
+  const r = speed / TOP[move];
+  lp.gain = speed > 0.05 ? Math.min(1, 0.3 + 0.7 * r) : 0;
+  lp.rate = Math.min(1.25, r);
+  lp.soft = tile === 's';
+  return move;
+}
 // 목표 글자: key → [그림, 이름]
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
 
@@ -125,10 +151,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
 
   // 이벤트마다 효과음 + 연출(fx.js)
   function effect(e) {
-    if (SOUND[e.type]) sfx(SOUND[e.type]);
-    if (e.type === 'tool' && TOOL_SOUND[e.part]) sfx(TOOL_SOUND[e.part]);
-    else if (e.type === 'pan' && PAN_SOUND[e.state]) sfx(PAN_SOUND[e.state]);
-    else if (e.type === 'toy') sfx(e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop');
+    const name = eventSound(e);
+    if (name) sfx(name);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
@@ -136,6 +160,23 @@ export function startWorld(canvas, state, images, hooks = {}) {
   }
 
   function draw() { safe(drawWorld, ctx, state, v, images, now); }
+
+  // 계속 나는 소리: 이동 파츠(빠르기에 따라), 지역 바람, 가까운 먼지 회오리. lp·dp는 매 프레임 다시 쓴다(새로 만들지 않음)
+  const lp = { gain: 0, rate: 0, soft: false }, dp = { gain: 0 };
+  const devils = (state.region.toys || []).filter(o => o.kind === 'dustDevil');
+  function sounds(dt, dist, fly) {
+    ambient(state.region.id);
+    const spd = dt ? dist / dt : 0;
+    const name = moveLoop(state.robot.move, spd, fly, tileAt(state, Math.floor(state.x), Math.floor(state.y)), lp);
+    if (name) setLoop(name, lp);
+    if (devils.length) {
+      let d = Infinity;
+      for (const o of devils) d = Math.min(d, Math.hypot(o.x + 0.5 - state.x, o.y + 0.5 - state.y));
+      const k = Math.max(0, 1 - d / 6);
+      dp.gain = k * k;
+      setLoop('devil', dp);
+    }
+  }
 
   function frame(ts) {
     if (!alive) return;
@@ -155,6 +196,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const ground = !state.air && state.alt === 0, dx = state.x - px, dy = state.y - py;
     const fly = state.robot.move === 'propeller' ? (state.alt > 0 || Math.hypot(dx, dy) > 1e-4 ? 1 : 0.6) : 0;
     safe(stepMotion, v.motion, { dx: ground ? dx : 0, dy: ground ? dy : 0, spin: fly, light: state.lampOn ? 1 : state.region.dark ? 0.35 : 0 }, dt);
+    safe(sounds, dt, ground ? Math.hypot(dx, dy) : 0, fly);
     px = state.x; py = state.y;
     v.light += (sight(state) - v.light) * Math.min(1, dt * 6);   // 조명을 켜고 끌 때 부드럽게
     v.pose = safe(() => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
@@ -178,6 +220,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
     fire(evs, before) { pre = before || null; handle(evs); pre = null; },
     stop() {
       alive = false;
+      stopLoops();     // 바퀴·날개·회오리 소리를 0.12초 동안 줄이고 멈춘다
+      ambient(null);
       releaseWorldArt();   // 땅 조각 캔버스 메모리를 돌려준다(아이패드)
       window.removeEventListener('resize', resize);
       input.destroy();

@@ -3,7 +3,7 @@ import { PARTS, BODY_IDS, MOVE_IDS, ARM_IDS } from './parts.js';
 import { attach, detach, autoSlot, slotKind, launchBlock } from './assembly.js';
 import { layoutRobot, robotBounds, renderRobotDOM } from './robotview.js';
 import { REGIONS, REGION_ORDER, isOpen as regionOpen } from './regions.js';
-import { sfx } from './sound.js';
+import { sfx, setLoop, stopLoop } from './sound.js';
 
 // 로봇 틀(단위: 몸통 폭 1, 가로 2.3 × 세로 2.05). 몸통 왼쪽 끝은 늘 BX에 둔다.
 // 틀 안에서 바닥(홀로그램 링 가운데)은 FLOOR 높이다. 로봇 발이 바닥에 닿게 몸통 높이를 조합마다 맞춘다.
@@ -200,10 +200,10 @@ export function initLab(root, opts) {
     c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
     setTimeout(() => c.classList.remove('bump'), 450);
   }
-  // 철컥: 자리에서 섬광 링이 퍼지고 로봇이 살짝 덜컹
+  // 철컥: 자리에서 섬광 링이 퍼지고 로봇이 살짝 덜컹. 소리는 자리(이동·팔·몸통)와 몸통 무게에 따라 다르다
   function flash(slot) {
     const s = sockOf(slot), f = document.createElement('i');
-    sfx('clack');
+    sfx('snap', { slot, body: robot().body });
     f.className = 'snap';
     f.style.left = s.style.left; f.style.top = s.style.top;
     rig.appendChild(f);
@@ -245,6 +245,7 @@ export function initLab(root, opts) {
   }
   function tapCell(c) {
     const id = c.dataset.part;
+    sfx('lift');
     onPick(id);
     const from = fit(c.querySelector('img').getBoundingClientRect(), PARTS[id].aspect);
     put(robot(), autoSlot(robot(), id), id, from);
@@ -296,6 +297,8 @@ export function initLab(root, opts) {
     root.appendChild(g);
     d.ghost = g;
     root.classList.add('dragging');
+    sfx('lift');
+    d.hum = { gain: 1, rate: 0, hot: false };   // 끄는 동안 홀로그램 "우웅"(끄는 빠르기·맞는 자리 근처에 따라)
     for (const s of $$('.sock')) s.classList.toggle('ok', slotKind(s.dataset.socket) === p.slot && s.dataset.socket !== d.from);
     if (d.from) {
       const img = imgOf(d.from);
@@ -309,6 +312,10 @@ export function initLab(root, opts) {
   function moveGhost(d, x, y) {
     const p = PARTS[d.part], t = nearest(p.slot, x, y);
     for (const s of $$('.sock')) s.classList.toggle('hot', s.dataset.socket === t);
+    const now = performance.now(), hum = d.hum;
+    if (d.mt) { const sp = Math.hypot(x - d.mx, y - d.my) / Math.max(8, now - d.mt) * 1000; hum.rate += (Math.min(1, sp / 1500) - hum.rate) * 0.3; }
+    d.mx = x; d.my = y; d.mt = now; hum.hot = !!t;
+    setLoop('hum', hum);
     const bodyX = mid(sockOf('body').getBoundingClientRect()).x;
     const flip = p.slot === 'arm' && (t ? t === 'left' : x < bodyX);
     const w = p.w * u, h = w * p.aspect, ax = flip ? 1 - p.plug[0] : p.plug[0];
@@ -318,6 +325,7 @@ export function initLab(root, opts) {
   }
   function endDrag(d) {
     root.classList.remove('dragging');
+    stopLoop('hum');
     for (const s of $$('.sock')) s.classList.remove('ok', 'hot');
     const r = d.ghost.getBoundingClientRect();
     d.ghost.remove();

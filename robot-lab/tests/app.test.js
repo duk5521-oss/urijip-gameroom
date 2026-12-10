@@ -273,6 +273,30 @@ test('탐험: [랩으로] → 탐험이 멈추고 랩이 다시 보임', async (
   ok(d.querySelector('#lab #nova'), '노바가 랩으로 안 돌아옴');
 });
 
+test('탐험 소리: 화성에 들어가면 바퀴 고리·바람·회오리가 돌고, [랩으로] 누르면 모두 멈춤', async () => {
+  const w = await openWorld('mars', 'core,wheel,,claw');
+  await waitFor(() => w.__rl.sound().loops.includes('wheel'), 3000, '바퀴 고리가 안 켜짐');
+  const s = w.__rl.sound();
+  eq(s.ambient, 'mars', '화성 바람이 없음');
+  ok(s.loops.includes('devil'), '먼지 회오리 소리가 없음');
+  w.document.querySelector('#world .back').click();
+  eq(w.__rl.sound().loops, [], '랩에 왔는데 고리가 남음');
+  eq(w.__rl.sound().ambient, null, '랩에 왔는데 바람이 남음');
+});
+
+test('탐험 소리: 프로펠러는 떠 있기만 해도 고리가 돌고, 소리를 끄면 멈춤', async () => {
+  const w = await openWorld('mars', 'core,propeller,,claw');
+  await waitFor(() => w.__rl.sound().loops.includes('propeller'), 3000, '프로펠러 고리가 안 켜짐');
+  w.__rl.lab.refresh();
+  w.document.querySelector('#world .back').click();
+  w.document.querySelector('#sound').click();   // 소리 끄기
+  ok(w.__rl.getProgress().muted, '소리가 안 꺼짐');
+  await w.__rl.enterWorld('mars', { body: 'core', move: 'propeller', left: null, right: null });
+  await sleep(200);
+  eq(w.__rl.sound().loops, [], '소리를 껐는데 고리가 돎');
+  eq(w.__rl.sound().ambient, null);
+});
+
 test('탐험: 지도 맨 아래에서도 로봇이 조종 버튼 밑에 숨지 않음(세로 띠, 휴대폰, 가로 조이스틱)', async () => {
   for (const size of [[1024, 1366], [375, 812], [1366, 1024]]) {
     const w = await openWorld('mars', 'core,wheel,,claw', size);
