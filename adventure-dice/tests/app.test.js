@@ -84,3 +84,16 @@ test('주사위가 멈추면 나온 숫자를 한 번 말함("여섯!")', async 
     ok(ns.length === 1 && ns[0] === 'n' + face, `주사위 ${face}, 숫자 목소리 ${ns.join()}`);
   } finally { clearInterval(drive); }
 });
+
+// 최종 리뷰: 6명이 출발대에 서도 말이 판 왼쪽 끝에서 잘리지 않음, 가로 6인 HUD가 화면 안에 들어감
+const SIX = { players: ['dino', 'bunny', 'robo-a', 'robo-b', 'princess-a', 'princess-b'].map((char, i) => ({ char, color: ['red', 'blue', 'green', 'yellow', 'purple', 'orange'][i], tint: false, pos: 0, shield: false })), turn: 0, winner: null };
+for (const [w, h] of [[1180, 820], [412, 915]]) test(`${w}×${h}: 출발대 6명 말이 판 안(왼쪽 끝에서 안 잘림)`, async () => {
+  const x = await open(w, h, SIX);
+  for (let i = 0; i < 6; i++) { const p = x.__ad.piece(i); ok(p && p.x - 53 >= 0, `${i}번째 말이 왼쪽으로 잘림 x=${p && p.x}`); }
+});
+for (const [w, h] of [[1180, 820], [915, 412]]) test(`${w}×${h} 가로: 6명이어도 HUD 순위가 화면 안`, async () => {
+  const x = await open(w, h, SIX), d = x.document;
+  const hud = d.getElementById('hud').getBoundingClientRect();
+  ok(hud.bottom <= x.innerHeight + 1, 'HUD가 화면 아래로 넘침');
+  for (const el of d.querySelectorAll('#hud > *, #order > *')) { const r = el.getBoundingClientRect(); ok(r.bottom <= hud.bottom + 2, `HUD 밖으로 넘침: ${el.id || el.className} ${r.bottom} > ${hud.bottom}`); }
+});

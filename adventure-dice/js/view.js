@@ -264,7 +264,7 @@ export function createView(canvas, images, fx) {
     const pos = shown[i];
     const same = state.players.map((p, j) => j).filter(j => shown[j] === pos && !(disp[j]?.anim));
     const k = same.indexOf(i), c = cellPos(pos);
-    if (pos === 0) return { x: c.x - 28 + (k % 2) * 56, y: c.y - 8 - Math.floor(k / 2) * 60 };
+    if (pos === 0) return { x: c.x + 6 + (k % 2) * 36, y: c.y - 8 - Math.floor(k / 2) * 60 };   // 왼쪽 열도 말 반폭(약 53) 안쪽: 판 끝에서 안 잘림
     const o = fanOffsets(same.length)[Math.max(0, k)];
     return { x: c.x + o.dx, y: c.y + o.dy };
   }
