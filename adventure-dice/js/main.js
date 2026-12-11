@@ -1,4 +1,4 @@
-import { W, H, fit, cellPos } from './layout.js';
+import { W, H, PORT, fit, cellPos, setLayout } from './layout.js';
 import { createFx } from './fx.js';
 import { createView, tinted } from './view.js';
 import { createDirector } from './director.js';
@@ -6,31 +6,47 @@ import { takeTurn } from './rules.js';
 import { createDiceLock, rollFace, faceFor, cubeFaces, SIDE_TRANSFORM } from './dice.js';
 import { CHARS, COLORS, COLOR_KO, COLOR_HEX, newGame, turnLabel, save, load, clear, ranking } from './game.js';
 import { createAudio } from './audio.js';
+import { ICONS } from './board.js';
 
 const $ = id => document.getElementById(id);
 const storage = (() => { try { return window.localStorage; } catch { return null; } })() ?? { getItem: () => null, setItem() {}, removeItem() {} };
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // 아이폰 무음 스위치를 켜도 나레이션이 들리게(iOS 16.4+)
 const SPEED = new URLSearchParams(location.search).has('fast') ? 8 : 1; // 자동 검증용
 const wait = s => new Promise(r => setTimeout(r, s * 1000 / SPEED));
-const ICONS = ['lava', 'bridge', 'quicksand', 'pit', 'trampoline', 'vine', 'balloon', 'cannon', 'rocket', 'shield', 'boots', 'quake', 'rainbow', 'twister', 'start', 'trophy', 'golddice', 'magnet', 'portal', 'freeze'];
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
 let loops = {}, sprite = {};
 const audio = createAudio({ storage, loops, sprite });
 // 목소리가 다 끝날 때까지 기다림 (길이는 목소리 묶음 표에서, 못 찾으면 넉넉히)
-const sayAndWait = (key, max) => Promise.race([audio.say(key), wait(max ?? ((sprite[key]?.[1] ?? 4) + 1))]);
+const said = [];   // 테스트용: 최근에 말한 키
+const sayAndWait = (key, max) => { said.push(key); if (said.length > 50) said.shift(); return Promise.race([audio.say(key), wait(max ?? ((sprite[key]?.[1] ?? 4) + 1))]); };
 
 // ---- 화면 맞추기 ----
 const stage = $('stage'), canvas = $('world');
-let view, fx, director, scale = 1;
+let view, fx, director, scale = 1, pendingFit = null;
+// 연출 중에 화면을 돌리면 무대 크기만 바로 맞추고, 판 배치는 연출이 끝난 뒤(flushLayout) 바꾼다
+const isBusy = () => !!(director?.busy() || lock.locked());
 function resize() {
   const f = fit(window.innerWidth, window.innerHeight); scale = f.scale;
   stage.style.transform = `translate(${f.ox}px,${f.oy}px) scale(${f.scale})`;
-  document.body.classList.toggle('port', f.port); document.body.classList.toggle('tall', f.port && f.h >= 1800);
-  stage.style.width = f.w + 'px'; stage.style.height = f.h + 'px'; $('hud').style.height = f.port ? (f.h - 1000) + 'px' : '';
+  document.body.classList.toggle('port', f.port); document.body.classList.toggle('tall', f.port && f.hudH >= 540);
+  stage.style.width = f.w + 'px'; stage.style.height = f.h + 'px';
+  $('hud').style.top = f.port ? (f.h - f.hudH) + 'px' : ''; $('hud').style.height = f.port ? f.hudH + 'px' : '';
+  if (isBusy()) { pendingFit = f; return; }
+  pendingFit = null; applyLayout(f);
+}
+function flushLayout() {
+  if (!pendingFit || isBusy()) return;
+  const f = pendingFit; pendingFit = null; applyLayout(f);
+}
+// 판 배치를 화면 방향에 맞춰 다시 계산하고, 캔버스·판 그림·카메라·말 위치를 새 배치로
+function applyLayout(f) {
+  setLayout(f.port, f.h);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(W * f.scale * dpr); canvas.height = Math.round(H * f.scale * dpr);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  view?.rebuild?.(); fx?.resetCamera();
+  if (view && state) view.setState(state, true);
 }
 window.addEventListener('resize', resize);
 
@@ -155,7 +171,7 @@ async function startGame(s, resumed) {
     await sayAndWait(`turn-${p.color}-${p.char}`);
     if (state !== s) return;
     setDiceReady(true);
-  } finally { if (state === s || !state) lock.release(); }
+  } finally { if (state === s || !state) { lock.release(); flushLayout(); } }
 }
 
 // ---- 가운데 큰 주사위 ----
@@ -176,7 +192,8 @@ async function showRoll(face, gold) {
   cube.style.transform = `rotateX(${f.x + 360 * spins}deg) rotateY(${f.y + 360 * (spins + 1)}deg) rotateZ(${360 * spins}deg)`;
   await wait(1.35);
   roll.classList.add('landed'); audio.sfx(gold ? 'shield' : 'sparkle');
-  await wait(0.9);
+  const v = sayAndWait('n' + face);   // 나온 숫자를 한 번 말한다("여섯!")
+  await wait(0.9); await v;
   roll.classList.remove('on');
   await wait(0.25); roll.hidden = true;
 }
@@ -197,7 +214,7 @@ $('dice').onclick = async () => {
     if (state.winner != null) { clear(storage); return toWin(); }
     save(storage, state);
     setDiceReady(true);
-  } finally { lock.release(); }
+  } finally { lock.release(); flushLayout(); }
 };
 
 $('btn-mute').onclick = () => { audio.setMuted(!audio.muted()); $('btn-mute').textContent = audio.muted() ? '🔇' : '🔊'; };
@@ -224,6 +241,11 @@ $('btn-home').onclick = () => toTitle();
 let last = performance.now(), amb = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000) * SPEED; last = now;
+  tick(dt);
+  requestAnimationFrame(frame);
+}
+// 한 장면 진행(테스트에서는 __ad.tick으로 직접 시간을 흘린다: 화면 밖 iframe은 rAF가 거의 안 돌아서)
+function tick(dt) {
   if (!$('title').hidden || !$('count').hidden || !$('pick').hidden) {
     amb += dt;
     while (amb > 0.08) { amb -= 0.08; fx.burst(Math.random() * W, H * (0.35 + Math.random() * 0.4), { count: 2, colors: ['#ff9100', '#ffd54f', '#ff3d00'], shape: 'ember', speed: 40, life: 2.5, gravity: -60, size: 4, angle: -Math.PI / 2, spread: 1 }); }
@@ -234,7 +256,6 @@ function frame(now) {
   ctx.setTransform(dpr * cam.scale, 0, 0, dpr * cam.scale, dpr * (W / 2 - cam.x * cam.scale + cam.shakeX), dpr * (H / 2 - cam.y * cam.scale + cam.shakeY));
   view.draw(); fx.draw(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.drawOverlay(ctx, W, H);
-  requestAnimationFrame(frame);
 }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.pauseAll(); else audio.resumeAll(); });
@@ -252,5 +273,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) audio
   $('loading').hidden = true;
   toTitle();
   requestAnimationFrame(t => { last = t; frame(t); });
+  window.__ad = { ready: true, layout: () => ({ W, H, port: PORT }), busy: () => director.busy() || lock.locked(), camera: () => fx.camera(), piece: i => view.piece(i), state: () => state, cell: n => cellPos(n), tick, said };
   window.__game = { fitText, showRoll, get state() { return state; }, get rolls() { return rolls; }, lock, director, cellPos, view };
 })();

@@ -29,6 +29,7 @@ export function createFx({ rng = Math.random } = {}) {
     const hw = W / 2 / s, hh = H / 2 / s;
     tween = { from: { ...cam }, to: { x: Math.min(W - hw, Math.max(hw, x)), y: Math.min(H - hh, Math.max(hh, y)), scale: s }, t: 0, dur };
   }
+  const resetCamera = () => { tween = null; Object.assign(cam, { x: W / 2, y: H / 2, scale: 1 }); };
   const zoomOut = dur => { tween = { from: { ...cam }, to: { x: W / 2, y: H / 2, scale: 1 }, t: 0, dur }; };
   const after = (sec, fn) => timers.push({ sec, fn });
   // 화면 가운데 큰 아이콘 쾅: 빛줄기 + 탄성 확대 (화면 좌표에 그림)
@@ -163,7 +164,7 @@ export function createFx({ rng = Math.random } = {}) {
   }
 
   return {
-    burst, shake, flash, glowRing, zoomTo, zoomOut, fireworks, after, banner, text, beacon, update, draw, drawOverlay,
+    burst, shake, flash, glowRing, zoomTo, zoomOut, resetCamera, fireworks, after, banner, text, beacon, update, draw, drawOverlay,
     camera: () => ({ ...cam, shakeX: sx, shakeY: sy }),
     count: () => parts.length,
     busy: () => banners.length > 0 || texts.length > 0 || beacons.length > 0 || parts.length > 0 || rings.length > 0 || shakeT > 0 || flashT > 0 || !!tween || timers.length > 0,

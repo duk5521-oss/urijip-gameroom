@@ -1,41 +1,43 @@
-// 100칸 함정 모험 판. 함정(뱀)은 아래로, 탈것(사다리)은 위로. 배치는 tools/sim.mjs로 맞춘다.
+// 50칸 함정 모험 판. 함정(뱀)은 아래로, 탈것(사다리)은 위로.
+// 배치는 tools/sim.js(실제 규칙으로 여러 판 돌려 보기)로 점검했다: 같은 칸 도착 없음, 올라가자마자 미끄러지는 헛수고 드묾,
+// 같은 그림이 두 칸 안에 붙지 않음, 지역 컨셉(정글·수정 동굴·불꽃 화산·구름 성)에 맞는 그림.
 export const LAST = 50;
 
 const TRAPS = ['lava', 'bridge', 'quicksand', 'pit'];
 export const isTrap = kind => TRAPS.includes(kind);
 
-// 50칸, 특수칸 36개. 함정 7, 탈것 6, 아이템 11(로켓, 방패, 번개 신발, 황금 주사위), 이벤트 12(지진, 무지개, 회오리, 자석, 순간이동 문, 얼음)
+// 함정 7, 탈것 6, 아이템 9(로켓, 방패, 번개 신발, 황금 주사위), 이벤트 12(지진, 무지개, 회오리, 자석, 순간이동 문, 얼음)
 export const LINKS = {
   // 함정
-  11: { to: 3, kind: 'quicksand' },
-  19: { to: 8, kind: 'pit' },
-  24: { to: 16, kind: 'bridge' },
-  33: { to: 21, kind: 'lava' },
-  37: { to: 27, kind: 'lava' },
-  47: { to: 36, kind: 'bridge' },
-  29: { to: 22, kind: 'quicksand' },
+  12: { to: 5, kind: 'quicksand' },
+  14: { to: 8, kind: 'pit' },
+  23: { to: 17, kind: 'bridge' },
+  27: { to: 15, kind: 'lava' },
+  32: { to: 26, kind: 'lava' },
+  35: { to: 25, kind: 'lava' },
+  43: { to: 37, kind: 'bridge' },
   // 탈것
-  4: { to: 12, kind: 'vine' },
-  9: { to: 16, kind: 'trampoline' },
-  17: { to: 22, kind: 'vine' },
-  26: { to: 35, kind: 'cannon' },
-  31: { to: 39, kind: 'balloon' },
-  40: { to: 46, kind: 'balloon' },
+  4: { to: 16, kind: 'vine' },
+  7: { to: 13, kind: 'trampoline' },
+  24: { to: 36, kind: 'elevator' },
+  34: { to: 46, kind: 'cannon' },
+  38: { to: 44, kind: 'cannon' },
+  40: { to: 45, kind: 'balloon' },
 };
 
 export const ITEMS = {
-  6: 'rocket', 23: 'rocket', 43: 'rocket',
-  5: 'shield', 13: 'shield', 30: 'shield', 45: 'shield',
-  7: 'boots', 18: 'boots',
-  10: 'golddice', 32: 'golddice',
+  1: 'rocket', 10: 'rocket', 31: 'rocket',
+  2: 'boots',
+  3: 'golddice', 9: 'golddice',
+  6: 'shield', 18: 'shield', 41: 'shield',
 };
 export const EVENTS = {
-  48: 'quake',
-  2: 'rainbow', 15: 'rainbow', 34: 'rainbow',
-  20: 'twister', 41: 'twister',
-  14: 'magnet', 44: 'magnet',
-  28: 'portal', 42: 'portal',
-  25: 'freeze', 38: 'freeze',
+  11: 'rainbow', 42: 'rainbow', 48: 'rainbow',
+  19: 'freeze', 22: 'freeze',
+  20: 'portal', 29: 'portal',
+  21: 'magnet', 33: 'magnet',
+  28: 'quake',
+  30: 'twister', 47: 'twister',
 };
 
 export const ZONES = [
@@ -45,3 +47,5 @@ export const ZONES = [
   { name: 'sky', from: 39, to: 50 },
 ];
 export const BOARD = { LINKS, ITEMS, EVENTS };
+// 판에 그리는 그림 이름(불러올 목록)
+export const ICONS = ['start', 'trophy', ...new Set([...Object.values(LINKS).map(l => l.kind), ...Object.values(ITEMS), ...Object.values(EVENTS)])];
