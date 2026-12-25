@@ -6,6 +6,7 @@ import { PARTS } from './parts.js';
 import { tick, toolState } from './playtools.js';
 import { gridStep } from './gridmove.js';
 import { cooks, newKitchen } from './cook.js';
+import { mails, newTown } from './mail.js';
 
 export { useTool, goalProgress, goalParts, sight } from './playtools.js';
 export { COOK } from './cook.js';
@@ -42,6 +43,8 @@ export function createPlay(region, robot, progress) {
     carrying: [], lampOn: false, found: new Set(), delivered: 0, events: [],
     // 로봇 식당의 팬·손님·든 것(cook.js). 다른 지역은 null
     kitchen: cooks(region) ? newKitchen(region, progress && progress.dex) : null,
+    // 마을의 택배·이웃·깜짝 사건(mail.js). 다른 지역은 null
+    town: mails(region) ? newTown(region, robot, progress && progress.dex) : null,
     // 안에서만 쓰는 값
     t: 0, boost: 0, held: false, lastBlock: {}, linkLock: null,
     crates: items.filter(i => i.type === 'crate'), pushT: 0,

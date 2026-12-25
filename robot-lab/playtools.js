@@ -1,8 +1,9 @@
 // 탐험 도구·목표·상자·놀거리: DOM·타이머 없는 순수 모듈.
 // play.js의 step이 매 프레임 tick을 부르고, 팔 도구 버튼은 useTool을 부른다.
-// 로봇 식당의 요리(팬·재료·손님)는 cook.js에 넘긴다.
+// 로봇 식당의 요리(팬·재료·손님)는 cook.js에, 마을의 택배와 깜짝 사건은 mail.js에 넘긴다.
 // 물건(items)·상자·놀거리의 x,y는 칸 왼쪽 위라서 가운데는 (x+0.5, y+0.5)다. 로봇 s.x,s.y는 가운데 좌표다.
 import { cooks, useKitchen, tickKitchen } from './cook.js';
+import { mails, useMail, tickMail } from './mail.js';
 
 const REACH = 1.2;        // 집게·택배 걸이·뒤집개가 닿는 반경
 const TOUCH = 0.8;        // 놀거리에 닿는 반경
@@ -56,7 +57,7 @@ export function goalParts(s) {
       { key: g.carry.item, done: Math.min(done(g.carry.item), 1), total: 1 }];
   }
   if (g.type === 'collect') return [{ key: g.item, done: Math.min(done(g.item), g.count), total: g.count }];
-  if (g.type === 'deliver') return [{ key: 'parcel', done: Math.min(done('parcel'), g.count), total: g.count }];
+  if (g.type === 'mail') return [{ key: 'parcel', done: s.town.round, total: g.count }];
   if (g.type === 'cook') return [{ key: 'guest', done: s.kitchen.round, total: g.count }];
   return [];
 }
@@ -81,11 +82,12 @@ export function useTool(s, side) {
     tool.to = end;
     if (part === 'drill') dig(s, cells, ev);
     if (part === 'rocketgun') ev.push({ type: 'firework', x: end[0], y: end[1] });
+    if (part === 'water' && mails(s.region)) ev.push(...useMail(s, side));   // 연기 끄기
   } else if (part === 'lamp') {
     s.lampOn = !s.lampOn;
     ev.push({ type: 'lamp', on: s.lampOn });
   } else if (cooks(s.region) && COOKING.includes(part)) ev.push(...useKitchen(s, side));   // 식당: 팬·재료 통·식탁(할 일이 없으면 놀거리만)
-  else if (part === 'claw' || part === 'hook') hand(s, ev);
+  else if (part === 'claw' || part === 'hook') { if (mails(s.region)) ev.push(...useMail(s, side)); else hand(s, ev); }   // 마을: 택배와 이웃
   else if (part === 'flipper') flipper(s, ev);
   pokeToys(s, part, ev);
   sense(s, ev);
@@ -140,16 +142,11 @@ function dig(s, cells, ev) {
 
 // ── 들기: 집게 하나는 1개(무거운 것은 집게 둘), 택배 걸이는 2개 ──
 function hand(s, ev) {
-  if (s.carrying.length) {
-    // 지금 선 곳이 제자리인 물건부터 내린다(택배 걸이로 두 개 들었을 때 맞는 집에 하나만)
-    const mine = s.carrying.filter(it => { const z = zoneOf(s, it); return z && inRect(z, s.x, s.y); });
-    if (mine.length) { drop(s, mine, ev); return; }
-    const cap = count(s, 'hook') ? 2 : 1;
-    if (s.carrying.length < cap && grab(s, ev)) return;
-    drop(s, [...s.carrying], ev);
-    return;
-  }
-  grab(s, ev);
+  if (!s.carrying.length) { grab(s, ev); return; }
+  // 제자리에 왔으면 바로 내린다. 아니면 하나 더 들 수 있을 때 들어 보고, 들 것이 없으면 내려놓는다
+  const home = s.carrying.some(it => { const z = zoneOf(s, it); return z && inRect(z, s.x, s.y); });
+  if (!home && s.carrying.length < (count(s, 'hook') ? 2 : 1) && grab(s, ev)) return;
+  drop(s, ev);
 }
 
 const zoneOf = (s, it) => (it.to && s.region.zones && s.region.zones[it.to]) || null;
@@ -170,14 +167,13 @@ function grab(s, ev) {
   return true;
 }
 
-// 로봇 앞(바라보는 쪽 0.3칸)에 내려놓는다. 제자리인지는 로봇이 선 곳으로 본다
+// 든 것을 모두 로봇 앞(바라보는 쪽 0.3칸)에 내려놓는다. 제자리인지는 로봇이 선 곳으로 본다
 // 떠 있을 때는 내려놓지 않는다(구덩이·물 위에 떨어져 못 줍게 되지 않게)
-function drop(s, list, ev) {
+function drop(s, ev) {
   if (s.air || s.alt > 0) { ev.push({ type: 'noDrop' }); return; }
   const fx = s.x + s.facing[0] * 0.3, fy = s.y + s.facing[1] * 0.3;
   const ok = !NO_ITEM[s.region.medium === 'water' ? 'water' : 'land'].includes(tileAt(s, Math.floor(fx), Math.floor(fy)));
-  for (const it of list) {
-    s.carrying = s.carrying.filter(c => c !== it);
+  for (const it of s.carrying.splice(0)) {
     it.x = (ok ? fx : s.x) - 0.5; it.y = (ok ? fy : s.y) - 0.5;
     ev.push({ type: 'drop', id: it.id });
     settle(s, it, s.x, s.y, ev);
@@ -239,6 +235,7 @@ function bounce(s, kind) {
 // ── 매 프레임 ──
 export function tick(s, dt, ev) {
   if (cooks(s.region)) tickKitchen(s, dt, ev);
+  if (mails(s.region)) tickMail(s, dt, ev);
   sense(s, ev);
 }
 
@@ -279,7 +276,7 @@ function sense(s, ev) {
 }
 
 function checkGoal(s, ev) {
-  if (cooks(s.region)) return;   // 식당은 손님 셋마다 cook.js가 알린다
+  if (cooks(s.region) || mails(s.region)) return;   // 식당은 손님 셋, 마을은 택배 셋마다 cook.js·mail.js가 알린다
   const p = goalProgress(s);
   if (p.done > s.goalDone) { s.goalDone = p.done; ev.push({ type: 'goal', done: p.done, total: p.total }); }
   if (p.complete && !s.completed) { s.completed = true; ev.push({ type: 'complete' }); }

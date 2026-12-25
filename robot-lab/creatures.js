@@ -1,9 +1,10 @@
 // 바다 생물 도감 데이터: DOM 없는 순수 모듈. 대사는 nova.js의 dex.<id>, 움직임은 sealife.js, 그리기는 creatureart.js.
-// 식당 음식(dish-*)도 도감에 들어간다. 데이터는 dishes.js.
+// 식당 음식(dish-*)과 마을 우표(stamp-*)도 도감에 들어간다. 데이터는 dishes.js, neighbors.js.
 // w: 지도에서 폭(칸). side: 옆모습 그림(오른쪽을 봄)이라 가는 쪽으로 뒤집는다.
 // sway: 몸이 물결치는 모양(tentacle 촉수, swim 헤엄, flap 날갯짓, legs 다리, none 없음)
 // glow: 어둠 위에 겹치는 빛 그림. hide: 숨은 모습 그림(둘 다 img와 같은 크기)
 import { DISH_IDS } from './dishes.js';
+import { STAMP_IDS } from './neighbors.js';
 
 const I = 'img/creature/';
 const SHALLOW = '얕은 바다', DEEP = '깊은 바다';
@@ -30,5 +31,5 @@ export const SPECIES = Object.fromEntries(LIST.map(s => [s.id, {
   ...s, img: `${I}${s.id}.webp`, ...(s.glow && { glow: `${I}${s.id}-glow.webp` }), ...(s.hide && { hide: `${I}${s.id}-hide.webp` }),
 }]));
 
-// 지역마다 도감에 들어가는 생물·음식(도감에 보이는 순서)
-export const DEX = { sea: LIST.map(s => s.id), kitchen: DISH_IDS };
+// 지역마다 도감에 들어가는 생물·음식·우표(도감에 보이는 순서)
+export const DEX = { sea: LIST.map(s => s.id), kitchen: DISH_IDS, town: STAMP_IDS };
