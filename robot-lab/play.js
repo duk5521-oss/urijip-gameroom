@@ -4,6 +4,7 @@ import { speedOn, AIR } from './rules.js';
 import { abilities } from './assembly.js';
 import { PARTS } from './parts.js';
 import { tick, toolState } from './playtools.js';
+import { gridStep } from './gridmove.js';
 
 export { useTool, goalProgress, goalParts, sight, COOK } from './playtools.js';
 
@@ -12,18 +13,18 @@ const BASE = 2;               // 기본 속도: 2칸/초 × speedOn (바퀴·물
 const CRAWL = 3;              // 엉금엉금 가는 땅(speedOn 0.5 아래)은 3칸/초 × speedOn: 더 늦추면 답답하다
 const BOOST = 0.6;            // 대시·잠수 돌진: 0.6초 동안 ×DASH
 const DASH = 1.75;
-const RISE = 0.4;             // 날기: 0→1까지 0.4초
-const HOP = {                 // 점프·로켓: 바라보는 쪽으로 dist칸, 가장 높을 때 peak
+export const RISE = 0.4;      // 날기: 0→1까지 0.4초
+export const HOP = {          // 점프·로켓: 바라보는 쪽으로 dist칸, 가장 높을 때 peak
   jump: { dur: 0.6, dist: 2, peak: 1 },
   rocket: { dur: 1.0, dist: 3, peak: 1.6 },
 };
 const BACK = { dur: 0.35, peak: 0.3 };   // 못 내려앉아 출발 칸으로 돌아가는 작은 뜀
 const BLOCK_GAP = 2;          // 같은 땅 blocked는 2초에 한 번
 const EDGE = 'edge';          // 지도 끝(조용히 막는다. 노바 대사 없음)
-const LOW = ['p', 'w', 'g', 'x'];   // 점프로 위를 지날 수는 있는 낮은 땅(넘지 못하면 돌아온다)
+export const LOW = ['p', 'w', 'g', 'x'];   // 점프로 위를 지날 수는 있는 낮은 땅(넘지 못하면 돌아온다)
 const PUSH = 0.5;             // 튼튼한 몸통·무한궤도가 나무 상자(crate)를 한 번에 미는 거리
 const PUSH_GAP = 0.2;         // 밀기 사이 간격(초)
-const EMPTY = ['.', 's'];     // 상자를 밀어 넣을 수 있는 칸
+export const EMPTY = ['.', 's'];   // 상자를 밀어 넣을 수 있는 칸
 const TETHER = 1.5;           // 나무 상자는 처음 자리에서 1.5칸까지만 밀린다(길을 막지 않게. regions 검사와 짝)
 
 export function createPlay(region, robot, progress) {
@@ -42,16 +43,18 @@ export function createPlay(region, robot, progress) {
     // 안에서만 쓰는 값
     t: 0, boost: 0, held: false, lastBlock: {}, linkLock: null,
     crates: items.filter(i => i.type === 'crate'), pushT: 0,
+    // 격자 이동(gridmove.js): 가는 칸 { from, to, t, dur, slide, push }(칸 번호, 초), 밀고 있는 방향, 기억해 둔 톡 밀기
+    go: null, stick: [0, 0], next: null,
     ...toolState(),
   };
 }
 
-const light = s => s.ab.body === 'light';
-const special = s => (s.ab.move && PARTS[s.ab.move] && PARTS[s.ab.move].special) || null;
+export const light = s => s.ab.body === 'light';
+export const special = s => (s.ab.move && PARTS[s.ab.move] && PARTS[s.ab.move].special) || null;
 export const tileAt = (s, x, y) => (y >= 0 && y < s.tiles.length && x >= 0 && x < s.tiles[y].length ? s.tiles[y][x] : '#');
-const airTiles = s => (AIR[s.region.medium] && AIR[s.region.medium][s.ab.move]) || [];
+export const airTiles = s => (AIR[s.region.medium] && AIR[s.region.medium][s.ab.move]) || [];
 // 이 칸을 지나갈 수 있나. high: 높이 떠 있음(alt≥0.5)이면 AIR 칸도 된다
-const passable = (s, t, high) => speedOn(s.ab.move, t, s.region.medium) > 0 || (high && airTiles(s).includes(t));
+export const passable = (s, t, high) => speedOn(s.ab.move, t, s.region.medium) > 0 || (high && airTiles(s).includes(t));
 
 // 로봇(반지름 RADIUS를 감싼 네모)이 나무 상자와 겹치나
 const onCrate = (c, x, y) => x + RADIUS > c.x && x - RADIUS < c.x + 1 && y + RADIUS > c.y && y - RADIUS < c.y + 1;
@@ -70,6 +73,7 @@ export function blockedAt(s, x, y, high) {
 }
 
 export function step(s, input, dt) {
+  if (s.region.grid) return gridStep(s, input, dt);   // 로봇 식당은 한 칸씩
   const ev = [];
   s.t += dt;
   const dx = input.dx || 0, dy = input.dy || 0, hold = !!input.special;
@@ -96,14 +100,14 @@ export function step(s, input, dt) {
   return ev;
 }
 
-function speedHere(s) {
+export function speedHere(s, x = s.x, y = s.y) {
   const med = s.region.medium, mv = s.ab.move;
   // 공중에서 AIR 칸 위를 지날 때는 평지 속도
-  const v = speedOn(mv, tileAt(s, Math.floor(s.x), Math.floor(s.y)), med) || speedOn(mv, '.', med) || 1;
+  const v = speedOn(mv, tileAt(s, Math.floor(x), Math.floor(y)), med) || speedOn(mv, '.', med) || 1;
   return (v > 0.5 ? BASE : CRAWL) * v * (light(s) ? 1.2 : 1) * (s.boost > 0 ? DASH : 1);
 }
 
-function startSpecial(s, sp, ev) {
+export function startSpecial(s, sp, ev) {
   if (sp === 'dash') { s.boost = BOOST; ev.push({ type: 'dash' }); }
   else if (sp === 'dive') {
     const wet = s.region.medium === 'water' || tileAt(s, Math.floor(s.x), Math.floor(s.y)) === 'w';
@@ -112,7 +116,7 @@ function startSpecial(s, sp, ev) {
 }
 
 // 날기: 누르는 동안 떠오르고, 떼면 내려온다. 갈 수 없는 칸 위에서는 내려오지 않는다.
-function fly(s, hold, dt, ev) {
+export function fly(s, hold, dt, ev) {
   const top = light(s) ? 1.25 : 1, rate = 1 / RISE;
   if (hold) {
     if (s.alt === 0) ev.push({ type: 'takeoff' });
@@ -152,19 +156,20 @@ function planHop(s, ux, uy, dist) {
 }
 
 // 엘리베이터 같은 연결(region.links): 땅 위에서 from 칸에 들어서면 to 칸 가운데로.
-// 도착한 칸을 벗어나기 전에는 다시 타지 않는다(바로 되돌아가지 않게).
-function link(s, ev) {
+// 도착한 칸을 벗어나기 전에는 다시 타지 않는다(바로 되돌아가지 않게). 탔으면 true
+export function link(s, ev) {
   const tx = Math.floor(s.x), ty = Math.floor(s.y), here = `${tx},${ty}`;
   if (s.linkLock && s.linkLock !== here) s.linkLock = null;
-  if (s.linkLock) return;
+  if (s.linkLock) return false;
   const l = (s.region.links || []).find(k => k.from[0] === tx && k.from[1] === ty);
-  if (!l) return;
+  if (!l) return false;
   s.x = l.to[0] + 0.5; s.y = l.to[1] + 0.5;
   s.linkLock = `${l.to[0]},${l.to[1]}`;
   ev.push({ type: 'link', from: [...l.from], to: [...l.to] });
+  return true;
 }
 
-function hop(s, dt, ev) {
+export function hop(s, dt, ev) {
   const a = s.air;
   a.t = Math.min(a.dur, a.t + dt);
   const p = a.t / a.dur;
@@ -178,7 +183,7 @@ function hop(s, dt, ev) {
   const tx = Math.floor(s.x), ty = Math.floor(s.y);
   if (a.bad || !passable(s, tileAt(s, tx, ty), false)) {
     // 착지 칸이 갈 수 없는 칸이거나 넘지 못하는 땅을 지났으면 출발 칸으로 돌아간다
-    s.air = { kind: 'back', t: 0, dur: BACK.dur, from: [s.x, s.y], to: a.from, peak: BACK.peak };
+    s.air = { kind: 'back', t: 0, dur: BACK.dur, from: [s.x, s.y], to: a.home || a.from, peak: BACK.peak };
     s.alt = 0.001;
     ev.push({ type: 'bounceBack' });
     return;
@@ -243,15 +248,20 @@ function move(s, ddx, ddy, ev) {
   if (hit === 'crate' && canPush(s) && (s.pushT > 0 || pushCrate(s, ddx, ddy, ev))) return;
   const want = Math.hypot(ddx, ddy);
   const went = want ? ((s.x - x0) * ddx + (s.y - y0) * ddy) / want : 0;
+  if (hit && went <= want * 0.25) blocked(s, hit, ev);
+}
+
+// 막힘 알림: 지도 끝과 넘으려고 떠오르는 중에는 조용히, 같은 땅은 2초에 한 번
+export function blocked(s, hit, ev) {
   const climbing = special(s) === 'fly' && s.held && s.alt < (light(s) ? 1.25 : 1) && airTiles(s).includes(hit);
-  if (!hit || hit === EDGE || climbing || went > want * 0.25) return;
+  if (hit === EDGE || climbing) return;
   if (s.t - (s.lastBlock[hit] ?? -Infinity) >= BLOCK_GAP - 1e-6) {
     s.lastBlock[hit] = s.t;
     ev.push({ type: 'blocked', tile: hit });
   }
 }
 
-const canPush = s => s.ab.body === 'tough' || s.ab.move === 'tread';
+export const canPush = s => s.ab.body === 'tough' || s.ab.move === 'tread';
 
 // 가는 쪽(큰 축)으로 닿은 나무 상자를 0.5칸 민다. 뒤 칸이 비어 있을 때만
 function pushCrate(s, ddx, ddy, ev) {

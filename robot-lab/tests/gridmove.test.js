@@ -1,0 +1,377 @@
+// 한 칸씩 움직이기(gridmove.js) 검사: 작은 시험 지도에서 칸 이동, 방향, 막힘, 날기, 뜀, 얼음, 나무 상자, 연결을 본다.
+import { test, eq, ok, near } from './harness.js';
+import { createPlay, step, useTool } from '../play.js';
+import { gridDir, frontCell } from '../gridmove.js';
+import { REGIONS } from '../regions.js';
+import { speedOn, reachable, SPEED } from '../rules.js';
+import { initInput } from '../input.js';
+
+const bot = (move, body = 'core') => ({ body, move, left: null, right: null });
+const mk = (map, start, robot, extra = {}) => createPlay({ id: 'test', medium: 'land', grid: true, map, start, items: [], boxes: [], ...extra }, robot);
+// 벽 두 줄 사이 한 줄 지도
+const lane = (row, sx, robot, extra) => mk(['#'.repeat(row.length), row, '#'.repeat(row.length)], [sx, 1], robot, extra);
+const N = { dx: 0, dy: 0, special: false }, UP_BTN = { ...N, special: true };
+const R = { dx: 1, dy: 0, special: false }, L = { ...R, dx: -1 }, D = { dx: 0, dy: 1, special: false }, U = { ...D, dy: -1 };
+const RS = { ...R, special: true };
+function run(s, input, sec, dt = 0.05) {
+  const all = [];
+  for (let i = 0; i < Math.round(sec / dt); i++) all.push(...step(s, input, dt));
+  return all;
+}
+const types = evs => evs.map(e => e.type);
+const count = (evs, type) => evs.filter(e => e.type === type).length;
+const at = (s, x, y, msg = '') => { eq([s.x, s.y], [x + 0.5, y + 0.5], msg); eq(s.go, null, msg); };
+// 되풀이해도 같은 무작위 수
+function rng(seed) {
+  let a = seed;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+test('톡 밀면 한 칸, 멈추면 칸 가운데', () => {
+  for (const sec of [0.001, 0.016, 0.05]) {
+    const s = lane('..........', 2, bot('wheel'));
+    step(s, R, sec);
+    ok(s.go && s.go.to[0] === 3 && s.go.from[0] === 2 && s.go.t > 0 && s.go.dur > s.go.t, `가는 중 상태 ${JSON.stringify(s.go)}`);
+    run(s, N, 1);
+    at(s, 3, 1, `${sec}초`);
+  }
+});
+
+test('가는 중에 새로 톡 밀어도 한 칸: 그 칸 가운데까지 간 다음 한 칸 더', () => {
+  const s = mk(['......', '......', '......'], [0, 0], bot('wheel'));
+  step(s, R, 0.05); step(s, N, 0.05); step(s, D, 0.05);
+  eq(s.y, 0.5, '칸 사이에서 꺾음');
+  run(s, N, 1);
+  at(s, 1, 1);
+});
+
+test('손을 떼면 가던 칸에서 멈춘다: 누른 채 방향만 틀었다가 떼면 더 가지 않는다', () => {
+  const s = mk(['......', '......'], [0, 0], bot('wheel'));
+  step(s, R, 0.05); step(s, D, 0.05); run(s, N, 1);
+  at(s, 1, 0);
+});
+
+test('가는 중에 다른 쪽을 누르고 있으면 칸 가운데에서 꺾고 남은 시간도 이어 간다', () => {
+  const s = mk(['......', '......', '......', '......', '......'], [0, 0], bot('wheel'));
+  run(s, R, 0.1);
+  run(s, D, 0.9);
+  eq(s.x, 1.5);
+  near(s.x - 0.5 + s.y - 0.5, 3.2, 1e-6, '모두 3.2칸');
+  eq(s.facing, [0, 1]);
+});
+
+test('반대쪽으로 밀면 칸 사이에서도 바로 돌아선다', () => {
+  const s = lane('......', 2, bot('wheel'));
+  run(s, R, 0.1);
+  const x = s.x;
+  step(s, L, 0.05);
+  near(s.x, x - 0.16, 1e-6);
+  eq(s.facing, [-1, 0]);
+  run(s, N, 1);
+  at(s, 2, 1);
+});
+
+test('누르고 있으면 멈칫하지 않는다: 바퀴 2초에 6.4칸(±0.1)', () => {
+  const s = lane('..........', 0, bot('wheel'));
+  let last = s.x;
+  for (let i = 0; i < 125; i++) { step(s, R, 0.016); near(s.x - last, 3.2 * 0.016, 1e-6, `${i}번째 프레임`); last = s.x; }
+  near(s.x - 0.5, 6.4, 0.1);
+});
+
+test('빠르기는 play.js와 같다: 모래, 가벼운 몸통, 대시', () => {
+  const far = (row, robot, input = R) => { const s = lane(row, 0, robot); run(s, input, 1); return s.x - 0.5; };
+  near(far('.'.repeat(12), bot('wheel', 'light')), 3.84, 1e-6);
+  near(far('.'.repeat(12), bot('tread')), 1.6, 1e-6);
+  near(far('s'.repeat(12), bot('wheel')), 1.5, 1e-6);
+  near(far('.'.repeat(12), bot('wheel'), RS), 3.2 * (0.6 * 1.75 + 0.4), 0.13);   // 0.6초 동안 ×1.75(한 프레임 오차)
+  // 모래에 들어서는 순간부터 느려진다: 0.5칸은 평지, 그다음은 모래
+  const s = lane('.sssss', 0, bot('wheel'));
+  run(s, R, 0.5 / 3.2 + 1 / 1.5, (0.5 / 3.2 + 1 / 1.5) / 20);
+  near(s.x, 2, 1e-6);
+});
+
+test('대시하다 손을 떼면 가던 칸에서 멈춘다', () => {
+  const s = lane('............', 1, bot('wheel'));
+  eq(types(step(s, RS, 0.05)), ['dash']);
+  run(s, RS, 0.1);
+  const to = s.go.to[0];
+  run(s, UP_BTN, 1);
+  at(s, to, 1);
+});
+
+test('프레임이 들쭉날쭉해도(0.008~0.05초) 칸을 건너뛰거나 벽에 들어가지 않는다', () => {
+  const map = ['.....#....', '.#.#...#..', '...#.#....', '.#.....##.', '....#.....'];
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = rng(seed), s = mk(map, [0, 0], bot('wheel', seed % 2 ? 'light' : 'core'));
+    let cell = [0, 0], input = R;
+    for (let i = 0; i < 400; i++) {
+      if (r() < 0.1) input = { ...[R, L, U, D][Math.floor(r() * 4)], special: r() < 0.5 };
+      step(s, input, 0.008 + r() * 0.042);
+      const c = [Math.floor(s.x), Math.floor(s.y)];
+      ok(map[c[1]] && map[c[1]][c[0]] === '.', `벽 안 ${s.x},${s.y}`);
+      ok(Math.abs(c[0] - cell[0]) + Math.abs(c[1] - cell[1]) <= 1, `칸을 건너뜀 ${cell} → ${c}`);
+      ok(s.x % 1 === 0.5 || s.y % 1 === 0.5, `줄에서 벗어남 ${s.x},${s.y}`);
+      cell = c;
+    }
+  }
+});
+
+test('비스듬히: 큰 쪽으로 가고, 45도 언저리에서 흔들어도 방향이 바뀌지 않는다', () => {
+  eq(gridDir({ rx: 0.8, ry: 0.3 }, [0, 0]), [1, 0]);
+  eq(gridDir({ rx: 0.6, ry: 0.7 }, [1, 0]), [1, 0]);
+  eq(gridDir({ rx: 0.3, ry: 0.9 }, [1, 0]), [0, 1]);
+  eq(gridDir({ rx: -0.6, ry: 0.7 }, [1, 0]), [0, 1], '반대쪽으로 넘어가면 지키지 않는다');
+  eq(gridDir({ rx: -0.9, ry: 0.1 }, [1, 0]), [-1, 0]);
+  eq(gridDir({ rx: 0, ry: 0 }, [1, 0]), [0, 0]);
+  eq(gridDir({ dx: 0, dy: -1 }, [0, 0]), [0, -1], 'rx가 없으면 dx');
+  const s = mk(Array(12).fill('.'.repeat(12)), [0, 0], bot('wheel'));
+  for (let i = 0; i < 120; i++) { const a = Math.PI / 4 + (i % 2 ? 0.12 : -0.12); step(s, { dx: Math.SQRT1_2, dy: Math.SQRT1_2, rx: Math.cos(a), ry: Math.sin(a) }, 0.016); }
+  eq(s.y, 0.5, '지그재그');
+  ok(s.x > 6, `x=${s.x}`);
+});
+
+test('막힌 쪽으로 밀면 그대로 서서 그쪽을 본다', () => {
+  const s = mk(['.#.', '#..', '...'], [1, 1], bot('wheel'));
+  const evs = run(s, U, 2.2);
+  at(s, 1, 1);
+  eq(s.facing, [0, -1]);
+  eq(frontCell(s), [1, 0]);
+  eq(evs.filter(e => e.type === 'blocked'), [{ type: 'blocked', tile: '#' }, { type: 'blocked', tile: '#' }], '2초에 한 번');
+  run(s, L, 0.1);
+  eq(frontCell(s), [0, 1]);
+  const e = mk(['..'], [0, 0], bot('wheel'));
+  eq(run(e, U, 1), [], '지도 끝은 조용히');
+  at(e, 0, 0);
+});
+
+test('프로펠러: p를 넘는 중 버튼을 떼도 안 떨어지고, 땅 칸에서 내려온다', () => {
+  const s = lane('..ppp....', 1, bot('propeller'));
+  eq(run(s, R, 0.3).filter(e => e.type === 'blocked').length, 1, '땅에서는 막힘');
+  at(s, 1, 1);
+  eq(types(run(s, UP_BTN, 0.5)), ['takeoff']);
+  while (s.x < 3) step(s, RS, 0.02);
+  let evs = run(s, N, 3);
+  at(s, 3, 1);
+  ok(s.alt >= 0.5, `조리대 위에서 alt=${s.alt}`);
+  eq(evs, []);
+  // 버튼 없이도 조리대 위를 한 칸씩 간다. 땅 칸에 가면 가운데에서 내려온다
+  step(s, R, 0.05); evs = run(s, N, 1);
+  at(s, 4, 1);
+  eq(evs, []);
+  step(s, R, 0.05); evs = run(s, N, 1.5);
+  at(s, 5, 1);
+  eq(types(evs), ['land']);
+  eq(s.alt, 0);
+});
+
+test('프로펠러: 계속 밀고 가도 땅 칸 가운데에서 land, 멈칫하지 않는다', () => {
+  const s = lane('.p........', 0, bot('propeller'));
+  run(s, UP_BTN, 0.5);
+  run(s, RS, 0.3);
+  let lands = 0;
+  for (let i = 0; i < 100; i++) {
+    const x = s.x, evs = step(s, R, 0.02);
+    near(s.x - x, 0.04, 1e-6, '멈칫');
+    if (count(evs, 'land')) { lands++; near((s.x - 0.5) % 1, 0, 0.041, '칸 가운데가 아닌 곳에서 land'); }
+    if (s.tiles[1][Math.floor(s.x)] === 'p') ok(s.alt >= 0.5, `조리대 위에서 내려감 ${s.alt}`);
+  }
+  eq(lands, 1);
+  eq(s.alt, 0);
+});
+
+test('다리 2칸, 로켓 3칸, 못 내리면 출발 칸으로', () => {
+  const hop = (row, sx, move, body, w) => {
+    const s = lane(row, sx, bot(move, body), w);
+    const evs = [...run(s, RS, 0.05), ...run(s, N, 2)];
+    eq(s.alt, 0); at(s, Math.floor(s.x), 1);
+    return [Math.floor(s.x) - sx, types(evs).filter(t => t !== 'link')];
+  };
+  eq(hop('.......', 1, 'legs'), [2, ['jump', 'land']]);
+  eq(hop('..g....', 1, 'legs'), [2, ['jump', 'land']]);
+  eq(hop('.......', 1, 'legs', 'light'), [2, ['jump', 'land']], '가벼운 몸통도 온 칸');
+  eq(hop('.......', 1, 'rocket'), [3, ['rocket', 'land']]);
+  eq(hop('.......', 1, 'rocket', 'light'), [3, ['rocket', 'land']]);
+  eq(hop('..pp...', 1, 'rocket'), [3, ['rocket', 'land']]);
+  eq(hop('..p.#..', 1, 'rocket'), [2, ['rocket', 'land']], '3칸째가 막히면 2칸째');
+  const back = m => [0, [m, 'bounceBack', 'land']];
+  eq(hop('..pp...', 1, 'legs'), back('jump'));
+  eq(hop('...#...', 1, 'legs'), back('jump'));
+  eq(hop('..#....', 1, 'legs'), back('jump'));
+  eq(hop('..ppp..', 1, 'rocket'), back('rocket'));
+  eq(hop('..', 1, 'rocket'), back('rocket'));
+  eq(hop('.......', 1, 'legs', 'core', { items: [{ id: 'c', type: 'crate', x: 3, y: 1 }] }), back('jump'), '나무 상자 위에는 못 내린다');
+});
+
+test('칸 사이에서 뛰어도 가운데에 내리고, 돌아올 때도 가운데로', () => {
+  for (const [row, move, far] of [['..........', 'legs', 2], ['...pppppp.', 'rocket', 0]]) {
+    for (let k = 1; k < 12; k++) {
+      const s = lane(row, 1, bot(move));
+      run(s, R, k * 0.05);
+      const c = Math.floor(s.x);
+      step(s, { ...R, special: true }, 0.05); run(s, N, 2);
+      at(s, c + far, 1, `${move} ${k}`);
+    }
+  }
+});
+
+test('얼음 ~: 끝나는 첫 칸에서 멈추고, 벽이면 앞에서 멈추고, 떠 있으면 미끄러지지 않는다', () => {
+  const flick = (s, input = R) => { step(s, input, 0.05); return run(s, N, 4); };
+  let s = lane('..~~~...', 1, bot('wheel'));
+  eq(flick(s), []);
+  at(s, 5, 1);
+  s = lane('..~~~#..', 1, bot('wheel'));
+  flick(s);
+  at(s, 4, 1);
+  flick(s, L);
+  at(s, 1, 1, '얼음 위에서 되돌아 나옴');
+  s = lane('..~~~...', 1, bot('propeller'));
+  run(s, UP_BTN, 0.5);
+  step(s, RS, 0.05); run(s, UP_BTN, 2);
+  at(s, 2, 1);
+  // 미끄러지는 동안에는 다른 쪽을 눌러도 그대로 가고, 1.5배 빠르다
+  s = mk(['........', '.~~~~~..', '........'], [0, 1], bot('wheel'));
+  run(s, R, 1 / 3.2, 1 / 32);
+  near(s.x, 1.5, 1e-6);
+  run(s, U, 0.5);
+  near(s.x, 1.5 + 0.5 * 4.8, 1e-6);
+  eq([s.y, s.go.slide, s.facing], [1.5, true, [1, 0]]);
+  // 뛰어서 얼음에 내려도 그쪽으로 미끄러진다
+  s = lane('...~~~..', 1, bot('legs'));
+  step(s, RS, 0.05); run(s, N, 4);
+  at(s, 6, 1);
+});
+
+test('칸 ~: 빠르기는 .과 같고 reachable은 보통 칸처럼 센다', () => {
+  for (const m of Object.keys(SPEED.land)) eq(speedOn(m, '~', 'land'), speedOn(m, '.', 'land'), m);
+  eq(reachable({ medium: 'land', map: ['.~~.'], start: [0, 0] }, bot('wheel')).size, 4);
+});
+
+test('나무 상자: 한 칸씩 밀리고 처음 자리에서 1칸까지만', () => {
+  const items = [{ id: 'c', type: 'crate', x: 3, y: 1 }];
+  const s = lane('........', 1, bot('wheel', 'tough'), { items }), c = s.crates[0];
+  step(s, R, 0.05); run(s, N, 1);
+  eq(c.x, 3);
+  const evs = [...step(s, R, 0.05), ...run(s, N, 1)];
+  at(s, 3, 1);
+  eq([c.x, c.y], [4, 1]);
+  eq(evs, [{ type: 'push', id: 'c' }]);
+  eq(run(s, R, 1), [{ type: 'blocked', tile: 'crate' }], '1칸 넘게는 안 밀림');
+  at(s, 3, 1);
+  const w = lane('........', 2, bot('wheel'), { items });
+  eq(run(w, R, 1), [{ type: 'blocked', tile: 'crate' }], '보통 몸통은 못 민다');
+  const b = lane('....#...', 2, bot('tread'), { items });
+  eq(run(b, R, 1), [{ type: 'blocked', tile: 'crate' }], '뒤가 막히면 안 밀림');
+});
+
+test('상자를 미는 중에 뛰어도 상자와 로봇 모두 칸에 맞는다', () => {
+  const s = lane('..........', 2, bot('legs', 'tough'), { items: [{ id: 'c', type: 'crate', x: 3, y: 1 }] });
+  run(s, R, 0.1);
+  step(s, RS, 0.05); run(s, N, 2);
+  eq(s.crates[0].x, 4);
+  at(s, Math.floor(s.x), 1);
+  ok(Math.floor(s.x) !== 4, '상자와 겹침');
+});
+
+test('연결(links): 지나가며 밟아도 한 번 타고, 도착한 칸 가운데에 선다', () => {
+  const s = lane('...#....', 0, bot('wheel'), { links: [{ from: [2, 1], to: [5, 1] }, { from: [5, 1], to: [2, 1] }] });
+  let evs = [];
+  for (let i = 0; i < 40 && !count(evs, 'link'); i++) evs.push(...step(s, R, 0.05));
+  eq(evs, [{ type: 'link', from: [2, 1], to: [5, 1] }]);
+  at(s, 5, 1);
+  eq(run(s, N, 1), [], '바로 되돌아가지 않는다');
+  step(s, R, 0.05); run(s, N, 1); at(s, 6, 1);
+  step(s, L, 0.05); evs = run(s, N, 1);
+  eq(types(evs), ['link'], '나갔다 돌아오면 다시 탄다');
+  at(s, 2, 1);
+});
+
+test('점프대: 칸 사이에서 튀어 올라도 칸 가운데에 내린다', () => {
+  const s = lane('........', 0, bot('wheel'), { fun: [{ move: 'wheel', kind: 'ramp', x: 3, y: 1 }] });
+  const evs = [];
+  while (!s.air) evs.push(...step(s, R, 0.05));
+  eq(types(evs), ['fun']);
+  eq(types(run(s, N, 2)), ['land']);
+  at(s, 3, 1);
+  // 도구를 써서 살필 때 시작돼도 같다(tick 밖)
+  const t = lane('........', 0, { ...bot('wheel'), right: 'claw' }, { toys: [{ id: 'g', kind: 'geyser', x: 3, y: 1 }] });
+  run(t, R, 0.7); useTool(t, 'right'); run(t, N, 3);
+  at(t, Math.floor(t.x), 1);
+});
+
+test('움직이다 입력이 끊기고 0.1초마다 5초 → 늘 칸 가운데에서 끝난다(무작위 200번)', () => {
+  const map = ['..~~~.g..p', '.#..~...pp', '....~#.s..', 'pp.~~~.r..', '..g.......', '.#..p.~~~~'];
+  const moves = ['wheel', 'propeller', 'legs', 'rocket', 'tread'], bodies = ['core', 'light', 'tough'];
+  const extra = {
+    items: [{ id: 'c', type: 'crate', x: 6, y: 4 }], links: [{ from: [9, 2], to: [0, 4] }],
+    fun: [{ move: 'wheel', kind: 'ramp', x: 2, y: 2 }], toys: [{ id: 't', kind: 'trampoline', x: 3, y: 4 }],
+  };
+  for (let seed = 1; seed <= 200; seed++) {
+    const r = rng(seed), s = mk(map, [0, 0], bot(moves[seed % 5], bodies[seed % 3]), extra);
+    let input = N;
+    const n = 40 + r() * 200;
+    for (let i = 0; i < n; i++) {
+      if (r() < 0.15) { const a = r() * Math.PI * 2; input = { dx: Math.cos(a), dy: Math.sin(a), rx: Math.cos(a), ry: Math.sin(a), special: r() < 0.4 }; }
+      if (r() < 0.05) input = N;
+      step(s, input, 0.008 + r() * 0.042);
+      ok(Math.abs(s.facing[0]) + Math.abs(s.facing[1]) === 1, `facing ${s.facing}`);
+    }
+    run(s, N, 5, 0.1);
+    const who = `${seed}번 ${s.ab.move}`, x = Math.floor(s.x), y = Math.floor(s.y), t = s.tiles[y][x];
+    at(s, x, y, who);
+    eq(s.air, null, who);
+    ok(speedOn(s.ab.move, t, 'land') > 0 ? s.alt === 0 || s.crates.some(c => c.x === x && c.y === y) : s.alt >= 0.5, `${who} ${t} alt=${s.alt}`);
+    ok(s.crates.every(c => Number.isInteger(c.x) && Number.isInteger(c.y)), who);
+  }
+});
+
+// 격자가 아닌 곳: 격자 이동을 넣기 전 play.js로 잰 값
+const FREE = `mars wheel 9.149824 25.627990 131848.6721 blocked11 dash41 toy7
+mars propeller 8.105169 26.133483 136822.0040 blocked6 land28 takeoff29 toy2
+mars rocket 9.101469 24.043305 117101.8233 blocked3 box1 land31 rocket32 toy5
+mars legs 9.793250 25.492611 104981.3450 blocked5 jump38 land37 toy10
+sea screw 8.413318 25.627991 127998.1624 blocked4 dive41 toy6
+sea tread 9.649995 17.350004 88282.6103 blocked18 toy2`;
+function freeTrace() {
+  const out = [];
+  for (const [id, move, body] of [['mars', 'wheel', 'tough'], ['mars', 'propeller', 'light'], ['mars', 'rocket', 'core'], ['mars', 'legs', 'light'], ['sea', 'screw', 'core'], ['sea', 'tread', 'tough']]) {
+    const r = rng(7), s = createPlay(REGIONS[id], bot(move, body));
+    const kinds = {};
+    let input = N, sum = 0;
+    for (let i = 0; i < 3000; i++) {
+      if (r() < 0.06) { const a = Math.floor(r() * 8) * Math.PI / 4; input = { dx: Math.cos(a), dy: Math.sin(a), rx: 0.3, ry: -0.9, special: r() < 0.4 }; }
+      for (const e of step(s, input, 0.008 + r() * 0.042)) kinds[e.type] = (kinds[e.type] || 0) + 1;
+      sum += s.x + s.y * 2 + s.alt * 3 + s.facing[0];
+      ok(!s.go, '격자로 감');
+    }
+    out.push([id, move, s.x.toFixed(6), s.y.toFixed(6), sum.toFixed(4), Object.keys(kinds).sort().map(k => k + kinds[k]).join(' ')].join(' '));
+  }
+  return out.join('\n');
+}
+test('grid가 아닌 지역은 예전과 똑같다', () => { eq(freeTrace(), FREE); });
+
+test('조이스틱: 자르지 않은 벡터 rx, ry를 함께 준다', () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<style>.stick{position:fixed;left:0;top:0;width:200px;height:200px}</style>';
+  document.body.append(root);
+  const input = initInput(root), stick = root.querySelector('.stick');
+  const touch = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 5, clientX: x, clientY: y }));
+  try {
+    eq(input.read(), { dx: 0, dy: 0, rx: 0, ry: 0, special: false });
+    touch(stick, 'pointerdown', 180, 130);
+    let r = input.read();
+    eq([r.dx, r.dy], [1, 0]);
+    near(r.rx, 0.8, 1e-9); near(r.ry, 0.3, 1e-9);
+    touch(window, 'pointermove', 400, 500);   // 밖으로 끌어도 1을 넘지 않는다
+    r = input.read();
+    near(Math.hypot(r.rx, r.ry), 1, 1e-9); near(r.rx / r.ry, 0.75, 1e-9);
+    touch(window, 'pointermove', 110, 100);   // 가운데 쉬는 범위
+    r = input.read();
+    eq([r.dx, r.dy, r.rx, r.ry], [0, 0, 0, 0]);
+    touch(window, 'pointermove', 180, 100);
+    input.pause(true); input.pause(false);
+    eq([input.read().rx, input.read().dx], [0, 0], '멈췄다 돌아오면 놓은 것으로');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    r = input.read();
+    eq([r.dx, r.dy, r.rx, r.ry], [0, -1, 0, -1]);
+  } finally { input.destroy(); root.remove(); }
+});

@@ -34,7 +34,7 @@ export function initInput(root) {
   const tools = [...ctl.querySelectorAll('.tool')];
 
   let held = false;   // 멈춤(도감을 연 동안): 새로 눌러도 받지 않는다
-  let stickId = null, center = null, vec = [0, 0];
+  let stickId = null, center = null, vec = [0, 0], raw = [0, 0];   // vec: 8방향, raw: 자르지 않은 벡터(길이 1까지)
   let spId = null;
   let toolCb = () => {};
   const keys = new Set();
@@ -43,6 +43,7 @@ export function initInput(root) {
     const vx = e.clientX - center.x, vy = e.clientY - center.y;
     const m = Math.hypot(vx, vy), r = center.r;
     vec = m < r * DEAD ? [0, 0] : snap8(vx, vy);
+    raw = m < r * DEAD ? [0, 0] : [vx / Math.max(m, r), vy / Math.max(m, r)];
     const k = Math.min(m, r * 0.62) / (m || 1);
     knob.style.transform = `translate(${vx * k}px, ${vy * k}px)`;
   }
@@ -58,7 +59,7 @@ export function initInput(root) {
   const moveP = e => { if (e.pointerId === stickId) aim(e); };
   const up = e => {
     if (e.pointerId === stickId) {
-      stickId = null; vec = [0, 0];
+      stickId = null; vec = [0, 0]; raw = [0, 0];
       knob.style.transform = '';
       stick.classList.remove('on');
     }
@@ -89,19 +90,19 @@ export function initInput(root) {
   ctl.addEventListener('contextmenu', e => e.preventDefault());
 
   function read() {
-    let [dx, dy] = vec;
+    let [dx, dy] = vec, [rx, ry] = raw;
     if (!dx && !dy && keys.size) {
       let kx = 0, ky = 0;
       for (const k of keys) if (KEYS[k]) { kx += KEYS[k][0]; ky += KEYS[k][1]; }
-      [dx, dy] = snap8(kx, ky);
+      [dx, dy] = [rx, ry] = snap8(kx, ky);
     }
-    return { dx, dy, special: spId !== null || keys.has(' ') };
+    return { dx, dy, rx, ry, special: spId !== null || keys.has(' ') };
   }
 
   // 멈추거나 다시 받는다. 누르고 있던 것은 모두 놓은 것으로 친다(다시 받을 때 혼자 걸어가지 않게)
   function pause(on) {
     held = !!on;
-    stickId = spId = null; vec = [0, 0];
+    stickId = spId = null; vec = [0, 0]; raw = [0, 0];
     keys.clear();
     knob.style.transform = '';
     stick.classList.remove('on'); sp.classList.remove('on');
