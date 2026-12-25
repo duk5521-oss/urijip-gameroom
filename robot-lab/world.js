@@ -155,7 +155,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   const life = state.region.life ? createLife(state.region) : null;
   // 어두운 구역(식당 창고)이 있으면 조명 없이도 1.8칸은 보인다
   const DIM = (state.region.areas || []).some(a => a.dark) ? 1.8 : 0, reach = () => Math.max(DIM, sight(state));
-  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: reach(), arrow: null, motion: newMotion(reduced) };
+  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, keys: [0, 1], zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: reach(), arrow: null, motion: newMotion(reduced) };
   let snap = true, alive = true, paused = false, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)

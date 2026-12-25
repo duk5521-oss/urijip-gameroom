@@ -287,8 +287,8 @@ function enqueue(key, { variant, after = 0, when } = {}) {
   const k = pick(key, variant);
   if (!k) return Promise.resolve(false);
   const g = gen, t0 = performance.now();
-  const turnOf = async () => {
-    if (after) await rest(after * timeScale - (performance.now() - t0));
+  const turnOf = async () => {   // hush로 끊긴 말은 쉬지 않는다(쉬면 새로 나온 말의 finish를 덮어써 그 말이 안 끝난다)
+    if (after && g === gen) await rest(after * timeScale - (performance.now() - t0));
     return g === gen && !(when && !when()) && speak(k, g);
   };
   const line = { k, begins: queue, off: false };   // off: 말하기 전에 줄에서 빠졌다

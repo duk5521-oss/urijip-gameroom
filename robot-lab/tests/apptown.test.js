@@ -1,6 +1,8 @@
 // 화면 테스트: 마을(드론 배달)
 import { test, eq, ok, near } from './harness.js';
 import { REGIONS } from '../regions.js';
+import { createPlay } from '../play.js';
+import { startWorld } from '../world.js';
 import { DEX } from '../creatures.js';
 import { sleep, open, waitFor, record, center, touch, shown, progressNow, press, LINES } from './apphelp.js';
 
@@ -210,6 +212,36 @@ test('새 우표 설명은 우표가 찍히고 0.5초쯤 뒤에 시작한다. �
   await sleep(900);
   ok(!said.includes(tale('farm')), '떠난 뒤에 말함');
   await waitFor(() => w.__rl.idle(), 9000, '안 풀림');
+});
+
+test('화면 크기가 아직 0일 때 마을을 열어도 멈추지 않는다', () => {
+  const root = document.createElement('div'), canvas = document.createElement('canvas');
+  root.style.display = 'none'; root.append(canvas); document.body.append(root);
+  let cb = null;
+  const h = startWorld(canvas, createPlay(R, MAIL_BOT, { boxes: [], dex: [] }), new Map(), { nextFrame: f => { cb = f; } });
+  try { for (const t of [16, 32, 48]) { const f = cb; cb = null; f(t); ok(cb, '고리가 멈춤'); } }
+  finally { h.stop(); root.remove(); }
+});
+
+test('단서를 듣는 중 우표를 받고 바로 [랩으로]를 눌러도 랩이 잠기지 않는다', async () => {
+  for (const ms of [100, 400]) {
+    const w = await openTown(), s = w.__rl.world.state, said = record(w);
+    w.__rl.skipSay(false); await novaPace(w, 0.3);
+    const id = await give(w, 0);
+    s.town.hosts[id].t = 1.1;   // 상자가 곧 열린다
+    await novaPace(w, 1);
+    const other = s.town.parcels[1]; other.state = 'held';
+    w.__rl.world.fire([{ type: 'pick', home: other.home }]);
+    await waitFor(() => said.includes(LINES['clue.' + other.home]), 2000, '단서가 안 나옴');
+    await opened(w, id);
+    ok(!said.includes(tale(id)), '단서가 벌써 끝남');
+    await sleep(ms);
+    w.document.querySelector('#world .back').click();
+    await novaPace(w, 0.05);
+    await waitFor(() => w.__rl.screen() === 'lab', 2000, `${ms}ms: 안 돌아옴`);
+    await waitFor(() => w.__rl.idle(), 9000, `${ms}ms: 랩이 잠김`);
+    ok(!said.includes(tale(id)), '떠난 뒤에 우표 설명');
+  }
 });
 
 test('도감을 열면 큰 카드가 바로 사라지고, 마을을 떠나면 담아 둔 우표를 비운다', async () => {

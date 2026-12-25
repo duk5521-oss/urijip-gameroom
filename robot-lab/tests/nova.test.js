@@ -232,6 +232,43 @@ test('after·when: 줄 선 때부터 after만큼 지나야 말하고, 차례가 
   eq(await cut, false); ok(!busy());
 });
 
+test('after: 앞말이 있을 때 줄 선 말은, 쉬기 전이든 쉬는 중이든 hush하면 사라지고 새 말이 끝까지 간다', async () => {
+  hush();
+  fakeNova();
+  const ends = p => Promise.race([p, sleep(1500).then(() => '안 끝남')]);
+  for (const cut of [0, 10, 90]) {   // 앞말 중(0, 10ms), 쉬는 중(90ms)
+    _setTimeScale(0.02);
+    const first = say('dex.turtle'), late = say('dex.manta', { after: 1e4 });
+    await sleep(cut);
+    hush();
+    const next = say('dex.octopus'), more = say('dex.turtle');
+    eq([await ends(next), await ends(more)], [true, true], `hush ${cut}ms`);
+    eq(await ends(late), false); await ends(first);
+    ok(!busy(), '줄이 남음');
+  }
+});
+
+test('섞어 부르기: say·after·when·hush·dropWaiting을 아무렇게나 섞어도 모두 끝나고 줄이 빈다', async () => {
+  hush();
+  fakeNova();
+  _setTimeScale(0.002);
+  let seed = 7;
+  const rnd = n => (seed = (seed * 16807) % 2147483647) % n, keys = ['dex.turtle', 'dex.manta', 'dex.octopus', 'back'];
+  for (let round = 0; round < 25; round++) {
+    const all = [], log = [];
+    for (let i = 0; i < 8; i++) {
+      const k = rnd(10);
+      if (k < 3) { hush(); log.push('hush'); }
+      else if (k === 3) { dropWaiting(); log.push('drop'); }
+      else { const o = { after: rnd(2) * rnd(8000), when: rnd(4) ? undefined : () => false }; all.push(say(keys[rnd(4)], o)); log.push(`say ${o.after} ${!!o.when}`); }
+      if (rnd(2)) await sleep(rnd(12));
+    }
+    const last = say('dex.turtle');
+    eq(await Promise.race([Promise.all([...all, last]).then(() => 'ok'), sleep(2000).then(() => '멈춤')]), 'ok', `${round}: ${log.join(', ')}`);
+    ok(await last && !busy(), `${round}: 마지막 말을 못 함`);
+  }
+});
+
 test('dropWaiting: 앞말이 막 끝난 틈에 불러도 차례가 온 말 하나만 하고 나머지는 뺀다', async () => {
   hush();
   _setTimeScale(0.02);
