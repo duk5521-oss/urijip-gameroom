@@ -18,7 +18,7 @@ export function airFrame(vy, airT) {
 // 관문에서 한 번 폴짝 뛸 때(k: 0~1)
 export const hopFrame = k => k < 0.1 ? F.crouch : k < 0.2 ? F.off : k < 0.42 ? F.rise : k < 0.58 ? F.top : k < 0.74 ? F.drop : k < 0.92 ? F.fall : F.land;
 
-export function createHeroAnim() {
+export function createHeroAnim({ glideK = 1 } = {}) {      // glideK: 망토를 편 그림에서 몸이 작게 그려졌으면 그만큼 키움
   const a = { phase: 0, airT: 0, landT: 0, landLen: 0, big: false, q: 0, qv: 0, rot: 0, px: null, wasAir: false, vy: 0, open: 0, frame: 0, pose: null };
   return {
     state: a,
@@ -43,10 +43,10 @@ export function createHeroAnim() {
       if (glide) want = 0.07 * Math.sin(st.t * 5);
       const shot = st.fly && st.fly.sling !== undefined && st.bumpT <= 0.4;                  // 새총으로 날아가는 중: 나는 방향으로 몸이 기움
       if (shot) want = clamp(-Math.atan2(st.vy, st.fly.vx) * 0.62, -0.75, 0.6);
-      if (st.sling || st.tramp) want = 0;
+      if (st.sling || st.tramp || st.balloon) want = 0;
       a.rot += (want - a.rot) * Math.min(1, dt * 11);
       // 그림 고르기
-      a.pose = st.sling ? (st.sling.k > 0.03 ? 'hero-pull' : 'hero-stand') : shot ? 'hero-fly' : st.mill ? 'hero-hang' : glide ? 'hero-glide' : st.bumpT > 0.4 ? 'hero-bump' : null;
+      a.pose = st.balloon ? (st.balloon.t < 0.42 ? null : st.balloon.fire ? 'hero-ride' : 'hero-stand') : st.sling ? (st.sling.k > 0.03 ? 'hero-pull' : 'hero-stand') : shot ? 'hero-fly' : st.mill ? 'hero-hang' : glide ? 'hero-glide' : st.bumpT > 0.4 ? 'hero-bump' : null;
       a.frame = st.tramp ? F.crouch : air ? airFrame(st.vy, a.airT) : a.landT > 0 ? (a.big && a.landT > a.landLen * 0.5 ? F.land : F.up) : F.run[Math.floor(a.phase * 8) % 8];
       return a;
     },
@@ -60,7 +60,7 @@ export function createHeroAnim() {
       const sheet = img['hero-anim'];
       if (pose) {
         const im = img[pose] || img['hero-stand'];
-        if (im?.naturalWidth) { const kk = k * 420 / (im.naturalHeight > 500 ? im.naturalHeight : 420); if (pose === 'hero-glide') g.scale(0.72 + 0.28 * a.open, 1.08 - 0.08 * a.open); const w = im.naturalWidth * kk, h = im.naturalHeight * kk; g.drawImage(im, -w / 2, -h - (pose === 'hero-fly' ? unit * 0.05 : 0), w, h); }
+        if (im?.naturalWidth) { const kk = k * 420 / (im.naturalHeight > 500 ? im.naturalHeight : 420); if (pose === 'hero-glide') g.scale((0.72 + 0.28 * a.open) * glideK, (1.08 - 0.08 * a.open) * glideK); const w = im.naturalWidth * kk, h = im.naturalHeight * kk; g.drawImage(im, -w / 2, -h - (pose === 'hero-fly' ? unit * 0.05 : 0), w, h); }
       } else if (sheet?.naturalWidth) g.drawImage(sheet, (a.frame % 4) * CELL.w, Math.floor(a.frame / 4) * CELL.h, CELL.w, CELL.h, -CELL.ax * k, -CELL.base * k, CELL.w * k, CELL.h * k);
       g.restore();
     },

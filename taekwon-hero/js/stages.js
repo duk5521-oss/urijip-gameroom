@@ -5,6 +5,7 @@ import { LIGHT_SCENES } from './learn/light.js';
 import { MAGNET_SCENES } from './learn/magnet.js';
 import { WIND_SCENES } from './learn/wind.js';
 import { BAND_SCENES } from './learn/band.js';
+import { FIRE_SCENES } from './learn/fire.js';
 // 스테이지 정의. 지도 길 순서(산, 강 다리, 탑, 동굴, 성)를 따른다. 시연 범위: 1번만 관문이 있고 2-5는 준비 중
 const G = (x0, x1, h = 0) => ({ x0, x1, h });
 const R = (x0, x1, h, h1) => ({ x0, x1, h, h1 });      // 부드러운 비탈
@@ -107,7 +108,7 @@ export const STAGES = [
       'w-isles', 'w-ground', 'w-cloud1', 'w-cloud2', 'w-cloud3', 'w-cloud4', 'w-fan', 'w-mill', 'w-blade', 'w-tumble', 'w-cone', 'w-pinwheel', 'w-spike',
       'w-cliff', 'w-rock1', 'w-rock2', 'w-pine', 'w-flower1', 'w-flower2', 'w-grass', 'w-wave', 'w-leaf', 'w-dragon', 'w-boat', 'w-sail-flat', 'w-sail-big', 'w-sail-small', 'w-sail-net'],
     course: {
-      gateX: 37, theme: 'wind', sea: -0.1, startSay: 's6-form',
+      gateX: 37, theme: 'wind', sea: -0.1,
       ground: [G(-1, 3.2), G(3.5, 4.1), R(4.1, 4.9, 0, 0.12), G(4.9, 5.6, 0.12), R(5.6, 6.4, 0.12, 0), G(6.4, 7.8),       // 모래톱: 야트막한 언덕, 첫 바람 기둥
         G(7.8, 9.4, 0.7), R(9.4, 10.6, 0.7, 0.3), G(10.6, 13.0, 0.3), R(13.0, 13.7, 0.3, 0.38), R(13.7, 14.4, 0.38, 0.3), G(14.4, 15.6, 0.3),   // 맞바람 길
         G(16.8, 18.2, 0.9),                                                                                                 // 바람 기둥 사이 섬
@@ -128,7 +129,7 @@ export const STAGES = [
       'e-isles', 'e-ground', 'e-cloud1', 'e-cloud2', 'e-cloud3', 'e-cloud4', 'e-tree', 'e-persimmon', 'e-rock1', 'e-rock2', 'e-tower', 'e-flower1', 'e-flower2', 'e-grass', 'e-leaf',
       'e-wave', 'e-spike', 'e-ball', 'e-tramp', 'e-post', 'e-big', 'e-pouch', 'e-volcano', 'w-boat', 'w-sail-flat'],
     course: {
-      gateX: 37, theme: 'band', sea: -0.1, startSay: 's7-form',
+      gateX: 37, theme: 'band', sea: -0.1,
       ground: [G(-1, 2.6), R(2.6, 3.4, 0, 0.1), G(3.4, 3.9, 0.1), R(3.9, 4.5, 0.1, 0), G(4.5, 5.2),                    // 도착 해변, 첫 발판
         G(5.2, 7.4, 0.7), R(7.4, 8.6, 0.7, 0.2), G(8.6, 11.0, 0.2),                                                          // 은행나무 언덕, 고무공
         G(11.0, 12.6, 1.3), G(14.2, 15.6, 1.3), G(17.3, 17.9, 1.3), R(17.9, 19.1, 1.3, 0.6), G(19.1, 20.0, 0.6),             // 높은 절벽, 고무줄 다리 둘, 첫 새총
@@ -141,7 +142,28 @@ export const STAGES = [
       bolts: [B(2.0, 0.45), B(5.15, 1.15), B(6.3, 1.15), B(10.95, 1.65), B(13.4, 1.75), B(16.45, 1.75), B(20.8, 1.55), B(28.9, 1.25), B(29.45, 1.35), B(32.22, 1.95)],
       prompts: [{ x: 4.3, voice: 'tramp' }, { x: 8.5, voice: 'ball' }, { x: 10.55, voice: 'tramp-hi' }, { x: 13.3, voice: 'band' }, { x: 19.6, voice: 'sling' }],
     } },
-  { id: 8, name: '화산섬', principle: '더운 공기' },
+  { id: 8, name: '화산섬', principle: '더운 공기', gate: 'balloon', bgm: 'run8', voice: 'voice8.mp3', gateSprite: 'none', bg: 'v-isles', hero: 'h8', formVoice: 's8-form',
+    learn: { title: '더운 공기의 비밀', scenes: FIRE_SCENES },
+    sprites: ['h8-stand', 'h8-bump', 'h8-kick', 'h8-cheer', 'h8-glide', 'h8-ride', 'h8-anim',
+      'v-isles', 'v-ground', 'v-cloud1', 'v-cloud2', 'v-cloud3', 'v-cloud4', 'v-tree', 'v-tree2', 'v-rock1', 'v-rock2', 'v-tower', 'v-spire', 'v-flower1', 'v-flower2', 'v-grass', 'v-leaf',
+      'v-wave', 'v-spike', 'v-bomb', 'v-hot', 'v-vent', 'v-balloon', 'v-basket', 'v-burner', 'v-cold', 'v-sky'],
+    course: {
+      gateX: 44, theme: 'fire', sea: -0.1,
+      ground: [G(-1, 3.0), G(3.3, 4.4), R(4.4, 5.2, 0, 0.12), G(5.2, 5.6, 0.12), R(5.6, 6.3, 0.12, 0), G(6.3, 7.8),        // 도착, 좁은 용암 틈, 더운 공기 구멍
+        G(7.8, 9.2, 0.7), R(9.2, 10.3, 0.7, 0.35), G(10.3, 12.9, 0.35),                                                        // 뜨거운 돌 비탈, 첫 나루
+        G(15.5, 17.4, 0.7), R(17.4, 18.3, 0.7, 0.3), G(18.3, 19.0, 0.3), G(21.45, 23.2, 0.3),                                 // 화산돌 길, 징검돌, 큰 나루
+        G(28.4, 30.0, 1.0), G(31.2, 32.4, 1.1), R(32.4, 32.9, 1.1, 0.95), G(32.9, 33.6, 0.95),                               // 높은 길, 더운 공기 기둥
+        G(39.4, 41.0, 1.3), R(41.0, 42.0, 1.3, 0.95), G(42.0, 45.8, 0.95)],                                                    // 분화구 언덕
+      platforms: [G(19.25, 19.7, 0.34), G(19.98, 20.43, 0.42), G(20.71, 21.16, 0.36)],
+      winds: [{ kind: 'up', x0: 6.6, x1: 7.8, base: 0, top: 1.0 }, { kind: 'up', x0: 30.0, x1: 31.2, base: -0.1, top: 1.65 }],
+      balloons: [{ x0: 12.75, x1: 15.5, top: 1.6 }, { x0: 23.05, x1: 28.4, top: 2.0, spires: [{ x: 24.95, h: 0.85 }, { x: 26.95, h: 1.3 }] },
+        { x0: 33.45, x1: 39.4, top: 1.95, colds: [{ x: 35.3, y: 1.95 }, { x: 37.3, y: 0.95 }] }],
+      spouts: [3.15, 14.2, 19.12, 21.3, 25.9, 27.8, 30.6, 34.4, 36.3, 38.6],
+      hazards: [H(2.2, 'spike'), H(8.7, 'spike'), { ...H(11.6, 'tumble'), look: 'hot' }, { ...H(16.9, 'stalactite'), look: 'bomb' }, { ...H(22.5, 'tumble'), look: 'hot' },
+        H(29.2, 'spike'), H(40.2, 'spike'), { ...H(42.4, 'stalactite'), look: 'bomb' }, { ...H(43.4, 'tumble'), look: 'hot' }],
+      bolts: [B(2.2, 0.45), B(7.2, 0.62), B(14.1, 1.05), B(20.2, 0.92), B(24.95, 1.35), B(26.0, 0.75), B(26.95, 1.8), B(30.6, 1.6), B(35.3, 0.95), B(37.3, 1.75)],
+      prompts: [{ x: 4.0, voice: 'vent' }, { x: 10.3, voice: 'hotrock' }, { x: 12.6, voice: 'balloon' }, { x: 19.0, voice: 'steps' }],
+    } },
   { id: 9, name: '번개 구름섬', principle: '전기 길' },
   { id: 10, name: '로켓섬', principle: '로켓의 힘' },
 ];

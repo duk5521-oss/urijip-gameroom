@@ -157,7 +157,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
   }
   // 섬 하나의 장식: 풀, 꽃, 바위, 소나무. 자리는 늘 같음
   const deco = isl.map((is, ii) => {
-    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x)];
+    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x), ...(c.balloons || []).map(b => b.x0 + 0.05)];
     for (let k = 0, x = is.x0 + 0.12; x < is.x1 - 0.1; k++, x += 0.17 + hash(k + ii * 31) * 0.3) {
       const r = hash(k * 5 + ii * 77), near = busy.some(b => Math.abs(b - x) < 0.24); if (near) continue;
       const wide = is.x1 - is.x0 > 2 && x > is.x0 + 0.4 && x < is.x1 - 0.4;
@@ -198,7 +198,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
   const groundAtLow = x => { const p = isl.find(i => Math.abs(i.x1 - x) < 0.02); return p ? islandH(p, x) : 0; };
 
   // ---- 바람 ----
-  const COL = ['rgba(255,255,255,.85)', 'rgba(205,244,250,.7)', 'rgba(150,226,240,.6)'];
+  const COL = S.hot ? ['rgba(255,246,214,.9)', 'rgba(255,206,120,.75)', 'rgba(255,150,70,.7)'] : ['rgba(255,255,255,.85)', 'rgba(205,244,250,.7)', 'rgba(150,226,240,.6)'], GLOW = S.hot ? [255, 214, 130] : [214, 247, 252], LEAF = S.hot ? 'v-leaf' : 'w-leaf', FAN = S.hot ? 'v-vent' : 'w-fan';
   function upStream(w, v, st, front, noGlow = false) {
     const { toX, yOf, unit } = v, cx = (w.x0 + w.x1) / 2, wd = w.x1 - w.x0, x0 = toX(cx); if (x0 < -unit * 1.4 || x0 > v.W + unit * 1.4) return;
     const hgt = w.top + 0.42 - w.base, N = front ? 4 : 9;
@@ -215,7 +215,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
       g.globalAlpha = a; g.lineWidth = lw; g.beginPath(); g.moveTo(ex, ey);
       for (let m = 1; m <= 14; m++) { const an = m / 14 * Math.PI * 1.7, rr = r * (1 - m / 19); g.lineTo(ex + d * Math.sin(an) * rr, ey - r + Math.cos(an) * rr); }
       g.stroke();
-      if (!front && i % 3 === 0 && ready(img['w-leaf'])) { const im = img['w-leaf'], s = unit * 0.05; g.save(); g.translate(px(k) + d * unit * 0.06, py(k)); g.rotate(t * 3 + i); g.drawImage(im, -s / 2, -s / 2, s, s * im.naturalHeight / im.naturalWidth); g.restore(); }
+      if (!front && i % 3 === 0 && ready(img[LEAF])) { const im = img[LEAF], s = unit * 0.05; g.save(); g.translate(px(k) + d * unit * 0.06, py(k)); g.rotate(t * 3 + i); g.drawImage(im, -s / 2, -s / 2, s, s * im.naturalHeight / im.naturalWidth); g.restore(); }
     }
     g.globalAlpha = 1;
   }
@@ -223,7 +223,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
   let glowC = null;
   function glow() {
     if (glowC) return glowC; glowC = document.createElement('canvas'); glowC.width = 96; glowC.height = 128; const q = glowC.getContext('2d'), d = q.createImageData(96, 128);
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 96; x++) { const h = 1 - y / 127, wd = 0.42 + 0.5 * h, u = Math.abs(x - 47.5) / 47.5 / wd, a = u >= 1 ? 0 : (Math.cos(Math.PI * u) + 1) / 2; const i = (y * 96 + x) * 4; d.data[i] = 214; d.data[i + 1] = 247; d.data[i + 2] = 252; d.data[i + 3] = 255 * 0.62 * a * Math.min(1, (1 - h) * 1.5) * Math.min(1, h * 8 + 0.4); }
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 96; x++) { const h = 1 - y / 127, wd = 0.42 + 0.5 * h, u = Math.abs(x - 47.5) / 47.5 / wd, a = u >= 1 ? 0 : (Math.cos(Math.PI * u) + 1) / 2; const i = (y * 96 + x) * 4; d.data[i] = GLOW[0]; d.data[i + 1] = GLOW[1]; d.data[i + 2] = GLOW[2]; d.data[i + 3] = 255 * 0.62 * a * Math.min(1, (1 - h) * 1.5) * Math.min(1, h * 8 + 0.4); }
     q.putImageData(d, 0, 0); return glowC;
   }
   function flow(w, v, st) {
@@ -264,7 +264,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     });
   }
   function fans(v) {
-    for (const w of c.winds) if (w.kind === 'up') { const land = c.hAt((w.x0 + w.x1) / 2) !== undefined, wd = land ? 0.5 : 0.72, im = img['w-fan']; if (!ready(im)) continue;
+    for (const w of c.winds) if (w.kind === 'up') { const land = c.hAt((w.x0 + w.x1) / 2) !== undefined, wd = land ? 0.5 : 0.72, im = img[FAN]; if (!ready(im)) continue;
       const W = wd * v.unit, h = W * im.naturalHeight / im.naturalWidth, bob = land ? 0 : 0.008 * Math.sin(t * 1.6 + w.x0); g.drawImage(im, v.toX((w.x0 + w.x1) / 2) - W / 2, v.yOf((land ? w.base - 0.03 : SEA - 0.06) + bob) - h, W, h); }
   }
 
@@ -289,7 +289,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
       mills(v, st); fans(v);
       for (const w of c.winds) if (w.kind === 'up') upStream(w, v, st, false);
       drawGround(v, st, dpr); pinwheels(v);
-      const land = c.winds[0]; if (land && c.hAt((land.x0 + land.x1) / 2) !== undefined) { const im = img['w-fan']; if (ready(im)) { const W = 0.5 * v.unit; g.drawImage(im, v.toX(7.2) - W / 2, v.yOf(land.base - 0.02) - W * im.naturalHeight / im.naturalWidth, W, W * im.naturalHeight / im.naturalWidth); upStream(land, v, st, false, true); } }
+      const land = c.winds[0]; if (land && c.hAt((land.x0 + land.x1) / 2) !== undefined) { const im = img[FAN]; if (ready(im)) { const W = 0.5 * v.unit; g.drawImage(im, v.toX((land.x0 + land.x1) / 2) - W / 2, v.yOf(land.base - 0.02) - W * im.naturalHeight / im.naturalWidth, W, W * im.naturalHeight / im.naturalWidth); upStream(land, v, st, false, true); } }
       for (const w of c.winds) if (w.kind === 'flow') flow(w, v, st);
       const dg = img['w-dragon']; if (ready(dg)) stand('w-dragon', c.gateX + 0.55, c.hAt(c.gateX) - 0.01, 0.62, v);
     },
@@ -317,7 +317,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
         const cr = img[P + 'wave']; if (ready(cr)) { const h = unit * 0.13, w = h * cr.naturalWidth / cr.naturalHeight, off = st.x + t * 0.03; for (let i = Math.floor((off - v.heroOff / unit) / 1.35) - 1; i * 1.35 < off + W / unit; i++) { const x = v.heroSX + (i * 1.35 + hash(i) * 0.5 - off) * unit; if (hash(i + 50) > 0.35) g.drawImage(cr, x, y - h * 0.78 + Math.sin(t * 1.4 + i) * unit * 0.012, w, h); } }
         scales(seaTile(v.unit0).near, W, y - unit * 0.02, H, unit * 0.085, st.x * unit, 0.03);
       }
-      for (const p of parts) { g.globalAlpha = Math.max(0, 1 - p.t / 0.8); g.fillStyle = p.dust ? '#fff3cf' : '#eafcff'; g.beginPath(); g.arc(v.toX(p.x), yOf(p.y), unit * (p.dust ? 0.02 : 0.014), 0, 7); g.fill(); }
+      for (const p of parts) { g.globalAlpha = Math.max(0, 1 - p.t / 0.8); g.fillStyle = p.dust ? '#fff3cf' : S.hot ? '#ffd24a' : '#eafcff'; g.beginPath(); g.arc(v.toX(p.x), yOf(p.y), unit * (p.dust ? 0.02 : 0.014), 0, 7); g.fill(); }
       for (const p of fxLeaves) { const k = p.t / 0.5; g.globalAlpha = (1 - k) * 0.9; g.strokeStyle = '#fff'; g.lineWidth = unit * 0.014 * (1 - k); g.beginPath(); g.ellipse(v.toX(st.x), yOf(st.y + 0.17), unit * (0.12 + 0.22 * k), unit * (0.05 + 0.1 * k), 0, 0, 7); g.stroke(); }
       g.globalAlpha = 1;
     },

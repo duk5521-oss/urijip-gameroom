@@ -14,10 +14,11 @@ import * as light from './gates/light.js';
 import * as magnet from './gates/magnet.js';
 import * as sail from './gates/sail.js';
 import * as sling from './gates/sling.js';
+import * as balloon from './gates/balloon.js';
 import { mountWorld } from './world.js';
 import { loadImages } from './assets.js';
 
-const GATES = { lever, float, pulley, light, magnet, sail, sling };
+const GATES = { lever, float, pulley, light, magnet, sail, sling, balloon };
 const $ = s => document.querySelector(s);
 const IMG = n => `assets/img/${n}.webp`;
 
@@ -28,7 +29,7 @@ const sprite = {}, sfxSprite = {};   // 목소리와 효과음 묶음 파일의 
 const audio = createAudio({ storage, loops, sprite, sfxSprite });
 fetch('assets/bgm/loops.json').then(r => r.json()).then(j => Object.assign(loops, j)).catch(() => {});
 const table = (n, t, file) => fetch(`assets/${n}.json`).then(r => r.json()).then(j => { for (const k in j) t[k] = file ? [...j[k], file] : j[k]; }).catch(() => {});
-const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
+const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3'), table('voice8', sprite, 'voice8.mp3'), table('sfx8', sfxSprite, 'voice8.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
 
 const imgCache = {};
 const COMMON = ['hero-anim', 'hero-stand', 'hero-bump', 'hero-kick', 'hero-cheer',
@@ -105,6 +106,7 @@ async function startStage(i, warpX = null) {
   $('#loading').hidden = true;
   audio.bgm(s.bgm || 'run');   // 스테이지마다 다른 달리기 곡
   let run = mountRun(area, { ...s.course, gateSprite: s.gateSprite, land: s.land }, { startState: warpX === null ? null : warp({ ...s.course, gateSprite: s.gateSprite, land: s.land }, warpX), audio, img: images, onEvent: (ev, rs) => { if (ev === 'gate') { bolts = { got: rs.got.filter(Boolean).length, total: rs.got.length }; toGate(); } if (ev === 'bump') window.__bumps = (window.__bumps || 0) + 1; } });
+  if (s.formVoice && warpX === null) audio.say(s.formVoice);      // "○○ 번개, 변신!"
   window.__runState = () => { if (!run) return null; const r = run.state(); return { x: r.x, y: r.y, onGround: r.onGround, got: r.got, cleared: r.cleared, hz: r.hazards.map(h => h.x), hzLive: r.hazards.map(h => h.kind !== 'fish' || (!!h.landed && !h.gone)), ground: r.course.ground, platforms: r.course.platforms, surf: r.course.ground.concat(r.course.platforms, levers(r.course, r)), blocked: r.blocked, swingA: r.swing !== null && r.swing !== undefined ? swingAngle(r.swings[r.swing], r.t) : null }; };
   window.__runRaw = () => run?.state() || null;
   let gate = null, brk = null;

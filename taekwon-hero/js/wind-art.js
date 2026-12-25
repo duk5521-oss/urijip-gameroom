@@ -12,4 +12,8 @@ export const SKINS = {
   band: { p: 'e', ground: { w: 768 / PX, h: 1149 / PX, lip: 55 / PX, band: 225 / PX, stoneY: 620 }, tower: true, skyHi: '#d9793f', sky: ['#ef9a4a', '#fbc673', '#fde3a6', '#fff3d2'], sun: true, seaBack: ['#ffdf9e', '#8fc0a8', '#2d8590'],
     far: ['#8fc7b2', '#4f9f9f', 'rgba(255,240,190,.7)'], near: ['#2f9a9c', '#14647c', 'rgba(255,214,120,.9)'], deep: '#14647c', shade: '66,24,44',
     deco: { tree: ['tree', 'persimmon'], h: 0.44 }, wheels: [] },
+  // 화산섬: 노을 하늘과 용암 호수. hot이면 바람 기둥을 더운 공기(주황 김)로 그림
+  fire: { p: 'v', ground: { w: 768 / PX, h: 1157 / PX, lip: 55 / PX, band: 225 / PX, stoneY: 620 }, tower: true, hot: true, skyHi: '#4a3a86', sky: ['#75589f', '#d9706a', '#ffab5c', '#ffe2a2'], sun: true, seaBack: ['#ffd27a', '#e8662c', '#8f2214'],
+    far: ['#ef8a3a', '#c9431f', 'rgba(255,226,130,.75)'], near: ['#f0692a', '#a8240f', 'rgba(255,224,100,.95)'], deep: '#a8240f', shade: '58,12,30',
+    deco: { tree: ['tree', 'tree2'], h: 0.44 }, wheels: [] },
 };
