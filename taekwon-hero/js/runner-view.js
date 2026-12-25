@@ -1,10 +1,12 @@
 // 달리기 구간 그리기와 입력. 물리는 runner.js, 화면 맞춤은 layout.js가 맡는다.
-import { createRun, stepRun, HERO_X, HAZARD, runPose, WATER_Y, boltY, swingAngle } from './runner.js';
+import { createRun, stepRun, HERO_X, HAZARD, WATER_Y, boltY, swingAngle } from './runner.js';
 import { createRiver } from './river-view.js';
 import { createTower } from './tower-view.js';
 import { createCave } from './cave-view.js';
 import { createCastle } from './castle-view.js';
-import { portBottom, drawbridgeLift } from './runner.js';
+import { createWind, SEA } from './wind-view.js';
+import { createHeroAnim, slopeAt } from './hero-anim.js';
+import { portBottom, drawbridgeLift, groundH } from './runner.js';
 
 const ease = k => k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
 import { fitStage } from './layout.js';
@@ -28,6 +30,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   const tower = (c.lifts?.length || c.handles?.length || c.swings?.length) ? createTower(g, img) : null;
   const cave = (c.beams?.length || c.cart) ? createCave(g, img) : null;
   const castle = (c.ceils?.length || c.chase) ? createCastle(g, img) : null;
+  const wind = c.theme === 'wind' ? createWind(g, img, c) : null;
+  let held = false, windSaid = {}, landed = 0;
+  const hero = createHeroAnim();
+  let zk = 1, zv = 0;            // 화면 멀어지기(바람섬)
   let stompT = 0, saidWood = false, portPrev = [];
   let rumbleT = 0, lookedUp = false, heroOff = null, liftSaid = false;
 
@@ -38,8 +44,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     fit = fitStage(w, h);
   }
-  const onDown = e => { if (e.isPrimary !== false) { jumpQueued = true; e.preventDefault(); } };
+  const onDown = e => { if (e.isPrimary !== false) { jumpQueued = true; held = true; e.preventDefault(); } };
+  const onUp = e => { if (e.isPrimary !== false) held = false; };
   el.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
   const ro = new ResizeObserver(resize); ro.observe(el);
   window.addEventListener('orientationchange', resize);
   resize();
@@ -49,7 +57,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     raf = requestAnimationFrame(frame);
     if (document.hidden) { last = 0; return; }
     const dt = last ? (ts - last) / 1000 : 0; last = ts;
-    const r = stepRun(st, dt, { jump: jumpQueued }); jumpQueued = false; st = r.state;
+    const r = stepRun(st, dt, { jump: jumpQueued, hold: held }); jumpQueued = false; st = r.state;
     for (const ev of r.events) {
       if (ev === 'jump') audio?.sfx('jump');
       if (ev === 'bump') { audio?.sfx('bump'); audio?.say('retry'); onEvent('bump', st); }
@@ -59,7 +67,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'launch') { audio?.sfx('jump'); audio?.say('neol-ok'); }
       if (ev === 'boxbreak') { audio?.sfx('smash'); chips(c.seesaw.box); }
       if (ev === 'lever') { audio?.sfx('open'); audio?.say('bridge-ok'); }
-      if (ev === 'splash') { audio?.sfx('splash'); river?.splash(st.x); }
+      if (ev === 'splash') { audio?.sfx('splash'); river?.splash(st.x); wind?.splash(st.x); }
       if (ev === 'lily') { audio?.sfx('drip'); river?.ring(st.x, 0.5); river?.splash(st.x, 4, 0.35); }
       if (ev === 'raft') { audio?.sfx('drip'); river?.ring(st.x, 0.7); }
       if (ev === 'buoy') { audio?.sfx('pop'); river?.splash(st.x, 10, 0.8); }
@@ -78,11 +86,15 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'boulder') { audio?.sfx('rumble'); setTimeout(() => audio?.say('boulder'), 500); rumbleT = 0.9; }
       if (ev === 'cartend') { audio?.sfx('smash'); audio?.say('cart-end'); }
       if (ev === 'boulderstop') { audio?.sfx('crash'); cave?.puff(c.cart.x1 - 0.2, 0.3, 30); }
-      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; audio?.say('look-up'); } }
+      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; audio?.say(wind ? 'cone' : 'look-up'); } }
+      if (ev === 'glide') { audio?.sfx('flap'); wind?.whoosh(st.x, st.y); }
+      if (ev === 'windin') audio?.sfx('whoosh');
+      if (ev === 'mill') { audio?.sfx('millcreak'); wind?.whoosh(st.x, st.y); }
+      if (ev === 'millout') { audio?.sfx('whoosh'); audio?.say('mill-ok'); }
       if (ev === 'drop') audio?.sfx('drop');
       if (ev === 'swoop') audio?.sfx('drop');
       if (ev === 'spiderdrop') audio?.sfx('pop');
-      if (ev === 'crash') { audio?.sfx('smash'); const h = st.hazards.find(z => z.kind === 'stalactite' && z.state === 'down' && !z.puffed); if (h) { h.puffed = true; cave?.puff(h.x, h.base + 0.02, 12); } }
+      if (ev === 'crash') { audio?.sfx('smash'); const h = st.hazards.find(z => z.kind === 'stalactite' && z.state === 'down' && !z.puffed); if (h) { h.puffed = true; cave?.puff(h.x, h.base + 0.02, 12); wind?.dust(h.x, h.base + 0.02); } }
       castle?.event(ev, st);
       if (ev === 'cling') audio?.sfx('cling');
       if (ev === 'pad') audio?.sfx('boing');
@@ -93,12 +105,23 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'fishsplash') { const h = st.hazards.find(z => z.kind === 'fish' && z.gone && !z.splashed); if (h) { h.splashed = true; river?.splash(h.x, 8, 0.6); } }
     }
     for (const p of c.prompts) if (!prompted.has(p) && st.x > p.x - PROMPT_AHEAD) { prompted.add(p); audio?.say(p.voice); }
+    // 바람 기둥을 처음 넘었을 때, 바람 속에서 망토를 안 펴고 머뭇거릴 때 한마디씩
+    if (wind) {
+      if (st.lastUp !== undefined && st.upI < 0 && st.onGround && !windSaid.ok && st.y > c.winds[st.lastUp].base + 0.5) { windSaid.ok = true; audio?.say('wind-ok'); }
+      if (st.upI >= 0 && !st.onGround && st.glideT <= 0 && st.vy < 0) windSaid.shut = (windSaid.shut || 0) + dt; else if (st.onGround && st.upI < 0) windSaid.shut = 0;
+      if (windSaid.shut > 0.8 && !windSaid.weak) { windSaid.weak = true; audio?.say('wind-weak'); }
+      landed = st.onGround ? Math.max(0, landed - dt * 6) : 1;
+    }
+    const wasAir = hero.state.wasAir; hero.step(dt, st, slopeAt(c, st));
+    if (wasAir && st.onGround && hero.state.landT > 0 && !st.cart?.on) puffs(st.x, st.y, hero.state.big ? 8 : 5);
     hudBump = Math.max(0, hudBump - dt * 3);
     if (st.onGround) footY = st.y;
     let camT = Math.max(0, footY - 0.05);                                   // 딛은 땅이 화면 아래쪽에 오게
-    if (st.y + 0.34 > camT + visTop - 0.04) camT = st.y + 0.34 - visTop + 0.04;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
-    camY += (camT - camY) * Math.min(1, dt * 4);
-    river?.step(dt); cave?.step(dt); castle?.step(dt);
+    const head = wind ? 0.14 : 0.04, over = st.y + 0.34 > camT + visTop - head;
+    if (over) camT = st.y + 0.34 - visTop + head;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
+    if (wind) { const zt = st.mill ? (fit.portrait ? 0.85 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
+    camY += (camT - camY) * Math.min(1, dt * (wind ? (over ? 6 : 3.2) : 4));
+    wind?.step(dt, st); river?.step(dt); cave?.step(dt); castle?.step(dt);
     if (st.knight && !st.knight.stop) { stompT -= dt; if (stompT <= 0) { audio?.sfx('stomp'); stompT = 0.32; } }
     (c.portcullis || []).forEach((p, i) => { const b = portBottom(p, st.t); if (Math.abs(p.x - st.x) < 1.6 && portPrev[i] > 0.1 && b <= 0.1) audio?.sfx('clang'); portPrev[i] = b; });
     if (st.boulder && !st.boulder.stop && st.cart?.on) { rumbleT -= dt; if (rumbleT <= 0) { audio?.sfx('rumble'); rumbleT = 0.9; } }
@@ -107,6 +130,9 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     draw();
   }
 
+  const rrect = (x, y, w, h, r) => { if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
+  // 착지할 때 발밑에 살짝 이는 먼지
+  function puffs(x, y, n) { for (let k = 0; k < n; k++) { const d = k % 2 ? 1 : -1; fx.push({ x: x + d * 0.03, y: y + 0.012, vx: d * (0.1 + 0.05 * k), vy: 0.1 + 0.03 * (k % 3), t: 0.15, puff: 0.018 + 0.006 * (k % 3) }); } }
   function chips(at) {
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; fx.push({ x: at.x, y: at.y, vx: Math.cos(a) * 0.4, vy: Math.sin(a) * 0.4 + 0.4, t: 0, chip: true }); }
   }
@@ -193,7 +219,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const x0 = toX(s.x0), x1 = toX(s.x1), top = yOf(s.h), th = unit * 0.06;
     const wood = g.createLinearGradient(0, top, 0, top + th);
     wood.addColorStop(0, '#c99258'); wood.addColorStop(1, '#8a5a2e');
-    g.fillStyle = wood; g.beginPath(); g.roundRect?.(x0, top, x1 - x0, th, th * 0.4) ?? g.rect(x0, top, x1 - x0, th); g.fill();
+    g.fillStyle = wood; g.beginPath(); rrect(x0, top, x1 - x0, th, th * 0.4); g.fill();
     g.strokeStyle = '#5b3a16'; g.lineWidth = 3; g.stroke();
     g.fillStyle = '#5fbf45'; g.fillRect(x0 + 2, top - 2, x1 - x0 - 4, Math.max(6, unit * 0.018));
     g.strokeStyle = '#3f8a32'; g.lineWidth = 3;
@@ -222,7 +248,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     g.save(); g.translate(xa, ya); g.rotate(Math.atan2(yb - ya, xb - xa));
     const L = Math.hypot(xb - xa, yb - ya);
     g.fillStyle = fill; g.strokeStyle = '#5b3a16'; g.lineWidth = 3;
-    g.beginPath(); g.roundRect?.(0, -th, L, th, th * 0.4) ?? g.rect(0, -th, L, th); g.fill(); g.stroke();
+    g.beginPath(); rrect(0, -th, L, th, th * 0.4); g.fill(); g.stroke();
     g.strokeStyle = 'rgba(91,58,22,.35)'; g.lineWidth = 2;
     for (let x = L * 0.15; x < L; x += L * 0.2) { g.beginPath(); g.moveTo(x, -th + 3); g.lineTo(x, -3); g.stroke(); }
     g.restore();
@@ -272,13 +298,30 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     }
   }
 
+  // 바람섬 영웅: 풍차에서는 손이 날개 끝을 잡고 매달려 흔들림
+  function drawWindHero(sx, yOf, unit) {
+    const im = img['hero-hang'];
+    if (!st.mill || !im?.naturalWidth) { hero.draw(g, img, sx, yOf(st.y), unit); return; }
+    const k = (0.34 / 420) * unit, w = im.naturalWidth * k, h = im.naturalHeight * k;
+    g.save(); g.translate(sx, yOf(st.y + 0.33)); g.rotate(Math.cos(st.mill.a) * 0.45); g.drawImage(im, -w / 2, -h * 0.05, w, h); g.restore();
+  }
+  // 발밑 그림자: 높이 뛸수록 작고 옅어져서 어디에 내릴지 보임
+  function heroShadow(toX, yOf, unit) {
+    let top = null; for (const s of c.ground) if (st.x >= s.x0 && st.x <= s.x1) { const h = groundH(s, st.x); if (h <= st.y + 0.03 && (top === null || h > top)) top = h; }
+    for (const s of c.platforms) if (st.x >= s.x0 && st.x <= s.x1 && s.h <= st.y + 0.03 && (top === null || s.h > top)) top = s.h;
+    if (top === null || st.mill || st.cart?.on) return;
+    const d = Math.min(1, Math.max(0, st.y - top) / 0.9), r = unit * 0.085 * (1 - 0.55 * d);
+    g.globalAlpha = 0.28 * (1 - 0.7 * d); g.fillStyle = '#10204a'; g.beginPath(); g.ellipse(toX(st.x), yOf(top) + unit * 0.004, r, r * 0.22, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+  }
+
   function draw() {
     const W = canvas.width / dpr, H = canvas.height / dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#2fa6f0'; g.fillRect(0, 0, W, H);   // 지난 화면이 남지 않게
+    if (W < 40 || H < 40) return;      // 화면이 접혀 크기가 0일 때는 그리지 않음
     const { stage, zoom } = fit;
-    const unit = stage.h / zoom;
-    const groundY = stage.y + stage.h - 0.14 * unit * zoom;
+    const unit0 = stage.h / zoom, unit = unit0 * zk;                        // 바람섬에서 높이 오르면 화면이 살짝 멀어져 주변이 다 보임
+    const groundY = wind && fit.portrait ? H * 0.7 : stage.y + stage.h - 0.14 * unit0 * zoom;   // 세로 화면 바람섬은 하늘을 넓게
     const chase = (st.cart?.on && st.boulder && !st.boulder.stop) || (st.knight && !st.knight.stop);
     if (heroOff === null) heroOff = HERO_X * stage.w;
     const heroTarget = chase ? Math.max(HERO_X * stage.w, Math.min(stage.w * 0.62, unit * 1.2)) : HERO_X * stage.w;
@@ -291,6 +334,9 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const quake = ((cave ? cave.shake(st) : 0) + (castle ? castle.shake(st) : 0)) * unit;
     g.save(); if (quake) g.translate((Math.random() - 0.5) * quake, (Math.random() - 0.5) * quake);
     // 배경: 아래끝을 땅에 맞추고, 한 장씩 좌우를 뒤집어 이어 붙임. 화면이 위로 따라가면 배경도 같이 내려감(아래끝이 늘 땅에 붙음)
+    const v2 = wind && Object.assign(v, { unit0, camY, groundY, heroSX, heroOff: heroSX, horizon: groundY - 0.2 * unit + camY * 0.16 * unit });
+    if (wind) wind.back(v2, st, dpr);
+    else {
     const bg = img.bg;
     if (bg && bg.complete && bg.naturalWidth) {
       const s = groundY / bg.naturalHeight;
@@ -326,6 +372,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     }
     if (castle) castle.moat(v, c, st);
     for (const s of c.ground) drawSeg(s, toX(s.x0), toX(s.x1), yOf(s.h), H, unit, toX);
+    }
     for (const s of c.platforms) drawPlatform(s, toX, yOf, unit);
     if (c.seesaw) drawSeesaw(toX, yOf, unit);
     if (c.bridge) drawBridge(toX, yOf, unit);
@@ -337,7 +384,8 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     st.hazards.forEach((h, i) => {
       const sx = toX(h.x); if (sx < -unit || sx > W + unit) return;
       g.globalAlpha = st.cleared[i] && h.x > st.x - 0.3 && h.x < st.x + 0.3 ? 0.45 : 1;
-      if (river && river.hazard(v, c, st, h, i)) { /* 강 함정 */ }
+      if (wind && wind.hazard(v, st, h)) { /* 바람섬 함정 */ }
+      else if (river && river.hazard(v, c, st, h, i)) { /* 강 함정 */ }
       else if (tower && tower.hazard(v, c, st, h, i)) { /* 탑 함정 */ }
       else if (cave && cave.hazard(v, c, st, h, i)) { /* 동굴 함정 */ }
       else if (h.kind === 'barrel') sprite('barrel', sx, yOf(h.base), 0.13, unit, -(h.roll || 0) / 0.065);
@@ -350,10 +398,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 번개 조각
     c.bolts.forEach((b, i) => { if (!st.got[i] && !b.box && !b.bottle && !b.basket) { const sx = toX(b.x); if (sx > -unit && sx < W + unit) drawBolt(sx, yOf(b.y), unit * 0.095, st.t); } });
     // 히어로
-    const { pose, bob } = runPose(st);
+    const bob = 0;
     const blink = st.bumpT > 0 && Math.floor(st.t * 12) % 2;
     if (cave) cave.cart(v, c, st, st.y + bob);
-    if (!blink) sprite(st.hang !== null && st.hang !== undefined ? 'hero-cheer' : st.cart?.on && st.onGround ? 'hero-stand' : pose, heroSX, yOf(st.y + bob) - (st.cart?.on ? unit * 0.06 : 0), 0.34, unit);
+    if (!blink) heroShadow(toX, yOf, unit);
+    if (wind && !blink) drawWindHero(heroSX, yOf, unit);
+    else if (!blink) {
+      const hang = st.hang !== null && st.hang !== undefined, ride = st.cart?.on && st.onGround, sw = st.swing !== null && st.swing !== undefined;
+      const still = hang ? 'hero-cheer' : ride ? 'hero-stand' : undefined;
+      hero.draw(g, img, heroSX, yOf(st.y) - (st.cart?.on ? unit * 0.06 : 0), unit, still ? { pose: still, still: true } : sw ? { rot: -swingAngle(st.swings[st.swing], st.t) * 0.7 } : {});
+    }
+    if (wind) wind.front(v2, st);
     if (river) river.front(v, c, st);
     if (cave) cave.front(v, c, st);
     if (castle) castle.front(v, c, st);
@@ -364,6 +419,8 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (p.plus) {
         g.font = `900 ${Math.round(unit * 0.075)}px system-ui,sans-serif`; g.textAlign = 'center';
         g.lineWidth = 6; g.strokeStyle = '#b5560c'; g.strokeText('+1', px, py); g.fillStyle = '#fff3a0'; g.fillText('+1', px, py);
+      } else if (p.puff) {
+        g.globalAlpha = a * 0.75; g.fillStyle = '#fff7e0'; g.beginPath(); g.arc(px, py, unit * p.puff * (0.6 + p.t * 1.6), 0, 7); g.fill();
       } else if (p.chip) {
         g.fillStyle = '#c98a4a'; g.save(); g.translate(px, py); g.rotate(p.t * 9); g.fillRect(-unit * 0.012, -unit * 0.008, unit * 0.024, unit * 0.016); g.restore();
       } else {
@@ -378,16 +435,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const mirrorNear = c.beams?.some((b, i) => b.mirrors.some((m, k) => !st.beams[i].lit[k] && m.x - st.x > 0.25 && m.x - st.x < 0.75));
     const ceilNear = st.onGround && (c.ceils || []).some(ce => ce.kind === 'iron' && st.x > ce.x0 - 0.15 && st.x < ce.x0 + 0.25);
     const bridgeNear = c.chase && drawbridgeLift(c, st) > 0.05 && c.chase.bridge.x0 - st.x > 0.08 && c.chase.bridge.x0 - st.x < 0.6;
-    if (st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
+    const openNow = wind && st.upI >= 0 && !st.onGround && st.glideT <= 0 && st.vy < 0.1;   // 바람 속: 지금 톡 하면 망토가 펴짐
+    if (openNow || (wind && st.upI >= 0 && st.blockedT > 0.6) || st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
       const hy = yOf(st.y + 0.45) + Math.sin(st.t * 8) * unit * 0.02;
       g.font = `${Math.round(unit * 0.09)}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillText('👆', heroSX, hy);
       g.font = `900 ${Math.round(unit * 0.05)}px system-ui,sans-serif`; g.lineWidth = 5; g.strokeStyle = '#1f2a5c'; g.strokeText('톡!', heroSX + unit * 0.08, hy - unit * 0.04); g.fillStyle = '#fff'; g.fillText('톡!', heroSX + unit * 0.08, hy - unit * 0.04);
     }
     g.restore();   // 화면 흔들림 끝
     // 번개 조각 개수 (왼쪽 위)
-    const n = st.got.filter(Boolean).length, sc = 1 + hudBump * 0.35, hx = Math.max(16, stage.x + 16), hy0 = Math.max(16, stage.y + 14);
+    const n = st.got.filter(Boolean).length, sc = 1 + hudBump * 0.35, hx = Math.max(16, stage.x + 16), hy0 = wind ? 16 : Math.max(16, stage.y + 14);
     g.save(); g.translate(hx + 26, hy0 + 26); g.scale(sc, sc);
-    g.fillStyle = 'rgba(31,42,92,.75)'; g.beginPath(); g.roundRect?.(-26, -24, 130, 48, 24) ?? g.rect(-26, -24, 130, 48); g.fill();
+    g.fillStyle = 'rgba(31,42,92,.75)'; g.beginPath(); rrect(-26, -24, 130, 48, 24); g.fill();
     drawBolt(0, 0, 22, st.t);
     g.font = '900 24px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
     g.fillText(`${n} / ${c.bolts.length}`, 26, 1); g.textBaseline = 'alphabetic';
@@ -395,13 +453,13 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 세로 화면 힌트
     if (fit.portrait && fit.tapZones.length) {
       g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '700 18px system-ui,sans-serif'; g.textAlign = 'center';
-      g.fillText('여기를 눌러도 점프!', W / 2, stage.y + stage.h + Math.min(60, (H - stage.y - stage.h) / 2));
+      g.fillText('여기를 눌러도 점프!', W / 2, wind ? H * 0.9 : stage.y + stage.h + Math.min(60, (H - stage.y - stage.h) / 2));
     }
   }
 
   raf = requestAnimationFrame(frame);
   return {
     state: () => st,
-    destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); el.removeEventListener('pointerdown', onDown); window.removeEventListener('orientationchange', resize); canvas.remove(); },
+    destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); el.removeEventListener('pointerdown', onDown); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('orientationchange', resize); canvas.remove(); },
   };
 }

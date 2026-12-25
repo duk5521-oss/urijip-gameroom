@@ -1,4 +1,5 @@
 // 스테이지 1 관문: 지렛대로 바위 들기
+import { heroActor } from '../hero-svg.js';
 import { LEVER_SLOTS, leverEffort, ROCK, HERO_FORCE } from '../science.js';
 
 export function initLever() {
@@ -62,7 +63,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     <button class="push-btn" type="button">꾹 밟기!</button>
   </div>`;
   const svg = el.querySelector('svg'), beam = el.querySelector('.beam'), ful = el.querySelector('.fulcrum'), btn = el.querySelector('.push-btn');
-  const rockG = el.querySelector('.rock-g'), heroG = el.querySelector('.hero-g'), heroImg = el.querySelector('.hero-img');
+  const rockG = el.querySelector('.rock-g'), heroG = el.querySelector('.hero-g'), heroImg = el.querySelector('.hero-img'), actor = heroActor(heroImg, img);
   const heroHome = { x: 740, y: GROUND_Y };
 
   // 바위는 막대 왼쪽 끝 위, 히어로는 처음엔 오른쪽 땅 위(왼쪽을 바라봄)
@@ -74,7 +75,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     return g;
   }
   function placeHero(x, y, pose = 'hero-stand', tilt = 0) {
-    heroImg.setAttribute('href', img(pose));
+    typeof pose === 'number' ? actor.hop(pose) : actor.pose(pose);
     heroG.setAttribute('transform', `translate(${x} ${y}) rotate(${tilt}) scale(-1 1)`);
   }
   drawBeam(0); placeHero(heroHome.x, heroHome.y);
@@ -99,14 +100,13 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   async function jumpOn() {
     const g0 = beamGeometry(st.slot, 0);
     const from = { ...heroHome }, to = { x: g0.pushX - 18, y: BAR_Y - 9 };
-    placeHero(from.x, from.y, 'hero-jump');
-    await tween(520, k => placeHero(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k - Math.sin(Math.PI * k) * 150, 'hero-jump'));
+    await tween(520, k => placeHero(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k - Math.sin(Math.PI * k) * 150, k));
     placeHero(to.x, to.y, 'hero-stand');
     sfx('bump');
   }
   async function jumpOff() {
     const g = beamGeometry(st.slot, 0), from = { x: g.pushX - 18, y: BAR_Y - 9 };
-    await tween(420, k => placeHero(from.x + (heroHome.x - from.x) * k, from.y + (heroHome.y - from.y) * k - Math.sin(Math.PI * k) * 90, 'hero-jump'));
+    await tween(420, k => placeHero(from.x + (heroHome.x - from.x) * k, from.y + (heroHome.y - from.y) * k - Math.sin(Math.PI * k) * 90, k));
     placeHero(heroHome.x, heroHome.y);
   }
   const rideBeam = t => { const g = drawBeam(t); placeHero(g.pushX - 18 * Math.cos(g.angle * Math.PI / 180), g.pushY - 9, 'hero-stand', g.angle); };

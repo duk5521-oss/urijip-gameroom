@@ -12,7 +12,7 @@ export const STEP_MAX = 0.06;      // 이보다 낮은 턱은 그냥 올라감
 export const FALL_Y = -0.4;        // 이 아래로 떨어지면 구덩이에 빠진 것
 export const ROLL_RANGE = 1.5;     // 통이 이만큼 앞에 오면 굴러오기 시작
 export const ROLL_V = 0.35;
-export const HAZARD = { spike: { hw: 0.05, h: 0.08 }, barrel: { hw: 0.05, h: 0.1 }, gear: { hw: 0.065, h: 0.12 }, bush: { hw: 0.06, h: 0.08 }, fish: { hw: 0.065, h: 0.1 }, crab: { hw: 0.065, h: 0.1 } };   // 물고기, 게는 크게 보이게(2026-11-30)   // 톱니 그림은 0.15, 판정은 이빨 안쪽
+export const HAZARD = { spike: { hw: 0.05, h: 0.08 }, barrel: { hw: 0.05, h: 0.1 }, gear: { hw: 0.065, h: 0.12 }, bush: { hw: 0.06, h: 0.08 }, fish: { hw: 0.065, h: 0.1 }, crab: { hw: 0.065, h: 0.1 }, tumble: { hw: 0.055, h: 0.11 } };   // 물고기, 게는 크게 보이게(2026-11-30)   // 톱니 그림은 0.15, 판정은 이빨 안쪽
 // 물 위 발판 (스테이지 2)
 export const WATER_Y = -0.06;      // 물 표면
 export const LILY_SINK = 1.2;      // 연잎이 다 잠기는 데 걸리는 시간
@@ -106,6 +106,17 @@ export function hazardY(h, t) {
 }   // 예전 코스 형식 호환
 
 const groundAt = (c, x) => c.ground.find(g => x >= g.x0 && x <= g.x1);
+// 땅 높이: h1이 있으면 h에서 h1로 부드러운 비탈(처음과 끝이 평평하게 이어짐). 그림(wind-view.js)도 이 함수를 써서 발과 땅이 딱 맞음
+export const groundH = (s, x) => s.h1 === undefined ? s.h : s.h + (s.h1 - s.h) * smooth(Math.min(1, Math.max(0, (x - s.x0) / (s.x1 - s.x0))));
+export const groundHAt = (c, x) => { const s = groundAt(c, x); return s ? groundH(s, x) : undefined; };
+
+// ---- 6스테이지 바람섬 ----
+// winds: { kind:'up', x0, x1, base, top } 위로 솟는 바람 기둥 / { kind:'flow', x0, x1, k } 맞바람(k<1), 등바람(k>1)
+export const WIND = { open: 0.7, rise: 1.0, pull: 6, sink: 0.45, holdT: 0.22, tailFall: 0.55, autoAfter: 2 };
+export const upWind = (c, x) => (c.winds || []).findIndex(w => w.kind === 'up' && x >= w.x0 - 0.06 && x <= w.x1 + 0.02);
+export const flowK = (c, x) => (c.winds || []).find(w => w.kind === 'flow' && x >= w.x0 && x <= w.x1)?.k ?? 1;
+// 풍차: 날개 네 개가 늘 돌고 있음(각도 a는 오른쪽 0, 위 PI/2). 왼쪽에서 잡으면 위로 돌아 오른쪽에 내려 줌
+export const MILL = { idle: 0.7, ride: 1.75, reach: 0.3, hang: 0.33, off: 0.12, snap: 0.25 };
 const floatBase = (c, x) => { const f = (c.floats || []).find(f => x >= f.x0 && x <= f.x1); return f ? floatTop(f, {}) : 0; };
 
 // 예전 형식({length, traps})도 받아서 새 형식으로 바꾼다
@@ -118,10 +129,10 @@ export function normalize(course) {
   }
   const c = { ...course, ground, platforms: course.platforms || [], bolts: course.bolts || [], prompts: course.prompts || [], seesaw: course.seesaw || null, bridge: course.bridge || null,
     floats: course.floats || [], frogs: course.frogs || [], water: !!course.water, lifts: course.lifts || [], handles: course.handles || [], swings: course.swings || [],
-    beams: course.beams || [], cart: course.cart || null };
+    beams: course.beams || [], cart: course.cart || null, winds: course.winds || [], mills: course.mills || [] };
   const raw = course.hazards || (course.traps || []).filter(t => t.kind !== 'pit');
   c.ceils = c.ceils || []; c.pads = (c.pads || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 })); c.portcullis = (c.portcullis || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 }));
-  c.hazards = raw.map(h => ({ ...h, home: h.x, base: groundAt(c, h.x)?.h ?? floatBase(c, h.x) }));
+  c.hazards = raw.map(h => ({ ...h, home: h.x, base: groundHAt(c, h.x) ?? floatBase(c, h.x) }));
   return c;
 }
 
@@ -142,6 +153,7 @@ export function createRun(course) {
     beams: c.beams.map(b => ({ lit: b.mirrors.map(() => false), on: false, t: 0 })),
     cart: c.cart ? { on: false, done: false } : null, boulder: null,
     hang: null, bonked: false, chase: c.chase ? { on: false, t: 0, done: false } : null, knight: null,
+    glideT: 0, holdT: 0, upI: -1, windFails: c.winds.map(() => 0), mills: c.mills.map(m => ({ a: m.a0 || 0, w: MILL.idle })), mill: null,
   };
 }
 
@@ -180,7 +192,10 @@ const FLOAT_HW = 0.07;             // 물 위 발판은 발끝이 조금 더 걸
 const under = (s, x) => { const hw = s.fi !== undefined ? FLOAT_HW : HERO_HW; return x + hw >= s.x0 && x - hw <= s.x1; };
 function floorAt(c, x, y, onGround, extra = []) {
   let best = null;
-  for (const s of c.ground) if (under(s, x) && s.h <= y + STEP_MAX + 1e-9 && (!best || s.h > best.h)) best = { ...s, ground: true };
+  for (const s of c.ground) {
+    const h = groundH(s, x);
+    if (under(s, x) && h <= y + STEP_MAX + 1e-9 && (!best || h > best.h)) best = { ...s, h, h1: undefined, seg: s, ground: true };
+  }
   for (const s of c.platforms.concat(extra)) {
     const h = heightAt(s, Math.min(s.x1, Math.max(s.x0, x)));
     if (under(s, x) && h <= y + (onGround ? STEP_MAX : 0) + 1e-9 && (!best || h > best.h)) best = { ...s, h, ground: false };
@@ -217,6 +232,37 @@ export function stepRun(state, dt, input) {
     collectBolts(c, st, events);
     st.hazards.forEach((h, k) => { if (!st.cleared[k] && h.x < st.x) st.cleared[k] = true; });
     return { state: st, events };
+  }
+
+  // 풍차: 날개는 늘 돌고, 매달린 동안은 날개 끝을 따라감(탭은 무시)
+  if (c.mills.length) st.mills = st.mills.map((m, i) => { const w = m.w + ((st.mill?.i === i ? MILL.ride : MILL.idle) - m.w) * Math.min(1, dt * 4); return { a: m.a - w * dt, w }; });
+  if (st.mill) {
+    const ml = c.mills[st.mill.i], m = { ...st.mill, t: st.mill.t + dt }; st.mill = m;
+    const a = st.mills[m.i].a + m.k * Math.PI / 2, q = smooth(Math.min(1, m.t / MILL.snap));
+    const tx = ml.x + ml.r * Math.cos(a), ty = ml.y + ml.r * Math.sin(a) - MILL.hang;
+    st.x = m.x0 + (tx - m.x0) * q; st.y = m.y0 + (ty - m.y0) * q; st.vy = 0; st.onGround = false; st.blocked = false; st.blockedT = 0; m.a = a;
+    if (Math.sin(a) < MILL.off && Math.cos(a) > 0) { st.mill = null; st.vy = 0.5; events.push('millout'); }
+    collectBolts(c, st, events);
+    st.hazards.forEach((h, k) => { if (!st.cleared[k] && h.x < st.x) st.cleared[k] = true; });
+    return { state: st, events };
+  }
+
+  // 바람 속 공중에서 톡 = 망토 활짝. 꾹 누르고 있으면 계속 펴 있음
+  if (c.winds.length) {
+    const up = upWind(c, st.x), tail = flowK(c, st.x) > 1;
+    if (up !== st.upI) { if (up >= 0) events.push('windin'); }
+    if (up >= 0) st.lastUp = up;
+    st.upI = up;
+    st.holdT = input.hold ? st.holdT + dt : 0;
+    st.glideT = Math.max(0, st.glideT - dt);
+    const air = !st.onGround && !events.includes('jump');
+    if (air && (up >= 0 || tail)) {
+      const auto = up >= 0 && st.windFails[up] >= WIND.autoAfter && st.vy < 0.3;
+      if (tap || (st.holdT > WIND.holdT && st.vy < 0.9) || auto) {
+        if (st.glideT <= 0) events.push('glide');
+        st.glideT = tap || auto ? WIND.open : Math.max(st.glideT, 0.12);
+      }
+    } else st.glideT = 0;
   }
 
   // 쇠 천장에 매달림: 레일 끝까지 저절로 이동(탭은 무시), 끝에서 내려옴
@@ -265,7 +311,7 @@ export function stepRun(state, dt, input) {
     else { b.x = Math.min(b.x + SPEED * CART.k * BOULDER.k * dt, c.cart.x1 - 0.3); if (b.x >= c.cart.x1 - 0.3) { b.stop = true; events.push('boulderstop'); } }
     st.boulder = b;
   }
-  let nx = st.x + SPEED * (st.cart?.on ? CART.k : st.chase?.on ? KNIGHT.k : 1) * dt;
+  let nx = st.x + SPEED * (st.cart?.on ? CART.k : st.chase?.on ? KNIGHT.k : 1) * flowK(c, st.x) * dt;
   const wall = c.ground.concat(gateWalls(c, st), portWalls(c, st)).find(g => nx + HERO_HW >= g.x0 && st.x + HERO_HW < g.x0 + 1e-9 && g.h > st.y + STEP_MAX);
   if (wall) {
     nx = Math.min(nx, wall.x0 - HERO_HW);
@@ -276,7 +322,13 @@ export function stepRun(state, dt, input) {
 
   // 위아래
   const prevY = st.y, wasGround = st.onGround;
-  st.vy -= G * dt;
+  const up = st.upI >= 0 && !st.onGround ? c.winds[st.upI] : null;
+  if (up && st.glideT > 0 && st.vy < WIND.rise) {          // 망토를 펴면 바람이 밀어 올림. 꼭대기에서는 둥실 떠 있음
+    const goal = Math.max(-0.3, Math.min(WIND.rise, (up.top - st.y) * 4));
+    st.vy += (goal - st.vy) * Math.min(1, WIND.pull * dt);
+  } else if (up) st.vy = Math.max(st.vy - G * dt, Math.min(st.vy, -WIND.sink));   // 접으면 스르르 내려옴
+  else if (st.glideT > 0) st.vy = Math.max(st.vy - G * dt, -WIND.tailFall);       // 등바람: 망토를 펴면 천천히 내려와 더 멀리
+  else st.vy -= G * dt;
   const ny = st.y + st.vy * dt;
   const floor = floorAt(c, st.x, prevY, wasGround, levers(c, st));
   // 올라가는 중에는 착지하지 않음. 서 있던 발판이 내려가면(가라앉는 연잎) 발이 붙어서 같이 내려감
@@ -304,6 +356,13 @@ export function stepRun(state, dt, input) {
       st.bridge = { down: true, t: 0 }; events.push('lever');
     }
   } else { st.y = ny; st.onGround = false; }
+  // 풍차 잡기: 날개가 네 개라 언제 뛰어도 왼쪽에 잡을 날개가 하나 있음
+  if (!st.onGround) c.mills.forEach((ml, i) => {
+    if (st.mill || st.bumpT > 0 || st.x < ml.x - ml.r - 0.25 || st.x > ml.x - ml.r + MILL.reach || st.y + HERO_H < ml.y - 0.45) return;
+    let k = 0, best = -9;
+    for (let j = 0; j < 4; j++) { const cs = -Math.cos(st.mills[i].a + j * Math.PI / 2 - MILL.ride * MILL.snap); if (cs > best) { best = cs; k = j; } }
+    st.mill = { i, k, t: 0, x0: st.x, y0: st.y, a: st.mills[i].a + k * Math.PI / 2 }; st.vy = 0; events.push('mill');
+  });
   // 거울: 뛰어서 머리로 치면 켜짐. 한 빛다리의 거울이 다 켜지면 다리가 생김
   if (c.beams.length) st.beams = st.beams.map((b, i) => {
     let nb = { ...b, t: b.t + dt };
@@ -376,6 +435,7 @@ export function stepRun(state, dt, input) {
     if (fr.jumpT < 0 && st.x > c.frogs[i].x - FROG_NEAR) { st.frogs = st.frogs.map((f, k) => k === i ? { jumpT: 0 } : f); events.push('frog'); }
     else if (fr.jumpT >= 0) st.frogs = st.frogs.map((f, k) => k === i ? { jumpT: f.jumpT + dt } : f);
   }
+  if (c.sea !== undefined && prevY >= c.sea && st.y < c.sea && !st.onGround) events.push('splash');
   if (c.water && prevY >= WATER_Y && st.y < WATER_Y && !st.onGround) events.push('splash');
   if (st.seesaw) {
     st.seesaw = { ...st.seesaw, t: st.seesaw.t + dt };
@@ -387,9 +447,10 @@ export function stepRun(state, dt, input) {
   if (st.bridge) st.bridge = { ...st.bridge, t: st.bridge.t + dt };
 
   // 구덩이에 빠짐: 구덩이 바로 앞 땅에서 다시 시작
-  if (st.y < (c.water ? WATER_Y - 0.22 : FALL_Y)) {
+  if (st.y < (c.water ? WATER_Y - 0.22 : c.sea !== undefined ? c.sea - 0.3 : FALL_Y)) {
+    if (c.winds.length) { const u = upWind(c, st.x); if (u >= 0) st.windFails = st.windFails.map((n, i) => i === u ? n + 1 : n); st.glideT = 0; }
     const seg = st.safe;
-    st.x = Math.max(seg.x0, seg.x1 - (seg.safe ? 0.6 : 0.45)); st.y = seg.safe && seg.fi !== undefined ? floatTop(c.floats[seg.fi], {}) : seg.h; st.vy = 0; st.onGround = true; st.bumpT = 0.8;
+    st.x = Math.max(seg.x0, seg.x1 - (seg.safe ? 0.6 : 0.45)); st.y = seg.safe && seg.fi !== undefined ? floatTop(c.floats[seg.fi], {}) : seg.seg ? groundH(seg.seg, st.x) : seg.h; st.vy = 0; st.onGround = true; st.bumpT = 0.8;
     // 아직 안 켜진 빛다리 앞이면, 안 친 첫 거울보다 앞에서 다시 시작(거울을 지나친 채로 살아나면 영영 못 깸)
     c.beams.forEach((b, i) => {
       if (st.beams[i].on || b.bridge.x0 < st.x - 0.01) return;
@@ -417,7 +478,7 @@ export function stepRun(state, dt, input) {
   st.hazards.forEach((h, i) => {
     if (h.kind === 'stalactite') {
       if (!h.state) { h.state = 'hang'; h.y = h.base + STAL.drop; h.vy = 0; h.st = 0; }
-      if (h.state === 'hang' && h.x - st.x < STAL.lead * SPEED * (st.cart?.on ? CART.k : 1)) { h.state = 'shake'; h.st = 0; events.push('shake'); }
+      if (h.state === 'hang' && h.x - st.x < STAL.lead * SPEED * (st.cart?.on ? CART.k : flowK(c, h.x - 0.6))) { h.state = 'shake'; h.st = 0; events.push('shake'); }
       else if (h.state === 'shake') { h.st += dt; if (h.st >= STAL.shake) { h.state = 'fall'; events.push('drop'); } }
       else if (h.state === 'fall') {
         h.vy -= G * dt; h.y += h.vy * dt;
@@ -453,13 +514,18 @@ export function stepRun(state, dt, input) {
       }
       return;
     }
+    if (h.kind === 'tumble' && !h.gone && (h.active || h.x - st.x < ROLL_RANGE)) {   // 회전초: 맞바람에 통통 굴러옴
+      if (!h.active) { h.active = true; events.push('tumble'); }
+      h.x -= ROLL_V * dt; h.roll = (h.roll || 0) + ROLL_V * dt;
+      const b = groundHAt(c, h.x); if (b === undefined) h.gone = true; else h.base = b;
+    }
     if (h.kind === 'barrel' && (h.active || h.x - st.x < ROLL_RANGE)) {
       h.active = true; h.x -= ROLL_V * dt; h.roll = (h.roll || 0) + ROLL_V * dt;
-      h.base = groundAt(c, h.x)?.h ?? h.base;
+      h.base = groundHAt(c, h.x) ?? h.base;
     }
     if (h.kind === 'gear' && (h.active || h.x - st.x < ROLL_RANGE)) {   // 톱니바퀴: 통보다 빨리 굴러옴
       h.active = true; h.x -= GEAR_V * dt; h.roll = (h.roll || 0) + GEAR_V * dt;
-      h.base = groundAt(c, h.x)?.h ?? h.base;
+      h.base = groundHAt(c, h.x) ?? h.base;
     }
     if (h.kind === 'pendulum') {                   // 흔들 모래주머니: 끝(주머니)에 닿으면 아픔
       if (st.cleared[i]) return;
@@ -511,14 +577,4 @@ function collectBolts(c, st, events) {
     const by = boltY(b, st.t);
     if (!b.box && !st.got[i] && Math.abs(st.x - b.x) < 0.08 && by >= st.y - 0.1 && by <= st.y + 0.36) { st.got[i] = true; events.push('bolt'); if (b.bottle) events.push('bottle'); if (b.basket) events.push('basket'); }
   });
-}
-
-// 그림 고르기: 달리기 4장 순환 + 걸음마다 몸이 살짝 들썩임
-export const FRAME_T = 0.09;
-const RUN = ['hero-run1', 'hero-run2', 'hero-run3', 'hero-run4'];
-export function runPose(st) {
-  if (st.bumpT > 0.4) return { pose: 'hero-bump', bob: 0 };
-  if (st.onGround === false || st.vy > 0) return { pose: 'hero-jump', bob: 0 };
-  const f = Math.floor(st.t / FRAME_T) % 4;
-  return { pose: RUN[f], bob: f % 2 ? 0.012 : 0 };
 }

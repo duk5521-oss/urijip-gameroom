@@ -3,8 +3,10 @@ import { FLOAT_SCENES } from './learn/float.js';
 import { PULLEY_SCENES } from './learn/pulley.js';
 import { LIGHT_SCENES } from './learn/light.js';
 import { MAGNET_SCENES } from './learn/magnet.js';
+import { WIND_SCENES } from './learn/wind.js';
 // 스테이지 정의. 지도 길 순서(산, 강 다리, 탑, 동굴, 성)를 따른다. 시연 범위: 1번만 관문이 있고 2-5는 준비 중
 const G = (x0, x1, h = 0) => ({ x0, x1, h });
+const R = (x0, x1, h, h1) => ({ x0, x1, h, h1 });      // 부드러운 비탈
 const H = (x, kind) => ({ x, kind });
 const B = (x, y, box = false) => (box ? { x, y, box } : { x, y });
 const F = (x0, x1, kind) => ({ x0, x1, kind });
@@ -97,4 +99,33 @@ export const STAGES = [
       bolts: [B(2.5, 0.35), B(4.4, 0.5), B(9.8, 0.5), B(10.5, 0.5), B(13.75, 1.05), B(17.6, 0.95), B(19.6, 1.0), B(22.85, 1.1), B(29.3, 0.45), B(32.3, 0.5)],
       prompts: [{ x: 2.4, voice: 'gate-drop' }, { x: 5.6, voice: 'wood-ceil' }, { x: 8.6, voice: 'iron-ceil' }, { x: 12.7, voice: 'pad' }],
     } },
+  // ---- 2장 섬 여행 ----
+  { id: 6, name: '바람섬', principle: '바람의 힘', gate: 'sail', bgm: 'run6', gateSprite: 'none', bg: 'w-isles', hero: 'h6', formVoice: 's6-form',
+    learn: { title: '바람의 비밀', scenes: WIND_SCENES },
+    sprites: ['h6-stand', 'h6-bump', 'h6-kick', 'h6-cheer', 'h6-glide', 'h6-hang', 'h6-anim',
+      'w-isles', 'w-ground', 'w-cloud1', 'w-cloud2', 'w-cloud3', 'w-cloud4', 'w-fan', 'w-mill', 'w-blade', 'w-tumble', 'w-cone', 'w-pinwheel', 'w-spike',
+      'w-cliff', 'w-rock1', 'w-rock2', 'w-pine', 'w-flower1', 'w-flower2', 'w-grass', 'w-wave', 'w-leaf', 'w-dragon', 'w-boat', 'w-sail-flat', 'w-sail-big', 'w-sail-small', 'w-sail-net'],
+    course: {
+      gateX: 37, theme: 'wind', sea: -0.1, startSay: 's6-form',
+      ground: [G(-1, 3.2), G(3.5, 4.1), R(4.1, 4.9, 0, 0.12), G(4.9, 5.6, 0.12), R(5.6, 6.4, 0.12, 0), G(6.4, 7.8),       // 모래톱: 야트막한 언덕, 첫 바람 기둥
+        G(7.8, 9.4, 0.7), R(9.4, 10.6, 0.7, 0.3), G(10.6, 13.0, 0.3), R(13.0, 13.7, 0.3, 0.38), R(13.7, 14.4, 0.38, 0.3), G(14.4, 15.6, 0.3),   // 맞바람 길
+        G(16.8, 18.2, 0.9),                                                                                                 // 바람 기둥 사이 섬
+        G(19.6, 21.5, 1.0), R(21.5, 22.6, 1.0, 0.6), G(22.6, 23.2, 0.6),                                                   // 풍차 언덕
+        G(25.6, 27.2, 0.3), R(27.2, 27.8, 0.3, 0.38), R(27.8, 28.4, 0.38, 0.3), G(28.4, 28.9, 0.3),                       // 등바람 길
+        G(29.6, 31.1, 0.3), G(31.8, 33.1, 0.3), R(33.1, 34.0, 0.3, 0.1), G(34.0, 38.6, 0.1)],                             // 선착장
+      winds: [{ kind: 'up', x0: 6.6, x1: 7.8, base: 0, top: 1.0 }, { kind: 'up', x0: 15.6, x1: 16.8, base: -0.1, top: 1.35 }, { kind: 'up', x0: 18.2, x1: 19.6, base: -0.1, top: 1.5 },
+        { kind: 'flow', x0: 10.8, x1: 15.4, k: 0.75 }, { kind: 'flow', x0: 26.8, x1: 33.4, k: 1.5 }],
+      mills: [{ x: 24.4, y: 1.0, r: 1.2 }],
+      hazards: [H(2.0, 'spike'), H(5.2, 'spike'), H(9.0, 'spike'), H(12.2, 'tumble'), H(14.6, 'tumble'), H(20.9, 'spike'), H(26.2, 'spike'),
+        { ...H(32.7, 'stalactite'), look: 'cone' }, H(34.6, 'spike'), { ...H(35.9, 'stalactite'), look: 'cone' }],
+      bolts: [B(2.0, 0.45), B(7.2, 0.62), B(10.1, 0.75), B(11.5, 0.6), B(16.2, 1.3), B(18.9, 1.6), B(23.95, 1.95), B(24.85, 1.95), B(29.25, 0.72), B(35.9, 0.55)],
+      prompts: [{ x: 5.9, voice: 'wind-up' }, { x: 11.3, voice: 'wind-head' }, { x: 23.0, voice: 'mill' }, { x: 27.3, voice: 'wind-tail' }],
+    } },
+  { id: 7, name: '고무줄섬', principle: '고무줄의 힘' },
+  { id: 8, name: '화산섬', principle: '더운 공기' },
+  { id: 9, name: '번개 구름섬', principle: '전기 길' },
+  { id: 10, name: '로켓섬', principle: '로켓의 힘' },
 ];
+// 지도를 장으로 나눔. 나중에 3장(우주)은 여기에 한 줄 더하면 됨
+export const CHAPTERS = [{ from: 0, to: 4, map: 'bg-map', path: 0 }, { from: 5, to: 9, map: 'bg-map2', path: 1 }];
+export const chapterOf = i => Math.max(0, CHAPTERS.findIndex(c => i >= c.from && i <= c.to));

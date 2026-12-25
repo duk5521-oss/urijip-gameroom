@@ -38,9 +38,14 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .n-name{font-size:clamp(12px,1.7vw,18px);font-weight:900;color:#fff;white-space:nowrap;padding:2px 8px;border-radius:10px;background:#1f2a5cd0}
 .n-badge{display:flex;align-items:center;gap:3px;font-size:clamp(12px,1.6vw,17px);font-weight:900;color:#3b2300;background:#ffd267;border-radius:10px;padding:1px 8px;white-space:nowrap}
 .n-badge b{color:#c48a1c}.n-badge i{width:11px;height:15px;background:linear-gradient(#fffbe0,#ffd84a 50%,#ff9d1a);clip-path:polygon(60% 0,10% 55%,45% 55%,30% 100%,90% 40%,55% 40%)}
+.node.soon .n-dot{background:#7a86b8;box-shadow:0 5px 0 #4b5588}
+.ch-go{position:absolute;z-index:4;display:flex;align-items:center;gap:8px;min-height:60px;padding:0 16px;border-radius:30px;background:#ffd267;color:#3b2300;font-size:clamp(17px,2.2vw,24px);font-weight:900;border:4px solid #fff;box-shadow:0 5px 0 #c48a1c;animation:chgo 1.2s ease-in-out infinite}
+.ch-go.nxt{right:1.2%;top:60%}.ch-go.prev{left:1.2%;top:34%}
+.ch-go i{width:0;height:0;border:11px solid transparent}.ch-go.nxt i{border-left:16px solid #3b2300;border-right:0}.ch-go.prev i{border-right:16px solid #3b2300;border-left:0}
+@keyframes chgo{50%{transform:scale(1.06)}}
 .node.shake{animation:nshake .35s}
 @keyframes nshake{25%{transform:translate(-56%,-50%)}75%{transform:translate(-44%,-50%)}}
-.world-hero{position:absolute;width:clamp(48px,7.5%,110px);margin-top:-5.5%;z-index:3;pointer-events:none;filter:drop-shadow(0 6px 0 #0003)}
+.world-hero{position:absolute;overflow:visible;width:clamp(72px,11%,164px);margin-top:-5.5%;z-index:3;pointer-events:none;filter:drop-shadow(0 6px 0 #0003)}
 .world-hero.idle{animation:bob 1.2s ease-in-out infinite}
 @keyframes bob{50%{margin-top:-6px}}
 .world-card{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 12px 10px 14px;border-radius:26px;background:#fff;color:#1f2a5c;box-shadow:0 8px 0 #0003;z-index:5;animation:cardin .35s cubic-bezier(.2,1.5,.4,1)}
@@ -82,14 +87,23 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .item-btn.picked{opacity:.25}
 .item-btn.done{opacity:.2;background:#d6f5e4;box-shadow:0 5px 0 #7cc49c}
 .item-btn.sank::after{content:'';position:absolute;right:6px;top:6px;width:16px;height:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1ca6f6;border:2px solid #fff}
+/* 돛단배 관문 */
+.side{flex:none;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center}
+.shelf.three{grid-template-columns:1fr}.shelf.three .item-btn{width:128px;aspect-ratio:auto;height:min(98px,17vh);min-height:66px}.shelf.three .item-btn span{font-size:17px}.shelf.three .item-btn.on{outline:6px solid #ffd267;background:#fff}
+.sail .blow{touch-action:none;user-select:none;-webkit-user-select:none}.sail .blow.pulse:not(:disabled){animation:pulse 1s ease-in-out infinite}.sail .blow:disabled{background:#6b7196;box-shadow:0 6px 0 #474c6b}
+.sail .sailg,.sail .mini,.sail .tap{cursor:pointer}.sail .mini-t{font-size:20px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
+.sail .tap-t{font-size:28px;font-weight:900;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:7px}.sail .tap .ring{animation:ringpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@media (orientation:portrait){.shelf.three{grid-template-columns:repeat(3,104px)}.shelf.three .item-btn{width:104px;height:92px}.sail .blow{width:min(86vw,340px)}}
+@media (orientation:landscape) and (max-height:520px){.side{gap:8px;align-self:stretch;justify-content:flex-end}.shelf.three{gap:7px}.shelf.three .item-btn{height:58px;min-height:0;flex-direction:row;gap:6px}.shelf.three .item-btn img{width:44px;height:44px}.shelf.three .item-btn span{font-size:16px}.sail .blow{min-height:0;height:70px;padding:0 18px}}
+/* 바람 과학 카드 */
+.lw-air .later,.lw-net .later{opacity:0;animation:show .4s 1.6s forwards}.lw-net .d3{animation-delay:2.4s}
+.lw-mill .shine{animation:pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.lw-space .drift{animation:bob 5s ease-in-out infinite}.ls .huge{font-size:150px;fill:#ffd267;paint-order:stroke;stroke:#141a44;stroke-width:10px;opacity:0;animation:show .4s 3.2s forwards}
 /* 격파 */
 .break{position:absolute;inset:0;overflow:hidden;background:radial-gradient(circle at 60% 45%,#ffd88a 0,#f08a3c 45%,#b8351f 100%)}
 .bk-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4vw}
 @media (orientation:portrait){.bk-stage{flex-direction:column-reverse;gap:2vh}}
-.bk-hero{height:min(46vh,40vw);object-fit:contain;transform:scaleX(1);transition:transform .28s cubic-bezier(.3,.1,.3,1);filter:drop-shadow(0 10px 0 #0003);z-index:2}
-.go .bk-hero{transform:translateX(min(14vw,140px)) translateY(-3vh) scale(1.08)}
-@media (orientation:portrait){.go .bk-hero{transform:translateY(max(-12vh,-110px)) scale(1.08)}}
-.cheer .bk-hero{transform:translateY(-2vh) scale(1.05);transition-duration:.4s}
+.bk-hero{height:min(53vh,46vw);aspect-ratio:1;overflow:visible;transform-origin:52% 92%;will-change:transform;filter:drop-shadow(0 10px 0 #0003);z-index:2}
 .bk-target{position:relative;width:min(34vw,34vh,250px);aspect-ratio:1;background:none;padding:0;animation:wobble 1.4s ease-in-out infinite}
 .bk-board{position:absolute;inset:0;filter:drop-shadow(0 8px 0 #6b3d16)}
 .bk-board .half{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -270,7 +284,8 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 
 <section class="screen" id="ending" hidden>
   <div class="star-big">★★★★★</div>
-  <h2>모든 과학 관문 통과!<br>번개 히어로 최고!</h2>
+  <h2>첫 번째 모험 끝!<br>번개 히어로 최고!</h2>
+  <button class="big-btn" id="end-sea" type="button">바다로 가자!</button>
   <button class="big-btn" id="end-map" type="button">지도로</button>
 </section>
 

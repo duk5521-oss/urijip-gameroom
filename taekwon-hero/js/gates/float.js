@@ -1,4 +1,5 @@
 // 스테이지 2 관문: 물건을 수조에 넣어 보고, 뜨는 것 4개로 뗏목 만들기
+import { heroActor } from '../hero-svg.js';
 import { FLOAT_ITEMS, RAFT_NEED } from '../science.js';
 
 export function initFloat() {
@@ -67,10 +68,10 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </div>
   </div>`;
   const $ = s => el.querySelector(s);
-  const items = $('.items'), fx = $('.fx'), heroG = $('.hero-g'), heroImg = $('.hero-img');
+  const items = $('.items'), fx = $('.fx'), heroG = $('.hero-g'), heroImg = $('.hero-img'), actor = heroActor(heroImg, img);
   const NS = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent?.append(n); return n; };
-  const placeHero = (x, y, pose = 'hero-stand', tilt = 0) => { heroImg.setAttribute('href', img(pose)); heroG.setAttribute('transform', `translate(${x} ${y}) rotate(${tilt})`); };
+  const placeHero = (x, y, pose = 'hero-stand', tilt = 0) => { typeof pose === 'number' ? actor.hop(pose) : actor.pose(pose); heroG.setAttribute('transform', `translate(${x} ${y}) rotate(${tilt})`); };
   placeHero(110, 372);
 
   // 물결: 수조와 강
@@ -154,7 +155,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     await wait(1600);
     // 태권 번개가 뗏목에 올라타고 강을 건넘
     const from = { x: 110, y: 372 }, to = { x: 690, y: 330 };
-    await tween(700, k => placeHero(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k - Math.sin(Math.PI * k) * 160, 'hero-jump'));
+    await tween(700, k => placeHero(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k - Math.sin(Math.PI * k) * 160, k));
     placeHero(to.x, to.y, 'hero-cheer'); sfx('drip');
     await wait(500);
     await tween(1800, k => { const dx = 260 * easeIn(k); done.setAttribute('x', 590 + dx); placeHero(to.x + dx, to.y + 3 * Math.sin(k * 12), 'hero-cheer'); });

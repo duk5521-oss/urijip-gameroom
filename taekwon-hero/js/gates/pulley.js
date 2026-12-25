@@ -1,4 +1,5 @@
 // 스테이지 3 관문: 무거운 탑 문을 줄로 올리기. 도르래 하나로는 안 되고, 움직도르래를 걸면 힘이 반으로
+import { heroActor } from '../hero-svg.js';
 import { pulleyForce, pulleyPull } from '../science.js';
 
 export const DOOR_LOAD = 100;   // 문 무게(힘 단위)
@@ -73,7 +74,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     <button class="push-btn pull-btn" type="button">당겨!</button>
   </div>`;
   const $ = s => el.querySelector(s);
-  const heroG = $('.hero-g'), heroImg = $('.hero-img'), mov = $('.mov'), btn = $('.pull-btn');
+  const heroG = $('.hero-g'), heroImg = $('.hero-img'), actor = heroActor(heroImg, img), mov = $('.mov'), btn = $('.pull-btn');
   let movAt = { x: SHELF.x, y: SHELF.y }, heroAt = { x: 664, y: 400 }, tilt = 0, shake = 0;
 
   const doorTop = () => DOOR.top - DOOR.rise * st.door;
@@ -144,18 +145,18 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     busy = true; holding = false; btn.disabled = true; btn.textContent = '번쩍!';
     sfx('open');
     const said = say('s3-win');
-    heroImg.setAttribute('href', img('hero-cheer'));
+    actor.pose('hero-cheer');
     await wait(900);
-    heroImg.setAttribute('href', img('hero-run1'));
+    actor.run();
     const from = { ...heroAt };
     await tween(1300, k => { heroAt = { x: from.x + (400 - from.x) * k, y: 400 }; render(); });
-    heroImg.setAttribute('href', img('hero-cheer'));
+    actor.pose('hero-cheer');
     await Promise.all([said, wait(600)]);      // 설명이 끝난 다음에 화면 전환
     await wait(400);
     if (alive) onWin();
   }
 
-  const press = e => { e.preventDefault(); if (busy || st.won) return; holding = true; idle = 0; heroImg.setAttribute('href', img('hero-stand')); };
+  const press = e => { e.preventDefault(); if (busy || st.won) return; holding = true; idle = 0; actor.pose('hero-stand'); };
   const release = () => { holding = false; stuckT = 0; setForce(0); };
   btn.addEventListener('pointerdown', press);
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, release);

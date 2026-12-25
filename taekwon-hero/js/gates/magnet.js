@@ -1,4 +1,5 @@
 // 스테이지 5 관문: 철문에 자물쇠 3개. 판마다 물건을 톡 하면 자석 장갑이 날아가서 대 봄.
+import { heroActor } from '../hero-svg.js';
 // 쇠는 착 붙고(쇠 열쇠는 자물쇠로, 나머지 쇠는 바구니로), 나무, 고무, 연필은 안 붙음.
 // 동전, 알루미늄 캔, 금색(놋쇠) 열쇠는 반짝이는 금속이지만 쇠가 아니라서 안 붙음(헷갈리는 물건).
 
@@ -70,6 +71,7 @@ export function mount(el, { say: speak, sfx, onWin, img = n => `assets/img/${n}.
     </svg>
   </div>`;
   const $ = s => el.querySelector(s);
+  const actor = heroActor($('.hero-img'), img);
   const glove = $('.glove-g');
   let gp = { ...HOME };
   // 장갑(과 붙은 물건)을 부드럽게 옮김
@@ -149,10 +151,10 @@ export function mount(el, { say: speak, sfx, onWin, img = n => `assets/img/${n}.
     if (!alive) return;
     if (r.result === 'key') { await wait(300); await say('more-iron'); if (!alive) return; }
     if (r.result === 'level') {
-      $('.hero-img').setAttribute('href', img('hero-cheer')); sfx('pop');
+      actor.pose('hero-cheer'); sfx('pop');
       await Promise.all([say('lock-open'), wait(1700)]); if (!alive) return;   // 다 듣고 다음 판으로
       st = reduceMagnet(st, { type: 'next' }).state;
-      $('.hero-img').setAttribute('href', img('hero-stand'));
+      actor.pose('hero-stand');
       drawLevel();
     }
     if (r.result === 'win') { await finish(); return; }
@@ -165,7 +167,7 @@ export function mount(el, { say: speak, sfx, onWin, img = n => `assets/img/${n}.
     $('.door').setAttribute('href', img('iron-door-open')); $('.locks').style.opacity = 0;
     const said = say('s2-win');
     await wait(900);
-    $('.hero-img').setAttribute('href', img('hero-run1'));
+    actor.run();
     const g = $('.hero-g'), x0 = DOOR.x - 30, x1 = DOOR.x + DOOR.w / 2;
     const t0 = performance.now();
     await new Promise(done => { const f = now => { const k = Math.min(1, (now - t0) / 1100); g.setAttribute('transform', `translate(${x0 + (x1 - x0) * k} 420) scale(${1 - 0.35 * k})`); g.style.opacity = 1 - Math.max(0, k - 0.6) * 2.5; k < 1 ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); });

@@ -54,7 +54,7 @@ export function createAudio({ makeAudio = () => new Audio(), makeContext = defau
         if (!cut || !ensureCtx()) { resolve(); return; }
         finish = resolve;
         if (bgmGain) bgmGain.gain.value = DUCK_VOL;
-        buffer('voice.mp3').then(buf => {
+        buffer(cut[2] || 'voice.mp3').then(buf => {
           if (finish !== resolve) return;          // 그 사이 다른 말이 시작됨
           if (!buf) { endVoice(); return; }
           const s = ctx.createBufferSource(); s.buffer = buf; s.connect(master);
