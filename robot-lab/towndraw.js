@@ -5,6 +5,7 @@ import { stand } from './worlddraw.js';
 import { loadImages } from './loadimg.js';
 import { HOMES, HOSTS, STAMP_IDS, stampOf } from './neighbors.js';
 import { reducedMotion } from './fx.js';
+import { mailWay } from './mail.js';
 import { twinkles } from './guideui.js';
 import { SIGN as HOUSE_SIGN, warmStamp } from './stampart.js';
 
@@ -408,7 +409,7 @@ export function drawSigns(ctx, s, v, art, sx, sy, Z, now, ui) {
   }
 }
 
-// ── 깜짝 사건 느낌표: 그 자리 위에서 통통. 화면 밖이면 가장자리에서 그쪽을 가리킨다 ──
+// ── 깜짝 사건 느낌표: 그 자리 위에서 통통. 화면 밖이면 가장자리에서 그리로 가는 길을 가리킨다 ──
 // 아기 오리가 따라오는 동안에는 엄마 오리 위의 하트. 화면 밖이면 엄마 얼굴이 그쪽을 가리킨다
 const TALL = { duck: 0.55, cat: 1.75, smoke: 1.5 };
 export function drawMark(ctx, s, v, sx, sy, Z, now, ui, art) {
@@ -425,7 +426,8 @@ export function drawMark(ctx, s, v, sx, sy, Z, now, ui, art) {
     else bang(ctx, px - cos(a) * hop, py - sin(a) * hop, r, a);
     return;
   }
-  const cx = v.w / 2, cy = bottom / 2, a = Math.atan2(sy(e.y) - cy, sx(e.x) - cx), m = r * 1.7;
+  const cx = v.w / 2, cy = bottom / 2, m = r * 1.7, { ahead } = mailWay(s, mom ? [mx, my] : [Math.floor(e.x), Math.floor(e.y)]);
+  const a = ahead ? Math.atan2(ahead[1] + 0.5 - s.y, ahead[0] + 0.5 - s.x) : Math.atan2(sy(e.y) - cy, sx(e.x) - cx);   // 먼저 갈 길목 쪽(화살표와 같다)
   let far = min((v.w / 2 - m) / max(0.001, abs(cos(a))), (bottom / 2 - m) / max(0.001, abs(sin(a))));
   while (far > 0 && !free(cx + cos(a) * far, cy + sin(a) * far, r * 1.5)) far -= 8;   // 단추에 가리지 않게 안쪽으로
   (mom ? momFace : bang)(ctx, cx + cos(a) * (far + hop * 0.5), cy + sin(a) * (far + hop * 0.5), r * (mom ? 1.15 : 0.9), a, art);

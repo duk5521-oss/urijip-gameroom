@@ -110,12 +110,16 @@ function tipOf(s, t) {
   return 0;
 }
 // t: { x, y }(칸). 목표가 보이면 그 위에서 통통, 안 보이면 로봇 곁에서 그쪽을 가리킨다.
+// t.ahead [x, y](마을): 먼저 갈 길목. 로봇 곁 화살표는 이쪽을 가리키고, 목표가 보여도 담이나 물을 돌아가야 하면 함께 뜬다.
 // rects: 화면 단추 자리 [[x0, y0, x1, y1]](그 밑에 깔린 목표는 안 보이는 것으로 친다)
 export function drawArrow(ctx, s, v, t, sx, sy, Z, now, rects = []) {
   const tx = sx(t.x + 0.5), ty = sy(t.y + 0.5), bottom = v.port ? v.h - v.pad : v.h, hop = Math.abs(sin(now * 4)) * Z * 0.16 * calm;
   const inside = (x, y, m) => x > m && x < v.w - m && y > m && y < bottom - m && !rects.some(r => x > r[0] - m / 2 && x < r[2] + m / 2 && y > r[1] - m / 2 && y < r[3] + m / 2);
+  const x = sx(s.x), y = sy(s.y) - Z * (0.3 + s.alt * 0.8), r = Z * 1.2 + hop, dx = t.x + 0.5 - s.x, dy = t.y + 0.5 - s.y;
+  const a = t.ahead ? Math.atan2(t.ahead[1] + 0.5 - s.y, t.ahead[0] + 0.5 - s.x) : Math.atan2(ty - y, tx - x), seen = inside(tx, ty, Z * 0.35);
   ctx.save();
-  if (inside(tx, ty, Z * 0.35)) {
+  if (!seen || (t.ahead && Math.hypot(dx, dy) > 1.5 && Math.cos(a - Math.atan2(dy, dx)) < 0.8)) arrow(ctx, x + Math.cos(a) * r, y + sin(a) * r, a, Z * 0.62);
+  if (seen) {
     const p = (now * 0.9) % 1;
     ctx.strokeStyle = `rgba(255,214,60,${1 - p})`; ctx.lineWidth = Math.max(3, Z * 0.07);
     ctx.beginPath(); ctx.ellipse(tx, ty + Z * 0.1, Z * (0.5 + p * 0.35), Z * (0.42 + p * 0.3), 0, 0, TAU); ctx.stroke();
@@ -131,9 +135,6 @@ export function drawArrow(ctx, s, v, t, sx, sy, Z, now, rects = []) {
     const onBot = !up && Math.abs(s.x - t.x - 0.5) < 0.7 && s.y < t.y && s.y > t.y - 1.8;   // 위에 로봇이 서 있으면 아래에서 가리킨다
     if (!onBot && inside(tx, tip - Z * 0.3, Z * 0.2)) arrow(ctx, tx, tip - hop, Math.PI / 2, Z * 0.62);
     else arrow(ctx, tx, ty + Z * 0.62 + hop, -Math.PI / 2, Z * 0.62);   // 위에 자리가 없으면 아래에서 위로
-  } else {
-    const x = sx(s.x), y = sy(s.y) - Z * (0.3 + s.alt * 0.8), a = Math.atan2(ty - y, tx - x), r = Z * 1.2 + hop;
-    arrow(ctx, x + Math.cos(a) * r, y + sin(a) * r, a, Z * 0.62);
   }
   ctx.restore();
 }

@@ -3,8 +3,7 @@
 // 시간제한도 분실도 없다: 택배는 늘 셋이고 선반·로봇 손·이웃 가운데 한 곳에만 있다(땅에 내려놓지 않는다).
 // 자리: 지도 데이터·mailAction·mailTarget의 x,y는 칸 번호, 사건(t.event)의 x,y는 로봇처럼 가운데 좌표다.
 import { capacity } from './cook.js';
-import { tileAt } from './play.js';
-import { pathTo } from './rules.js';
+import { tileAt, passable, speedHere } from './play.js';
 import { HOMES, STAMP_IDS, EVENT_IDS, stampOf } from './neighbors.js';
 
 const COUNT = 3;                                // 선반에 오는 택배 수
@@ -227,18 +226,64 @@ export function mailTarget(s, home) {
   return via(s, p.state === 'held' ? homeOf(s, p.home).host : slotAt(post, p));
 }
 
-// (x, y) 앞까지 가는 길에 엘리베이터를 타야 하면 그 타는 곳. 매 프레임 불러도 되게 로봇이 선 칸이 바뀔 때만 다시 찾는다
+// (x, y) 앞까지 가는 길에 엘리베이터를 타야 하면 그 타는 곳
 function via(s, [x, y]) {
-  const cell = [Math.floor(s.x), Math.floor(s.y)], key = [cell, x, y].join();
-  const t = s.town, links = s.region.links || [];
-  if (!links.length) return { x, y };
-  if (!t.way || t.way.key !== key) {
-    // 이웃·선반이 선 칸은 막혀 있으니 그 칸만 열어 놓고 길을 찾는다
-    const cx = Math.round(x), map = s.tiles.map((row, i) => (i === y ? `${row.slice(0, cx)}.${row.slice(cx + 1)}` : row));
-    const path = pathTo({ ...s.region, map, start: cell }, s.robot, cx, y) || [];
-    // 길에서 처음 타는 것(이어 타야 하면 먼저 탈 것부터 가리킨다)
-    const lift = path.findIndex((k, i) => links.some(l => k === l.from.join() && path[i + 1] === l.to.join()));
-    t.way = { key, at: lift < 0 ? [x, y] : path[lift].split(',').map(Number) };
+  const { lift } = mailWay(s, [x, y]);
+  return lift ? { x: lift[0], y: lift[1] } : { x, y };
+}
+
+// (x, y)까지 가장 빨리 가는 길 { lift: 처음 탈 엘리베이터 칸, ahead: 지금 곧장 갈 수 있는 가장 먼 길목 칸 }. 없으면 null.
+// 목표가 화면 밖일 때 화살표는 ahead를 가리킨다: 목표만 곧장 가리키면 아이가 강이나 담 앞에서 막힌다.
+// 매 프레임 불러도 되게 로봇이 선 칸이 바뀔 때만 다시 찾는다
+export function mailWay(s, [x, y]) {
+  const t = s.town, here = [Math.floor(s.x), Math.floor(s.y)].join(), key = `${Math.round(x)},${y}`;
+  if (!t.way || t.way.here !== here) t.way = { here, to: {} };
+  if (!t.way.to[key]) {
+    // 프로펠러는 떠서 가는 길(엘리베이터는 내려앉아야 타니 꼭 필요할 때만), 나머지는 걷는 길. 뛰어 들어간 자리면 뛰어 나오는 길로
+    const fly = s.ab.move === 'propeller';
+    t.way.to[key] = findWay(s, here, key, fly, !fly) || findWay(s, here, key, true, true) || { lift: null, ahead: null };
   }
-  return { x: t.way.at[0], y: t.way.at[1] };
+  return t.way.to[key];
+}
+function findWay(s, here, goal, high, lifts) {
+  const xy = k => k.split(',').map(Number);
+  const free = (x, y) => passable(s, tileAt(s, x, y), high), stands = (x, y) => passable(s, tileAt(s, x, y), false);
+  const slow = Object.create(null), cost = (x, y) => (slow[tileAt(s, x, y)] ??= 0.5 / speedHere(s, x + 0.5, y + 0.5));
+  const done = new Map(), open = new Map([[here, { t: 0, prev: null }]]);
+  while (open.size && !done.has(goal)) {
+    let k = null;
+    for (const [q, v] of open) if (k === null || v.t < open.get(k).t) k = q;
+    const v = open.get(k), [x, y] = xy(k), go = (nx, ny, t, lift) => {
+      const q = `${nx},${ny}`;
+      if (!done.has(q) && !(open.has(q) && open.get(q).t <= v.t + t)) open.set(q, { t: v.t + t, prev: k, lift });
+    };
+    open.delete(k); done.set(k, v);
+    if (k === goal) break;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (free(nx, ny) || (`${nx},${ny}` === goal && stands(x, y))) go(nx, ny, cost(x, y) + cost(nx, ny));   // 이웃·선반이 선 칸은 막혀 있지만 거기까지는 간다(설 수 있는 옆 칸에서)
+    }
+    if (lifts) for (const l of s.region.links || []) if (l.from[0] === x && l.from[1] === y) go(l.to[0], l.to[1], cost(x, y) * 2, true);   // 타는 것도 한 걸음
+  }
+  if (!done.has(goal)) return null;
+  let path = [];
+  for (let k = goal; k; k = done.get(k).prev) path.unshift(k);
+  const up = path.findIndex(k => done.get(k).lift), lift = up < 0 ? null : xy(path[up - 1]);
+  if (lift) path = path.slice(0, up);
+  // 길을 거꾸로 보며 몸이 안 걸리고, 곧장 가도 길보다 늦지 않은 칸을 찾는다(스크루가 물길을 두고 땅으로 가지 않게)
+  const from = xy(here), clear = ([x, y]) => {
+    const dx = x - from[0], dy = y - from[1], far = Math.hypot(dx, dy), n = Math.ceil(far * 4);
+    let t = 0;
+    for (let i = 1; i <= n; i++) {
+      const px = from[0] + 0.5 + dx * i / n, py = from[1] + 0.5 + dy * i / n;
+      for (const a of [-0.3, 0.3]) for (const b of [-0.3, 0.3]) {
+        const cx = Math.floor(px + a), cy = Math.floor(py + b);
+        if (!free(cx, cy) && `${cx},${cy}` !== here) return false;
+      }
+      t += cost(Math.floor(px), Math.floor(py)) * 2 * far / n;
+    }
+    return t <= done.get(`${x},${y}`).t + 1e-6;
+  };
+  const spots = path.slice(1).map(xy);
+  return { lift, ahead: spots.findLast(clear) || spots[0] || null };
 }
