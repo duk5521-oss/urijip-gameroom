@@ -72,12 +72,32 @@ test('한 마리는 8초 안에 다시 찍히지 않는다', () => {
   eq(n(run(l2, FAR(), 9)) + n(run(l2, at, 1)), 1, '9초 뒤에도 안 찍힘');
 });
 
-test('가까이 가면 한 번 반응하고 1.2초 안팎으로 끝난다', () => {
-  for (const id of ['clownfish', 'seahorse', 'spidercrab', 'nautilus', 'tubeworm', 'atolla', 'vampire', 'anglerfish']) {
-    const l = life(), c = get(l, id);
-    const evs = run(l, bot(c.x, c.y + 1.1), 4, 0.05).filter(e => e.type === 'react' && e.species === id);
-    eq(evs.length, 1, id);
+test('14종 모두 가까이 가면 한 번 반응하고 1.2초 안팎으로 끝난다', () => {
+  for (const id of DEX.sea) {
+    const l = life(), c = get(l, id), whale = c.mode === 'pass';
+    if (whale) c.next = 0;   // 고래는 바로 지나가게
+    const evs = run(l, whale ? bot(35, 14) : bot(c.x, c.y + 1.1), whale ? 17 : 4, 0.05).filter(e => e.species === id);
+    eq(evs.filter(e => e.type === 'react').length, 1, id);
+    ok(evs.findIndex(e => e.type === 'photo') < evs.findIndex(e => e.type === 'react'), `${id} 찍히기 전에 반응`);
     eq(c.react, -1, `${id} 반응이 안 끝남`);
+  }
+});
+
+test('돌아다니는 생물 4종은 처음 파츠로 자기 구역 안에서 찍을 수 있다(조명 없이도)', () => {
+  const cells = [...reachable(SEA, { ...emptyRobot(), move: 'screw', left: 'claw', right: 'claw' })].map(k => k.split(',').map(n => +n + 0.5));
+  for (const seed of [1, 7, 99]) {
+    const ids = life(seed).list.filter(c => c.mode === 'roam').map(c => c.species);
+    eq([...ids].sort(), ['dumbo', 'giantsquid', 'manta', 'turtle']);
+    for (const id of ids) {
+      const l = life(seed), c = get(l, id), a = SEA.areas.find(z => z.name === SPECIES[id].area);
+      const mine = cells.filter(([x, y]) => x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h);
+      let shot = false;
+      for (let i = 0; i < 600 && !shot; i++) {   // 갈 수 있는 칸 가운데 생물과 가장 가까운 곳에서 기다린다
+        const [x, y] = mine.reduce((b, q) => (Math.hypot(q[0] - c.x, q[1] - c.y) < Math.hypot(b[0] - c.x, b[1] - c.y) ? q : b));
+        shot = photos(l.update(0.05, bot(x, y), 1.2)).some(e => e.species === id);
+      }
+      ok(shot, `${id}가 30초 동안 안 찍힘(seed ${seed})`);
+    }
   }
 });
 
@@ -142,6 +162,16 @@ test('향유고래는 60초 안에 한 번 이상 해구를 지나간다', () =>
   }
 });
 
+test('향유고래는 해구 가장자리에서도 지나갈 때마다 찍힌다(조명 없이도)', () => {
+  const miss = [];
+  for (const [x, y] of [[40.5, 13.5], [40.5, 11], [40.5, 4.5], [39.5, 14], [30.5, 3.5]]) for (const down of [true, false]) {
+    const l = life(), w = get(l, 'spermwhale');
+    w.next = 0; w.down = !down;   // 지나가기 시작할 때 방향이 뒤집힌다
+    if (!photos(run(l, bot(x, y), 19, 0.05)).some(e => e.species === 'spermwhale')) miss.push(`(${x},${y}) ${down ? '아래로' : '위로'}`);
+  }
+  eq(miss, []);
+});
+
 test('숨어 있는(안 지나가는) 고래는 찍히지 않는다', () => {
   const l = life(), w = get(l, 'spermwhale');
   ok(!w.on);
@@ -172,4 +202,37 @@ test('그림: 14종 모두 그려지고, 시간이 지나면 모양이 움직이
     const m = a.getTransform(); eq([m.a, m.b, m.c, m.d, m.e, m.f], [1, 0, 0, 1, 0, 0]); eq(a.globalAlpha, 1);
   }
   for (const c of life().list) { const [w, h, up] = creatureBox(c); ok(w > 0 && h > 0 && Number.isFinite(up), c.species); }
+});
+
+test('동작 줄이기: 반응할 때 몸이 움직이는 폭도 1/3로 준다', async () => {
+  const real = window.matchMedia;
+  let calm;
+  window.matchMedia = q => ({ matches: /reduced-motion/.test(q) });
+  try { calm = await import(`../creatureart.js?calm=${Date.now()}`); } finally { window.matchMedia = real; }
+  // 반응하는 동안 몸 가운데(첫 translate)와 기울기(첫 rotate)가 쉴 때와 얼마나 다른가
+  const swing = (mod, id) => {
+    const c = get(life(), id), at = react => {
+      const g = canvas(), out = { x: 0, y: 0, a: null }, { translate, rotate } = g;
+      let first = true;
+      g.translate = (x, y) => { if (first) { out.x = x; out.y = y; first = false; } translate.call(g, x, y); };
+      g.rotate = a => { out.a ??= a; rotate.call(g, a); };
+      c.react = react;
+      mod.drawCreature(g, c, 200, 200, 60, 1, 'body', new Map());
+      return out;
+    };
+    const rest = at(-1);
+    let move = 0, turn = 0, end = 0;
+    for (let i = 1; i <= 24; i++) {
+      const o = at(i * 0.05);
+      move = Math.max(move, Math.hypot(o.x - rest.x, o.y - rest.y)); end = Math.abs((o.a || 0) - (rest.a || 0)); turn = Math.max(turn, end);
+    }
+    return { move, turn, end };
+  };
+  for (const id of ['turtle', 'dumbo', 'manta']) {
+    const a = swing({ drawCreature }, id), b = swing(calm, id);
+    ok(a.move > 10, `${id} 원래 움직임 ${a.move}`);
+    ok(b.move > 0 && b.move < a.move * 0.36, `${id} ${b.move} / ${a.move}`);
+  }
+  const t = swing(calm, 'turtle');
+  ok(t.turn < Math.PI / 4 && t.end < 0.01, `바다거북이 많이 돌거나 끝에서 튐 ${t.turn}, ${t.end}`);
 });

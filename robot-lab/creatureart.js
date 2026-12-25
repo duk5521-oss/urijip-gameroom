@@ -189,12 +189,15 @@ export function drawCreature(ctx, c, px, py, Z, now, layer = 'body', art = ART) 
     rot = c.turn * (c.rot + (c.species === 'giantsquid' ? 0.3 : 0));
   } else if (c.mode === 'roam') rot = Math.cos(c.a) * 0.16;
   else if (c.mode === 'pass') { x = y = 0; rot = c.rot; }
-  if (p > 0) {
-    if (c.species === 'turtle') { const e = p * p * (3 - 2 * p) * TAU; rot -= c.dir * e; x += c.dir * sin(e) * 0.5 * Z; y -= (1 - Math.cos(e)) * 0.4 * Z; }   // 재주넘듯 한 바퀴
-    else if (c.species === 'manta') y -= k * 0.35 * Z;
-    else if (c.species === 'atolla' || c.species === 'vampire') sc = 1 + 0.12 * k;
-    else if (c.species === 'dumbo') y -= Math.abs(sin(p * TAU * 1.5)) * 0.22 * Z;
-    else if (c.species === 'nautilus') rot = c.turn * -0.12 * Math.abs(sin(p * TAU * 1.5));
+  if (p > 0) {   // 반응 동작. 동작 줄이기면 움직이는 폭을 1/3로
+    if (c.species === 'turtle') {   // 재주넘듯 한 바퀴. 동작 줄이기면 돌지 않고 고개만 들었다 내린다(덜 돌면 끝에서 튄다)
+      const e = p * p * (3 - 2 * p) * TAU;
+      rot -= c.dir * (calm < 1 ? k * 0.5 : e); x += c.dir * sin(e) * 0.5 * Z * calm; y -= (1 - Math.cos(e)) * 0.4 * Z * calm;
+    }
+    else if (c.species === 'manta') y -= k * 0.35 * Z * calm;
+    else if (c.species === 'atolla' || c.species === 'vampire') sc = 1 + 0.12 * k * calm;
+    else if (c.species === 'dumbo') y -= Math.abs(sin(p * TAU * 1.5)) * 0.22 * Z * calm;
+    else if (c.species === 'nautilus') rot = c.turn * -0.12 * Math.abs(sin(p * TAU * 1.5)) * calm;
   }
   if (layer === 'body' && c.mode !== 'pass' && c.species !== 'giantsquid') {   // 바닥 그림자(깊은 해구 위를 다니는 것은 없음)
     ctx.fillStyle = `rgba(0,0,0,${swims ? 0.2 : 0.28})`;

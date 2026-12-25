@@ -10,7 +10,7 @@ const REACT_WAIT = 0.45;  // 찍힌 뒤 이만큼 있다가 반응한다(찍힌 
 const REACT_GAP = 4, NEAR = 1.6;   // 바짝 다가가면 다시 반응한다(4초에 한 번)
 const TUBE_HIDE = 1.5;    // 관벌레가 숨어 있는 시간
 const FORGET = 4;         // 문어는 로봇이 4칸 밖으로 가면 다시 숨는다
-const PASS_EVERY = [20, 35], PASS_SEE = 4.2, PASS_OVER = 4.5;   // 고래: 지나가는 간격(초), 찍히는 거리, 지도 밖에서 시작하는 거리
+const PASS_EVERY = [20, 35], PASS_SEE = 6, PASS_OVER = 4.5;   // 고래: 지나가는 간격(초), 찍히는 거리, 지도 밖에서 시작하는 거리
 // 종류마다: z 뜬 높이, v 빠르기(칸/초), turn 도는 빠르기(라디안/초), beat 젓는 박자(라디안/초), inset 구역 끝에서 띄우는 거리
 const MOVE = {
   turtle: { z: 0.55, v: 0.75, turn: 1.3, beat: 2.2, inset: 1 }, manta: { z: 0.75, v: 1.05, turn: 0.95, beat: 2.4, inset: 1.2 },
