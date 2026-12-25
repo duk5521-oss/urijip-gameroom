@@ -76,6 +76,24 @@ REGIONS = {
         "tiles": [],
         "sheets": {"extras_magenta": (3, 3, ["ledge", "counterSink", "counterBread", "palm", "lamp", "iceCream", "barrels", "fountain", "wheelbarrow"])},
     },
+    # 드론 배달 마을. 이웃과 택배 속 선물은 town_art.py, 공원 풀밭은 식당 텃밭 풀(kitchen/grass)을 같이 쓴다
+    "town": {
+        "tiles": ["paving", "sand", "brick", "roof", "water"],
+        "sheets": {
+            "houses1": (2, 2, ["bakery", "fire", "diving", "vet"]),
+            "houses2_magenta": (2, 2, ["star", "camp", "farm", "elevator"]),
+            "houses3": (2, 2, ["taekwondo", "library", "post", "clock"]),
+            "nature_magenta": (3, 3, ["hedge", "tree", "bigTree", "catTree", "reeds", "flowerbed", "flowerbedOn", "bench", "boat"]),
+            "props": (3, 3, ["wall", "fence", "lampPost", "mailShelf", None, "pinwheel", "laundry", None, "car"]),
+            "surprises": (3, 3, ["duck", "duckling", "cat", "catHappy", "smokeBin", "bell", "trampoline", "pigeons", "windVent"]),
+            "extras_magenta": (3, 2, ["statue", "bridgeRail", "ledge", "wallIvy", "railing", "planter"]),
+            "decals_magenta": (3, 2, ["dCrosswalk", "dLeaves", "dPuddle", "dMat", "dPetals", "dChalk"]),
+        },
+        "blend_by": {"sand": 90, "water": 90},
+        "leafy": {"bakery", "vet", "library", "clock", "post", "pinwheel"},   # 초록 배경 위에 초록 잎·날개가 있는 그림
+        "soft_off": {"windVent"},
+        "tone_by": {"paving": (0.8, 0.86), "roof": (0.6, 0.84), "brick": (0.72, 0.86), "sand": (0.75, 0.9), "water": (0.85, 0.92)},
+    },
 }
 
 # 세계는 로봇보다 채도 한 단계 낮게(설계서). 숨은 파츠 상자는 눈에 띄게 그대로
@@ -209,12 +227,24 @@ def components(mask):
     return lab, n
 
 
+def flat_key(img):
+    """초록 배경 위 초록 잎·날개도 살리는 키잉: 아주 진한 배경 초록만 지우고, 초록 빼기는 배경에 닿은 가장자리 3px에만"""
+    c = np.asarray(img.convert("RGB")).astype(float)
+    ex = c[..., 1] - np.maximum(c[..., 0], c[..., 2])
+    a = 1 - np.clip((ex - 110) / 100, 0, 1)
+    near = np.asarray(Image.fromarray(((a < 0.5) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7))) > 0
+    lim = np.maximum(c[..., 0], c[..., 2])
+    out = c.copy()
+    out[..., 1] = np.where(near, np.minimum(c[..., 1], lim + 6), c[..., 1])
+    return Image.fromarray(np.dstack([out, a * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def cut(sheet, box, fg=None, margin=64, step=4, bg="green"):
     """격자 칸(box)의 물체: 칸보다 넓게 잘라 키잉하고, 무게중심이 칸 안에 있는 덩어리만 남긴다
     (물체가 칸 끝을 살짝 넘어도 잘리지 않고, 옆 칸 물체 조각은 빠진다)"""
     x0, y0, x1, y1 = box
     ex = (max(0, x0 - margin), max(0, y0 - margin), min(sheet.width, x1 + margin), min(sheet.height, y1 + margin))
-    img = soft_key(sheet.crop(ex), fg) if fg else key(sheet.crop(ex), bg, crop=False)
+    img = flat_key(sheet.crop(ex)) if bg == "flat" else soft_key(sheet.crop(ex), fg) if fg else key(sheet.crop(ex), bg, crop=False)
     a = np.asarray(img.getchannel("A"))
     h, w = a.shape
     small = a[: h - h % step, : w - w % step].reshape(h // step, step, w // step, step).max(axis=(1, 3)) > 40
@@ -315,7 +345,7 @@ def main(region, raw):
             c, r = i % cols, i // cols
             x0, x1 = cfg.get("x_by", {}).get(name, (round(c * cw), round((c + 1) * cw)))
             box = (x0, round(r * ch), x1, round((r + 1) * ch))
-            piece = cut(img, box, None if name in cfg.get("soft_off", ()) else SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green")
+            piece = cut(img, box, None if name in cfg.get("soft_off", ()) else SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "flat" if name in cfg.get("leafy", ()) else "green")
             sprite(feather(deolive(piece), name) if sheet == "decals" else piece, name, region)
     for name, file in cfg.get("singles", {}).items():
         sprite(key(os.path.join(raw, file)), name, region)
