@@ -16,7 +16,7 @@ async function waitFor(fn, ms = 3000, msg = '기다려도 안 됨') {
 
 // ── 도감 창만 ──
 // 가짜 노바와 도감 창을 붙인다. said: 말풍선에 뜬 대사와 뜬 때
-function setup(found) {
+function setup(found, nextFrame = cb => setTimeout(() => cb(performance.now()), 16)) {
   hush();
   _setTimeScale(0.05);
   for (const id of ['nova', 'dex']) document.getElementById(id)?.remove();
@@ -26,7 +26,7 @@ function setup(found) {
   document.body.append(box);
   const root = box.querySelector('#dex'), bubble = box.querySelector('.bubble'), said = [];
   new MutationObserver(() => { if (bubble.textContent) said.push([bubble.textContent, performance.now()]); }).observe(bubble, { childList: true });
-  const dex = createDex(root, { getProgress: () => ({ dex: found }), nextFrame: cb => setTimeout(() => cb(performance.now()), 16) });
+  const dex = createDex(root, { getProgress: () => ({ dex: found }), nextFrame });
   return { box, root, dex, said, lines: () => said.map(s => s[0]), cell: id => root.querySelector(`.cell[data-id="${id}"]`), end() { dex.close(); hush(); box.remove(); } };
 }
 // 그림에 칠해진 점: [불투명한 점 수, 그 점들의 가장 밝은 값]
@@ -278,7 +278,7 @@ test('요리 탭: 9칸, 못 만든 것은 그림자와 ?와 재료 있는 곳, �
   t.end();
 });
 
-test('음식 카드: 이름·한 줄·다시 듣기, 김이 오르는 그림이 움직이고 만지면 튄다', async () => {
+test('음식 카드: 이름·한 줄·다시 듣기, 김이 오르는 그림이 움직인다', async () => {
   const t = setup(['dish-honey']);
   t.dex.open('kitchen');
   await sleep(LATER);
@@ -292,12 +292,38 @@ test('음식 카드: 이름·한 줄·다시 듣기, 김이 오르는 그림이 
   await sleep(500);
   const a = cv.toDataURL(); await sleep(200);
   ok(a.length > 5000 && a !== cv.toDataURL(), '그림이 멈춰 있음');
-  card.querySelector('.tank').click();   // 오류 없이 튄다
-  await sleep(100);
   t.end();
 });
 
-test('탭을 바꾸면 하던 카드 대사가 멈추고 목록이 바뀐다', async () => {
+test('음식 카드: 만지면 통 튀고, 다 튀면 제자리로', async () => {
+  let next = null, ts = 1000;
+  const t = setup(['dish-honey'], cb => { next = cb; });   // 프레임을 손으로 넘겨 같은 때의 그림끼리 견준다
+  t.dex.open('kitchen');
+  await waitFor(() => ink(t.cell('dish-honey').querySelector('canvas'))[0] > 50, 5000, '음식 그림이 안 옴');
+  // 카드를 새로 열어 frames번 넘긴(한 번에 0.05초) 그림. tap: 첫 프레임 뒤에 만진다
+  const shot = async (frames, tap) => {
+    await sleep(LATER);
+    t.cell('dish-honey').click();
+    const card = t.root.querySelector('.dcard'), cv = card.querySelector('canvas');
+    cv.style.cssText = 'width:300px;height:200px';
+    for (let i = 0; i <= frames; i++) {
+      next(ts += 50);
+      if (tap && i === 0) card.querySelector('.tank').click();
+    }
+    const url = cv.toDataURL();
+    await sleep(LATER);
+    card.querySelector('.exit').click();
+    return url;
+  };
+  await shot(4);   // 첫 번째는 딱 맞는 크기 사본을 만드느라 다를 수 있다
+  const still = await shot(4);
+  ok(still === await shot(4), '안 만졌는데 같은 때의 그림이 다름');
+  ok(still !== await shot(4, true), '만졌는데 안 튐');
+  ok(await shot(20) === await shot(20, true), '다 튄 뒤에 제자리가 아님');
+  t.end();
+});
+
+test('카드를 읽다가 목록으로 나오면 대사가 멈추고, 탭을 바꾸면 목록·제목·개수가 바뀐다', async () => {
   const t = setup(['turtle', 'dish-plain']);
   t.dex.open('sea');
   await sleep(LATER);
@@ -305,9 +331,10 @@ test('탭을 바꾸면 하던 카드 대사가 멈추고 목록이 바뀐다', a
   await waitFor(() => busy(), 500);
   await sleep(LATER);
   t.root.querySelector('.exit').click();
+  ok(!busy(), '목록으로 나왔는데 계속 말함');
   await sleep(LATER);
   tab(t, 'kitchen').click();
-  ok(!busy(), '탭을 바꿨는데 계속 말함');
+  ok(!busy(), '목록으로 나와 탭을 바꿨는데 계속 말함');
   eq([t.root.getAttribute('aria-label'), t.root.querySelectorAll('.cell').length, tab(t, 'kitchen').getAttribute('aria-selected')], ['요리 도감', 9, 'true']);
   await sleep(LATER);
   tab(t, 'sea').click();
@@ -460,7 +487,7 @@ test('카드를 읽는 동안에도 다 읽은 뒤에도 노바 말풍선이 카
 const eatery = patch => app('&world=kitchen&robot=core,wheel,claw,flipper', patch);
 const label = w => w.document.querySelector('#dex').getAttribute('aria-label');
 
-test('식당에서 열면 요리부터, 심해·랩에서는 바다 생물부터', async () => {
+test('식당·심해에서는 그 지역 탭부터, 랩에서는 가장 최근에 찾은 것의 탭(없으면 바다 생물)', async () => {
   let w = await eatery();
   w.document.querySelector('#world .dexbtn').click();
   eq(label(w), '요리 도감', '식당');
