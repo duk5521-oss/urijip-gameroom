@@ -55,6 +55,21 @@ REGIONS = {
         "blend": 90,   # 땅 무늬 끝 90px을 반대쪽 끝과 섞어 이음매를 없앤다
         "singles": {"shipwreck": "rl-sea-shipwreck.png"},
     },
+    # 로봇 식당. 재료·음식·팬·손님은 kitchen_art.py
+    "kitchen": {
+        "tiles": ["tile", "frost", "plank", "carpet", "grass", "slick"],
+        "sheets": {
+            "walls": (3, 2, ["wallTile", "wallFrost", "wallShelf", "wallHall", "counter", "stove"]),
+            "furniture": (3, 2, ["oven", "bigFridge", "shelfTower", "cakeTable", "table", "batter"]),
+            "garden_magenta": (3, 2, ["hedge", "greenhouse", "flowerbed", "flowerbedOn", "tomato", "beehive"]),
+            "toys": (3, 3, ["toaster", "pot", "dishes", "iceBlock", "crate", "mouse", "cat", "bee", "windVent"]),
+            "decals": (3, 2, ["dRug", "dFlour", "dPaws", "dMat", "dFrost", "dPetals"]),
+        },
+        "blend_by": {"grass": 90, "slick": 90, "plank": 60},   # 네모 타일·카펫 무늬는 섞으면 칸이 어긋나서 그대로 잇는다
+        "x_by": {"cakeTable": (0, 630), "table": (630, 1000)},   # 칸을 넘는 큰 물체의 가로 범위(px)
+        "soft_off": {"windVent"},
+        "tone_by": {"tile": (0.55, 0.88), "grass": (0.62, 0.86), "carpet": (0.8, 1.05), "slick": (0.9, 0.98)},
+    },
 }
 
 # 세계는 로봇보다 채도 한 단계 낮게(설계서). 숨은 파츠 상자는 눈에 띄게 그대로
@@ -265,10 +280,12 @@ def main(region, raw):
     region = cfg.get("as", region)
     for t in cfg["tiles"]:
         img = Image.open(os.path.join(raw, f"rl-{region}-tile_{t}.png"))
-        if cfg.get("blend"):
-            img = seamless(img, cfg["blend"])
+        blend = cfg.get("blend_by", {}).get(t, cfg.get("blend"))
+        if blend:
+            img = seamless(img, blend)
         print(f"  {t} 이음매 {seam(img):.2f}")
-        save(tone(img, TILE_COLOR, TILE_BRIGHT_BY.get(t, TILE_BRIGHT)).resize((512, 512), Image.LANCZOS), t, region)
+        color, bright = cfg.get("tone_by", {}).get(t, (TILE_COLOR, TILE_BRIGHT_BY.get(t, TILE_BRIGHT)))
+        save(tone(img, color, bright).resize((512, 512), Image.LANCZOS), t, region)
     for sheet, (cols, rows, names) in cfg["sheets"].items():
         img = Image.open(os.path.join(raw, f"rl-{region}-sheet_{sheet}.png")).convert("RGB")
         cw, ch = img.width / cols, img.height / rows
@@ -276,8 +293,9 @@ def main(region, raw):
             if not name:
                 continue
             c, r = i % cols, i // cols
-            box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
-            piece = cut(img, box, SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green")
+            x0, x1 = cfg.get("x_by", {}).get(name, (round(c * cw), round((c + 1) * cw)))
+            box = (x0, round(r * ch), x1, round((r + 1) * ch))
+            piece = cut(img, box, None if name in cfg.get("soft_off", ()) else SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green")
             sprite(feather(deolive(piece), name) if sheet == "decals" else piece, name, region)
     for name, file in cfg.get("singles", {}).items():
         sprite(key(os.path.join(raw, file)), name, region)
