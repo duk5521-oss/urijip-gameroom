@@ -9,6 +9,7 @@ export function _setBackend(b) { backend = b; }
 function store() { if (backend) return backend; try { return window.localStorage; } catch { return null; } }
 
 const BOX_IDS = new Set(Object.values(REGIONS).flatMap(r => r.boxes.map(b => b.id)));
+export const AGAIN = 3;   // 도감에 있는 생물은 이만큼 다시 만날 때마다 한 번 설명을 또 들려준다
 const DEX_IDS = new Set(Object.values(DEX).flat());
 
 export function fresh() {
@@ -22,6 +23,7 @@ export function fresh() {
     muted: false,
     seen: [],
     dex: [],   // 도감에 찍은 생물 id
+    met: {},   // 생물 id → 마지막 설명 뒤로 다시 만난 횟수(1~AGAIN)
   };
 }
 
@@ -38,7 +40,11 @@ function sanitize(raw) {
   const robot = { body: pick(r.body, 'body') || 'core', move: pick(r.move, 'move'), left: pick(r.left, 'arm'), right: pick(r.right, 'arm') };
   const seen = Array.isArray(raw.seen) ? raw.seen.filter(s => typeof s === 'string') : [];
   const dex = Array.isArray(raw.dex) ? [...new Set(raw.dex.filter(id => DEX_IDS.has(id)))] : [];
-  return { v: 1, owned, boxes, missions, robot, introSeen: !!raw.introSeen, muted: !!raw.muted, seen, dex };
+  const met = {};
+  if (raw.met && typeof raw.met === 'object') {
+    for (const id of dex) if (Number.isInteger(raw.met[id]) && raw.met[id] > 0 && raw.met[id] <= AGAIN) met[id] = raw.met[id];
+  }
+  return { v: 1, owned, boxes, missions, robot, introSeen: !!raw.introSeen, muted: !!raw.muted, seen, dex, met };
 }
 
 export function load() {
@@ -69,3 +75,7 @@ export function finishMission(p, regionId) { return commit({ ...p, missions: { .
 export function setRobot(p, robot) { return commit({ ...p, robot: { ...robot } }); }
 export function markSeen(p, key) { return p.seen.includes(key) ? p : commit({ ...p, seen: [...p.seen, key] }); }
 export function addDex(p, id) { return p.dex.includes(id) ? p : commit({ ...p, dex: [...p.dex, id] }); }
+export function setMet(p, id, n) {   // n이 0이면 지운다(처음부터 다시 센다)
+  const { [id]: _, ...rest } = p.met;
+  return commit({ ...p, met: n ? { ...rest, [id]: n } : rest });
+}

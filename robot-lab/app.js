@@ -1,7 +1,7 @@
 // 로봇랩 시작과 화면 흐름: 랩(조립) → 지도에서 미션 고르기 → [출동!] 점검 → 탐험 → 성공 → 진짜 로봇 카드 → 랩.
 // 노바 대사는 늘 다 끝난 뒤에(await say) 다음 화면으로 넘어간다. 화면을 바꿀 때마다 대사를 멈추고(hush),
 // 탐험을 멈추고, 웃긴 장면을 끊는다.
-import { load, save, setRobot, openBox, finishMission, addDex, markSeen } from './storage.js';
+import { load, save, setRobot, openBox, finishMission, addDex, markSeen, setMet, AGAIN } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
 import { say, sayOnce, busy, saying, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
@@ -213,6 +213,7 @@ async function enterWorld(regionId, robot = progress.robot) {
     onEvent(e) { worldEvent(e, regionId); },
     onTool(side) { tools.push(side); },
     isNew,
+    onAgain: metAgain,
     onExit: goBack,
     onDex: openDex,
     // 헤드리스 테스트(가상 시간)에서는 requestAnimationFrame이 돌지 않아 setTimeout으로 돌린다
@@ -255,6 +256,16 @@ function photo(id, regionId) {
   if (finale || praising || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
   praising = true;
   say('dex.all').then(done => { praising = false; if (done) progress = markSeen(progress, key); });
+}
+
+// 도감에 있는 생물을 또 만났다: 세 번(AGAIN)에 한 번 설명을 다시 들려준다(true면 사진틀·이름도 나온다).
+// 노바가 말하는 중이면 끼어들지 않고 세어만 두었다가, 다음에 만날 때 들려준다. 횟수는 기기에 저장해 껐다 켜도 이어진다
+function metAgain(id) {
+  if (finale || !progress.dex.includes(id)) return false;
+  const n = Math.min(AGAIN, (progress.met[id] || 0) + 1), tell = n >= AGAIN && !locked && !busy();
+  if (tell) say(`dex.${id}`, { wait: false });
+  progress = setMet(progress, id, tell ? 0 : n);
+  return tell;
 }
 
 function stopWorld() {

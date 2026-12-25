@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { fresh, load, save, openBox, finishMission, setRobot, markSeen, addDex, _setBackend } from '../storage.js';
+import { fresh, load, save, openBox, finishMission, setRobot, markSeen, addDex, setMet, _setBackend } from '../storage.js';
 import { START_PARTS } from '../parts.js';
 import { REGIONS } from '../regions.js';
 
@@ -124,4 +124,15 @@ test('dex의 모르는 id는 버리고 addDex는 겹치지 않는다', () => {
   eq(load().dex, p.dex, '바로 저장 안 됨');
   b.m[KEY] = JSON.stringify({ ...fresh(), dex: 'turtle' });
   eq(load().dex, []);
+});
+
+test('다시 만난 횟수(met): 저장했다 불러오고, 깨진 값은 버린다', () => {
+  const b = mem(); b.m[KEY] = JSON.stringify({ ...fresh(), dex: ['turtle', 'manta'], met: { turtle: 2, manta: 99, banana: 1, octopus: -1, seahorse: 'x' } });
+  _setBackend(b);
+  eq(load().met, { turtle: 2 });
+  eq(setMet(load(), 'manta', 1).met, { turtle: 2, manta: 1 });
+  eq(load().met, { turtle: 2, manta: 1 });
+  eq(setMet(load(), 'turtle', 0).met, { manta: 1 });
+  b.m[KEY] = JSON.stringify({ ...fresh(), met: null });
+  eq(load().met, {});
 });

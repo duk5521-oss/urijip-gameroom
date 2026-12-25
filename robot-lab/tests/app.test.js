@@ -865,7 +865,7 @@ test('흐름: intro.3이 줄만 서 있을 때(파츠 설명 중) 지도를 누�
 const seaLife = (w, id) => w.__rl.world.life.list.find(c => c.species === id);
 const beside = (w, id) => { const c = seaLife(w, id), s = w.__rl.world.state; s.x = c.x; s.y = c.y + 1; };
 
-test('촬영: 처음 보는 생물 옆에 가면 도감에 바로 저장되고 설명한다, 아는 생물은 다시 설명하지 않는다', async () => {
+test('촬영: 처음 보는 생물 옆에 가면 도감에 바로 저장되고 설명한다, 바로 또 만나면 설명하지 않는다', async () => {
   const w = await openWorld('sea', 'core,screw,claw,claw');
   await noRoamers(w);
   const said = record(w), kinds = [];
@@ -885,6 +885,49 @@ test('촬영: 처음 보는 생물 옆에 가면 도감에 바로 저장되고 �
   eq(said.filter(t => t === LINES['dex.seahorse']).length, 1, '또 설명함');
   eq(kinds.filter(k => k === 'photo').length, 1, '아는 생물은 반응만 한다');
   eq(progressNow().dex.filter(k => k === 'seahorse').length, 1);
+});
+
+test('촬영: 아는 생물은 세 번 만날 때마다 한 번 다시 설명한다. 횟수는 껐다 켜도 이어지고, 말하는 중이면 다음에 만날 때 한다', async () => {
+  const meet = async (w, id) => {
+    const s = w.__rl.world.state;
+    s.x = 2.5; s.y = 4.5;
+    await sleep(60);
+    seaLife(w, id).lastPhoto = -99;   // 8초를 기다린 셈
+    beside(w, id);
+    await sleep(120);
+    await waitFor(() => w.__rl.idle(), 3000);
+  };
+  const enter = async patch => {
+    const w = await open(SEA_OK, { patch });
+    await w.__rl.enterWorld('sea', SEA_OK);
+    await noRoamers(w);
+    const said = record(w), kinds = [], fx = w.__rl.world.fx, spawn = fx.spawn;
+    fx.spawn = (k, o) => { kinds.push(k); return spawn(k, o); };
+    return { w, told: () => said.splice(0).filter(t => t === LINES['dex.seahorse']).length,   // 지난번에 센 뒤로
+      frames: () => kinds.filter(k => k === 'photo').length };
+  };
+  let g = await enter({ dex: ['seahorse'] });
+  const got = [];
+  for (let i = 0; i < 6; i++) { await meet(g.w, 'seahorse'); got.push(g.told()); }
+  eq(got, [0, 0, 1, 0, 0, 1], '만날 때마다 설명했나');
+  eq(g.frames(), 2, '다시 설명할 때 사진틀·이름');
+  await meet(g.w, 'seahorse');
+  eq(progressNow().met, { seahorse: 1 });
+  eq(progressNow().dex, ['seahorse']);
+  g = await enter({ dex: ['seahorse'], met: { seahorse: 2 } });   // 지난번에 두 번 만났다
+  g.w.__rl.skipSay(false);
+  g.w.__rl.world.fire([{ type: 'box', boxId: 'sea-tough', part: 'tough' }]);   // 노바가 말하는 중
+  const s = g.w.__rl.world.state;
+  s.x = 2.5; s.y = 4.5;
+  await sleep(40);
+  seaLife(g.w, 'seahorse').lastPhoto = -99;
+  beside(g.w, 'seahorse');
+  await waitFor(() => progressNow().met.seahorse === 3, 1000, '횟수를 안 셈');
+  eq(g.frames(), 0, '말하는 중에 끼어듦');
+  g.w.__rl.skipSay(true);
+  await waitFor(() => g.w.__rl.idle(), 5000);
+  await meet(g.w, 'seahorse');
+  eq([g.told(), g.frames()], [1, 1], '다음에 만날 때 설명');
 });
 
 test('촬영: 조명을 켜서 미션 생물이 보이면 생물 설명이 먼저, 조종은 계속 된다', async () => {

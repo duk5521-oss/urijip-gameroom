@@ -35,7 +35,7 @@ export function eventSound(e) {
   if (e.type === 'pan') return PAN_SOUND[e.state] || null;
   if (e.type === 'toy') return e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop';
   if (e.type === 'open') return OPEN_SOUND[e.tile] || null;
-  if (e.type === 'photo') return e.first ? 'shutter' : null;   // 처음 보는 생물만 찰칵(아는 생물은 반응만 한다)
+  if (e.type === 'photo') return e.first || e.again ? 'shutter' : null;   // 처음 보거나 다시 설명할 때만 찰칵(그 밖에는 반응만 한다)
   if (e.type === 'pass') return e.near ? 'whale' : null;       // 고래가 화면에 들어올 무렵 멀리서 우웅
   return null;
 }
@@ -57,7 +57,7 @@ export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
 // 목표 글자: key → [그림, 이름]
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
 
-// hooks: onEvent(e), onExit(), onDex()(도감 버튼), onTool(side), isNew(생물 id)(도감에 없는 생물인가), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
+// hooks: onEvent(e), onExit(), onDex()(도감 버튼), onTool(side), isNew(생물 id)(도감에 없는 생물인가), onAgain(생물 id)(아는 생물을 또 만났다. 다시 설명하면 true), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
 export function startWorld(canvas, state, images, hooks = {}) {
   const root = canvas.parentElement;
   const ctx = canvas.getContext('2d');
@@ -182,15 +182,19 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 도감 생물을 dt초 움직이고 생긴 이벤트를 돌려준다. 처음 보는 생물인지(first)는 앱이 안다
   function living(dt) {
     const evs = (life && safe(() => life.update(dt, state, sight(state), view()))) || [];
-    for (const e of evs) if (e.type === 'photo') e.first = !hooks.isNew || hooks.isNew(e.species);
+    for (const e of evs) {
+      if (e.type !== 'photo') continue;
+      e.first = !hooks.isNew || hooks.isNew(e.species);
+      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, e.species);
+    }
     return evs;
   }
-  // 생물 연출: 처음 보면 사진틀과 이름, 그다음부터는 반응만
+  // 생물 연출: 처음 보거나 다시 설명할 때는 사진틀과 이름, 그 밖에는 반응만
   function lifeEffect(e) {
     const c = life && life.list.find(o => o.species === e.species);
     if (!c) return;
     if (e.type === 'photo') {
-      if (!e.first) return;
+      if (!e.first && !e.again) return;
       const [w, h, up] = creatureBox(c);
       c.lit = 1;
       fx.spawn('photo', { x: c.x, y: c.y, w, h, up, follow: c, above: state.y > c.y, name: SPECIES[c.species].name });
