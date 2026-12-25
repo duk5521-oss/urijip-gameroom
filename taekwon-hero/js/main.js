@@ -13,10 +13,11 @@ import * as pulley from './gates/pulley.js';
 import * as light from './gates/light.js';
 import * as magnet from './gates/magnet.js';
 import * as sail from './gates/sail.js';
+import * as sling from './gates/sling.js';
 import { mountWorld } from './world.js';
 import { loadImages } from './assets.js';
 
-const GATES = { lever, float, pulley, light, magnet, sail };
+const GATES = { lever, float, pulley, light, magnet, sail, sling };
 const $ = s => document.querySelector(s);
 const IMG = n => `assets/img/${n}.webp`;
 
@@ -27,7 +28,7 @@ const sprite = {}, sfxSprite = {};   // 목소리와 효과음 묶음 파일의 
 const audio = createAudio({ storage, loops, sprite, sfxSprite });
 fetch('assets/bgm/loops.json').then(r => r.json()).then(j => Object.assign(loops, j)).catch(() => {});
 const table = (n, t, file) => fetch(`assets/${n}.json`).then(r => r.json()).then(j => { for (const k in j) t[k] = file ? [...j[k], file] : j[k]; }).catch(() => {});
-const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite)]);   // 1장 목소리, 2장 목소리, 효과음
+const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
 
 const imgCache = {};
 const COMMON = ['hero-anim', 'hero-stand', 'hero-bump', 'hero-kick', 'hero-cheer',
@@ -77,7 +78,7 @@ function openMap(ch = chapterOf(mapAt)) {
   const C = CHAPTERS[ch];
   if (chapterOf(mapAt) !== ch) mapAt = STAGES.findIndex((s, i) => i >= C.from && i <= C.to && !progress.stars[i] && s.gate);
   if (mapAt < C.from || mapAt > C.to) mapAt = C.from;
-  const heroOf = [...STAGES.slice(C.from, C.to + 1)].map(s => s.hero).find(Boolean);
+  const heroOf = STAGES[mapAt]?.hero || [...STAGES.slice(C.from, C.to + 1)].map(s => s.hero).find(Boolean);   // 서 있는 섬의 옷차림으로
   const world = mountWorld($('#world-area'), {
     stages: STAGES, progress, at: mapAt, chapter: ch, chapters: CHAPTERS, openAll: location.hash === '#all', img: imgOf({ hero: heroOf }), sfx: n => audio.sfx(n), onMove: i => (mapAt = i),
     onChapter: n => { audio.sfx('open'); if (n > 0) audio.preload(['voice2.mp3']); mapAt = -1; openMap(n); if (n === 1) audio.say('ch2'); },
@@ -96,7 +97,7 @@ async function startStage(i, warpX = null) {
   const area = $('#run-area'), gateEl = $('#gate-area');
   gateEl.hidden = true; area.hidden = false;
   $('#loading').hidden = false;
-  if (chapterOf(i) > 0) audio.preload(['voice2.mp3']);
+  if (chapterOf(i) > 0) audio.preload(['voice2.mp3', s.voice, s.bgm && `bgm/${s.bgm}.mp3`].filter(Boolean));
   const images = await loadImages(stageImages(s), { cache: imgCache });   // 그림을 다 불러온 뒤 시작(네모 방지)
   images.bg = images[s.bg];
   if (s.hero) for (const k of Object.keys(images)) if (k.startsWith(s.hero + '-')) images[k.replace(s.hero, 'hero')] = images[k];

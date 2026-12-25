@@ -4,6 +4,7 @@ import { PULLEY_SCENES } from './learn/pulley.js';
 import { LIGHT_SCENES } from './learn/light.js';
 import { MAGNET_SCENES } from './learn/magnet.js';
 import { WIND_SCENES } from './learn/wind.js';
+import { BAND_SCENES } from './learn/band.js';
 // 스테이지 정의. 지도 길 순서(산, 강 다리, 탑, 동굴, 성)를 따른다. 시연 범위: 1번만 관문이 있고 2-5는 준비 중
 const G = (x0, x1, h = 0) => ({ x0, x1, h });
 const R = (x0, x1, h, h1) => ({ x0, x1, h, h1 });      // 부드러운 비탈
@@ -121,7 +122,25 @@ export const STAGES = [
       bolts: [B(2.0, 0.45), B(7.2, 0.62), B(10.1, 0.75), B(11.5, 0.6), B(16.2, 1.3), B(18.9, 1.6), B(23.95, 1.95), B(24.85, 1.95), B(29.25, 0.72), B(35.9, 0.55)],
       prompts: [{ x: 5.9, voice: 'wind-up' }, { x: 11.3, voice: 'wind-head' }, { x: 23.0, voice: 'mill' }, { x: 27.3, voice: 'wind-tail' }],
     } },
-  { id: 7, name: '고무줄섬', principle: '고무줄의 힘' },
+  { id: 7, name: '고무줄섬', principle: '고무줄의 힘', gate: 'sling', bgm: 'run7', voice: 'voice7.mp3', gateSprite: 'none', bg: 'e-isles', hero: 'h7', formVoice: 's7-form',
+    learn: { title: '고무줄의 비밀', scenes: BAND_SCENES },
+    sprites: ['h7-stand', 'h7-bump', 'h7-kick', 'h7-cheer', 'h7-pull', 'h7-fly', 'h7-anim',
+      'e-isles', 'e-ground', 'e-cloud1', 'e-cloud2', 'e-cloud3', 'e-cloud4', 'e-tree', 'e-persimmon', 'e-rock1', 'e-rock2', 'e-tower', 'e-flower1', 'e-flower2', 'e-grass', 'e-leaf',
+      'e-wave', 'e-spike', 'e-ball', 'e-tramp', 'e-post', 'e-big', 'e-pouch', 'e-volcano', 'w-boat', 'w-sail-flat'],
+    course: {
+      gateX: 37, theme: 'band', sea: -0.1, startSay: 's7-form',
+      ground: [G(-1, 2.6), R(2.6, 3.4, 0, 0.1), G(3.4, 3.9, 0.1), R(3.9, 4.5, 0.1, 0), G(4.5, 5.2),                    // 도착 해변, 첫 발판
+        G(5.2, 7.4, 0.7), R(7.4, 8.6, 0.7, 0.2), G(8.6, 11.0, 0.2),                                                          // 은행나무 언덕, 고무공
+        G(11.0, 12.6, 1.3), G(14.2, 15.6, 1.3), G(17.3, 17.9, 1.3), R(17.9, 19.1, 1.3, 0.6), G(19.1, 20.0, 0.6),             // 높은 절벽, 고무줄 다리 둘, 첫 새총
+        G(21.5, 23.0, 0.6), R(23.0, 23.8, 0.6, 0.3), G(23.8, 28.3, 0.3),                                                      // 공놀이 길, 큰 새총
+        G(30.05, 31.6, 0.7), G(34.0, 35.2, 0.5), R(35.2, 35.8, 0.5, 0.2), G(35.8, 38.8, 0.2)],                                // 바다 발판 셋, 새총 언덕
+      tramps: [{ x: 5.02 }, { x: 10.82 }, { x: 31.84, hw: 0.25, base: 0.65, to: 32.6 }, { x: 32.6, hw: 0.25, base: 0.65, to: 33.36 }, { x: 33.36, hw: 0.25, base: 0.65, to: 34.2, toH: 0.5 }],
+      slings: [{ x: 19.65 }, { x: 27.95 }],
+      bands: [{ x0: 12.6, x1: 14.2, h: 1.3, sag: 0.13 }, { x0: 15.6, x1: 17.3, h: 1.3, sag: 0.15 }],
+      hazards: [H(2.0, 'spike'), H(6.3, 'spike'), H(10.2, 'ball'), H(12.1, 'spike'), H(14.95, 'spike'), H(25.2, 'ball'), H(25.4, 'spike'), H(27.3, 'ball'), H(35.0, 'spike'), H(36.9, 'ball')],
+      bolts: [B(2.0, 0.45), B(5.15, 1.15), B(6.3, 1.15), B(10.95, 1.65), B(13.4, 1.75), B(16.45, 1.75), B(20.8, 1.55), B(28.9, 1.25), B(29.45, 1.35), B(32.22, 1.95)],
+      prompts: [{ x: 4.3, voice: 'tramp' }, { x: 8.5, voice: 'ball' }, { x: 10.55, voice: 'tramp-hi' }, { x: 13.3, voice: 'band' }, { x: 19.6, voice: 'sling' }],
+    } },
   { id: 8, name: '화산섬', principle: '더운 공기' },
   { id: 9, name: '번개 구름섬', principle: '전기 길' },
   { id: 10, name: '로켓섬', principle: '로켓의 힘' },

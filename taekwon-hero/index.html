@@ -73,6 +73,9 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .push-btn:disabled{background:#3fb37f;box-shadow:0 6px 0 #1f7a52}
 .pulley .tap-t{font-size:30px;font-weight:900;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:7px}
 .pulley .mov-hint .ring{animation:ringpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.sling .item-btn svg{width:78%;height:58%;pointer-events:none}.sling .ride{cursor:grab}.sling .shelf.three .item-btn span{font-size:16px}
+@media (orientation:landscape) and (max-height:520px){.sling .item-btn svg{width:34px;height:28px;flex:none}.sling .shelf.three .item-btn{padding-left:4px;padding-right:4px;gap:4px}.sling .shelf.three .item-btn span{font-size:13px;white-space:nowrap}}
+.lb-fly .fade{opacity:0;animation:show .4s 2.6s forwards}.lb-far .later{opacity:0;animation:show .4s 3s forwards}
 @keyframes ringpulse{50%{transform:scale(1.12);opacity:.6}}
 .pulley .gauge-t{font-size:26px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
 .pulley .gauge-s{font-size:18px;font-weight:800;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:5px}

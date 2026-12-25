@@ -12,7 +12,7 @@ export const STEP_MAX = 0.06;      // 이보다 낮은 턱은 그냥 올라감
 export const FALL_Y = -0.4;        // 이 아래로 떨어지면 구덩이에 빠진 것
 export const ROLL_RANGE = 1.5;     // 통이 이만큼 앞에 오면 굴러오기 시작
 export const ROLL_V = 0.35;
-export const HAZARD = { spike: { hw: 0.05, h: 0.08 }, barrel: { hw: 0.05, h: 0.1 }, gear: { hw: 0.065, h: 0.12 }, bush: { hw: 0.06, h: 0.08 }, fish: { hw: 0.065, h: 0.1 }, crab: { hw: 0.065, h: 0.1 }, tumble: { hw: 0.055, h: 0.11 } };   // 물고기, 게는 크게 보이게(2026-11-30)   // 톱니 그림은 0.15, 판정은 이빨 안쪽
+export const HAZARD = { spike: { hw: 0.05, h: 0.08 }, barrel: { hw: 0.05, h: 0.1 }, gear: { hw: 0.065, h: 0.12 }, bush: { hw: 0.06, h: 0.08 }, fish: { hw: 0.065, h: 0.1 }, crab: { hw: 0.065, h: 0.1 }, tumble: { hw: 0.055, h: 0.11 }, ball: { hw: 0.06, h: 0.13 } };   // 물고기, 게는 크게 보이게(2026-11-30)   // 톱니 그림은 0.15, 판정은 이빨 안쪽
 // 물 위 발판 (스테이지 2)
 export const WATER_Y = -0.06;      // 물 표면
 export const LILY_SINK = 1.2;      // 연잎이 다 잠기는 데 걸리는 시간
@@ -117,6 +117,31 @@ export const upWind = (c, x) => (c.winds || []).findIndex(w => w.kind === 'up' &
 export const flowK = (c, x) => (c.winds || []).find(w => w.kind === 'flow' && x >= w.x0 && x <= w.x1)?.k ?? 1;
 // 풍차: 날개 네 개가 늘 돌고 있음(각도 a는 오른쪽 0, 위 PI/2). 왼쪽에서 잡으면 위로 돌아 오른쪽에 내려 줌
 export const MILL = { idle: 0.7, ride: 1.75, reach: 0.3, hang: 0.33, off: 0.12, snap: 0.25 };
+// ---- 7스테이지 고무줄섬 ----
+// tramps: { x, hw, base, v, vs, to? } 밟으면 쑥 눌렸다가 통. 눌렸을 때 톡 하면 더 깊이 눌려 vs로 튐. to가 있으면 그 자리로 딱 떨어지게 앞으로 나아감
+export const TRAMP = { up: 0.05, dip: 0.16, dipHi: 0.25, T: 0.42, autoAfter: 3 };
+export const trampTop = p => p.base + TRAMP.up;
+// 눌린 깊이(0~1~0): 천천히 눌리고 빠르게 튀어 나옴
+export const trampDip = q => q < 0.6 ? Math.sin(q / 0.6 * Math.PI / 2) : Math.cos((q - 0.6) / 0.4 * Math.PI / 2);
+// slings: { x, back } 줄에 걸리면 멈추고, 꾹 누르는 동안 당겨지고, 떼면 날아감. 많이 당길수록 빠르고 멀리
+export const SLING = { T: 1.0, back: 0.42, min: 0.15, autoAfter: 2, vx0: 0.8, vx1: 1.5, vy0: 1.4, vy1: 1.5 };
+export const slingV = k => ({ vx: SLING.vx0 + SLING.vx1 * k, vy: SLING.vy0 + SLING.vy1 * k });
+// 당긴 만큼 어디로 날아갈지(점선과 시험에서 같이 씀). 땅에 닿거나 바다에 빠질 때까지
+export function slingPath(c, i, k, step = 0.03) {
+  const sl = c.slings[i], v = slingV(k), out = []; let x = sl.x, y = sl.base, vy = v.vy;
+  for (let t = 0; t < 2; t += step) {
+    const px = x; x += v.vx * step; vy -= G * step; const py = y; y += vy * step; out.push({ x, y });
+    const h = groundHAt(c, x); if (h !== undefined && y <= h) { const ok = py >= (groundHAt(c, px) ?? h) - STEP_MAX; return { pts: out, land: ok && x > sl.x + 0.5, x }; }
+    if (y < (c.sea ?? FALL_Y)) return { pts: out, land: false, x };
+  }
+  return { pts: out, land: false, x };
+}
+// bands: { x0, x1, h, sag } 고무줄 다리: 밟은 자리가 늘어짐(가운데일수록 깊이)
+export const BAND = { jump: 1.16 };
+export const bandSag = (s, x) => s.sag * 4 * Math.min(1, Math.max(0, (x - s.x0) / (s.x1 - s.x0))) * (1 - Math.min(1, Math.max(0, (x - s.x0) / (s.x1 - s.x0))));
+// 고무공: 통통 튀며 다가옴. 높이 떴을 때는 밑으로 지나갈 수 있음
+export const BALL = { H: 0.62, T: Math.sqrt(8 * 0.62 / 4.6), v: 0.3, head: 0.27 };
+export const ballY = bt => { const u = (bt % BALL.T + BALL.T) % BALL.T / BALL.T; return 4 * BALL.H * u * (1 - u); };
 const floatBase = (c, x) => { const f = (c.floats || []).find(f => x >= f.x0 && x <= f.x1); return f ? floatTop(f, {}) : 0; };
 
 // 예전 형식({length, traps})도 받아서 새 형식으로 바꾼다
@@ -129,7 +154,9 @@ export function normalize(course) {
   }
   const c = { ...course, ground, platforms: course.platforms || [], bolts: course.bolts || [], prompts: course.prompts || [], seesaw: course.seesaw || null, bridge: course.bridge || null,
     floats: course.floats || [], frogs: course.frogs || [], water: !!course.water, lifts: course.lifts || [], handles: course.handles || [], swings: course.swings || [],
-    beams: course.beams || [], cart: course.cart || null, winds: course.winds || [], mills: course.mills || [] };
+    beams: course.beams || [], cart: course.cart || null, winds: course.winds || [], mills: course.mills || [], bands: course.bands || [] };
+  c.tramps = (course.tramps || []).map(p => ({ hw: 0.16, v: 2.75, vs: 3.35, ...p, base: p.base ?? groundHAt(c, p.x) ?? 0 }));
+  c.slings = (course.slings || []).map(p => ({ ...p, base: groundHAt(c, p.x) ?? 0 }));
   const raw = course.hazards || (course.traps || []).filter(t => t.kind !== 'pit');
   c.ceils = c.ceils || []; c.pads = (c.pads || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 })); c.portcullis = (c.portcullis || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 }));
   c.hazards = raw.map(h => ({ ...h, home: h.x, base: groundHAt(c, h.x) ?? floatBase(c, h.x) }));
@@ -154,11 +181,12 @@ export function createRun(course) {
     cart: c.cart ? { on: false, done: false } : null, boulder: null,
     hang: null, bonked: false, chase: c.chase ? { on: false, t: 0, done: false } : null, knight: null,
     glideT: 0, holdT: 0, upI: -1, windFails: c.winds.map(() => 0), mills: c.mills.map(m => ({ a: m.a0 || 0, w: MILL.idle })), mill: null,
+    tramp: null, tramps: c.tramps.map(() => ({ n: 0, t: 9, amp: 0 })), sling: null, slings: c.slings.map(() => ({ done: false, fails: 0, t: 9 })), fly: null, bandT: c.bands.map(() => 9),
   };
 }
 
 // 판 높이: h에서 h1로 기울어질 수 있음
-export const heightAt = (s, x) => s.h1 === undefined ? s.h : s.h + (s.h1 - s.h) * Math.min(1, Math.max(0, (x - s.x0) / (s.x1 - s.x0)));
+export const heightAt = (s, x) => s.sag ? s.h - bandSag(s, x) : s.h1 === undefined ? s.h : s.h + (s.h1 - s.h) * Math.min(1, Math.max(0, (x - s.x0) / (s.x1 - s.x0)));
 export const NEOL_STRONG = -1.3;   // 널뛰기를 이만큼 세게(아래로 빠르게) 밟으면 바위가 날아감
 
 // 지금 상태의 널뛰기 판과 지렛대 다리 판
@@ -183,6 +211,8 @@ export function levers(c, st) {
     const b = c.chase.bridge, lift = drawbridgeLift(c, st), n = DRAW.slices, w = (b.x1 - b.x0) / n;
     for (let k = 0; k < n; k++) out.push({ x0: b.x0 + k * w, x1: b.x0 + (k + 1) * w, h: b.h + lift * (1 - (k + 0.5) / n), kind: 'drawbridge' });
   }
+  (c.bands || []).forEach((b, i) => out.push({ ...b, kind: 'band', ni: i }));
+  (c.tramps || []).forEach((p, i) => out.push({ x0: p.x - p.hw, x1: p.x + p.hw, h: trampTop(p), kind: 'tramp', ti: i }));
   (c.beams || []).forEach((b, i) => { if (st.beams?.[i]?.on) out.push({ ...b.bridge, kind: 'beam', bi: i, safe: true }); });
   return out;
 }
@@ -213,7 +243,42 @@ export function stepRun(state, dt, input) {
   if (st.bumpT > 0) st.bumpT = Math.max(0, st.bumpT - dt);
 
   const tap = input.jump;
-  if (input.jump && st.onGround) { st.vy = JUMP_V; st.onGround = false; events.push('jump'); }
+  if (c.tramps.length) st.tramps = st.tramps.map(p => ({ ...p, t: p.t + dt }));
+  if (c.slings.length) st.slings = st.slings.map(p => ({ ...p, t: p.t + dt }));
+  if (c.bands.length) st.bandT = st.bandT.map(v => v + dt);
+  const pass = () => { collectBolts(c, st, events); st.hazards.forEach((h, k) => { if (h.kind === 'ball') moveBall(c, st, h, dt, events); if (!st.cleared[k] && h.x < st.x - 0.1) st.cleared[k] = true; }); return { state: st, events }; };
+  // 고무줄 발판: 눌렸다가(이때 톡 하면 더 깊이) 통 튀어 오름
+  if (st.tramp) {
+    const p = c.tramps[st.tramp.i], m = { ...st.tramp, t: st.tramp.t + dt }; st.tramp = m;
+    if (tap && !m.hi && m.t < TRAMP.T * 0.95) { m.hi = true; events.push('tramphi'); }
+    m.amp += ((m.hi ? TRAMP.dipHi : TRAMP.dip) - m.amp) * Math.min(1, dt * 16);
+    const q = Math.min(1, m.t / TRAMP.T);
+    st.x += (p.x - st.x) * Math.min(1, dt * 9); st.y = trampTop(p) - trampDip(q) * m.amp; st.vy = 0; st.onGround = false; st.blocked = false; st.blockedT = 0;
+    if (q >= 1) {
+      st.y = trampTop(p); st.x = p.x; st.vy = m.hi ? p.vs : p.v; st.tramp = null; st.tramps[m.i] = { n: m.hi ? 0 : st.tramps[m.i].n + 1, t: 0, amp: m.amp };
+      if (p.to !== undefined) { const h = (p.toH ?? trampTop(p)) - st.y, T = (st.vy + Math.sqrt(st.vy * st.vy - 2 * G * h)) / G; st.fly = { vx: (p.to - p.x) / T, tramp: true }; }
+      events.push(m.hi ? 'bouncehi' : 'bounce');
+    }
+    return pass();
+  }
+  // 새총: 줄에 걸려 멈춤. 꾹 = 당기기, 떼면 = 발사
+  if (st.sling) {
+    const sl = c.slings[st.sling.i], m = { ...st.sling, t: st.sling.t + dt }; st.sling = m;
+    if (st.slings[m.i].fails >= SLING.autoAfter && (tap || (m.held && !input.hold))) m.auto = true;   // 두 번 빠진 뒤에는 살짝만 당겨도 끝까지
+    if (m.t > 0.15 && (input.hold || m.auto)) { if (!m.held) { m.held = true; events.push('stretch'); } m.k = Math.min(1, m.k + dt / SLING.T); }
+    else if (m.held) {
+      m.held = false;
+      if (m.k >= SLING.min) m.go = true; else events.push('slingtap');
+    } else m.k = Math.max(0, m.k - dt * 4);
+    if (m.auto && m.k >= 1) m.go = true;
+    st.x += (sl.x - (sl.back || SLING.back) * m.k - st.x) * Math.min(1, dt * 14); st.y = groundHAt(c, st.x) ?? sl.base; st.vy = 0; st.onGround = true; st.blocked = false; st.blockedT = 0;
+    if (m.go) {
+      const v = slingV(m.k); st.x = sl.x; st.y = sl.base; st.vy = v.vy; st.onGround = false; st.fly = { vx: v.vx, sling: m.i, k: m.k };
+      st.slings[m.i] = { ...st.slings[m.i], done: true, t: 0, k: m.k }; st.sling = null; events.push('launchhero');
+    }
+    return pass();
+  }
+  if (input.jump && st.onGround) { const nb = c.bands.findIndex(b => st.x >= b.x0 && st.x <= b.x1 && st.y < b.h - 0.004); if (nb >= 0) st.bandT[nb] = 0; st.vy = JUMP_V * (nb >= 0 ? BAND.jump : 1); st.onGround = false; events.push('jump'); }
 
   // 줄 그네: 매달린 동안은 줄 끝을 따라감(탭해도 안 떨어짐). 끝까지 가면 앞으로 폴짝 놓음
   if (c.swings.length) st.swings = st.swings.map(sw => {
@@ -311,7 +376,8 @@ export function stepRun(state, dt, input) {
     else { b.x = Math.min(b.x + SPEED * CART.k * BOULDER.k * dt, c.cart.x1 - 0.3); if (b.x >= c.cart.x1 - 0.3) { b.stop = true; events.push('boulderstop'); } }
     st.boulder = b;
   }
-  let nx = st.x + SPEED * (st.cart?.on ? CART.k : st.chase?.on ? KNIGHT.k : 1) * flowK(c, st.x) * dt;
+  const x0 = st.x;
+  let nx = st.x + (st.fly ? st.fly.vx : SPEED) * (st.cart?.on ? CART.k : st.chase?.on ? KNIGHT.k : 1) * flowK(c, st.x) * dt;
   const wall = c.ground.concat(gateWalls(c, st), portWalls(c, st)).find(g => nx + HERO_HW >= g.x0 && st.x + HERO_HW < g.x0 + 1e-9 && g.h > st.y + STEP_MAX);
   if (wall) {
     nx = Math.min(nx, wall.x0 - HERO_HW);
@@ -319,6 +385,12 @@ export function stepRun(state, dt, input) {
     st.blocked = true; st.blockedT += dt;
   } else { st.blocked = false; st.blockedT = 0; }
   st.x = nx;
+  // 새총 줄에 걸림(뛰어넘지 못함)
+  if (!st.fly) c.slings.forEach((sl, i) => {
+    if (st.sling || st.slings[i].done || !(x0 < sl.x && st.x >= sl.x) || st.y > sl.base + 0.6) return;
+    st.sling = { i, k: 0, t: 0, held: false }; st.x = sl.x; events.push('sling');
+  });
+  if (st.sling) return { state: st, events };
 
   // 위아래
   const prevY = st.y, wasGround = st.onGround;
@@ -336,6 +408,13 @@ export function stepRun(state, dt, input) {
     const impact = st.vy;
     st.y = floor.h; st.vy = 0; st.onGround = true;
     if (floor.ground || floor.safe) st.safe = floor;
+    if (floor.ground) st.lastSeg = floor;
+    if (st.fly) { if (st.fly.sling !== undefined) events.push('slingland'); st.fly = null; }
+    if (floor.ti !== undefined && !st.tramp) {
+      const n = st.tramps[floor.ti].n, hi = n >= TRAMP.autoAfter;
+      st.tramp = { i: floor.ti, t: 0, amp: 0.04, hi }; events.push('tramp');
+    }
+    if (floor.ni !== undefined && !wasGround) events.push('bandland');
     if (floor.fi !== undefined) {
       const f = c.floats[floor.fi];
       if (!st.floats[floor.fi].on) { st.floats = st.floats.map((s, i) => i === floor.fi ? { ...s, on: true, t: 0, squash: 1 } : s); events.push(f.kind); }
@@ -449,8 +528,11 @@ export function stepRun(state, dt, input) {
   // 구덩이에 빠짐: 구덩이 바로 앞 땅에서 다시 시작
   if (st.y < (c.water ? WATER_Y - 0.22 : c.sea !== undefined ? c.sea - 0.3 : FALL_Y)) {
     if (c.winds.length) { const u = upWind(c, st.x); if (u >= 0) st.windFails = st.windFails.map((n, i) => i === u ? n + 1 : n); st.glideT = 0; }
+    if (st.fly?.sling !== undefined) { const i = st.fly.sling; st.slings = st.slings.map((q, k) => k === i ? { ...q, done: false, fails: q.fails + 1 } : q); events.push('slingmiss'); }
+    st.fly = null; st.tramp = null;
     const seg = st.safe;
     st.x = Math.max(seg.x0, seg.x1 - (seg.safe ? 0.6 : 0.45)); st.y = seg.safe && seg.fi !== undefined ? floatTop(c.floats[seg.fi], {}) : seg.seg ? groundH(seg.seg, st.x) : seg.h; st.vy = 0; st.onGround = true; st.bumpT = 0.8;
+    c.slings.forEach((sl, i) => { if (!st.slings[i].done && sl.x >= seg.x0 && sl.x <= seg.x1 && st.x > sl.x - 0.3) { st.x = sl.x - 0.3; st.y = groundHAt(c, st.x) ?? st.y; } });   // 새총 앞에서 다시
     // 아직 안 켜진 빛다리 앞이면, 안 친 첫 거울보다 앞에서 다시 시작(거울을 지나친 채로 살아나면 영영 못 깸)
     c.beams.forEach((b, i) => {
       if (st.beams[i].on || b.bridge.x0 < st.x - 0.01) return;
@@ -514,6 +596,14 @@ export function stepRun(state, dt, input) {
       }
       return;
     }
+    if (h.kind === 'ball') {
+      moveBall(c, st, h, dt, events);
+      if (st.cleared[i]) return;
+      if (h.gone || st.x > h.x + HAZARD.ball.hw + HERO_HW) { st.cleared[i] = true; return; }
+      if (st.bumpT > 0) return;
+      if (Math.abs(st.x - h.x) < HAZARD.ball.hw + HERO_HW && h.y < st.y + BALL.head && h.y + HAZARD.ball.h > st.y) { events.push('bump'); st.cleared[i] = true; st.x -= BUMP_BACK; st.vy = 1.0; st.onGround = false; st.bumpT = 0.8; }
+      return;
+    }
     if (h.kind === 'tumble' && !h.gone && (h.active || h.x - st.x < ROLL_RANGE)) {   // 회전초: 맞바람에 통통 굴러옴
       if (!h.active) { h.active = true; events.push('tumble'); }
       h.x -= ROLL_V * dt; h.roll = (h.roll || 0) + ROLL_V * dt;
@@ -566,11 +656,21 @@ export function stepRun(state, dt, input) {
     }
   });
 
+  if (st.fly && events.includes('bump')) st.fly = null;
   collectBolts(c, st, events);
   if (st.x >= c.gateX) { st.x = c.gateX; st.phase = 'gate'; events.push('gate'); }
   return { state: st, events };
 }
 
+// 고무공 움직임: 가까워지면 통통 튀며 굴러옴. 섬 끝에서는 바다로 퐁당
+function moveBall(c, st, h, dt, events) {
+  if (h.gone) return;
+  if (h.bt === undefined) { h.bt = h.phase || 0; h.y = h.base + ballY(h.bt); }
+  h.bt += dt; const was = Math.floor((h.bt - dt) / BALL.T), hit = Math.floor(h.bt / BALL.T) > was;
+  if (h.active || h.x - st.x < 2.2) { if (!h.active) { h.active = true; events.push('ball'); } h.x -= BALL.v * dt; h.roll = (h.roll || 0) + dt * 3; }
+  const b = groundHAt(c, h.x); if (b === undefined) { h.fallV = (h.fallV || 0) - G * dt; h.y += h.fallV * dt; if (h.y < (c.sea ?? FALL_Y)) h.gone = true; return; }
+  h.base = b; h.y = b + ballY(h.bt); if (hit && h.active && Math.abs(h.x - st.x) < 1.2) events.push('ballhit'); h.sq = hit ? 1 : Math.max(0, (h.sq || 0) - dt * 7);
+}
 // 번개 조각: 몸(발-머리)에 닿으면 먹음
 function collectBolts(c, st, events) {
   c.bolts.forEach((b, i) => {
