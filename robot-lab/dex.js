@@ -2,7 +2,7 @@
 // 랩과 탐험이 같은 창을 쓴다. 게임을 멈추고 다시 돌리는 일은 여는 쪽(app.js)이 한다.
 import { DEX, SPECIES } from './creatures.js';
 import { drawSpecies, loadCreatureArt } from './creatureart.js';
-import { say, hush, drain } from './nova.js';
+import { say, hush, drain, coming } from './nova.js';
 import { sfx } from './sound.js';
 import { reducedMotion } from './fx.js';
 
@@ -33,21 +33,28 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
   let ids = [], art = null, tank = null, watch = null, still = 0, home = null;
 
   // ── 카드 읽어 주기 ──
-  // 노바가 하던 말(방금 찍은 생물 설명 등)이 있으면 끝까지 듣고 나서 읽는다. 카드를 닫으면 카드 대사만 멈춘다
-  let turn = 0, telling = false;
-  const mark = on => { telling = on; root.classList.toggle('telling', on); };
-  async function tell(id) {
+  // 노바가 하던 말이 있으면 끝까지 듣고 나서 읽는다. 하던 말(줄 선 말)이 바로 이 카드의 대사면(방금 찍은 생물)
+  // 새로 말하지 않고 그 대사에 맞춰 글만 강조한다. again: [다시 듣기]는 늘 새로 읽는다
+  // 카드를 닫으면 카드가 시킨 대사(mine)만 멈춘다
+  let turn = 0, mine = false;
+  const mark = now => { for (const c of ['waiting', 'telling']) root.classList.toggle(c, c === now); };   // 기다리는 중 / 읽는 중
+  async function tell(id, again) {
     quiet();
-    const my = ++turn;
-    await drain();
+    const my = turn, key = `dex.${id}`, line = again ? null : coming(key);
+    mark('waiting');
+    await (line ? line.begins : drain());
     if (my !== turn) return;
-    mark(true);
-    await say(`dex.${id}`);
-    if (my === turn) mark(false);
+    mark('telling');
+    mine = !line;
+    await (line ? line.ends : say(key));
+    if (my !== turn) return;
+    mine = false;
+    mark('');
   }
   function quiet() {
     turn++;
-    if (telling) { mark(false); hush(); }
+    mark('');
+    if (mine) { mine = false; hush(); }
   }
 
   // ── 노바를 도감 위로 옮겼다가 제자리로 ──
@@ -120,7 +127,7 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     swap(v);
     tank = startTank(v.querySelector('canvas'), id, () => art, nextFrame);
     v.querySelector('.tank').addEventListener('click', () => tank && tank.poke());
-    v.querySelector('.again').addEventListener('click', () => { if (!early()) tell(id); });
+    v.querySelector('.again').addEventListener('click', () => { if (!early()) tell(id, true); });
     tell(id);
   }
 
@@ -138,8 +145,14 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     v.querySelector('.exit').addEventListener('click', () => {
       if (early()) return;
       sfx('ui');
-      if (v.classList.contains('dcard')) { quiet(); list(); } else close();
+      if (v.classList.contains('dcard')) { quiet(); list(); } else { close(); swallow(); }
     });
+  }
+  // [닫기]를 톡톡 두 번 누르면 두 번째 톡이 밑에 있던 단추([랩으로], 🏠)에 떨어진다. 닫은 직후의 톡은 삼킨다
+  function swallow() {
+    const eat = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+    window.addEventListener('click', eat, true);
+    setTimeout(() => window.removeEventListener('click', eat, true), TWICE);
   }
 
   // 도감을 연다. 닫힐 때 끝나는 약속을 돌려준다(이미 열려 있으면 그 약속)

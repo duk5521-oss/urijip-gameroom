@@ -166,6 +166,65 @@ test('노바가 말하던 중: 그 말을 끝까지 하고 나서 카드를 읽�
   t.end();
 });
 
+test('방금 찍은 생물의 카드: 이미 나오는 대사는 다시 말하지 않고 카드 글만 강조한다', async () => {
+  const t = setup(['turtle', 'manta']), on = c => t.root.classList.contains(c), times = k => t.lines().filter(x => x === LINES[k]).length;
+  _setTimeScale(0.3);
+  let told = null;
+  say('dex.turtle').then(v => { told = v; });
+  t.dex.open();
+  await sleep(LATER);
+  t.cell('turtle').click();
+  await sleep(20);
+  ok(busy() && on('telling'), '나오는 대사인데 카드 글이 강조되지 않음');
+  await waitFor(() => !busy(), 3000);
+  await sleep(200);
+  eq([told, times('dex.turtle'), on('telling')], [true, 1, false], '끝까지 말함, 나온 횟수, 강조');
+  t.root.querySelector('.again').click();   // 다시 듣기는 다시 읽는다
+  await waitFor(() => times('dex.turtle') === 2, 1000, '다시 안 읽음');
+  t.root.querySelector('.exit').click();
+  await sleep(LATER);
+  t.cell('turtle').click();                 // 끝난 뒤 새로 열면 읽는다
+  await waitFor(() => times('dex.turtle') === 3, 1000, '끝난 뒤 연 카드를 안 읽음');
+  t.end();
+});
+
+test('줄 서 있는 대사의 카드: 차례가 되면 강조하고, 카드를 닫아도 그 대사는 끊기지 않는다', async () => {
+  const t = setup(['turtle', 'manta']), on = c => t.root.classList.contains(c);
+  _setTimeScale(0.2);
+  const first = say('dex.turtle'), p = say('dex.manta');
+  t.dex.open();
+  await sleep(LATER);
+  t.cell('manta').click();
+  await sleep(20);
+  ok(on('waiting') && !on('telling'), '기다리는 표시가 없음');
+  await first; await sleep(20);
+  ok(on('telling') && !on('waiting'), '차례가 됐는데 강조가 없음');
+  await sleep(LATER - 40);
+  t.root.querySelector('.exit').click();
+  ok(!on('telling') && busy(), '카드를 닫았더니 찍을 때 나온 설명이 끊김');
+  eq(await p, true);
+  await sleep(100);
+  eq(t.lines(), [LINES['dex.turtle'], LINES['dex.manta']]);
+  t.end();
+});
+
+test('다시 듣기: 앞 대사를 기다리는 동안 표시가 있고, 닫으면 사라진다', async () => {
+  const t = setup(['clownfish']), on = c => t.root.classList.contains(c);
+  _setTimeScale(0.4);
+  const p = say('dex.turtle');
+  t.dex.open();
+  await sleep(LATER);
+  t.cell('clownfish').click();
+  await sleep(LATER);
+  t.root.querySelector('.again').click();
+  await sleep(20);
+  ok(on('waiting') && !on('telling'), '기다리는 표시가 없음');
+  t.dex.close();
+  ok(!on('waiting'), '닫았는데 표시가 남음');
+  eq(await p, true);
+  t.end();
+});
+
 // ── 랩·탐험에서 ──
 let frame;
 async function app(query, patch = {}, ready = w => w.__rl.world) {
@@ -257,12 +316,100 @@ test('랩의 [도감]: 열고 닫으면 랩 그대로, 새 파츠 소개는 도�
   ok(!d.querySelector('#lab').hidden && d.querySelector('#lab #nova'), '랩이 아님');
 });
 
-test('랩: 첫 안내 중에 도감을 열면 안내가 멈추고 손가락이 사라진다', async () => {
-  const w = await lab({ introSeen: false }), d = w.document;
-  await waitFor(() => d.querySelector('.hint'), 4000, '안내가 없음');
+// 도감의 [닫기]를 두 번 톡톡 누르면 두 번째 톡은 밑에 있던 단추에 떨어진다
+test('탐험: 도감 [닫기]를 두 번 톡톡 눌러도 밑의 [랩으로]가 눌리지 않는다', async () => {
+  const w = await sea(), d = w.document;
+  d.querySelector('#world .dexbtn').click();
+  await sleep(LATER);
+  d.querySelector('#dex .exit').click();
+  ok(!w.__rl.dex.isOpen(), '도감이 안 닫힘');
+  await sleep(150);
+  d.querySelector('#world .back').click();
+  await sleep(100);
+  eq(w.__rl.screen(), 'world', '두 번째 톡에 탐험에서 나가짐');
+  await sleep(LATER);
+  d.querySelector('#world .back').click();
+  await waitFor(() => w.__rl.screen() === 'lab', 3000, '조금 뒤에도 [랩으로]가 안 됨');
+});
+
+test('랩: 도감 [닫기]를 두 번 톡톡 눌러도 밑의 🏠 게임방이 눌리지 않는다', async () => {
+  const w = await lab(), d = w.document;
+  let went = 0;
+  d.querySelector('#home').addEventListener('click', e => { if (!e.defaultPrevented) went++; e.preventDefault(); });   // 정말로 나가지는 않게
+  d.querySelector('#dexBtn').click();
+  await sleep(LATER);
+  d.querySelector('#dex .exit').click();
+  await sleep(150);
+  d.querySelector('#home').click();
+  eq(went, 0, '두 번째 톡에 게임방으로 나가짐');
+  await sleep(LATER);
+  d.querySelector('#home').click();
+  eq(went, 1, '조금 뒤에도 🏠가 안 됨');
+});
+
+test('카드를 읽는 동안에도 다 읽은 뒤에도 노바 말풍선이 카드를 가리지 않는다', async () => {
+  const w = await lab({ dex: ['turtle'] }), d = w.document, seen = () => w.getComputedStyle(d.querySelector('#nova .bubble')).display !== 'none';
+  await waitFor(() => w.__rl.idle(), 3000);
+  d.querySelector('#dexBtn').click();
+  await sleep(LATER);
+  d.querySelector('#dex .cell[data-id="turtle"]').click();
+  await waitFor(() => d.querySelector('#dex.telling'), 1000, '안 읽음');
+  ok(!seen(), '읽는 동안 말풍선이 보임');
+  await waitFor(() => !d.querySelector('#dex.telling'), 2000);
+  ok(!seen(), '다 읽은 뒤 말풍선이 보임');
+});
+
+test('랩: 도감 그림을 미리 불러와 둔다', async () => {
+  const w = await lab(), srcs = DEX.sea.map(id => SPECIES[id].img);
+  const got = () => { const all = w.performance.getEntriesByType('resource').map(r => r.name); return srcs.filter(x => all.some(n => n.includes(x))).length; };
+  await waitFor(() => got() === srcs.length, 5000, `도감을 열기 전에 온 그림 ${got()}/${srcs.length}`);
+});
+
+// 첫 안내
+const steps = ['intro.1', 'intro.2', 'intro.3'].map(k => LINES[k]);
+const reopened = async p => { const w = await app('', p, w => w.__rl.ready), out = record(w); w.document.querySelector('#start button').click(); return [w, out]; };
+
+test('랩: 첫 안내 중에 도감을 열면 안내가 쉬고, 닫으면 그 자리부터 이어서 한다', async () => {
+  const [w, out] = await reopened({ introSeen: false }), d = w.document;
+  await waitFor(() => out.includes(steps[1]), 4000, '안내가 없음');
   d.querySelector('#dexBtn').click();
   await sleep(100);
-  ok(w.__rl.dex.isOpen() && !d.querySelector('.hint'), '손가락이 남음');
-  ok(w.__rl.getProgress().introSeen);
+  ok(w.__rl.dex.isOpen() && !d.querySelector('.hint') && !d.querySelector('#nova').classList.contains('talking'), '안내가 안 쉼');
+  ok(!w.__rl.getProgress().introSeen, '다 듣지 않았는데 본 것으로 저장');
+  await sleep(LATER);
+  ok(!d.querySelector('.hint') && !out.includes(steps[2]), '도감 뒤에서 안내가 나옴');
+  d.querySelector('#dex .exit').click();
+  await waitFor(() => d.querySelector('.hint'), 1000, '닫은 뒤 손가락이 안 나옴');
+  eq(d.querySelector('#lab #nova .bubble').textContent, steps[1], '끊긴 안내부터 다시 하지 않음');
+  await waitFor(() => w.__rl.idle(), 4000);
+  eq(out.filter(x => steps.includes(x)), steps, '이어지는 순서');
+  ok(w.__rl.getProgress().introSeen, '다 들었는데 저장 안 됨');
+});
+
+test('랩: 첫 인사 중에 도감을 열면 인사는 끝까지, 안내는 닫은 뒤에', async () => {
+  const [w, out] = await reopened({ introSeen: false }), d = w.document;
+  await waitFor(() => out.includes(LINES.hello), 2000);
+  d.querySelector('#dexBtn').click();
+  ok(d.querySelector('#nova').classList.contains('talking'), '인사가 끊김');
+  await sleep(1000);
+  ok(!out.includes(steps[0]) && !d.querySelector('.hint') && !w.__rl.getProgress().introSeen, '도감 뒤에서 안내가 나오거나 본 것으로 저장');
+  w.__rl.dex.close();
+  await waitFor(() => w.__rl.idle() && w.__rl.getProgress().introSeen, 5000, '남은 안내를 안 함');
+  eq(out.filter(x => steps.includes(x)), steps);
+});
+
+test('랩: 첫 안내가 지도 단추로 끊기면 다음에 남은 것만 이어 하고, 다 들으면 다시 안 나온다', async () => {
+  let [w, out] = await reopened({ introSeen: false });
+  await waitFor(() => out.includes(steps[1]), 4000);
+  w.document.querySelector('.rg[data-region="mars"]').click();
+  await sleep(50);
+  const p = w.__rl.getProgress();
+  ok(!p.introSeen && !w.document.querySelector('.hint'), '끊겼는데 본 것으로 저장하거나 손가락이 남음');
+  [w, out] = await reopened(p);
+  await waitFor(() => w.__rl.idle() && w.__rl.getProgress().introSeen, 5000, '남은 안내를 안 함');
+  eq(out.filter(x => [LINES.hello, LINES['hello.back'], ...steps].includes(x)), [LINES['hello.back'], steps[1], steps[2]]);
+  [w, out] = await reopened(w.__rl.getProgress());
+  await waitFor(() => out.includes(LINES['hello.back']) && w.__rl.idle(), 3000);
+  ok(!out.some(x => steps.includes(x)), '다 들었는데 또 나옴');
   frame.remove();
 });

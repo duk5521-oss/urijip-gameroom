@@ -132,14 +132,16 @@ const READY_MS = 2500;  // 목소리 준비(소리 잠금 풀기·voice.mp3 풀�
 let timeScale = 1;      // 녹음 없을 때 기다리는 시간에 곱한다(테스트용)
 let queue = Promise.resolve();   // 대사 줄
 let gen = 0;            // hush 할 때마다 올라간다. 줄에 선 대사는 자기 gen이 지나면 말하지 않는다
-let talking = 0;        // 말하는 중이거나 줄에 선 대사 수
+let lineup = [];        // 말하는 중이거나 줄에 선 대사 { k: 대사 키, begins: 차례가 되면 끝나는 약속, ends: 다 말하면 끝나는 약속 }
 let finish = null;      // 지금 대사를 바로 끝내는 함수
 let hideTimer = 0;
 const turn = {};        // 변형 돌려 쓰기 차례
 
 export function _setTimeScale(k) { timeScale = k; }
 // 노바가 말하는 중이거나 말할 대사가 남았나(잡담 대사를 쌓지 않을 때 쓴다)
-export const busy = () => talking > 0;
+export const busy = () => lineup.length > 0;
+// 이 대사가 나오는 중이거나 줄 서 있으면 { begins, ends }, 아니면 null(같은 말을 두 번 하지 않을 때 쓴다)
+export const coming = key => lineup.find(l => l.k === key) || null;
 
 const els = () => {
   const n = document.getElementById('nova');
@@ -215,10 +217,10 @@ function enqueue(key, { variant } = {}) {
   const k = pick(key, variant);
   if (!k) return Promise.resolve(false);
   const g = gen;
-  talking++;
-  const p = queue.then(() => speak(k, g)).catch(() => false).finally(() => { if (g === gen) talking--; });
-  queue = p;
-  return p;
+  const line = { k, begins: queue };
+  lineup.push(line);
+  queue = line.ends = queue.then(() => speak(k, g)).catch(() => false).finally(() => { if (g === gen) lineup.shift(); });
+  return queue;
 }
 
 // 아직 안 한 말이면 한 번만 말한다(파츠 첫 설명). 끝까지 말한 뒤에만 seen에 더해 기기에 저장한다
@@ -239,13 +241,13 @@ export async function sayOnce(key, getProgress, setProgress) {
 
 // 줄에 선 대사가 모두 끝나면 이행한다(기다리는 사이 더 줄 선 것까지). hush로 끊겨도 바로 끝난다
 export async function drain() {
-  while (talking > 0) await queue;
+  while (busy()) await queue;
 }
 
 // 줄과 지금 대사를 멈춘다(화면을 떠날 때)
 export function hush() {
   gen++;
-  talking = 0;
+  lineup = [];
   queue = Promise.resolve();
   stopVoice();
   if (finish) finish();

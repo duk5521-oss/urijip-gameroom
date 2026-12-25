@@ -58,7 +58,7 @@ async function run(fn) {
 }
 // 지금 대사를 끊고 새로 시작한다. 첫 안내는 flow가 바뀌면 멈춘다
 let flow = 0;
-function cut() { flow++; if (introRunning) seeIntro(); hush(); }   // 안내 중에 아이가 뭔가 하면 안내는 본 것으로 친다
+function cut() { flow++; if (introStep === 'intro.3') seeIntro(); hush(); }   // 마지막 안내("미션을 골라요")는 듣다가 바로 해 봐도 본 것이다
 
 // 지도에서 고를 수 있는 지역. 테스트는 ?lock=1을 붙일 때만 잠금이 적용된다(?test=1&world=<id> 바로가기도 그대로)
 const regionOpen = id => (TEST && !new URLSearchParams(location.search).has('lock')) || isOpen(id);
@@ -87,12 +87,12 @@ const briefed = new Set();
 function brief(id) { say(`brief.${id}`).then(done => { if (done) briefed.add(id); }); }
 
 // ── 도감: 랩과 탐험에서 연다. 탐험은 닫을 때까지 멈춘다 ──
-// 노바가 하던 말은 도감 위에서 끝까지 한다. 첫 안내만은 그만둔다(손가락이 도감에 가린 것을 가리키니까)
+// 노바가 하던 말은 도감 위에서 끝까지 한다. 첫 안내만은 쉬었다가 닫으면 이어서 한다(손가락이 도감에 가린 것을 가리키니까)
 const dex = createDex(document.getElementById('dex'), { getProgress, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined });
 let dexShut = Promise.resolve();   // 도감이 닫히면 끝난다
 async function openDex() {
   if (locked || dex.isOpen()) return;
-  if (introRunning) cut();
+  if (introStep) { ui.clearHints(); hush(); }
   const w = world;
   if (w) w.pause(true);
   try { await (dexShut = dex.open(w ? w.state.region.id : 'sea')); }
@@ -315,16 +315,17 @@ async function revealNew() {
 }
 
 // ── 처음 켤 때: 랩 불이 켜지며 인사하고, 조립을 손가락으로 한 번 안내한다 ──
-let introRunning = false;
+// 끝까지 들은 안내만 seen에 저장한다. 도중에 끊기면(지도를 누르는 등) 다음에 켤 때 남은 것만 한다
+let introRunning = false, introStep = '';   // introStep: 지금 말하는 안내
 async function intro() {
   const my = flow, live = () => my === flow;
   const $ = s => labEl.querySelector(s);
   introRunning = true;
   labEl.classList.add('lights');
   try {
-    await say('hello');
+    await say(progress.seen.includes('hello') ? 'hello.back' : 'hello');
     if (!live()) return;
-    seeIntro();   // 인사를 다 들었으면 본 것으로 저장(안내 중에 지도를 눌러도 다음엔 다시 안 나온다)
+    setProgress(markSeen(progress, 'hello'));
     // 세로 화면은 진열대가 탭이라, 가리킬 칸이 보이게 이동 탭을 연다
     const steps = [
       ['intro.1', () => ui.hint($('.shelf .cell[data-part="propeller"]'), $('#stage'))],
@@ -332,15 +333,25 @@ async function intro() {
       ['intro.3', () => ui.hint($('#map'), $('#go'))],
     ];
     for (const [key, point] of steps) {
-      if (!live()) return;
-      lab.setTab('move');
-      point();
-      await say(key);
+      if (progress.seen.includes(key)) continue;
+      do {   // 말하는 도중에 도감을 열면 닫은 뒤에 이 안내부터 다시
+        await dexShut;
+        if (!live()) return;
+        introStep = key;
+        lab.setTab('move');
+        point();
+        await say(key);
+        if (!live()) return;
+        introStep = '';
+      } while (dex.isOpen());
+      setProgress(markSeen(progress, key));
     }
+    seeIntro();
   } finally {
     ui.clearHints();
-    introRunning = false;
+    introRunning = false; introStep = '';
   }
+  if (pending().length) run(revealNew);
 }
 
 function seeIntro() {
@@ -370,6 +381,8 @@ function begin() {
   lightsOn();
   if (!progress.introSeen) intro();
   else greetBack();
+  // 도감 그림은 첫인사가 나오는 동안 조용히 미리 불러온다(도감을 열면 바로 보이게)
+  setTimeout(loadCreatureArt, 3000 * pace);
 }
 startEl.querySelector('button').addEventListener('click', begin);
 // 랩 불 켜기 연출(한 번 끝나면 class를 떼어 다시 랩에 올 때 또 깜빡이지 않게)

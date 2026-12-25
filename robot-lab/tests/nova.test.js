@@ -1,6 +1,6 @@
 // 노바 대사와 말하기 줄 세우기 테스트. 음성 파일 없이(말풍선 + 글자 길이 시간) 확인한다.
 import { test, eq, ok, near } from './harness.js';
-import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, busy, _setTimeScale } from '../nova.js';
+import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, busy, coming, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
 import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
@@ -146,6 +146,36 @@ test('drain: 줄에 선 대사가 모두 끝나야 끝나고, 비어 있거나 h
   setTimeout(hush, 5);
   await drain();
   ok(performance.now() - t0 < 60, 'hush했는데 계속 기다림');
+  _setTimeScale(1);
+});
+
+test('coming: 말하는 중이거나 줄에 선 대사만 알려 주고, 끝나거나 hush하면 비워진다', async () => {
+  hush();
+  _setTimeScale(0.05);
+  ok(!coming('dex.turtle'));
+  const log = [];
+  say('dex.turtle').then(() => log.push('turtle 끝'));
+  say('dex.manta').then(() => log.push('manta 끝'));
+  ok(coming('dex.turtle') && coming('dex.manta') && !coming('dex.octopus'));
+  const m = coming('dex.manta');
+  m.begins.then(() => log.push('manta 시작'));
+  await m.begins;
+  ok(!coming('dex.turtle') && coming('dex.manta') && busy(), '끝난 대사가 남았거나 하는 중인 대사가 없음');
+  await m.ends;
+  await sleep(0);
+  eq(log, ['turtle 끝', 'manta 시작', 'manta 끝']);
+  ok(!coming('dex.manta') && !busy());
+  // hush하면 바로 비워지고, 그 뒤에 줄 선 대사는 끊긴 대사가 늦게 끝나도 남아 있다
+  say('dex.turtle'); say('dex.manta');
+  const cut = coming('dex.manta');
+  hush();
+  ok(!coming('dex.turtle') && !coming('dex.manta') && !busy(), 'hush했는데 남음');
+  const p = say('dex.octopus');
+  await Promise.all([cut.begins, cut.ends]);   // 끊겨도 기다리는 쪽은 풀린다
+  await sleep(0);
+  ok(coming('dex.octopus') && busy(), '새 대사가 목록에서 빠짐');
+  eq(await p, true);
+  ok(!coming('dex.octopus') && !busy());
   _setTimeScale(1);
 });
 

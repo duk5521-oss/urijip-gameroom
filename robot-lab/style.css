@@ -557,7 +557,7 @@ body.flowing #lab { pointer-events: none; }
 #dex > #nova { position: absolute; z-index: 30; top: var(--pt); right: var(--pr); }
 #dex #nova .orb { width: var(--nw); }
 #dex #nova .bubble { font-size: var(--fs); max-width: min(calc(100vw - 24px), 460px); }
-#dex.telling #nova .bubble { display: none; }   /* 카드를 읽는 동안은 카드의 큰 글자가 말풍선이다 */
+#dex.telling #nova .bubble, #dex #nova:not(.talking) .bubble { display: none; }   /* 카드를 읽는 동안은 카드의 큰 글자가 말풍선이다. 다 말한 말풍선도 바로 치운다(꼬리표를 가리지 않게) */
 
 /* 목록 */
 #dex .list { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--g); }
@@ -632,6 +632,11 @@ body.flowing #lab { pointer-events: none; }
 #dex.telling .wave b { animation: wave .5s ease-in-out infinite alternate; }
 #dex.telling .wave b:nth-child(2) { animation-delay: -.25s; } #dex.telling .wave b:nth-child(3) { animation-delay: -.4s; }
 @keyframes wave { from { height: 25%; } to { height: 100%; } }
+/* 앞 대사가 끝나기를 기다리는 동안: 소리 막대가 점 세 개로 바뀌어 차례로 통통 튄다 */
+#dex.waiting .again { box-shadow: 0 0 12px #36e6ff55, inset 0 3px 8px #03213166; }
+#dex.waiting .wave b { height: .17em; transform: scale(1.6); animation: dots .9s ease-in-out infinite; }
+#dex.waiting .wave b:nth-child(2) { animation-delay: .15s; } #dex.waiting .wave b:nth-child(3) { animation-delay: .3s; }
+@keyframes dots { 0%, 60%, 100% { transform: scale(1.6); } 30% { transform: translateY(-.34em) scale(1.6); } }
 
 /* 세로: 목록 3열(마지막 줄 두 칸은 가운데), 카드는 수조가 위 */
 @media (max-aspect-ratio: 11/10) {
@@ -653,7 +658,7 @@ body.flowing #lab { pointer-events: none; }
   #dex .dcard .exit { grid-area: tank; z-index: 2; align-self: start; margin: 8px; }
   #dex .info { padding-top: calc(var(--nw) * .6); }
 }
-@media (prefers-reduced-motion: reduce) { #dex .cell, #dex .cell canvas, #dex .cell.nope { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #dex .cell, #dex .cell canvas, #dex .cell.nope, #dex .wave b { animation: none !important; } }
 
 /* ── 시작: 어두운 랩에 [랩 불 켜기] 버튼 하나(누르면 소리가 풀리고 불이 켜진다) ── */
 #start { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center;
