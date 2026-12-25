@@ -412,8 +412,8 @@ const mars = {
 // - 가운데 강가: 강이 S자로 흐르고 물길 고리가 섬을 만든다. 섬에 잠수 가게(돛단배 옆), 다리 다섯 곳으로 사방과 이어진다. 아래쪽 못가에 엄마 오리.
 // - 왼쪽 위 공원: 채소 가게(온실 옆), 탐험 캠프(큰 나무 옆), 분수 풀밭. 물길이 가운데를 가른다. 북쪽 강 징검다리(g)는 다리 지름길.
 // - 왼쪽 아래 골목: 담 사이 구불구불한 길, 동물병원(빨랫줄 옆), 태권도장(로봇 동상 옆). 덩굴(v) 안 상자, 태권도장 뒤 좁은 골목, 고양이 나무.
-// - 오른쪽 언덕 옥상: 위층 천문대(바람개비 옆), 아래층 도서관(해바라기 옆). 비탈 (32~33,21)로 이어지고 엘리베이터가 층마다 하나씩.
-//   옥상 끝 발코니 상자(p에 둘러싸임: 프로펠러·로켓), 옥상 아래 모래 길 끝에 숨은 풀밭, 동쪽 물길 끝 뒤에 숨은 꽃밭.
+// - 오른쪽 언덕 옥상: 위층 천문대(바람개비 옆), 아래층 도서관(해바라기 옆). 사이는 턱(p)이고 비탈 (36~37,22~23)로만 이어진다. 엘리베이터는 층마다 하나씩.
+//   난간(#)에 둘러싸인 발코니 상자(p 두 칸 건너: 프로펠러·로켓. 다리로 뛰면 1칸 안에 못 들게 멀다), 옥상 아래 모래 길 끝에 숨은 풀밭, 동쪽 물길 끝 뒤에 숨은 꽃밭.
 // 낮은 지붕(빵집·잠수 가게·채소 가게·태권도장·동물병원)과 옥상 가장자리는 p, 강과 물길은 w(다리는 .), 낮은 담과 울타리는 g, 갈대는 r.
 // post: 택배 선반(막힌 칸, 바로 아래에서 집는다). homes: 이웃 집(building = landmarks id, host = 이웃이 선 막힌 칸, far = 우체국에서 0 가까움·1 중간·2 멂).
 // events: 깜짝 사건 자리(duck 아기 오리 → 엄마, cat 나무 칸과 트램펄린, smoke 쓰레기통과 소방서 종 앞).
@@ -433,21 +433,21 @@ const town = {
     '####..ww.....rwwwww.........wwww....wwwwwww.', // 8
     '####..wwwww..wwwwww..wwwww..wwwww..wwwwwwww.', // 9
     '...#..wwwww..wwwwww..wwwwwwwwwwww..ww..wwww.', // 10
-    '......wwww....#..ww......wwwwww....##...ww..', // 11
+    '......wwww....#..ww......wwwwww.........ww..', // 11
     '......www.................ww..........#.ww..', // 12
-    '###...www............pppp.ww.#........#.ww..', // 13
+    '###...www............pppp.ww.#.##ppp..#.ww.p', // 13
     '###...#########wwwwr.pppp.ww...pppppp...pppp', // 14
-    '..........pppp#www......#.....pp####pppppppp', // 15
-    '###..###..pppp#www............pp#####p#.pppp', // 16
+    '..........pppp#www......#......p####pppppppp', // 15
+    '###...###.pppp#www.............p#####p#.pppp', // 16
     '..#.......#.#.......#.....ww..p#...#.p#.####', // 17
-    '..#.#.......g............ww.r.p#.....p..####', // 18
+    '..#.........g............ww.r.p#.....p..####', // 18
     'v##.........g...wwww.##.rww...p......p..#...', // 19
-    '..#pppp....ww..wwwwww##..ww...p......p....##', // 20
-    '..#pppp..wwww..wwwwwww...ww...#p..pppp....pp', // 21
-    '..#...#..www...##.rwwww..www..#p.........p..', // 22
-    '..#................wwww...ww...p...#...ppppp', // 23
-    '..##........................#.pppppppppppppp', // 24
-    '..##.....ww###................ppppppppp.....', // 25
+    '..#pppp#...ww..wwwwww##..ww...pp...ppp....##', // 20
+    '..#pppp..wwww..wwwwwww...ww...#p...ppp....##', // 21
+    '..#...#..www...##.rwwww..www..#p........####', // 22
+    '..#................wwww...ww...p#.......pp..', // 23
+    '..##........................#.pppppppppp####', // 24
+    '..##.....ww###..................pppp..pppp..', // 25
     '....###.#........wwwwwwwwwwww...............', // 26
     '...............#.wwwwwwwwwwww...............', // 27
   ],
@@ -477,11 +477,11 @@ const town = {
   items: [
     { id: 'crate1', type: 'crate', x: 42, y: 1 },
     { id: 'crate2', type: 'crate', x: 2, y: 1 },
-    { id: 'crate3', type: 'crate', x: 32, y: 12 },
+    { id: 'crate3', type: 'crate', x: 30, y: 15 },
   ],
   boxes: [
     { id: 'town-rocketgun', x: 0, y: 17, part: 'rocketgun', needs: [['laser'], ['water']] },
-    { id: 'town-light', x: 43, y: 22, part: 'light', needs: [['propeller'], ['rocket']] },
+    { id: 'town-light', x: 43, y: 23, part: 'light', needs: [['propeller'], ['rocket']] },
   ],
   goal: { type: 'mail', count: 3, needsAny: ['claw', 'hook'] },
   areas: [
@@ -493,7 +493,9 @@ const town = {
   ],
   floors: [   // 구역을 넘나드는 산책길과 풀밭
     { theme: 'paving', x: 31, y: 10, w: 13, h: 4 },
-    { theme: 'grass', x: 39, y: 25, w: 5, h: 3 },
+    { theme: 'grass', x: 38, y: 17, w: 6, h: 7 },
+    { theme: 'paving', x: 36, y: 22, w: 2, h: 2 },
+    { theme: 'grass', x: 39, y: 26, w: 5, h: 2 },
     { theme: 'grass', x: 22, y: 24, w: 7, h: 2 },
     { theme: 'grass', x: 20, y: 18, w: 4, h: 3 },
     { theme: 'sand', x: 10, y: 0, w: 3, h: 9 },
@@ -522,7 +524,7 @@ const town = {
     { id: 'greenhouse', kind: 'greenhouse', x: 7, y: 3, w: 3, h: 2 },
     { id: 'statue', kind: 'statue', x: 2, y: 24, w: 2, h: 2 },
     { id: 'planter', kind: 'planter', x: 42, y: 20, w: 2, h: 1 },
-    { id: 'laundry', kind: 'laundry', x: 5, y: 16, w: 3, h: 1 },
+    { id: 'laundry', kind: 'laundry', x: 6, y: 16, w: 3, h: 1 },
     { id: 'liftA', kind: 'elevator', x: 38, y: 12, w: 1, h: 2 },
     { id: 'liftATop', kind: 'elevator', x: 38, y: 16, w: 1, h: 2 },
     { id: 'liftB', kind: 'elevator', x: 30, y: 21, w: 1, h: 2 },
@@ -532,8 +534,8 @@ const town = {
     { id: 'tree4', kind: 'tree', x: 0, y: 0, w: 1, h: 1 }, { id: 'tree5', kind: 'tree', x: 14, y: 11, w: 1, h: 1 }, { id: 'tree6', kind: 'tree', x: 8, y: 26, w: 1, h: 1 },
     { id: 'tree7', kind: 'tree', x: 28, y: 24, w: 1, h: 1 }, { id: 'tree8', kind: 'tree', x: 34, y: 1, w: 1, h: 1 }, { id: 'tree9', kind: 'tree', x: 15, y: 27, w: 1, h: 1 },
     { id: 'lamp1', kind: 'lampPost', x: 22, y: 7, w: 1, h: 1 }, { id: 'lamp2', kind: 'lampPost', x: 33, y: 7, w: 1, h: 1 }, { id: 'lamp3', kind: 'lampPost', x: 29, y: 13, w: 1, h: 1 },
-    { id: 'lamp4', kind: 'lampPost', x: 20, y: 17, w: 1, h: 1 }, { id: 'lamp5', kind: 'lampPost', x: 4, y: 18, w: 1, h: 1 }, { id: 'lamp6', kind: 'lampPost', x: 35, y: 23, w: 1, h: 1 },
-    { id: 'bench1', kind: 'bench', x: 35, y: 11, w: 2, h: 1 }, { id: 'bench2', kind: 'bench', x: 28, y: 1, w: 2, h: 1 },
+    { id: 'lamp4', kind: 'lampPost', x: 20, y: 17, w: 1, h: 1 }, { id: 'lamp5', kind: 'lampPost', x: 7, y: 20, w: 1, h: 1 }, { id: 'lamp6', kind: 'lampPost', x: 32, y: 23, w: 1, h: 1 },
+    { id: 'bench1', kind: 'bench', x: 31, y: 13, w: 2, h: 1 }, { id: 'bench2', kind: 'bench', x: 28, y: 1, w: 2, h: 1 },
   ],
   toys: [
     { id: 'fountain1', kind: 'fountain', x: 12, y: 12 },
@@ -549,16 +551,20 @@ const town = {
     { id: 'pigeons5', kind: 'pigeons', x: 0, y: 20 },
     { id: 'flowers5', kind: 'flowerbed', x: 7, y: 18 },
     { id: 'tramp2', kind: 'trampoline', x: 15, y: 23 },
-    { id: 'flowers6', kind: 'flowerbed', x: 36, y: 20 },
-    { id: 'tramp3', kind: 'trampoline', x: 33, y: 23 },
-    { id: 'pigeons6', kind: 'pigeons', x: 38, y: 22 },
+    { id: 'flowers6', kind: 'flowerbed', x: 32, y: 21 },
+    { id: 'tramp3', kind: 'trampoline', x: 33, y: 22 },
+    { id: 'pigeons6', kind: 'pigeons', x: 39, y: 23 },
     { id: 'tramp4', kind: 'trampoline', x: 42, y: 26 },
     { id: 'flowers7', kind: 'flowerbed', x: 40, y: 26 },
     { id: 'flowers8', kind: 'flowerbed', x: 42, y: 12 },
+    { id: 'pigeons7', kind: 'pigeons', x: 30, y: 1 },
+    { id: 'flowers9', kind: 'flowerbed', x: 6, y: 25 },
+    { id: 'tramp5', kind: 'trampoline', x: 12, y: 27 },
+    { id: 'pigeons8', kind: 'pigeons', x: 33, y: 27 },
   ],
   fun: [
     { move: 'wheel', kind: 'ramp', x: 38, y: 6 },
-    { move: 'propeller', kind: 'wind', x: 36, y: 22 },
+    { move: 'propeller', kind: 'wind', x: 34, y: 21 },
     { move: 'legs', kind: 'stones', x: 14, y: 6 },
     { move: 'screw', kind: 'current', x: 17, y: 10 },
     { move: 'rocket', kind: 'peak', x: 33, y: 20 },

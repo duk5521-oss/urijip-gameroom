@@ -3,9 +3,10 @@ import { REGIONS, REGION_ORDER, OPEN_REGIONS, isOpen } from '../regions.js';
 import { TILE, reachable, distances, pathTo, unlockOrder, speedOn } from '../rules.js';
 import { PARTS, START_PARTS, MOVE_IDS } from '../parts.js';
 import { emptyRobot } from '../assembly.js';
-import { createPlay, step, useTool, speedHere } from '../play.js';
+import { createPlay, step, useTool, speedHere, RADIUS } from '../play.js';
 import { actionAt, newKitchen, nextTarget } from '../cook.js';
 import { FOODS } from '../dishes.js';
+import { mailAction, mailTarget } from '../mail.js';
 
 const bot = (move, left = null, right = null) => ({ ...emptyRobot(), move, left, right });
 const key = (x, y) => `${x},${y}`;
@@ -61,7 +62,7 @@ const sidesOf = (r, o) => [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => [
 // 마을에서 들르는 곳: 우체국 선반 앞, 이웃 앞, 깜짝 사건 자리. at은 가운데, spots는 서면 되는 칸들
 const visits = (r) => (r.homes ? [
   { name: '우체국', at: [r.post.x + 1, r.post.y], spots: Array.from({ length: r.post.w }, (_, i) => [r.post.x + i, r.post.y + 1]) },
-  ...r.homes.map((h) => ({ name: h.id, at: h.host, spots: [-1, 0, 1].map((dx) => [h.host[0] + dx, h.host[1] + 1]) })),
+  ...r.homes.map((h) => ({ name: h.id, at: h.host, spots: [[0, 1], [1, 0], [-1, 0]].map(([dx, dy]) => [h.host[0] + dx, h.host[1] + dy]).filter(([x, y]) => speedOn('wheel', r.map[y][x], r.medium) > 0) })),   // 손이 닿는 아래와 양옆(mail.js REACH. 대각선은 멀다)
   ...[['오리', r.events.duck.at], ['엄마 오리', r.events.duck.to], ['연기', r.events.smoke.at], ['종', r.events.smoke.bell]].map(([name, at]) => ({ name, at, spots: [at] })),
   { name: '고양이', at: r.events.cat.tree, spots: [[0, 1], [1, 0], [-1, 0]].map(([dx, dy]) => [r.events.cat.tree[0] + dx, r.events.cat.tree[1] + dy]) },
 ] : []);
@@ -605,12 +606,16 @@ test('마을: 집 아홉, 이웃 앞은 넓고 서로 안 겹친다', () => {
 test('마을: 집마다 단서로 쓸 볼거리가 하나뿐이고 다섯 칸 안에 있다', () => {
   const NEAR = { bakery: 'clock', fire: 'bell', diving: 'boat', star: 'pinwheel', camp: 'bigTree', farm: 'greenhouse', taekwondo: 'statue', library: 'planter', vet: 'laundry' };
   const gap = (l, [x, y]) => Math.hypot(Math.max(l.x - x - 0.5, 0, x + 0.5 - l.x - l.w), Math.max(l.y - y - 0.5, 0, y + 0.5 - l.y - l.h));
+  const apart = (l, b) => Math.hypot(Math.max(l.x - b.x - b.w, 0, b.x - l.x - l.w), Math.max(l.y - b.y - b.h, 0, b.y - l.y - l.h));   // 볼거리와 건물 사이
   for (const [id, kind] of Object.entries(NEAR)) {
     const l = town.landmarks.filter((o) => o.kind === kind);
     eq(l.length, 1, `${kind} 수`);
+    // 이웃까지도, 건물까지도 그 집이 가장 가깝다(건물은 1.5칸 넘게 차이가 나서 헷갈리지 않는다)
     const near = [...town.homes].sort((a, b) => gap(l[0], a.host) - gap(l[0], b.host));
-    eq(near[0].id, id, `${kind}에서 가장 가까운 집`);
+    eq(near[0].id, id, `${kind}에서 가장 가까운 이웃`);
     ok(gap(l[0], near[0].host) <= 5, `${id}와 ${kind} ${gap(l[0], near[0].host)}`);
+    const wall = Object.fromEntries(town.homes.map((h) => [h.id, apart(l[0], town.landmarks.find((o) => o.id === h.building))]));
+    for (const h of town.homes) if (h.id !== id) ok(wall[h.id] >= wall[id] + 1.5, `${kind}: ${id} ${wall[id]}칸, ${h.id} ${wall[h.id]}칸`);
   }
 });
 
@@ -755,4 +760,119 @@ test('마을: 나무 상자를 어디로 밀어도 갇히거나 집·사건이 �
     }
     ok(n >= 6, `${c.id} 밀 자리 ${n}`);
   }
+});
+
+test('마을: 옥상 발코니 상자는 다리로 못 열고 프로펠러와 로켓으로 연다', () => {
+  const box = town.boxes.find((b) => b.id === 'town-light');
+  const opened = (evs) => evs.some((e) => e.type === 'box' && e.boxId === box.id);
+  const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  // (x, y)에 서서 한쪽으로 뛴 뒤 계속 민다. t초 동안
+  const leap = (robot, x, y, [dx, dy], t) => {
+    const s = createPlay(town, robot, { boxes: [] }), evs = [];
+    Object.assign(s, { x, y });
+    evs.push(...step(s, { dx, dy, special: true }, 0.02));
+    for (let i = 0; i < t / 0.02 && !opened(evs); i++) evs.push(...step(s, { dx, dy, special: false }, 0.02));
+    return opened(evs);
+  };
+  const nearCells = (robot) => [...reachable(town, robot)].map((k) => k.split(',').map(Number)).filter(([x, y]) => Math.abs(x - box.x) <= 6 && Math.abs(y - box.y) <= 6 && !eq2([x, y], [box.x, box.y]));
+  for (const body of ['core', 'tough', 'light']) {
+    const robot = { ...bot('legs'), body }, near = nearCells(robot);
+    ok(near.length >= 20, `설 칸 ${near.length}`);
+    const free = (x, y) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => walkable(town, Math.floor(x + a * (RADIUS - 0.01)), Math.floor(y + b * (RADIUS - 0.01))));
+    for (const [cx, cy] of near) for (const ox of [0.05, 0.35, 0.5, 0.65, 0.95]) for (const oy of [0.05, 0.35, 0.5, 0.65, 0.95]) {   // 칸 가운데가 아니어도
+      if (!free(cx + ox, cy + oy)) continue;
+      for (const d of D8) ok(!leap(robot, cx + ox, cy + oy, d, 0.62), `${body}+legs가 (${cx + ox},${cy + oy})에서 (${d})로 뛰어 상자를 엶`);
+    }
+    const rocket = { ...bot('rocket'), body };
+    ok(nearCells(rocket).some(([x, y]) => D8.some((d) => leap(rocket, x + 0.5, y + 0.5, d, 1.5))), `${body}+rocket으로 못 엶`);
+    const s = createPlay(town, { ...bot('propeller'), body }, { boxes: [] }), evs = [];
+    Object.assign(s, { x: box.x - 3.5, y: box.y + 0.5 });
+    for (let i = 0; i < 200 && !opened(evs); i++) evs.push(...step(s, { dx: 1, dy: 0, special: true }, 0.05));
+    ok(opened(evs), `${body}+propeller로 못 엶`);
+  }
+});
+
+test('마을: 진짜 지도에서 길 안내가 어디서나 맞다(집 또는 먼저 탈 엘리베이터)', () => {
+  const ends = town.links.map((l) => ({ from: key(...l.from), to: key(...l.to) }));
+  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const m of MOVE_IDS) {
+    const s = createPlay(town, bot(m, 'claw'), { boxes: [] });
+    const flat = (start, extra = {}) => distances({ ...town, links: [], ...extra, start }, bot(m));   // 걸음은 거꾸로 가도 같다
+    const toLift = Object.fromEntries(ends.map((e) => [e.from, flat(e.from.split(',').map(Number))]));
+    const homes = town.homes.map((h) => {
+      const map = town.map.map((row, y) => (y === h.host[1] ? row.slice(0, h.host[0]) + '.' + row.slice(h.host[0] + 1) : row));
+      return { ...h, walk: flat(h.host, { map }), all: distances({ ...town, map, start: h.host }, bot(m)) };
+    });
+    s.town.parcels.length = 1;
+    // 길 찾기가 느려서(한 번 0.4ms) 바퀴와 스크루만 칸마다 아홉 집을 다 보고, 나머지는 칸마다 두 집씩 돌아가며 본다
+    const full = m === 'wheel' || m === 'screw';
+    let n = MOVE_IDS.indexOf(m) * 2;
+    for (const k of reachable(town, bot(m))) {
+      n += 2;
+      const [x, y] = k.split(',').map(Number);
+      s.x = x + 0.5; s.y = y + 0.5;
+      for (const h of full ? homes : [homes[n % 9], homes[(n + 1) % 9]]) {
+        Object.assign(s.town.parcels[0], { home: h.id, state: 'held' });
+        const at = mailTarget(s, h.id), best = h.all.get(k), q = key(at.x, at.y);
+        // 집을 가리키면 엘리베이터 없이 가장 빠르고, 엘리베이터를 가리키면 거기까지 걸어가서 타는 길이 가장 빠르다
+        const right = eq2([at.x, at.y], h.host) ? h.walk.get(k) === best
+          : ends.some((e) => e.from === q && toLift[q].get(k) + 1 + h.all.get(e.to) === best);
+        ok(right, `${m} (${k}) → ${h.id}: (${q}) 를 가리킴`);
+      }
+    }
+  }
+});
+
+test('마을: 진짜 지도에서 집고, 드리고, 고양이와 종에 손이 닿는다', () => {
+  const s = createPlay(town, bot('wheel', 'claw'), { boxes: [] }), t = s.town;
+  const stand = ([x, y]) => Object.assign(s, { x: x + 0.5, y: y + 0.5 });
+  // 선반 바로 아래 세 칸: 칸마다 자기 앞의 택배
+  t.parcels.forEach((p, i) => {
+    stand(placeOf('우체국')[i]);
+    const a = mailAction(s, 'left');
+    eq([a.act, a.target.id], ['pick', p.home], `선반 ${i}`);
+  });
+  // 아홉 집: 아래와 양옆 어디서든 드리고, 다른 집 앞에서는 아니다. 손이 다른 이웃에게 닿지 않는다
+  for (const h of town.homes) {
+    t.parcels.forEach((p) => { p.state = 'done'; });
+    Object.assign(t.parcels[0], { home: h.id, state: 'held' });
+    ok(placeOf(h.id).length >= 2, `${h.id} 설 칸`);
+    for (const o of town.homes) for (const c of placeOf(o.id)) {
+      stand(c);
+      const a = mailAction(s, 'left');
+      eq([a.act, a.target.id], [o.id === h.id ? 'give' : 'wrong', o.id], `${h.id} 택배를 들고 (${c})`);
+    }
+  }
+  // 깜짝 사건: 진짜로 그 칸에 서 본다
+  const { cat, duck, smoke } = town.events, tramp = town.toys.find((o) => o.id === cat.tramp);
+  t.parcels.forEach((p) => { p.state = 'done'; });
+  const arise = (id, [x, y]) => { t.event = { id, state: 'new', x: x + 0.5, y: y + 0.5, t: 0 }; };
+  arise('cat', cat.tree);
+  const under = placeOf('고양이').filter(([x, y]) => walkable(town, x, y));
+  ok(under.length >= 1, '고양이 나무 곁에 설 칸 없음');
+  for (const c of under) { stand(c); eq(mailAction(s, 'left').act, 'save', `(${c})`); }
+  const solved = (id, at, on, move = 'wheel') => {
+    const p = createPlay(town, bot(move, 'claw'), { boxes: [] });
+    p.town.event = { id, state: 'new', x: at[0] + 0.5, y: at[1] + 0.5, t: 0 };
+    Object.assign(p, { x: on[0] + 0.5, y: on[1] + 0.5 });
+    step(p, { dx: 0, dy: 0 }, 0.02);
+    return p.town.event.state;
+  };
+  eq(solved('cat', cat.tree, [tramp.x, tramp.y]), 'done', '트램펄린');
+  eq(solved('smoke', smoke.at, smoke.bell), 'coming', '종');
+  eq(solved('duck', duck.at, duck.at), 'follow', '아기 오리');
+});
+
+test('마을: 두 층은 비탈 자리로만 이어진다', () => {
+  // 비탈 네 칸을 막으면 위층과 아래층이 따로 떨어진다
+  const slope = cells({ x: 36, y: 22, w: 2, h: 2 });
+  for (const [x, y] of slope) eq(town.map[y][x], '.', `비탈 (${x},${y})`);
+  const map = town.map.map((row, y) => [...row].map((t, x) => (slope.some((c) => eq2(c, [x, y])) ? '#' : t)).join(''));
+  const up = reachable({ ...town, map, links: [], start: placeOf('star')[0] }, bot('wheel'));
+  ok(up.size >= 20 && !placeOf('library').some((c) => up.has(key(...c))), '비탈 말고도 이어짐');
+  // 층마다 바닥 무늬가 다르고(아래층은 풀밭), 바깥 테두리가 곧은 네모가 아니다: 왼쪽·위·아래 가장자리가 두 줄 넘게 들쭉날쭉
+  const p = cells({ x: 30, y: 12, w: 14, h: 15 }).filter(([x, y]) => town.map[y][x] === 'p');
+  const edge = (i, j, pick) => new Set([...new Set(p.map((c) => c[i]))].map((v) => pick(...p.filter((c) => c[i] === v).map((c) => c[j])))).size;
+  ok(edge(1, 0, Math.min) >= 2 && edge(0, 1, Math.min) >= 2 && edge(0, 1, Math.max) >= 2, '옥상이 네모');
+  ok(town.floors.some((f) => f.theme === 'grass' && f.x >= 37 && f.y >= 15 && f.y + f.h <= 25), '아래층 바닥 무늬');
 });
