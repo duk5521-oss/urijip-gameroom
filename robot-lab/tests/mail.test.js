@@ -2,7 +2,7 @@
 import { test, eq, ok, near } from './harness.js';
 import { REGIONS } from '../regions.js';
 import { createPlay, step, useTool, goalParts } from '../play.js';
-import { mails, newTown, handCap, mailAction, useMail, mailTarget } from '../mail.js';
+import { mails, newTown, handCap, mailAction, useMail, mailTarget, mailWay } from '../mail.js';
 import { capacity } from '../cook.js';
 import { HOMES, HOME_IDS, HOSTS, STAMPS, STAMP_IDS } from '../neighbors.js';
 import { GUESTS } from '../dishes.js';
@@ -428,6 +428,19 @@ test('mailTarget: 선반이면 우체국, 들었으면 그 집, 다른 층이면
   eq([mailTarget(s), mailTarget(s, 'star'), mailTarget(s, 'vet')], [{ x: 26, y: 1 }, null, { x: 15, y: 1 }]);
   s.town.parcels.forEach(p => { p.state = 'done'; });
   eq(mailTarget(s), null);
+});
+
+test('길 안내는 나무 상자를 돌아가고, 상자가 밀리면 다시 찾고, 상자가 길을 다 막았으면 상자가 없는 셈 친다', () => {
+  // 윗길(3번 줄)과 아랫길(1번 줄)이 있는 방. 오른쪽 끝으로 간다
+  const map = ['##########', '#........#', '#..####..#', '#........#', '##########'];
+  const r = { ...TOWN, map, start: [1, 3], links: [], toys: [], items: [{ id: 'c', type: 'crate', x: 4, y: 3 }] };
+  const s = createPlay(r, bot(null, 'claw'), { boxes: [], dex: [] }), c = s.crates[0];
+  at(s, 1, 3);
+  ok(mailWay(s, [8, 3]).ahead[1] < 3, `상자 쪽을 가리킴 ${mailWay(s, [8, 3]).ahead}`);
+  c.x = 4.5; c.y = 1; ok(mailWay(s, [8, 3]).ahead[1] === 3, '상자가 비켰는데 그대로');
+  c.y = 2.5; ok(mailWay(s, [8, 3]).ahead[1] < 3, '반 칸 걸친 상자를 못 봄');
+  s.crates.push({ id: 'd', x: 5, y: 1, home: [5, 1] });
+  eq(mailWay(s, [8, 3]).ahead, [8, 3], '둘 다 막혔을 때');
 });
 
 test('mailTarget: 엘리베이터를 이어 타야 하면 먼저 탈 것을 가리킨다', () => {

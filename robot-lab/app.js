@@ -8,7 +8,7 @@ import { say, sayOnce, busy, saying, coming, hush, drain, dropWaiting, _setTimeS
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
 import { launchCheck, goodMoves } from './rules.js';
-import { createPlay } from './play.js';
+import { createPlay, airTiles } from './play.js';
 import { startWorld } from './world.js';
 import { loadPartImages } from './robotview.js';
 import { _setStall } from './loadimg.js';
@@ -213,6 +213,11 @@ async function funnyFail(id, robot) {
 // 못 가는 땅 → 노바 한마디
 const BLOCKED = { w: 'water', p: 'pit', g: 'gap', r: 'rock', '#': 'wall', i: 'ice', I: 'ice2', b: 'boulder', v: 'vine', x: 'grease' };
 const LOW = { kitchen: 'counter', town: 'roof' };   // 식당의 p는 조리대, 마을의 p는 낮은 지붕
+function wayRound(tile, regionId) {
+  if (tile === 'p' && LOW[regionId]) return LOW[regionId];
+  if (tile === 'w' && regionId === 'town' && !airTiles(world.state).includes('w')) return 'bridge';   // 마을에서 날지 못하는 로봇: 바로 옆에 나무다리가 있다
+  return BLOCKED[tile];
+}
 
 // 식당과 마을: 미션을 깬 뒤에도 같은 곳에서 이어 한다(손님도 택배도 계속 온다). 음식과 우표도 같은 방법으로 도감에 넣는다
 const endless = region => cooks(region) || mails(region);
@@ -262,7 +267,7 @@ function worldEvent(e, regionId) {
   else if (e.type === 'plated' || e.type === 'refuse') trashHint();
   else if (e.type === 'goal' && regionId === 'kitchen' && e.done === e.total) { if (e.done > STAGES.at(-1).at) say('again.kitchen', { wait: false }); }   // 파츠를 다 받은 뒤로 다섯 명마다
   else if (busy()) return;
-  else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${(e.tile === 'p' && LOW[regionId]) || BLOCKED[e.tile]}`, { wait: false });
+  else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${wayRound(e.tile, regionId)}`, { wait: false });
   else if (e.type === 'wrong') { if (wrongs++ % 3 === 0) say('wrong.home', { wait: false }); }   // 세 번에 한 번만. 나머지는 이웃의 몸짓으로
   else if (e.type === 'short') { if (shorts++ % 3 === 0) say('cook.short', { wait: false, after: 450 }); }   // 모자란 재료는 카드에서 튄다
   else if (e.type === 'no') { if (nos++ % 3 === 0) say('serve.no', { wait: false, after: 550 }); }   // 손님이 "으음" 하고 난 다음에
@@ -401,6 +406,15 @@ async function whereIs(id) {
   if (telling) return;
   try { while (asked && !locked) { telling = asked; asked = null; if (!await say(telling)) break; } } finally { telling = asked = null; }
 }
+
+// 우표가 찍히기 전에(드린 뒤 1.2초쯤, 또는 그때 연 도감에서) 앱을 끄거나 가리면: 그 우표까지 넣어 저장해 둔다.
+// 손에 든 기록(progress)은 그대로 둔다. 끄지 않고 돌아오면 새 우표로 찍히고 설명도 나온다
+function keepStamps() {
+  const news = world && world.state.town ? world.state.town.news : [];
+  if (news.length) save({ ...progress, dex: [...new Set([...progress.dex, ...news])] });
+}
+window.addEventListener('pagehide', keepStamps);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepStamps(); });
 
 function stopWorld() {
   if (!world) return;

@@ -234,20 +234,24 @@ function via(s, [x, y]) {
 
 // (x, y)까지 가장 빨리 가는 길 { lift: 처음 탈 엘리베이터 칸, ahead: 지금 곧장 갈 수 있는 가장 먼 길목 칸 }. 없으면 null.
 // 목표가 화면 밖일 때 화살표는 ahead를 가리킨다: 목표만 곧장 가리키면 아이가 강이나 담 앞에서 막힌다.
-// 매 프레임 불러도 되게 로봇이 선 칸이 바뀔 때만 다시 찾는다
+// 매 프레임 불러도 되게 로봇이 선 칸이 바뀌거나 나무 상자가 밀렸을 때만 다시 찾는다
 export function mailWay(s, [x, y]) {
-  const t = s.town, here = [Math.floor(s.x), Math.floor(s.y)].join(), key = `${Math.round(x)},${y}`;
-  if (!t.way || t.way.here !== here) t.way = { here, to: {} };
+  const t = s.town, here = [Math.floor(s.x), Math.floor(s.y)].join(), key = `${Math.round(x)},${y}`, crates = s.crates.map(c => [c.x, c.y]).join();
+  if (!t.way || t.way.crates !== crates) t.way = { here, crates, to: {}, was: {} };
+  else if (t.way.here !== here) t.way = { here, crates, to: {}, was: t.way.to };
   if (!t.way.to[key]) {
-    // 프로펠러는 떠서 가는 길(엘리베이터는 내려앉아야 타니 꼭 필요할 때만), 나머지는 걷는 길. 뛰어 들어간 자리면 뛰어 나오는 길로
-    const fly = s.ab.move === 'propeller';
-    t.way.to[key] = findWay(s, here, key, fly, !fly) || findWay(s, here, key, true, true) || { lift: null, ahead: null };
+    // 프로펠러는 떠서 가는 길(엘리베이터는 내려앉아야 타니 꼭 필요할 때만), 나머지는 걷는 길. 상자가 길을 다 막았으면 상자가 없는 셈 치고,
+    // 뛰어 들어간 자리면 뛰어 나오는 길로
+    const fly = s.ab.move === 'propeller', find = (...how) => findWay(s, here, key, t.way.was[key], ...how);
+    t.way.to[key] = find(true, fly, !fly) || find(false, fly, !fly) || find(false, true, true) || { lift: null, ahead: null };
   }
   return t.way.to[key];
 }
-function findWay(s, here, goal, high, lifts) {
+// was: 바로 앞 칸에서 찾은 길, crates: 나무 상자를 피하나, high: 떠서 가나, lifts: 엘리베이터를 타나
+function findWay(s, here, goal, was, crates, high, lifts) {
   const xy = k => k.split(',').map(Number);
-  const free = (x, y) => passable(s, tileAt(s, x, y), high), stands = (x, y) => passable(s, tileAt(s, x, y), false);
+  const crate = (x, y) => crates && s.crates.some(c => Math.abs(c.x - x) < 1 && Math.abs(c.y - y) < 1);
+  const stands = (x, y) => passable(s, tileAt(s, x, y), false) && !crate(x, y), free = high ? (x, y) => passable(s, tileAt(s, x, y), true) : stands;
   const slow = Object.create(null), cost = (x, y) => (slow[tileAt(s, x, y)] ??= 0.5 / speedHere(s, x + 0.5, y + 0.5));
   const done = new Map(), open = new Map([[here, { t: 0, prev: null }]]);
   while (open.size && !done.has(goal)) {
@@ -271,19 +275,28 @@ function findWay(s, here, goal, high, lifts) {
   const up = path.findIndex(k => done.get(k).lift), lift = up < 0 ? null : xy(path[up - 1]);
   if (lift) path = path.slice(0, up);
   // 길을 거꾸로 보며 몸이 안 걸리고, 곧장 가도 길보다 늦지 않은 칸을 찾는다(스크루가 물길을 두고 땅으로 가지 않게)
-  const from = xy(here), clear = ([x, y]) => {
+  const cells = path.map(xy), quick = Math.min(...cells.map(c => cost(...c))), wade = [0];   // wade[i]: 길의 i째 칸까지 느린 땅에서 보내는 시간
+  for (let i = 1; i < cells.length; i++) wade[i] = wade[i - 1] + [cells[i - 1], cells[i]].reduce((n, c) => n + (cost(...c) > quick + 1e-9 ? cost(...c) : 0), 0);
+  const from = xy(here), all = done.get(goal).t, straight = ([x, y], most = Infinity) => {   // 곧장 가는 시간. 몸이 걸리거나 느린 땅을 most보다 오래 지나면 Infinity
     const dx = x - from[0], dy = y - from[1], far = Math.hypot(dx, dy), n = Math.ceil(far * 4);
-    let t = 0;
+    let t = 0, slowly = 0;
     for (let i = 1; i <= n; i++) {
       const px = from[0] + 0.5 + dx * i / n, py = from[1] + 0.5 + dy * i / n;
       for (const a of [-0.3, 0.3]) for (const b of [-0.3, 0.3]) {
         const cx = Math.floor(px + a), cy = Math.floor(py + b);
-        if (!free(cx, cy) && `${cx},${cy}` !== here) return false;
+        if (!free(cx, cy) && `${cx},${cy}` !== here) return Infinity;
       }
-      t += cost(Math.floor(px), Math.floor(py)) * 2 * far / n;
+      const c = cost(Math.floor(px), Math.floor(py)), d = c * 2 * far / n;
+      t += d;
+      if (c > quick + 1e-9 && (slowly += d) > most + 1e-6) return Infinity;
     }
-    return t <= done.get(`${x},${y}`).t + 1e-6;
+    return t;
   };
-  const spots = path.slice(1).map(xy);
-  return { lift, ahead: spots.findLast(clear) || spots[0] || null };
+  const time = p => done.get(p.join()).t;
+  const ahead = cells.findLast((p, i) => i && straight(p, wade[i]) <= time(p) + 1e-6) || cells[1] || null;
+  if (!ahead) return { lift, ahead };
+  const left = all - time(ahead);   // 길목부터 끝까지 걸리는 시간
+  // 앞서 가리킨 길목으로 가는 편이 아직 빠르면 그대로 둔다(칸을 옮길 때마다 화살표가 뒤집히지 않게). 비기면 새 길목: 지나친 길목으로 되돌리지 않는다
+  if (was && was.ahead && was.ahead.join() !== here && straight(was.ahead) + was.left < straight(ahead) + left - 0.02) return was;
+  return { lift, ahead, left };
 }
