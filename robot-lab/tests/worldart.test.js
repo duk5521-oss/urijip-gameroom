@@ -1,9 +1,11 @@
 import { test, ok, eq } from './harness.js';
 import { newChunkCache, chunkFrame, clearChunks } from '../groundcache.js';
 import { WORLD_ART, variantOf } from '../worldart.js';
-import { groundMap, pitShapes, inLoops } from '../pitshape.js';
+import { groundMap, pitShapes, inLoops, cornerRocks } from '../pitshape.js';
 import { decorPlan } from '../worlddraw.js';
 import { REGIONS } from '../regions.js';
+
+const PX = 8;   // 땅 무늬 지도의 칸당 점
 
 // 땅 조각 기억: 아이패드 화면(9.36×7칸)으로 화성 지도(44×28칸, 조각 2칸)를 대각선으로 빠르게(8칸/초) 15초 돌아다닌다.
 // 보이는 조각을 그 프레임에 만드는 일(끊김)이 거의 없고, 예산을 넘지 않고, 버린 조각은 모두 돌려줘야 한다
@@ -51,15 +53,68 @@ test('구덩이 모양: 크레이터 고리는 둥근 분지 하나', async () =
   ok(h.cells.length === 48, `구덩이 칸 ${h.cells.length}`);
   for (const [x, y] of h.cells) ok(inLoops(h.loops, x + 0.5, y + 0.5), `구덩이 칸 ${x},${y} 가운데가 구멍 밖`);
   for (let y = 18; y < 22; y++) for (let x = 20; x < 24; x++) ok(!inLoops(h.loops, x + 0.5, y + 0.5), `섬 칸 ${x},${y} 가운데가 구멍 안`);
-  // 둥글다: 네모 모서리는 깎이고, 보이는 가장자리는 막힌 칸에서 0.5칸 넘게 땅으로 나오지 않는다
+  // 둥글다: 네모 모서리는 깎인다
   for (const [x, y] of [[18.2, 16.2], [25.8, 16.2], [18.2, 23.8], [25.8, 23.8]]) ok(!inLoops(h.loops, x, y), `네모난 모서리 ${x},${y}`);
-  for (let k = 0; k <= 8; k++) for (const [x, y] of [[18 + k, 15.5], [18 + k, 24.5], [17.5, 16 + k], [26.5, 16 + k]]) ok(!inLoops(h.loops, x, y), `땅으로 너무 나옴 ${x},${y}`);
   ok(!inLoops(h.loops, 10.5, 20.5), '바깥 땅이 구멍 안');
   const pb = floorPebbles(h, 0.7, 0.22);
   ok(pb.length > 5 && pb.every(([x, y]) => inLoops(h.loops, x, y)), `자갈 ${pb.length}`);
   // 홀로 있는 구덩이는 따로
   const one = pitShapes(['...', '.p.', '...']);
   ok(one.holes.length === 0 && one.lone.length === 1, '홀로 있는 구덩이');
+});
+
+// 보이는 대로 막힌다: 보이는 가장자리(고리)와 막힌 칸이 어긋난 자리에서 가장자리까지 가장 먼 거리(칸)
+test('크레이터: 막혔는데 맨땅처럼, 걸을 수 있는데 벽처럼 보이는 깊이가 0.35칸을 넘지 않는다', () => {
+  const M = REGIONS.mars.map, { loops } = pitShapes(M, undefined, ...WORLD_ART.mars.pitRound).holes[0];
+  const edge = (x, y) => {
+    let d = Infinity;
+    for (const L of loops) for (let i = 0, j = L.length - 2; i < L.length; j = i, i += 2) {
+      const bx = L[i] - L[j], by = L[i + 1] - L[j + 1], t = Math.max(0, Math.min(1, ((x - L[j]) * bx + (y - L[j + 1]) * by) / (bx * bx + by * by || 1)));
+      d = Math.min(d, Math.hypot(x - L[j] - bx * t, y - L[j + 1] - by * t));
+    }
+    return d;
+  };
+  const worst = { bare: [0], wall: [0] };
+  for (let j = 0; j <= 200; j++) for (let i = 0; i <= 200; i++) {
+    const x = 17 + i / 20 + (i % 20 ? 0 : i < 100 ? 0.001 : -0.001), y = 15 + j / 20 + (j % 20 ? 0 : j < 100 ? 0.001 : -0.001);   // 칸 모서리는 두 칸 다 재려고 살짝 비킨다
+    const pit = M[Math.floor(y)][Math.floor(x)] === 'p', seen = inLoops(loops, x, y);
+    if (pit === seen) continue;
+    const d = edge(x, y), k = pit ? 'bare' : 'wall';
+    if (d > worst[k][0]) worst[k] = [d, x, y];
+  }
+  // 바깥 모서리 넷에는 바위 부스러기가 있고, 막힌 칸 안에만 놓인다
+  const rocks = cornerRocks({ cells: M.flatMap((row, y) => [...row].flatMap((t, x) => (t === 'p' ? [[x, y]] : []))) });
+  eq(rocks.length, 12);
+  for (const [cx, cy] of [[18, 16], [26, 16], [18, 24], [26, 24]]) eq(rocks.filter(([x, y]) => Math.abs(x - cx) < 1 && Math.abs(y - cy) < 1).length, 3, `모서리 ${cx},${cy}`);
+  for (const [x, y, w] of rocks) ok(M[Math.floor(y)][Math.floor(x - w / 2)] === 'p' && M[Math.floor(y)][Math.floor(x + w / 2)] === 'p', `바위 ${x},${y}가 막힌 칸 밖`);
+  const say = v => v.map(n => n.toFixed(2)).join(' ');
+  ok(worst.bare[0] <= 0.35 && worst.wall[0] <= 0.35, `맨땅처럼 ${say(worst.bare)} / 벽처럼 ${say(worst.wall)}`);
+});
+test('작은 장식은 구덩이 벽이나 허공에 걸치지 않는다', () => {
+  for (const id of ['mars', 'sea']) {
+    const R = REGIONS[id], c = WORLD_ART[id], { w, at, names } = groundMap(R, c, PX), { holes } = pitShapes(R.map, undefined, ...c.pitRound);
+    const keys = R.map.map((row, y) => [...row].map((_, x) => names[at[(y * PX + 4) * w + x * PX + 4]]));
+    for (const [, x, y, s, , flat] of decorPlan(R, c, keys, holes).values()) for (const u of [-0.5, 0, 0.5]) for (const v of flat ? [-0.4, 0, 0.4] : [-0.5, 0]) {
+      ok(!holes.some(h => inLoops(h.loops, x + u * s, y + v * s)), `${id} (${x.toFixed(1)},${y.toFixed(1)}) 장식이 구덩이 위`);
+    }
+  }
+});
+test('화성 구역 경계는 곧지 않다: 좌우로 한 점(1/8칸) 안에 머무는 곧은 토막이 세 칸을 넘지 않는다', () => {
+  const { w, at, names } = groundMap(REGIONS.mars, WORLD_ART.mars, PX);
+  // 줄마다 왼쪽 무늬가 끝나는 [j, i](점). 기지 안쪽 모래가 가로막은 줄은 뺀다
+  const line = (key, x0, x1, y0, y1) => {
+    const out = [];
+    for (let j = y0 * PX; j < y1 * PX; j++) { let i = x0 * PX; while (i < x1 * PX && names[at[j * w + i]] === key) i++; if (i > x0 * PX && i < x1 * PX) out.push([j, i]); }
+    return out;
+  };
+  for (const [name, pts] of [['기지·모래 언덕', line('basesoil', 12, 18, 0, 13)], ['크레이터·수정', line('crater', 27, 34, 14, 26)]]) {
+    ok(pts.length > 60, `${name} 줄 ${pts.length}`);
+    pts.forEach(([j0], a) => {
+      let lo = Infinity, hi = 0, end = j0;
+      for (const [j, i] of pts.slice(a)) { lo = Math.min(lo, i); hi = Math.max(hi, i); if (hi - lo > 1) break; end = j; }
+      ok(end - j0 < 3 * PX, `${name} y ${j0 / PX}부터 ${(end - j0 + 1) / PX}칸이 곧음`);
+    });
+  }
 });
 
 test('심해 물체 그림은 구역마다 다르고 같은 칸은 늘 같다', () => {
@@ -156,7 +211,6 @@ test('어둠: 불빛 밖도 윤곽은 보인다', async () => {
 });
 
 // 땅 무늬 경계(groundMap): 칸이 아니라 칸당 8점으로 정해서 매끈하다
-const PX = 8;
 for (const id of ['mars', 'sea']) test(`땅 무늬 경계: ${id}는 칸 모양 계단도 외딴 얼룩도 없다`, () => {
   const R = REGIONS[id], g = groundMap(R, WORLD_ART[id], PX), { w, h, at, names } = g;
   eq([w, h], [R.map[0].length * PX, R.map.length * PX]);

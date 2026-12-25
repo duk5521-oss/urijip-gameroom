@@ -95,8 +95,8 @@ function smooth(cs, round, bulge) {
     for (let j = 0; j < k; j++) {
       const t = j / k, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
       // 모서리 점은 그대로, 변 가운데 점은 -0.05 ~ +0.25칸 밀어낸다(구덩이가 칸보다 살짝 크고 테두리가 자연스럽게)
-      // (round면 곧은 벽이 느릿하게 구불거리게)
-      const off = round ? (0.14 + 0.16 * Math.sin(x * 1.9 + y * 1.35) + 0.1 * Math.sin(x * 0.8 - y * 2.6)) * (bulge ? 0.4 : 1) + (len >= 4 ? turn * bulge * Math.sin(Math.PI * t) : 0)
+      // (round면 곧은 벽이 느릿하게 구불거리게. bulge면 가운데 섬은 조금 크게: 둥글게 깎인 섬 모서리의 걸을 수 있는 땅이 벽으로 보이지 않게)
+      const off = round ? ((bulge && turn < 0 ? -0.12 : 0.14) + 0.16 * Math.sin(x * 1.9 + y * 1.35) + 0.1 * Math.sin(x * 0.8 - y * 2.6)) * (bulge ? 0.4 : 1) + (len >= 4 ? turn * bulge * Math.sin(Math.PI * t) : 0)
         : j === 0 ? 0.06 : -0.05 + 0.3 * hash(x * 3.1, y * 2.7);
       pts.push([x + nx * off, y + ny * off]);
     }
@@ -145,6 +145,20 @@ export function floorPebbles(hole, wall, lip) {
     }
   }
   return out;
+}
+
+// 구덩이 바깥 모서리의 바위 부스러기: 둥글게 깎여 맨땅처럼 보이는 막힌 자리에 놓아 막힌 곳임을 보여 준다.
+// 바위는 모서리 칸(막힌 칸) 안에만 있다. [x, 바닥 y, 폭(칸), 그림 번호, 뒤집기], 위에서 아래 순서
+export function cornerRocks(hole) {
+  const has = new Set(hole.cells.map(c => c.join())), out = [];
+  for (const [x, y] of hole.cells) for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+    if (has.has(`${x + dx},${y}`) || has.has(`${x},${y + dy}`)) continue;
+    [[0.34, 0.47, 0.62], [0.64, 0.22, 0.26], [0.15, 0.62, 0.26]].forEach(([u, v, w], k) => {   // 모서리에서 안쪽으로 u, v칸
+      const bottom = dy > 0 ? Math.min(0.97, 1.4 - v) : v;
+      out.push([dx < 0 ? x + u : x + 1 - u, y + bottom, w * (0.92 + 0.16 * hash(x + k, y)), Math.floor(hash(x, y) * 97), hash(x + k, y * 2) > 0.5]);
+    });
+  }
+  return out.sort((p, q) => p[1] - q[1]);
 }
 
 // 깊은 골짜기의 깊이와 빛: 둘레에서 멀수록 층층이 깊어지는 바위 비탈을 px칸당 점으로 셈한다(hole.box 범위).
@@ -236,7 +250,7 @@ export function boxBlur(a, w, h, r) {
 // 결과 { w, h, names, at }: at[j * w + i] = names 번호
 export function groundMap(region, cfg, px) {
   const { map, areas = [], floors = [] } = region, H = map.length, W = map[0].length, w = W * px, h = H * px, n = w * h;
-  const names = Object.keys(cfg.ground), idx = k => names.indexOf(cfg.ground[k] ? k : cfg.base), wander = cfg.wander || 0;
+  const names = Object.keys(cfg.ground), idx = k => names.indexOf(cfg.ground[k] ? k : cfg.base), wander = cfg.wander || 0, [ripple, seed] = cfg.ripple || [0.6, 0];
   // 0~1 자국을 r만큼 두 번 흐린다: 모서리가 둥글어진다
   const soft = (inside, r) => {
     const a = new Float32Array(n);
@@ -244,7 +258,7 @@ export function groundMap(region, cfg, px) {
     return boxBlur(boxBlur(a, w, h, r), w, h, r);
   };
   const wave = (x, y, f, k) => 2 * k * (noise(x * f, y * f) - 0.5), F = 0.28 / (wander || 1);
-  const push = (x, y) => wave(x, y, F, wander) + (wander ? wave(x + 13, y + 3, 0.35, 0.6) + wave(x + 5, y + 31, 0.8, 0.2) : 0);   // 크게 + 중간 + 잔물결
+  const push = (x, y) => wave(x, y, F, wander) + (wander ? wave(x + 13 + seed, y + 3, 0.35, ripple) + wave(x + 5, y + 31, 0.8, 0.2) : 0);   // 크게 + 중간 + 잔물결
   // 1) 점마다 가장 가까운 구역(살짝 민 자리에서). 구역 사이 벽 줄도 가까운 쪽을 따른다
   const own = new Uint8Array(n), far = (r, x, y) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -265,7 +279,9 @@ export function groundMap(region, cfg, px) {
     for (let p = 0; p < n; p++) if (a[p] > 0.5) theme[p] = r.theme;
   }
   // 3) 모래 칸, 단단한 땅
-  const sand = cfg.sand && cfg.ground[cfg.sand] ? soft((x, y) => map[Math.floor(y)][Math.floor(x)] === 's', Math.round(px / 4)) : null;
+  const sway = (x, y) => Math.max(-0.46, Math.min(0.46, wave(x, y, 0.6, 0.55)));
+  const isSand = (x, y) => map[Math.max(0, Math.min(H - 1, Math.floor(y)))][Math.max(0, Math.min(W - 1, Math.floor(x)))] === 's';   // 가장자리만 반 칸 안에서 물결친다
+  const sand = cfg.sand && cfg.ground[cfg.sand] ? soft((x, y) => isSand(x + sway(x + 41, y + 60), y + sway(x + 60, y + 41)), Math.round(px / 4)) : null;
   for (let p = 0; p < n; p++) {
     const th = theme[p], bare = cfg.ownSand && cfg.ownSand.includes(th);
     const s = sand && !bare && sand[p] > 0.42 + 0.34 * (noise((p % w) / px * 1.3, Math.floor(p / w) / px * 1.3) - 0.5);

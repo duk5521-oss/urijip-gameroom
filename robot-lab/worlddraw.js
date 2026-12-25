@@ -4,7 +4,7 @@ import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight, COOK } from './play.js';
 import { regionArt, variantOf } from './worldart.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
-import { pitShapes, floorPebbles, pitRelief, chasmRocks, boxBlur, groundMap } from './pitshape.js';
+import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
 
 // 구역 분위기별 바닥색
 const THEME = {
@@ -415,16 +415,20 @@ function artPrep(region, A) {
     for (const h of pits.holes) {
       h.key = themes[h.cells[0][1]][h.cells[0][0]];
       if (A.pit) Object.assign(h, chasmPrep(h, A));   // 심해 해구
-      else h.pebbles = floorPebbles(h, PIT_WALL, PIT_LIP);
+      else {
+        h.pebbles = floorPebbles(h, PIT_WALL, PIT_LIP);
+        const art = (A.rimRocks || []).map(n => A.sprite[n]).filter(Boolean);
+        h.rim = art.length ? cornerRocks(h).map(([x, y, w, k, flip]) => [art[k % art.length].img, x, y, w, flip]) : [];
+      }
     }
-    G = { themes, decor: decorPlan(region, A, keys), decals: (region.decals || []).filter(d => A.sprite[d.kind]), keys, ...blendPlan(gm), ...pits };
+    G = { themes, decor: decorPlan(region, A, keys, pits.holes), decals: (region.decals || []).filter(d => A.sprite[d.kind]), keys, ...blendPlan(gm), ...pits };
   } catch (err) { console.error(err); }
   artCache.set(A, { region, G });
   return G;
 }
 
 // 빈 칸의 작은 장식: 물건·놀거리·기지 자리는 비워 두고 세 칸에 하나쯤(decorRate). 칸 → [그림, 가운데 x, 바닥 y(칸), 폭(칸), 뒤집기, 납작한가]
-export function decorPlan(region, A, keys) {
+export function decorPlan(region, A, keys, holes = []) {
   const out = new Map();
   if (!A.decor) return out;
   const rate = A.decorRate || 0.3;
@@ -439,7 +443,10 @@ export function decorPlan(region, A, keys) {
     const list = (A.decor[keys[y][x]] || []).filter(([n]) => A.sprite[n]), h = hash(x * 2.7 + 1, y * 3.3);
     if (t !== '.' || used.has(`${x},${y}`) || h > rate || !list.length || onDecal(x, y)) return;
     const [name, w, flat] = list[Math.floor(h / rate * list.length) % list.length];
-    out.set(y * 4096 + x, [A.sprite[name].img, x + 0.25 + 0.5 * hash(x, y * 1.7), y + 0.45 + 0.45 * hash(x * 1.9, y), w * (0.85 + 0.3 * hash(y, x)), hash(x + 7, y) > 0.5, flat]);
+    const px = x + 0.25 + 0.5 * hash(x, y * 1.7), py = y + 0.45 + 0.45 * hash(x * 1.9, y), s = w * (0.85 + 0.3 * hash(y, x));
+    // 둥근 구덩이 가장자리에 걸치면(벽이나 허공에 떠 보인다) 놓지 않는다
+    if (holes.some(o => [-0.75, 0, 0.75].some(u => [-0.75, 0, 0.6].some(v => inLoops(o.loops, px + u * s, py + v * s))))) return;
+    out.set(y * 4096 + x, [A.sprite[name].img, px, py, s, hash(x + 7, y) > 0.5, flat]);
   }));
   return out;
 }
@@ -755,6 +762,7 @@ function holeArt(ctx, h, A, sx, sy, Z, ox, oy, dpr) {
   rimStroke(ctx, h, sx, sy, -0.6, 0.7, 'rgba(30,11,4,0.4)', Z * 0.03);
   rimStroke(ctx, h, sx, sy, 0.7, 1.01, 'rgba(255,205,165,0.42)', Z * 0.032);
   ctx.restore();
+  for (const [img, x, y, w, flip] of h.rim) prop(ctx, sized(img, w * Z * dpr), sx(x), sy(y), w * Z, flip, 0.35);   // 바깥 모서리의 바위 부스러기
 }
 
 // 깊은 바다 골짜기(A.pit이 있는 지역의 이어진 구덩이): pitshape.js가 셈한 깊이·빛(h.relief)을 땅 무늬 위에 입힌다.
@@ -1206,7 +1214,7 @@ function creatureInView(c, sx, sy, Z, v) {
 function uiRects(canvas) {
   const root = canvas.parentElement, o = canvas.getBoundingClientRect(), rects = [];
   let top = 6;
-  for (const e of (root ? root.querySelectorAll('.goal, .back, .stick, .btns button, #nova .orb') : [])) {
+  for (const e of (root ? root.querySelectorAll('.goal, .back, .dexbtn, .stick, .btns button, #nova .orb') : [])) {
     const b = e.getBoundingClientRect();
     if (!b.width) continue;
     rects.push([b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]);

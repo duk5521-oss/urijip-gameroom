@@ -481,12 +481,12 @@ test('놀거리: 수정은 음 번호(note)를 이벤트에 싣고, 충전소·�
   eq(pick(e, 'toy'), [{ type: 'toy', id: 'c', kind: 'crystal', by: 'touch', note: 3 }, { type: 'toy', id: 'h', kind: 'charger', by: 'touch' }]);
   ok(!s.air, '공중에 뜸');
 });
-test('큰 수정(여러 칸 볼거리): 앞·옆에서 닿거나 도구가 닿으면 낮은 음, 1.5초에 한 번', () => {
+test('큰 수정(여러 칸 볼거리): 네 방향에서 닿거나 도구가 닿으면 낮은 음, 1.5초에 한 번', () => {
   const big = REGIONS.mars.landmarks.find(l => l.id === 'bigCrystal'), ev = { type: 'toy', id: 'bigCrystal', kind: 'crystal', note: -1 };
   const at = (x, y, move = 'wheel', right = null) => { const s = createPlay(REGIONS.mars, arms(move, 'claw', right), { boxes: [] }); put(s, x, y); return s; };
   const mine = evs => evs.filter(e => e.id === 'bigCrystal');
-  // 앞(아래)에서 위로, 왼쪽에서 오른쪽으로 걸어가 부딪친다
-  for (const [x, y, dx, dy] of [[big.x + 1.5, big.y + big.h + 1.4, 0, -1], [big.x - 1.4, big.y + 1.5, 1, 0]]) {
+  // 아래·왼쪽·위·오른쪽에서 걸어가 부딪친다
+  for (const [x, y, dx, dy] of [[big.x + 1.5, big.y + big.h + 1.4, 0, -1], [big.x - 1.4, big.y + 1.5, 1, 0], [big.x + 1.5, big.y - 1.4, 0, 1], [big.x + big.w + 1.4, big.y + 1.5, -1, 0]]) {
     const s = at(x, y);
     eq(mine(run(s, { dx: 0, dy: 0 }, 1, 0.05)), [], '멀리서 울림');
     eq(mine(run(s, { dx, dy }, 60, 0.05)), [{ ...ev, by: 'touch' }], `(${x},${y})에서`);
