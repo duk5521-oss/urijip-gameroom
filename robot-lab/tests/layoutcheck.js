@@ -5,7 +5,7 @@
 import { loadPartImages } from '../robotview.js';
 import { showCard } from '../cards.js';
 import { DEX } from '../creatures.js';
-import { say, hush } from '../nova.js';
+import { LINES, say, hush } from '../nova.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => document.querySelector(s);
@@ -132,27 +132,49 @@ export async function check(stage) {
   if (want('kitchen')) {
   if (RL.world) RL.world.stop();
   await RL.enterWorld('kitchen', { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' });
-  const s = RL.world.state, p = s.kitchen.pans[0];
-  Object.assign(p, { state: 'golden', t: 0 });
-  s.x = p.x + 0.5; s.y = p.y - 0.5; s.facing = [0, 1];
-  s.kitchen.seats[1].mood = 'eat'; s.kitchen.seats[1].t = -9;
+  const s = RL.world.state, k = s.kitchen, p = k.devices.find(d => d.id === 'pan1'), pot = k.devices.find(d => d.tool === 'pot');
+  // 재료 셋짜리 주문, 준비됨(초록), 드린 카드가 한꺼번에. 팬은 뒤집을 때
+  Object.assign(k, { served: 12, stage: 12, round: 12, total: 17 });
+  ['dish-ramen', 'dish-friedrice', 'dish-burger'].forEach((d, i) => { k.seats[i].dish = d; });
+  Object.assign(p, { state: 'flip', t: 0, foods: ['dough', 'kimchi'], dish: 'dish-kimchi' });
+  Object.assign(pot, { state: 'idle', foods: ['noodle', 'egg', 'pajeon'] });
+  s.x = p.x + 0.5; s.y = p.y + 1.5; s.facing = [0, -1];
+  k.seats[1].mood = 'eat'; k.seats[1].ate = 'dish-friedrice'; k.seats[1].t = -9;
   await wait(900);
+  for (const e of document.querySelectorAll('#world .order')) for (const an of e.getAnimations()) if (an.animationName === 'orderIn') an.finish();   // 새 주문이 튀어나오는 동안은 작다
   out.kitchen = { scroll: base('식당'), order: [...document.querySelectorAll('#world .order')].map(e => { const b = box(e); return [b.width, b.height].map(Math.round); }) };
   if (out.kitchen.order.length !== 3) bad('식당', '주문표가 세 칸이 아님');
   if ([...document.querySelectorAll('#world .todo')].filter(vis).length !== 2) bad('식당', '할 일 그림이 안 보임');
   for (const [w, h] of out.kitchen.order) if (w < 56 || h < 56) bad('식당', `주문 칸이 작음 ${w}×${h}`);
   for (const b of buttons('#world button')) if (b.h < minH) bad('식당', `버튼 낮음 ${b.name} ${b.h}px`);
-  const parts = ['#world .order', '#world .back', '#world .dexbtn', '#world .goal', '#world .stick', '#world .tool', '#world .sp', '#nova .orb'];
+  const go = $('#world .order.ready .ready');
+  if (!go || !vis(go.querySelector('svg'))) bad('식당', '준비됨이 안 보임');
+  else if (vis(go.querySelector('b')) && box(go.querySelector('b')).bottom > box(go).bottom + 3) bad('식당', '준비됨 글자가 안 들어감');
+  for (const e of document.querySelectorAll('#world .order :is(.foods [data-food], .toolpic img)')) if (vis(e) && (box(e).width < 28 || box(e).height < 28)) bad('식당', `카드 그림이 작음 ${e.dataset.food || '기구'} ${box(e).width.toFixed(1)}×${box(e).height.toFixed(1)}`);
+  for (const e of document.querySelectorAll('#world .order :is(.foods, .toolpic, .ready b)')) if (vis(e)) { const c = box(e.closest('.order')), b = box(e); if (b.right > c.right + 1 || b.left < c.left - 1) bad('식당', `카드 밖으로 나감 ${e.className || '준비됨'} ${Math.round(b.right - c.right)}px`); }
+  for (const c of document.querySelectorAll('#world .order')) for (const o of overlaps([c.querySelector('.foods'), c.querySelector('.toolpic'), c.querySelector('.dish')].filter(vis).map((e, i) => { e.dataset.lay = 'k' + [...document.querySelectorAll('#world .order')].indexOf(c) + i; return `[data-lay="${e.dataset.lay}"]`; }))) bad('식당', `카드 속 겹침 ${o}`);
+  const end = Math.round(box($('#world .orders')).bottom);
+  out.kitchen.boardEnd = end; out.kitchen.cell = +(RL.world.fit().w / 12).toFixed(1);
+  if (innerHeight <= 400 && end > 67) bad('식당', `주문표 아래 끝 ${end}px`);
+  if (out.kitchen.cell < 44) bad('식당', `주방 한 칸 ${out.kitchen.cell}px`);
+  const parts = ['#world .order', '#world .plates', '#world .back', '#world .dexbtn', '#world .goal', '#world .stick', '#world .tool', '#world .sp', '#nova .orb'];
   for (const o of overlaps(parts)) bad('식당', `겹침 ${o}`);
+  for (const o of spill()) bad('식당', `글자가 상자 밖 ${o}`);
   for (const q of [...parts, '#world .todo']) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad('식당', `${q} 화면 밖`);
   for (const o of overlaps(['#world .todo', '#world .sp'])) bad('식당', `겹침 ${o}`);
-  const line = say('where.plain');   // 가장 긴 편인 길 안내. 말풍선이 주문표를 안 가린다
+  const line = say(Object.keys(LINES).filter(q => /^(where|dish|kitchen)\./.test(q)).sort((a, b) => String(LINES[b].text || LINES[b]).length - String(LINES[a].text || LINES[a]).length)[0]);   // 가장 긴 안내. 말풍선이 주문표를 안 가린다
   for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
   if (!vis($('#nova .bubble'))) bad('식당', '말풍선이 안 뜸');
   for (const an of $('#nova .bubble').getAnimations()) an.finish();   // 나오는 동안(0.25초)은 6px 위에서 내려온다. 다 나온 자리를 잰다
   out.kitchen.nova = checkNova('식당', bad);
   for (const o of overlaps(['#world .order', '#nova .bubble'])) bad('식당', `겹침 ${o}`);
   await line; hush();
+  // 은쟁반: 이름과 새 음식까지 다 화면 안에
+  RL.world.ui.reward({ part: 'hook', dishes: ['dish-pizza', 'dish-pasta', 'dish-chococake'] });
+  await wait(2700);
+  for (const e of document.querySelectorAll('#world .tray :is(.gift img, .nm, .menu span)')) if (!insideView(box(e))) bad('은쟁반', `${e.className || e.localName} 화면 밖`);
+  for (const o of overlaps(['#world .tray .nm', '#world .tray .menu', '#world .tray .base'])) bad('은쟁반', `겹침 ${o}`);
+  if (!$('#world .tray .nm')) bad('은쟁반', '이름이 없음');
   if (!stage) {
     RL.world.stop();
     $('#world').hidden = true; $('#card').hidden = false;

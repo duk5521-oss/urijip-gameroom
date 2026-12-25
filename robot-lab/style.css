@@ -373,13 +373,13 @@ img { -webkit-user-drag: none; }
 @media (max-width: 600px) { #world .goal { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
   #world .dexbtn { top: max(12px, env(safe-area-inset-top)); left: calc(var(--sl) + 76px); } }
 
-/* 로봇 식당 주문표: 위쪽 가운데 큰 카드 셋(손님 얼굴 + 음식). 높이는 노바 빛 고리와 같아서 말풍선이 바로 아래에 온다 */
+/* 식당 주문표와 마을 주소 카드의 같은 틀: 위쪽 가운데 큰 카드 셋. 높이는 노바 빛 고리와 같아서 말풍선이 바로 아래에 온다 */
 #world .orders { --oh: clamp(56px, 8.5vmin, 92px); position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   display: flex; gap: clamp(8px, 1.2vmin, 14px); touch-action: none; }
 #world .order { position: relative; display: flex; align-items: center; height: var(--oh); width: calc(var(--oh) * 1.75); padding: 0; border-radius: calc(var(--oh) * .24); overflow: hidden;
   touch-action: none; background: linear-gradient(#fffdf6, #ffe9bd); border: 3px solid #ffb52e; box-shadow: 0 3px 0 #9a5b10, 0 0 16px #ffb52e66; }
 #world .order:active { transform: scale(.94); }
-#world .order .face { flex: 0 0 42%; height: 100%; overflow: hidden; background: #ffd98a; }
+#world .order .face { overflow: hidden; background: #ffd98a; }
 #world .order .face img { display: block; width: 108%; margin: 6% -4% 0; }
 #world .order .dish { flex: 1; height: 100%; min-width: 0; display: grid; place-items: center; }
 #world .order .dish img { width: 92%; height: 92%; object-fit: contain; }
@@ -407,13 +407,12 @@ img { -webkit-user-drag: none; }
 #world .tool .todo .plain ~ .mk { bottom: -40%; }   /* 이름을 가리지 않게 */
 #world .tool .todo .mk { position: absolute; right: -14%; bottom: -14%; width: 52%; height: 52%; }
 #world .tool .todo .mk svg { display: block; width: 100%; height: 100%; }
-#world .tool .todo[data-act="refuse"] { filter: grayscale(1); opacity: .75; }
+#world .tool .todo[data-act="refuse"] { filter: saturate(.35); opacity: .7; }
 @keyframes todoIn { from { transform: scale(.3); } }
 /* 좁은 화면: 주문표는 [랩으로]·노바 아래 한 줄을 다 쓰고, 말풍선은 그 아래 */
 @media (max-width: 600px) {
   #world .orders { top: calc(max(12px, env(safe-area-inset-top)) + 60px); width: calc(100% - var(--sl) - var(--sr)); }
   #world .order { flex: 1; width: 0; }
-  #world.cooking #nova .bubble { top: calc(60px + 56px + 10px); }
 }
 /* 마을 주소 카드: 단서 그림(볼거리 + 지붕)과 두 줄 글. 같은 자리·같은 틀을 쓴다 */
 #world .addr { --oh: clamp(56px, min(8.5vmin, 7.4vw), 92px); }
@@ -457,6 +456,121 @@ img { -webkit-user-drag: none; }
 }
 /* 낮은 화면(휴대폰 가로): 주문표를 살짝 올려 말풍선 위에 맞춘다 */
 @media (max-height: 520px) and (min-width: 601px) { #world .orders { top: max(8px, env(safe-area-inset-top)); } #world .bigcard { top: calc(50% + 22px); } }   /* 큰 카드는 말풍선 아래로 */
+
+/* ── 로봇 식당 주문 카드 ── 음식(귀퉁이에 손님 얼굴) + 재료들 + 기구. 마을과 같은 틀 위에 덮어쓴다. 높이는 언제나 --oh(바뀌면 지도가 다시 맞춰진다) */
+#world.cooking .orders { --oh: clamp(56px, min(12vmin, 8vw), 112px); --ch: calc(var(--oh) * .42); }
+#world.cooking .order { display: grid; grid-template: "dish foods" minmax(0, 1fr) "dish tool" minmax(0, 1fr) / calc(var(--oh) * .98) minmax(0, 1fr); align-items: center; justify-items: start; width: calc(var(--oh) * 2.42); overflow: visible; }
+#world.cooking .order .dish { grid-area: dish; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; height: 100%; min-height: 0; padding: 4% 2%; box-sizing: border-box; border-radius: calc(var(--oh) * .2); background: #ffdf9a; }
+#world.cooking .order .dish img { width: 100%; height: 100%; object-fit: contain; }
+#world.cooking .order .face { position: absolute; left: calc(var(--oh) * -.09); bottom: calc(var(--oh) * -.09); width: calc(var(--oh) * .5); height: calc(var(--oh) * .5); border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; box-sizing: border-box; }
+#world.cooking .order .foods, #world.cooking .order .toolpic { display: flex; align-items: center; padding-left: calc(var(--oh) * .05); }
+#world.cooking .order .foods { grid-area: foods; }
+#world.cooking .order .toolpic { grid-area: tool; }
+#world.cooking .order .foods i, #world.cooking .order .toolpic > * { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; flex: none; width: var(--ch); height: var(--ch); font-style: normal; }
+#world.cooking .order .foods img { width: 100%; height: 100%; object-fit: contain; }
+#world.cooking .order .toolpic > img { object-fit: contain; }
+#world.cooking .order .foods .in { border-radius: 50%; background: #b9f5cb; box-shadow: inset 0 0 0 2px #1fae52; }   /* 기구에 넣었다 */
+#world.cooking .order :is(.foods, .toolpic, .face) .plain b { font-size: max(10px, calc(var(--ch) * .3)); white-space: nowrap; }
+#world.cooking .order .ready { position: absolute; right: calc(var(--oh) * .06); bottom: calc(var(--oh) * .07); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; align-content: flex-start; gap: 3px; visibility: hidden;
+  height: calc(var(--oh) * .3); max-width: calc(var(--oh) * .94); overflow: hidden; }   /* 글자를 크게 쓰는 기기에서 글자가 안 들어가면 체크만 남는다 */
+#world.cooking .order .ready svg { width: calc(var(--oh) * .3); }
+#world.cooking .order .ready b { font-size: max(15px, calc(var(--oh) * .18)); line-height: 1; white-space: nowrap; color: #0c6b33; }
+#world.cooking .order.ready { border-color: #1fae52; background: linear-gradient(#fbfff9, #c4f7d2); animation: readyGlow .8s ease-in-out infinite alternate; }
+#world.cooking .order.ready .ready { visibility: visible; }
+@keyframes readyGlow { from { box-shadow: 0 3px 0 #14703a, 0 0 8px #3fff8a88; } to { box-shadow: 0 3px 0 #14703a, 0 0 28px 6px #3fff8a; } }
+#world.cooking .order .ok { border-radius: inherit; }
+#world.cooking .order .ok svg { width: calc(var(--oh) * .72); }
+#world.cooking .order.done { background: linear-gradient(#fbfff9, #c4f7d2); }
+#world.cooking .order.wrong { animation: orderNo .6s ease-in-out; }
+@keyframes orderNo { 15%, 55% { transform: translateX(-7px) rotate(-1.5deg); } 35%, 75% { transform: translateX(7px) rotate(1.5deg); } }
+#world.cooking .order .jump { position: relative; z-index: 2; animation: picJump 1.5s cubic-bezier(.3, .8, .4, 1); }
+@keyframes picJump { 15%, 50% { transform: scale(1.75); filter: drop-shadow(0 0 8px #ffb300) drop-shadow(0 3px 3px #0007); } 32%, 66% { transform: scale(1.25); } 82% { transform: scale(1.3); } }
+#world.cooking .order .dish.jump { animation-name: dishJump; }
+@keyframes dishJump { 15%, 50% { transform: scale(1.22); } 32%, 66% { transform: scale(1.02); } }
+#world .tool .todo[data-act="short"] > :is(img, .plain) { opacity: .5; }
+#world.cooking #nova .bubble { top: calc(clamp(56px, min(12vmin, 8vw), 112px) + 10px); }
+/* 남은 접시: 다음 파츠의 그림자와 접시 칸. 노바 빛 고리 왼쪽 */
+#world .plates { --ph: clamp(56px, min(12vmin, 8vw), 112px); position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); right: calc(var(--sr) + clamp(46px, 8.5vmin, 92px) + 10px);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; height: var(--ph); padding: 0 6px; box-sizing: border-box; border-radius: 16px; background: #fff3d2; border: 3px solid #ffb52e; pointer-events: none; }
+#world .plates .next { display: grid; place-items: center; height: 52%; width: 58px; }
+#world .plates .next > :is(img, svg) { max-width: 100%; height: 100%; object-fit: contain; }
+#world .plates .next img { filter: brightness(0) opacity(.72) drop-shadow(0 0 3px #ffb300); }
+#world .plates .slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px 2px; max-width: 58px; }
+#world .plates .slot { width: 16px; aspect-ratio: 1; color: #cbb58c; }
+#world .plates .slot svg { display: block; width: 100%; }
+#world .plates .slot.full { color: #ff9d0a; }
+#world .plates.bump { animation: platesBump .7s ease-out; }
+@keyframes platesBump { 30% { transform: scale(1.22); box-shadow: 0 0 34px #ffd23f; } }
+/* 태블릿 세로와 휴대폰 세로: 첫 줄에 단추·남은 접시·노바, 둘째 줄을 카드 셋이 다 쓴다 */
+@media (max-width: 900px) and (min-height: 521px) {
+  #world.cooking .orders { --oh: 96px; top: calc(max(12px, env(safe-area-inset-top)) + 66px); width: calc(100% - var(--sl) - var(--sr)); }
+  #world.cooking .order { flex: 1; width: 0; }
+  #world.cooking .dexbtn { top: max(12px, env(safe-area-inset-top)); left: calc(var(--sl) + 152px); }
+  #world.cooking #nova .bubble { top: calc(66px + 96px + 10px); }
+  #world .plates { flex-direction: row; gap: 6px; height: 56px; padding: 0 10px; }
+  #world .plates .next { height: 82%; width: 48px; }
+  #world .plates .slots { max-width: none; }
+  #world .plates .slot { width: 18px; }
+}
+@media (max-width: 600px) {
+  #world.cooking .orders { --oh: 88px; --ch: 30px; gap: 6px; left: 6px; width: calc(100% - 12px); transform: none; }
+  #world.cooking .order { grid-template: "dish tool" 46px "foods foods" minmax(0, 1fr) / minmax(0, 1fr) 34px; justify-items: center; }
+  #world.cooking .order .dish { padding: 2px; border-radius: 16px 0 12px 0; }
+  #world.cooking .order .face { left: -4px; bottom: 28px; width: 30px; height: 30px; }
+  #world.cooking .order :is(.foods, .toolpic) { padding: 0; }
+  #world.cooking .order .ready { right: -8px; bottom: -9px; height: auto; }
+  #world.cooking .order .ready b { display: none; }
+  #world.cooking .order .ready svg { width: 25px; }
+  #world.cooking .dexbtn { left: calc(var(--sl) + 76px); }
+  #world.cooking #nova .bubble { top: calc(66px + 88px + 10px); }
+  #world .plates { height: 46px; padding: 0 6px; gap: 3px; }
+  #world .plates .next { width: 34px; }
+  #world .plates .slot { width: 13px; }
+  #world.cooking .orders.bump { animation-name: boardBump; }
+}
+@keyframes boardBump { 30% { transform: scale(1.03); } }
+/* 낮은 화면(휴대폰 가로): 한 줄. 아래 끝이 67px을 넘지 않는다. 남은 접시는 노바 아래 */
+@media (max-height: 520px) and (min-width: 601px) {
+  #world.cooking .orders { --oh: 57px; --ch: 28px; gap: 6px; }
+  #world.cooking .order { grid-template: "dish foods tool" minmax(0, 1fr) / 48px minmax(0, 1fr) 30px; width: 168px; border-radius: 12px; }
+  #world.cooking .order .face { width: 28px; height: 28px; left: -5px; bottom: -5px; }
+  #world.cooking .order .dish { padding: 2px; border-radius: 9px; }
+  #world.cooking .order :is(.foods, .toolpic) { padding: 0; }
+  #world.cooking .order .ready { right: -8px; bottom: -9px; height: auto; }
+  #world.cooking .order .ready b { display: none; }
+  #world.cooking .order .ready svg { width: 24px; }
+  #world .plates { top: calc(max(8px, env(safe-area-inset-top)) + 58px); right: max(8px, env(safe-area-inset-right)); height: 68px; padding: 0 4px; }
+  #world .plates .next { width: 50px; }
+  #world .plates .slot { width: 13px; }
+}
+/* 은쟁반: 쟁반이 올라오고 뚜껑이 열리며 빛이 터지고, 파츠가 떠오르고, 이름과 새 음식이 나온다(kitchenui.js TRAY) */
+#world .tray { --s: min(60vw, 58vh, 560px); position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; overflow: hidden; background: radial-gradient(circle, #1a1030cc, #05080feb); animation: trayIn .35s ease-out; }
+#world .tray.out { opacity: 0; transition: opacity .4s; }
+#world .tray .shine { position: absolute; left: 50%; top: 45%; width: calc(var(--s) * 2.6); aspect-ratio: 1; margin: calc(var(--s) * -1.3) 0 0 calc(var(--s) * -1.3); border-radius: 50%;
+  background: repeating-conic-gradient(#ffe48a 0 8deg, #ffe48a00 13deg 25deg, #ffe48a 30deg); mask: radial-gradient(circle, #000 8%, #0000 68%); -webkit-mask: radial-gradient(circle, #000 8%, #0000 68%);
+  animation: trayShine .5s .95s ease-out both, spin2 24s linear infinite; }
+#world .tray .silver { position: relative; width: var(--s); height: calc(var(--s) * .76); animation: trayUp .55s cubic-bezier(.2, .9, .3, 1.2) both; }
+#world .tray .base { position: absolute; left: 0; bottom: 0; width: 100%; }
+#world .tray .lid { position: absolute; left: 9%; bottom: 17%; width: 82%; transform-origin: 90% 90%; animation: lidWait .35s .55s ease-in-out both, lidOff .7s .95s cubic-bezier(.3, .1, .4, 1) forwards; }
+#world .tray .gift { position: absolute; left: 0; right: 0; bottom: 24%; height: 66%; display: grid; place-items: center; animation: giftUp .7s 1.05s cubic-bezier(.2, .9, .3, 1.35) both; }
+#world .tray .gift > img { max-width: 70%; height: calc(var(--s) * .5); object-fit: contain; filter: drop-shadow(0 0 16px #fff6c0) drop-shadow(0 8px 8px #0006); }
+#world .tray .gift > .plain { width: calc(var(--s) * .4); }
+#world .tray .nm { position: relative; margin-top: calc(var(--s) * .02); font-size: clamp(26px, calc(var(--s) * .12), 60px); line-height: 1.15; color: #fff; text-shadow: 0 0 14px #ffb300, 0 3px 0 #7a3b00; animation: giftUp .5s 1.5s both; }
+#world .tray .menu { position: relative; display: flex; justify-content: center; gap: calc(var(--s) * .03); height: calc(var(--s) * .24); margin-top: calc(var(--s) * .03); }
+#world .tray .menu span { display: grid; place-items: center; width: calc(var(--s) * .26); height: 100%; border-radius: 16px; background: #fff3d2; border: 3px solid #ffb52e; box-sizing: border-box; animation: giftUp .45s calc(1.9s + var(--i) * .16s) cubic-bezier(.2, .9, .3, 1.35) both; }
+#world .tray .menu img { width: 90%; height: calc(var(--s) * .2); object-fit: contain; }
+@keyframes trayIn { from { opacity: 0; } }
+@keyframes trayShine { from { opacity: 0; scale: .2; } }
+@keyframes trayUp { from { transform: translateY(90%) scale(.7); opacity: 0; } }
+@keyframes lidWait { 25% { transform: rotate(-3deg); } 65% { transform: rotate(4deg); } }
+@keyframes lidOff { 40% { opacity: 1; } to { transform: translate(38%, -95%) rotate(58deg); opacity: 0; } }
+@keyframes giftUp { from { transform: translateY(30%) scale(.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #world .tray .shine { animation: trayShine .5s .95s both; }
+  #world .tray .lid { animation: lidFade .4s .95s forwards; }
+  #world.cooking .order.ready { animation: none; }
+}
+@keyframes lidFade { to { opacity: 0; } }
 
 /* 조종: 가로 화면은 왼쪽 아래 조이스틱, 오른쪽 아래 버튼 */
 #world .ctl { position: absolute; inset: auto 0 0 0; height: 0; z-index: 4; pointer-events: none; }

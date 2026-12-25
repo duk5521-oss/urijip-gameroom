@@ -89,7 +89,7 @@ test('움직이는 조각 그림이 모두 로드되고 모서리가 투명함',
 test('지역 그림 모두 로드', async () => {
   const { artFiles, WORLD_ART } = await import('../worldart.js');
   const files = artFiles();
-  ok(WORLD_ART.mars && WORLD_ART.sea && WORLD_ART.kitchen && files.length >= 125, `그림 수 ${files.length}`);
+  ok(WORLD_ART.mars && WORLD_ART.sea && WORLD_ART.kitchen && files.length >= 80, `그림 수 ${files.length}`);
   ok(files.some(([src]) => src.startsWith('img/world/common/')), '공통 그림이 없음');
   for (const k of ['miniRover', 'tumbleweed']) ok(files.some(([src]) => src === `img/world/mars/${k}.webp`), k + ' 배경 생명 그림이 없음');
   for (const [src, tile] of files) {
@@ -100,8 +100,26 @@ test('지역 그림 모두 로드', async () => {
       ok(img.naturalWidth === img.naturalHeight && img.naturalWidth >= 256 && img.naturalWidth <= 512, `${src} 땅 무늬 크기 ${img.naturalWidth}×${img.naturalHeight}`);
     } else {
       ok(Math.max(img.naturalWidth, img.naturalHeight) >= 150, `${src} 그림이 너무 작음`);
-      // 큰 냉장고는 모서리가 조금만 둥근 몸통이 그림 끝까지 꽉 차서 맨 끝 점만 본다
-      ok(cornerAlpha(img, src.endsWith('/bigFridge.webp') ? 1 : 3) === 0, src + ' 모서리가 투명하지 않음');
+      // 창문은 네모난 창틀이 그림 끝까지 꽉 찬다
+      ok(src.endsWith('/window.webp') || cornerAlpha(img) === 0, src + ' 모서리가 투명하지 않음');
     }
+  }
+});
+
+// 식당 그림 폴더에 아무도 안 쓰는 파일이 남아 있지 않다. 폴더 목록은 시험 서버(serve.py)가 준다
+test('식당 그림: 쓰는 그림이 모두 있고, 안 쓰는 그림 파일이 없다', async () => {
+  const { artFiles } = await import('../worldart.js'), { sightImg } = await import('../towndraw.js'), { loadKitchenArt } = await import('../kitchendraw.js'), { FOODS, TOOLS, GUESTS } = await import('../dishes.js');
+  const list = async dir => { const html = await fetch(dir).then(r => r.text()); return [...html.matchAll(/href="([^"?/]+\.webp)"/g)].map(m => dir + m[1]); };
+  const text = (await Promise.all(['towndraw.js', 'kitchenui.js'].map(f => fetch(f).then(r => r.text())))).join('\n');
+  const used = new Set([...(await loadKitchenArt()).keys(), ...artFiles().map(([src]) => src), ...Object.values(FOODS).flatMap(f => [f.img, f.bin]), ...Object.values(TOOLS).map(t => t.img), ...Object.values(GUESTS).flatMap(g => [g.wait, g.happy])]);
+  for (const [, n] of text.matchAll(/K \+ '([A-Za-z]+\.webp)'/g)) used.add('img/world/kitchen/' + n);   // 마을이 빌려 쓰는 그림
+  used.add(sightImg('greenhouse'));
+  for (const [src] of text.matchAll(/img\/kitchen\/[a-z-]+\.webp/g)) used.add(src);
+  for (const dir of ['img/kitchen/', 'img/world/kitchen/']) {
+    const files = await list(dir);
+    ok(files.length > 10, `${dir} 목록을 못 읽음 ${files.length}`);
+    const idle = files.filter(f => !used.has(f)), gone = [...used].filter(f => f.startsWith(dir) && !files.includes(f));
+    ok(!idle.length, `안 쓰는 그림 ${idle.join(' ')}`);
+    ok(!gone.length, `없는 그림 ${gone.join(' ')}`);
   }
 });

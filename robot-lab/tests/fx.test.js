@@ -111,7 +111,7 @@ test('이벤트 → 연출: 상자는 빛 기둥, 미션 완료는 목표 한 �
     { type: 'firework', x: 9, y: 9 }, { type: 'lamp', on: true }, { type: 'grab', id: it.id }, { type: 'drop', id: it.id },
     { type: 'bat', id: it.id }, { type: 'deliver', id: it.id }, { type: 'found', id: it.id }, { type: 'dig', id: it.id },
     { type: 'tooHeavy', id: it.id }, { type: 'noDrop' }, { type: 'funny', kind: 'flipfail' }, { type: 'plated', id: it.id },
-    { type: 'pan', id: it.id, state: 'flipped' }, { type: 'toy', id: toy.id, kind: toy.kind, by: 'water' },
+    { type: 'toy', id: toy.id, kind: toy.kind, by: 'water' },
     { type: 'fun', kind: 'ramp' }, { type: 'fun', kind: 'wind' }, { type: 'fun', kind: 'current' }, { type: 'fun', kind: 'stones' }, { type: 'fun', kind: 'peak' },
   ];
   for (const e of evs) ok(fire(e).count() > 0 || e.type === 'noDrop' || e.type === 'bounceBack', `${e.type}: 연출 없음`);
@@ -326,7 +326,7 @@ test('걸을 때 흔들기: 움직이는 조각이 없는 이동 파츠(다리·
 // ── 로봇 식당 ──
 test('뒤집기 실패 연출은 칸 사이를 걷는 중에도 앞에 있는 팬에서 나온다', () => {
   const R = REGIONS.kitchen, s = createPlay(R, { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' }, { boxes: [], dex: [] });
-  const pan = s.kitchen.pans[0], first = (x, y) => {
+  const pan = s.kitchen.devices.find(d => d.id === 'pan1'), first = (x, y) => {
     Object.assign(s, { x, y, facing: [0, 1] });
     const fx = fresh(); fxEvent(fx, { type: 'funny', kind: 'flipfail' }, s);
     return fx.list().find(p => p.x != null);
@@ -351,26 +351,26 @@ const DEN = {
   id: 'den', medium: 'land', grid: true, toys: [],
   map: ['##########', '#...#....#', '#...#....#', '#......p.#', '#......p.#', '##########'],
   areas: [{ id: 'room', theme: 'tile', x: 0, y: 0, w: 10, h: 6 }],
-  ambient: [{ kind: 'mouse', area: 'room' }, { kind: 'cat', area: 'room' }, { kind: 'bee', area: 'room' }], naps: { cat: [4.5, 1.2] },
+  ambient: [{ kind: 'miniRover', area: 'room' }, { kind: 'cat', area: 'room' }, { kind: 'bird', area: 'room' }], naps: { cat: [4.5, 1.2] },
 };
-test('식당 고양이는 제자리에서 자고, 쥐는 벽을 넘지 않는다', () => {
+test('칸으로 걷는 지역: 잠든 고양이는 제자리에서 자고, 땅에 다니는 것은 벽을 넘지 않는다', () => {
   const R = DEN, fx = fresh();
   fx.setRegion(R);
-  const cs = fx.critters(), cat = cs.find(c => c.kind === 'cat'), mice = cs.filter(c => c.kind === 'mouse');
+  const cs = fx.critters(), cat = cs.find(c => c.kind === 'cat'), mice = cs.filter(c => c.kind === 'miniRover');
   ok(cat && mice.length, '배경 생명이 없음');
   const on = c => R.map[Math.floor(c.y)][Math.floor(c.x)];
   for (let i = 0; i < 1800; i++) {
     const m = mice[Math.floor(i / 200) % mice.length];
     fx.update(1 / 30, i % 200 < 60 ? { x: m.x + 0.4, y: m.y, alt: 0 } : { x: cat.x, y: cat.y - 1, alt: 0 });
-    for (const c of mice) ok(!'#p'.includes(on(c)), `쥐가 벽 속 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
-    for (const c of mice) ok(!'#p'.includes(R.map[Math.floor(c.y + 0.3)][Math.floor(c.x)]), `쥐가 선반 위 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
+    for (const c of mice) ok(!'#p'.includes(on(c)), `벽 속 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
+    for (const c of mice) ok(!'#p'.includes(R.map[Math.floor(c.y + 0.3)][Math.floor(c.x)]), `선반 위 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
   }
   eq([cat.x, cat.y], R.naps.cat);
 });
-test('식당의 고양이·쥐는 발 자리로 줄을 서고(grounded), 벌과 바다 생물은 아니다', () => {
+test('칸으로 걷는 지역의 땅 생물은 발 자리로 줄을 서고(grounded), 새와 바다 생물은 아니다', () => {
   const ctx = document.createElement('canvas').getContext('2d'), cam = { ox: 0, oy: 0, Z: 60, w: 2400, h: 1560 };
   const fx = fresh(); fx.setRegion(DEN);
-  const floor = fx.critters().filter(c => c.kind !== 'bee'), list = fx.grounded(ctx, cam);
+  const floor = fx.critters().filter(c => c.kind !== 'bird'), list = fx.grounded(ctx, cam);
   eq(list.length, floor.length);
   list.forEach(([y, draw], i) => { const foot = floor[i].y + floor[i].spec.size * 0.4; ok(Math.abs(y - foot - 0.3) < 1e-9, `로봇(발 + 0.3)과 다른 기준 ${y} / ${foot}`); draw(); });
   for (const id of ['mars', 'sea']) { fx.setRegion(REGIONS[id]); eq(fx.grounded(ctx, cam).length, 0, id); }

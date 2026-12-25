@@ -325,22 +325,21 @@ test('지역 그림: 몇 장이 멈춰도 온 것만으로 열고, 늦게 다 �
 });
 
 // ── 로봇 식당 ──
-// 방 그림 규칙(이어진 벽·얼음판·문지방·장식 자리)은 작은 방 둘에서 본다. 한 화면 주방에는 얼음도 문도 없다
+// 방 그림 규칙(이어진 벽·조리대·장식 자리)은 작은 방에서 본다
 const ROOMS = {
   id: 'rooms', medium: 'land', grid: true,
-  map: ['##############', '#.....#......#', '#.~~~........#', '#.~~~........#', '#.....#......#', '#.....#.ppppp#', '#............#', '#..##.#......#', '#..##.#..#...#', '##############'],
-  areas: [{ id: 'a', theme: 'frost', x: 0, y: 0, w: 7, h: 10 }, { id: 'b', theme: 'tile', x: 7, y: 0, w: 7, h: 10 }],
-  stations: [{ id: 'pan1', kind: 'pan', x: 9, y: 5 }, { id: 'b1', kind: 'bin', food: 'milk', x: 9, y: 0 }], landmarks: [],
-  stands: [{ art: 'palm', x: 9, y: 8 }, { art: 'fountain', x: 3, y: 7, w: 2, h: 2 }, { art: 'counterBread', x: 11, y: 5 }],
+  map: ['##############', '#.....#......#', '#............#', '#............#', '#.....#......#', '#.....#.ppppp#', '#............#', '#..##.#......#', '#..##.#..#...#', '##############'],
+  areas: [{ id: 'a', theme: 'tile', x: 0, y: 0, w: 14, h: 10 }],
+  stations: [{ id: 'pan1', kind: 'device', tool: 'pan', x: 9, y: 5 }, { id: 'b1', kind: 'bin', food: 'milk', x: 9, y: 0 }, { id: 'seat1', kind: 'seat', x: 3, y: 9 }], landmarks: [],
+  stands: [{ art: 'toaster', x: 9, y: 8 }, { art: 'dishes', x: 3, y: 7, w: 2, h: 2 }, { art: 'counterBread', x: 11, y: 5 }],
 };
 const areaAt = (R, x, y) => R.areas.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 test('식당에 나오는 것은 모두 그림이 있다(그림 글자로 그리는 물체가 없다)', () => {
   const R = REGIONS.kitchen, c = WORLD_ART.kitchen, has = k => ok(c.sprite[k], `${k} 그림 없음`);
   for (const l of [R.landmarks, R.toys, R.fun, R.ambient, R.decals]) for (const o of l) has(o.kind);
-  for (const o of R.stands) has(o.art);
+  for (const o of [...R.stands, ...R.hangs, ...R.tables]) has(o.art);
   for (const it of R.items) has(it.type);
-  for (const k of ['box', 'g', 'flowerbedOn']) has(k);
-  for (const l of Object.values(c.decor)) for (const [n] of l) has(n);
+  has('box');
   for (const a of R.areas) ok(c.ground[a.theme], `${a.theme} 바닥 없음`);
 });
 test('식당의 벽·조리대 칸마다 입힐 그림이 있다', () => {
@@ -350,16 +349,15 @@ test('식당의 벽·조리대 칸마다 입힐 그림이 있다', () => {
 });
 // 다각형 안인가(모서리 둥글기는 뺀 모양)
 const inPoly = (loops, x, y) => inLoops(loops.map(p => p.flatMap(([a, b]) => [a, b])), x, y);
-test('미끄러운 칸(~)에만 얼음판이 깔린다', () => {
-  const R = ROOMS, c = WORLD_ART.kitchen, { ice } = roomPlan(R, c);
-  eq([ice.length, roomPlan(REGIONS.kitchen, c).ice.length], [1, 0]);
-  ok(c.ground[c.slick] && c.ground[c.slick][0].endsWith('slick.webp'), '얼음 무늬');
-  R.map.forEach((row, y) => [...row].forEach((t, x) => eq(ice.some(i => inPoly(i.loops, x + 0.5, y + 0.5)), t === '~', `(${x},${y}) ${t}`)));
-  ok(ice.every(i => i.loops.every(l => l.every(p => p[2] >= 0.3))), '각진 얼음 모서리');
+test('기구와 재료 선반은 이어진 조리대 위에 놓이고, 손님과 먹보 통 자리는 비운다', () => {
+  const R = REGIONS.kitchen, { walls } = roomPlan(R, WORLD_ART.kitchen), skin = (x, y) => (walls.find(w => w.cells.some(q => q[0] === x && q[1] === y)) || {}).skin;
+  for (const o of R.stations) eq(skin(o.x, o.y), o.kind === 'device' || o.kind === 'bin' ? 'counter' : undefined, o.id);
+  const back = walls.find(w => w.cells.some(q => q[0] === 1 && q[1] === 1));
+  ok(back.fronts.some(([a, b, y]) => a <= 1 && b >= 11 && y === 2), '뒤쪽 긴 조리대 앞면이 끊김');
 });
 test('이어진 벽은 한 덩어리다: 벽 칸은 덮이고, 걸을 수 있는 칸 가운데와 로봇 발은 안 덮인다', () => {
-  const R = ROOMS, { walls, sills } = roomPlan(R, WORLD_ART.kitchen);
-  const away = new Set([...R.stations.filter(o => o.kind !== 'pan'), ...R.stands.filter(o => R.map[o.y][o.x] !== 'p')].flatMap(o => { const l = []; for (let j = 0; j < (o.h || 1); j++) for (let i = 0; i < (o.w || 1); i++) l.push(`${o.x + i},${o.y + j}`); return l; }));
+  const R = ROOMS, { walls } = roomPlan(R, WORLD_ART.kitchen);
+  const away = new Set([...R.stations.filter(o => o.kind === 'seat'), ...R.stands.filter(o => R.map[o.y][o.x] !== 'p')].flatMap(o => { const l = []; for (let j = 0; j < (o.h || 1); j++) for (let i = 0; i < (o.w || 1); i++) l.push(`${o.x + i},${o.y + j}`); return l; }));
   for (const l of R.landmarks) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) away.add(`${x},${y}`);
   const on = (x, y) => walls.some(w => inPoly(w.body, x, y));
   R.map.forEach((row, y) => [...row].forEach((t, x) => {
@@ -371,12 +369,6 @@ test('이어진 벽은 한 덩어리다: 벽 칸은 덮이고, 걸을 수 있는
   ok(walls.length < 40, `벽 덩어리 ${walls.length}`);
   // 긴 조리대는 앞면도 한 번에
   ok(walls.some(w => w.skin === 'counter' && w.fronts.some(([a, b, y]) => a === 8 && b === 13 && y === 6)), '긴 조리대 앞면이 끊김');
-  // 문지방은 방과 방 사이 트인 자리에만
-  eq(sills.length, 2, '문지방');
-  for (const [x0, y0, x1, y1] of sills) for (const d of [-0.5, 0.5]) for (let k = 0.5; k < Math.max(x1 - x0, y1 - y0); k++) {
-    const [x, y] = y0 === y1 ? [x0 + k, y0 + d] : [x0 + d, y0 + k];
-    ok(!'#p'.includes(R.map[Math.floor(y)][Math.floor(x)]), `문지방 (${x},${y})가 벽 속`);
-  }
 });
 test('식당의 서 있는 장식은 막힌 칸에만, 놓인 것과 겹치지 않는다. 바닥 장식은 지도 안', () => {
   const R = REGIONS.kitchen, used = new Set([...R.stations, ...R.items, ...R.boxes, ...R.toys, ...R.fun].map(o => `${o.x},${o.y}`));
@@ -426,9 +418,9 @@ test('걷는 바닥과 같은 무늬를 벽 윗면에 쓰지 않는다(조리대
   for (const [k, S] of Object.entries(WORLD_ART.kitchen.skins)) if (!k.startsWith('counter')) ok(!S.top.ground, `${k} 윗면이 ${S.top.ground} 바닥 무늬`);
 });
 test('장식 그림이 안 오면 그 자리에 벽이 선다', () => {
-  const R = ROOMS, c = WORLD_ART.kitchen, { palm, fountain, ...sprite } = c.sprite;
+  const R = ROOMS, c = WORLD_ART.kitchen, { toaster, dishes, ...sprite } = c.sprite;
   const has = (cfg, x, y) => roomPlan(R, cfg).walls.some(w => w.cells.some(q => q[0] === x && q[1] === y));
-  const p = R.stands.find(o => o.art === 'palm'), f = R.stands.find(o => o.art === 'fountain');
+  const p = R.stands.find(o => o.art === 'toaster'), f = R.stands.find(o => o.art === 'dishes');
   for (const [x, y] of [[p.x, p.y], [f.x, f.y], [f.x + 1, f.y + 1]]) { ok(!has(c, x, y), `그림이 있는데 벽 (${x},${y})`); ok(has({ ...c, sprite }, x, y), `안 보이는 막힌 칸 (${x},${y})`); }
 });
 test('못 온 땅 무늬는 단색으로 채우고, 온 것은 그대로 둔다', () => {

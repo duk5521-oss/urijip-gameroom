@@ -49,5 +49,3 @@ export const GUESTS = byId([
   ['rabbit', '농부 토끼'], ['otter', '잠수부 수달'], ['tiger', '태권도 호랑이'],
 ].map(([id, name]) => ({ id, name, wait: `${I}${id}-wait.webp`, happy: `${I}${id}-happy.webp` })));
 export const GUEST_IDS = Object.keys(GUESTS);
-
-export const dishOf = food => `dish-${food || 'plain'}`;   // 임시: 첫 판 화면(kitchenui.js)이 불러온다. 과제 4에서 지움

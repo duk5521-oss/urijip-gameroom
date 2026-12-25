@@ -4,18 +4,18 @@ import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight } from './play.js';
 import { regionArt, variantOf } from './worldart.js';
 import { cooks } from './cook.js';
-import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawDish, areaDark } from './kitchendraw.js';
+import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawOver, drawDish } from './kitchendraw.js';
 import { TOWN_ART, townProps, townParts, drawSigns, drawMark, drawHeld, robotOrder, slamBox, warmStamps } from './towndraw.js';
 import { drawStamp } from './stampart.js';
 import { drawArrow } from './guideui.js';
-import { roomPlan, roomSkins, roomFloor, roomWalls, roomAir, roomGround, roomShadow } from './roomdraw.js';
+import { roomPlan, roomSkins, roomFloor, roomWalls, roomGround, roomShadow } from './roomdraw.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
 import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
 
 // 구역 분위기별 바닥색
 const THEME = {
   coral: '#2f6f8f', kelp: '#2b6156', wreck: '#3d5570', vent: '#4d4568', trench: '#1f3a5c',
-  tile: '#cfc6b4', wood: '#a87a4f', frost: '#c4dde8', plank: '#7d5a3c', carpet: '#8c3a48',
+  tile: '#cfc6b4', plank: '#7d5a3c',
   basesoil: '#b8674a', crystal: '#5f4a72',
   metal: '#6f7785', dune: '#c98a4f', ice: '#a8cfe0', redsoil: '#b0533a', crater: '#8a4636',
   grass: '#5c9a48', brick: '#9a6252', riverbank: '#8fa868', asphalt: '#4b5059', rooftop: '#6a6c78',
@@ -30,22 +30,21 @@ const RAISED = {
 };
 const LANDMARK = {
   submarine: ['🛟', '잠수정'], shipwreck: ['⚓', '난파선'], chimney: ['🌋', '굴뚝'],
-  oven: ['🔥', '오븐'], fridge: ['🧊', '냉장고'], longTable: ['🍽️', '긴 식탁'], cakeTable: ['🎂', '케이크 식탁'],
   lander: ['🚀', '착륙선'], radar: ['📡', '안테나'], solarPanel: ['🔋', '태양 전지판'], mesa: ['⛰️', '바위산'], oldRover: ['🛻', '옛 로버'],
   greenhouse: ['🌱', '온실'], containers: ['📦', '화물'], lampPost: ['💡', ''], flag: ['🚩', ''], meteorite: ['☄️', '운석'], lavaTube: ['🕳️', '용암 동굴'], crystalBig: ['💎', '큰 수정'],
   postOffice: ['📮', '우체국'], clockTower: ['🕰️', '시계탑'], house: ['🏠', '집'], statue: ['🗽', '동상'],
 };
 const TOY = {
-  jelly: '🦑', bubbler: '🫧', crab: '🦀', fishes: '🐟', pot: '🍲', tomato: '🍅', toaster: '🍞', dishes: '🍽️',
+  jelly: '🦑', bubbler: '🫧', crab: '🦀', fishes: '🐟', toaster: '🍞', dishes: '🍽️',
   rollingRock: '🪨', dustDevil: '🌪️', oldProbe: '🛰️', geyser: '♨️', fountain: '⛲', flowerbed: '🌱', pigeons: '🕊️', trampoline: '🎪',
-  crystal: '💎', drone: '🚁', charger: '🔌', iceBlock: '🧊', beehive: '🍯',
+  crystal: '💎', drone: '🚁', charger: '🔌',
 };
 // 놀거리 반응 움직임(0.7초): 깡충, 숨기, 부풀기, 구르기, 빙글, 흔들
 const REACT = {
-  jelly: 'hop', toaster: 'hop', trampoline: 'squash', pigeons: 'fly', crab: 'hide', bubbler: 'puff', pot: 'puff',
-  geyser: 'puff', fountain: 'puff', tomato: 'roll', rollingRock: 'roll', dustDevil: 'spin', fishes: 'spin',
+  jelly: 'hop', toaster: 'hop', trampoline: 'squash', pigeons: 'fly', crab: 'hide', bubbler: 'puff',
+  geyser: 'puff', fountain: 'puff', rollingRock: 'roll', dustDevil: 'spin', fishes: 'spin',
   dishes: 'wobble', oldProbe: 'wobble', flowerbed: 'wobble',
-  crystal: 'squash', charger: 'squash', iceBlock: 'wobble', beehive: 'wobble',
+  crystal: 'squash', charger: 'squash', cat: 'squash',
 };
 const REACT_T = 0.7;
 // 드론: 건드리면 0.35초에 떠올라 떠 있다가 1.4초에 내려앉는다. age초 → 높이(칸)
@@ -85,7 +84,7 @@ function prep(region) {
     }
   }
   for (const l of region.landmarks || []) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) covered.add(`${x},${y}`);
-  for (const o of region.stations || []) covered.add(`${o.x},${o.y}`);   // 식당의 팬·재료 통·식탁: 벽 대신 kitchendraw.js가 그린다
+  for (const o of region.stations || []) covered.add(`${o.x},${o.y}`);   // 식당의 기구·재료 선반·손님·먹보 통: 벽 대신 kitchendraw.js가 그린다
   // 마을의 이웃·우체국 선반이 선 칸: 벽 대신 towndraw.js가 그린다
   for (const h of region.homes || []) covered.add(h.host.join());
   if (region.post) for (let i = 0; i < region.post.w; i++) covered.add(`${region.post.x + i},${region.post.y}`);
@@ -422,10 +421,10 @@ function artPrep(region, A) {
   } catch (err) { console.error(err); } finally { artCache.set(A, { region, G }); }
   return G;
 }
-// 방(식당): 구역 경계는 곧은 문지방이라 칸마다 무늬 하나. 벽·조리대·얼음 모양은 roomdraw.js
+// 방(식당): 칸마다 무늬 하나. 벽·조리대 모양은 roomdraw.js
 function roomPrep(region, A) {
   const at = (x, y) => (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
-  const want = { [A.base]: THEME[A.base], [A.slick]: '#9fd2ee' };
+  const want = { [A.base]: THEME[A.base] };
   for (const a of region.areas || []) want[a.theme] = THEME[a.theme] || THEME[A.base];
   A.ground = roomGround(A.ground, want);
   const keys = region.map.map((row, y) => [...row].map((_, x) => (at(x, y) || {}).theme || A.base)), room = roomPlan(region, A);
@@ -570,8 +569,8 @@ function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
     const b = box[k];
     if (b) blendKey(ctx, G, A, k, { x0: Math.max(0, b.x0 - 1), x1: Math.min(W - 1, b.x1 + 1), y0: Math.max(0, b.y0 - 1), y1: Math.min(H - 1, b.y1 + 1) }, sx, sy, Z, ox, oy, dpr);
   }
-  if (G.room) roomFloor(ctx, G.room, G.region, A, r, sx, sy, Z, ox, oy, dpr);
-  for (const d of G.decals) if (!d.top) decal(ctx, d, A.sprite[d.kind].img, r, sx, sy, Z, dpr);
+  if (G.room) roomFloor(ctx, G.room, G.region, A, r, sx, sy, Z);
+  for (const d of G.decals) decal(ctx, d, A.sprite[d.kind].img, r, sx, sy, Z, dpr);
   for (const h of G.holes) {
     const [hx0, hy0, hx1, hy1] = h.box;
     if (hx1 >= x0 && hx0 <= x1 + 1 && hy1 >= y0 && hy0 <= y1 + 1) (h.relief ? chasmArt : holeArt)(ctx, h, A, sx, sy, Z, ox, oy, dpr);
@@ -585,7 +584,6 @@ function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
   }
   if (G.room) {
     roomWalls(ctx, G.room, G.skins, G.shade, r, sx, sy, Z, ox, oy, dpr);
-    for (const d of G.decals) if (d.top) decal(ctx, d, A.sprite[d.kind].img, r, sx, sy, Z, dpr);   // 벽 윗면의 서리·꽃잎
   }
 }
 // 바닥에 납작하게 깔린 장식(착륙장·바퀴 자국·소금 땅): 땅 조각에 한 번 그려 둔다. 칸 범위 r 밖이면 건너뛴다
@@ -1103,7 +1101,6 @@ export function drawWorld(ctx, s, v, images, now) {
     }
   }
   ctx.setLineDash([]);
-  if (A && G.room) roomAir(ctx, s.region, G.room, sx, sy, Z, now, { x0, x1, y0, y1 }, glowDot);
   if (eatery) drawFront(ctx, s, sx, sy, Z, now);
 
   // 2) 세운 것들: 아래쪽(y가 큰 것)일수록 나중에 그린다
@@ -1172,12 +1169,12 @@ export function drawWorld(ctx, s, v, images, now) {
     if (c.mode === 'pass') creature(c, 'body');   // 고래는 해구 속 깊은 곳을 지나가서 로봇·바위보다 아래
     else list.push([c.y + (c.hide > 0.5 && c.prop ? -0.01 : 0.01 + (c.mode === 'roam' ? 0.5 : 0)), () => creature(c, 'body')]);
   }
-  if (eatery) list.push(...kitchenParts(ctx, s, v, KITCHEN_ART, sx, sy, Z, now, dpr));
+  if (eatery) list.push(...kitchenParts(ctx, s, v, KITCHEN_ART, sx, sy, Z, now, dpr, spr));
   if (town) list.push(...townParts(ctx, s, v, TOWN_ART, sx, sy, Z, now, dpr));
   // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
   const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h,
     robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas), dish: drawDish, stamp: drawStamp, slam: slamBox, quiet: town };   // 생물 이름표가 피할 자리
-  if (v.fx && v.fx.grounded) list.push(...v.fx.grounded(ctx, cam));   // 식당의 고양이·쥐는 발 자리로 앞뒤를 가린다
+  if (v.fx && v.fx.grounded) list.push(...v.fx.grounded(ctx, cam));   // 칸으로 걷는 지역의 땅 생물은 발 자리로 앞뒤를 가린다
   list.push([town ? robotOrder(s) : s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
@@ -1230,7 +1227,7 @@ export function drawWorld(ctx, s, v, images, now) {
       }
     } finally { ctx.restore(); }
   }
-  if (eatery) areaDark(ctx, s, v, sx, sy, Z);   // 창고만 어둡다
+  if (eatery) drawOver(ctx, s, v, sx, sy, Z, now, uiRects(ctx.canvas).top, KITCHEN_ART);   // 넣은 재료 칩과 할 일 표시는 로봇 위에
   // 스스로 빛나는 생물은 어둠 위에서도 빛난다. 막 찍힌 생물은 섬광을 받아 잠깐 환하다(로봇 뒤에 있으면 로봇을 덮어서 뺀다)
   for (const c of seen) {
     ctx.save();

@@ -334,6 +334,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     if (e.type === 'dish' && (e.first || e.again)) sfx('chime');   // 새 음식·다시 설명하는 음식
     if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe('생물 연출', lifeEffect, e); return; }
     safe(`연출 ${e.type}`, fxEvent, fx, e, state, pre);
+    if (ui && ui.event) safe('주문표 이벤트', ui.event, e);
     if (e.type === 'link') snap = true;
     else if (e.type === 'goal' && ui) ui.bump();
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
@@ -370,7 +371,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
       dp.gain = k * k;
       setLoop('devil', dp);
     }
-    if (sizzleLoop(state.kitchen && state.kitchen.pans, state.x, state.y, zp)) setLoop('sizzle', zp);
+    const frying = state.kitchen && (state.kitchen.devices || []).filter(d => d.tool === 'pan' && d.state === 'cook').map(d => ({ x: d.x, y: d.y, state: 'raw' }));
+    if (sizzleLoop(frying, state.x, state.y, zp)) setLoop('sizzle', zp);
     else stopLoop('sizzle');
     const slid = !!(state.go && state.go.slide);
     if (slid && !sliding) sfx('slide');
@@ -461,6 +463,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       if (ui) ui.destroy();
       root.classList.remove('port');
     },
+    ui,                 // 주문표나 주소 카드(kitchenui.js·townui.js). 식당은 ui.reward로 은쟁반을 띄운다
     fit: () => v.fit,   // 지도 전체를 담는 지역이면 지도가 놓인 화면 자리(테스트용)
     // 로봇 발밑의 화면 좌표(CSS px): 테스트·연출용
     robotScreen() {

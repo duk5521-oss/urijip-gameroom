@@ -481,14 +481,14 @@ test('식당 화면: 지글지글은 굽는 동안만, 도감을 열면 멈춤. 
     const calls = () => _state().played + _state().dropped;
     w.step(3);
     ok(!_state().loops.includes('sizzle'), '식당이 아닌데 지글지글');
-    w.state.kitchen = { pans: [{ x: Math.floor(w.state.x), y: Math.floor(w.state.y) - 1, state: 'raw' }] };
+    w.state.kitchen = { devices: [{ tool: 'pan', x: Math.floor(w.state.x), y: Math.floor(w.state.y) - 1, state: 'cook' }] };
     w.step(2);
     ok(_state().loops.includes('sizzle'), '굽는데 조용함');
     w.h.pause(true); w.step(2);
     ok(!_state().loops.includes('sizzle'), '도감을 열어도 지글지글');
     w.h.pause(false); w.step(2);
     ok(_state().loops.includes('sizzle'), '돌아와도 조용함');
-    w.state.kitchen.pans[0].state = 'golden';
+    w.state.kitchen.devices[0].state = 'flip';
     w.step(2);
     ok(!_state().loops.includes('sizzle'), '다 구웠는데 지글지글');
     let c = calls();
