@@ -6,7 +6,7 @@ import { mailAction, mailTarget } from '../mail.js';
 import { HOMES, HOSTS, STAMPS } from '../neighbors.js';
 import { initInput } from '../input.js';
 import { createTownUi } from '../townui.js';
-import { loadTownArt, townParts, drawSigns, drawHeld, drawMark } from '../towndraw.js';
+import { loadTownArt, townParts, drawSigns, drawHeld, drawMark, slamBox } from '../towndraw.js';
 import { drawArrow } from '../guideui.js';
 import * as kitchendraw from '../kitchendraw.js';
 import { createFx, fxEvent } from '../fx.js';
@@ -23,9 +23,10 @@ function stage(robot = HANDS, dex = []) {
   document.body.append(root);
   const input = initInput(root), hints = [], s = createPlay(R, robot, { boxes: [], dex });
   input.setButtons({ left: robot.left, right: robot.right });
-  const ui = createTownUi(root, s, { onHint: id => hints.push(id) });
+  let clue = null;   // 노바가 지금 읽는 단서(앱에서는 app.js가 알려 준다)
+  const ui = createTownUi(root, s, { onHint: id => hints.push(id), reading: id => id === clue });
   const $$ = q => [...root.querySelectorAll(q)];
-  return { root, s, ui, hints, $$, card: id => $$('.orders button.order')[s.town.parcels.findIndex(p => p.home === id)],
+  return { root, s, ui, hints, $$, read(id) { clue = id; }, card: id => $$('.orders button.order')[s.town.parcels.findIndex(p => p.home === id)],
     todo: side => root.querySelector(`.tool[data-side="${side}"] .todo`), end() { ui.destroy(); input.destroy(); root.remove(); } };
 }
 const down = el => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 9 }));
@@ -74,16 +75,17 @@ test('카드 첫 번째는 단서만, 두 번째는 화살표까지. 선반에 �
     const c = v.card('bakery');
     down(c); ui.update(0.1, false);
     eq([v.hints, ui.arrow()], [['bakery'], null], '첫 번째');
+    v.read('bakery'); ui.update(0.15, true); v.read(null); ui.update(0.16, false);
     down(c); ui.update(0.2, false);
     eq(v.hints, ['bakery', 'bakery']);
     const a = point(ui);
     ok(a && a[1] === R.post.y && a[0] >= R.post.x - 0.5 && a[0] <= R.post.x + R.post.w, `우체국이 아님 ${a}`);
     ui.update(4.3, false);
     eq(ui.arrow(), null, '4초가 지났는데 남음');
-    // 들면 노바가 단서를 읽어 주므로, 그다음 누르면 바로 화살표까지
+    // 들면 노바가 단서를 읽어 준다. 듣고 나서 누르면 바로 화살표까지
     shelf(s); while (!s.town.parcels.some(p => p.home === 'fire' && p.state === 'held')) { useTool(s, 'left'); if (s.town.parcels.filter(p => p.state === 'held').length > 1) break; }
     const id = s.town.parcels.find(p => p.state === 'held').home;
-    ui.update(5, false);
+    ui.update(5, false); v.read(id); ui.update(5.02, true); v.read(null); ui.update(5.04, false);
     down(v.card(id)); ui.update(5.1, false);
     eq(v.hints.at(-1), id);
     eq(point(ui), Object.values(mailTarget(s, id)));
@@ -116,6 +118,52 @@ test('30초 못 찾으면 화살표가 한 번. 노바는 재촉하지 않는다
     ok(seen[0] >= 30 && seen.at(-1) - seen[0] <= 4, `4초보다 김 ${seen}`);
     eq(v.hints, [], '재촉함');
     eq(s.town.parcels.find(p => p.home === id).state, 'held');
+  } finally { v.end(); }
+});
+
+test('단서: 노바가 실제로 읽기 전에는 들은 것이 아니고, 읽는 동안 그 카드가 튄다', () => {
+  const v = stage(), { s, ui } = v;
+  try {
+    ui.update(0, false); shelf(s);
+    const id = mailAction(s, 'left').target.id, c = v.card(id);
+    useTool(s, 'left'); ui.update(0.1, false);
+    down(c); ui.update(0.2, false);   // 집었지만 아직 못 들었다: 단서만
+    eq([v.hints, ui.arrow()], [[id], null], '말하지 않았는데 들은 것으로 침');
+    v.read(id); ui.update(0.3, true);
+    eq(v.$$('.order.reading'), [c], '읽는 카드가 튀지 않음');
+    v.read(null); ui.update(0.4, false);
+    eq(v.$$('.order.reading'), []);
+    down(c); ui.update(0.5, false);
+    eq(v.hints, [id, id]); ok(ui.arrow(), '들었는데 화살표가 없음');
+  } finally { v.end(); }
+});
+
+test('둘을 들면: 둘째 택배의 30초 화살표는 첫째 것이 끝나기를 기다렸다가 뜬다', () => {
+  const v = stage(), { s, ui } = v;
+  try {
+    ui.update(0, false);
+    shelf(s); useTool(s, 'left'); useTool(s, 'right');
+    const held = s.town.parcels.filter(p => p.state === 'held').map(p => p.home), seen = {};
+    eq(held.length, 2);
+    for (let t = 0; t < 60; t += 0.5) {
+      s.x += t % 1 ? 0.05 : -0.05; ui.update(t, false);
+      const a = ui.arrow(), id = a && held.find(h => { const m = mailTarget(s, h); return m.x === a.x && m.y === a.y; });
+      if (a) (seen[id] = seen[id] || []).push(t);
+    }
+    eq(Object.keys(seen).sort(), [...held].sort(), '한 집만 가리킴');
+    ok(Object.values(seen).every(l => l.length >= 7 && l.at(-1) - l[0] <= 4), JSON.stringify(seen));
+  } finally { v.end(); }
+});
+
+test('큰 카드가 뜬 사이 멈추면(도감) 바로 제자리로 간다', () => {
+  const v = stage();
+  try {
+    v.ui.update(0, false); shelf(v.s); useTool(v.s, 'left'); v.ui.update(0.1, false);
+    ok(v.root.querySelector('.bigcard'));
+    v.ui.pause();
+    eq(v.root.querySelector('.bigcard'), null);
+    v.ui.update(0.2, false);
+    eq(v.root.querySelector('.bigcard'), null);
   } finally { v.end(); }
 });
 
@@ -192,6 +240,40 @@ test('그리기: 그림이 있어도 없어도 모든 상태를 오류 없이 �
   ok(['빵집', '우체국', '동물병원', '천문대'].every(n => words.includes(n)), '간판 글자가 없음');
 });
 
+test('큰 간판에는 그 집 지붕 그림이 함께 있다(우체국은 없다)', async () => {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 700;
+  const ctx = c.getContext('2d'), Z = 100, s = createPlay(R, HANDS, { boxes: [], dex: [] }), art = await loadTownArt(), real = ctx.fill.bind(ctx);
+  let roofs = [];
+  ctx.fill = (...a) => { if (a[0] instanceof Path2D) roofs.push(ctx.fillStyle); real(...a); };
+  for (const { id, host: [x, y] } of R.homes) {
+    at(s, x, y + 1); roofs = [];
+    drawSigns(ctx, s, { w: 900, h: 700, pad: 0 }, art, X => (X - x + 4) * Z, Y => (Y - y + 4) * Z, Z, 1, { top: 0, rects: [] });
+    ctx.fillStyle = HOMES[id].roof.color;   // 캔버스가 적는 꼴로 맞춘다
+    ok(roofs.includes(ctx.fillStyle), `${id} 간판에 지붕이 없음 ${roofs}`);
+  }
+  const { x, y } = R.post;
+  at(s, x + 1, y + 1); roofs = [];
+  drawSigns(ctx, s, { w: 900, h: 700, pad: 0 }, art, X => (X - x + 3) * Z, Y => (Y - y + 4) * Z, Z, 1, { top: 0, rects: [] });
+  eq(roofs.length, 0);
+});
+
+test('아기 오리가 따라오는 동안 엄마 오리가 있는 쪽을 알려 준다: 화면 밖이면 가장자리에 얼굴, 안이면 엄마 위에 하트', async () => {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 500;
+  const ctx = c.getContext('2d'), Z = 60, art = await loadTownArt(), duck = art.get('img/world/town/duck.webp'), s = createPlay(R, HANDS, { boxes: [], dex: [] });
+  const [mx, my] = R.events.duck.to, real = ctx.drawImage.bind(ctx), realFill = ctx.fill.bind(ctx);
+  ok(duck, '그림이 없음');
+  let faces = [], hearts = 0;
+  ctx.drawImage = (img, ...a) => { if (img === duck) { const m = ctx.getTransform(), [x, y, w, h] = a.slice(-4); faces.push([m.e + m.a * (x + w / 2), m.f + m.d * (y + h / 2)]); } real(img, ...a); };
+  ctx.fill = (...a) => { if (ctx.fillStyle === '#ff5d86') hearts++; realFill(...a); };
+  const show = (state, cx, cy) => { faces = []; hearts = 0; s.town.event = { id: 'duck', state, x: 10, y: 10, t: 0 }; drawMark(ctx, s, { w: 600, h: 500, pad: 0 }, x => (x - cx) * Z, y => (y - cy) * Z, Z, 0.4, { top: 0, rects: [] }, art); return [faces.length, hearts > 0]; };
+  eq(show('new', 5, 5), [0, false]);
+  eq(show('follow', 5, 5), [1, false]);   // 엄마는 오른쪽 아래 멀리
+  const [[x, y]] = faces;
+  ok(x > 300 && x < 600 && y > 250 && y < 500, `가장자리가 아님 ${x},${y}`);
+  eq(show('follow', mx - 4, my - 4), [0, true]);
+  eq(show('done', 5, 5), [0, false]);
+});
+
 test('건물: 폭은 칸 그대로(4칸), 뒤에 로봇이 있는 건물만 비치고, 떠 있는 로봇은 비치게 하지 않는다', async () => {
   const c = document.createElement('canvas'); c.width = 900; c.height = 700;
   const ctx = c.getContext('2d'), Z = 100, art = await loadTownArt(), s = createPlay(R, { ...HANDS, move: 'propeller' }, { boxes: [], dex: [] });
@@ -210,6 +292,18 @@ test('건물: 폭은 칸 그대로(4칸), 뒤에 로봇이 있는 건물만 비�
   eq(alphas().sort(), [0.45, 1], '뒤에 섰는데 안 비침');
   s.alt = 1; ox = 33; s.x = bakery.x + 2; s.y = bakery.y + 1;
   eq(alphas(), [1], '지붕 위로 나는데 비침');
+});
+
+test('우표가 찍히는 동안 화면을 돌려도 가운데에 온다. 주문표가 1~2px 흔들리는 것은 따라가지 않는다', () => {
+  const s = createPlay(R, HANDS, { boxes: [], dex: [] }), fx = createFx(), ctx = document.createElement('canvas').getContext('2d'), seen = [];
+  fx.setRegion(R);
+  fxEvent(fx, { type: 'stamp', stamp: 'stamp-duck' }, s);
+  for (const [w, h, top] of [[812, 375, 0], [812, 375, 9], [375, 812, 0]]) {
+    fx.update(0.2, s);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    fx.draw(ctx, { Z: 50, ox: 0, oy: 0, w, h, bottom: h, art: null, ui: () => ({ top, rects: [] }), slam: slamBox, stamp: c => { const m = c.getTransform(); seen.push([Math.round(m.e / w * 100), Math.round(m.f / h * 100)]); } });
+  }
+  eq(seen, [[50, 50], [50, 50], [50, 50]]);
 });
 
 test('연출: 드리면 상자 자리에서, 우표는 1.6초 동안 이름과 함께. 두 장이면 차례로', () => {

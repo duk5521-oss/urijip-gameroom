@@ -212,6 +212,26 @@ test('dropWaiting: 하던 말은 끝까지, 줄만 선 말은 안 하고 목록�
   mo.disconnect(); _setBackend(null); _setTimeScale(1); hush(); nova.remove();
 });
 
+test('after·when: 줄 선 때부터 after만큼 지나야 말하고, 차례가 왔을 때 when이 아니면 건너뛴다. hush하면 바로 풀린다', async () => {
+  hush();
+  fakeNova();
+  _setTimeScale(0.05);
+  const t0 = performance.now();
+  const late = say('dex.turtle', { after: 4000 }), next = say('dex.manta');
+  await sleep(60);
+  ok(busy() && coming('dex.turtle') && !saying('dex.turtle') && !saying('dex.manta'), '먼저 말함');
+  for (let i = 0; i < 300 && !saying('dex.turtle'); i++) await sleep(5);
+  ok(performance.now() - t0 >= 195, '안 기다림');
+  eq([await late, await next], [true, true]);
+  let on = true;
+  const a = say('dex.turtle'), b = say('dex.manta', { when: () => on }), c = say('dex.octopus');
+  on = false;
+  eq([await a, await b, await c], [true, false, true]);
+  const cut = say('dex.turtle', { after: 1e6 });
+  await sleep(10); hush();
+  eq(await cut, false); ok(!busy());
+});
+
 test('dropWaiting: 앞말이 막 끝난 틈에 불러도 차례가 온 말 하나만 하고 나머지는 뺀다', async () => {
   hush();
   _setTimeScale(0.02);

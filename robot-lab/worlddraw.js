@@ -1244,7 +1244,7 @@ export function drawWorld(ctx, s, v, images, now) {
     } finally { ctx.restore(); }
   }
   const ui = town && uiRects(ctx.canvas);
-  if (town) { drawSigns(ctx, s, v, TOWN_ART, sx, sy, Z, now, ui); drawMark(ctx, s, v, sx, sy, Z, now, ui); warmStamps(s, v.w, cam.bottom, ui.top, dpr); }
+  if (town) { drawSigns(ctx, s, v, TOWN_ART, sx, sy, Z, now, ui); drawMark(ctx, s, v, sx, sy, Z, now, ui, TOWN_ART); warmStamps(s, v.w, cam.bottom, ui.top, dpr); }
   // 빛나는 연출(빛줄기·불꽃·빛 기둥·글자)은 어둠 위에
   fxDraw(ctx, v, cam, 'over');
   if ((eatery || town) && v.arrow) drawArrow(ctx, s, v, v.arrow, sx, sy, Z, now, uiRects(ctx.canvas).rects);

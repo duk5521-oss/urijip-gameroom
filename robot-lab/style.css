@@ -419,12 +419,15 @@ img { -webkit-user-drag: none; }
 #world .addr { --oh: clamp(56px, min(8.5vmin, 7.4vw), 92px); }
 @media (min-width: 601px) { #world .addr { left: calc(50% + clamp(0px, 1180px - 100vw, 38px)); } }   /* 태블릿 세로: [랩으로]가 노바보다 넓은 만큼 오른쪽으로 */
 #world .addr .order { width: calc(var(--oh) * 2.75); gap: calc(var(--oh) * .05); padding: 0 calc(var(--oh) * .09); }
-#world :is(.addr .order, .bigcard) .pics { position: relative; flex: 0 0 auto; width: calc(var(--oh) * 1.12); height: calc(var(--oh) * .92); }
+#world :is(.addr .order, .bigcard) .pics { position: relative; flex: 0 0 auto; width: calc(var(--oh) * 1.02); height: calc(var(--oh) * .92); }
 #world .pics > img, #world .pics > .plain { position: absolute; left: 0; bottom: 0; width: 66%; height: 96%; object-fit: contain; object-position: 50% 100%; }
 #world .pics .roof { position: absolute; right: 0; bottom: 4%; width: 56%; filter: drop-shadow(0 1px 1px #0006); }
 #world .pics .roof svg { display: block; width: 100%; overflow: visible; }
-#world :is(.addr .order, .bigcard) .say { flex: 1; min-width: 0; text-align: center; white-space: nowrap; font-size: calc(var(--oh) * .235); line-height: 1.25; color: #3a2010; }
-#world :is(.order, .bigcard) .say.long { font-size: calc(var(--oh) * .2); }
+#world :is(.addr .order, .bigcard) .say { flex: 1; min-width: 0; text-align: center; white-space: nowrap; letter-spacing: -.02em; font-size: max(15px, calc(var(--oh) * .235)); line-height: 1.25; color: #3a2010; }
+#world :is(.order, .bigcard) .say.long { font-size: max(15px, calc(var(--oh) * .2)); }
+@media (max-width: 1100px) { #world .addr .order { padding: 0 3px; } #world .addr .order .pics { width: calc(var(--oh) * .8); } #world .addr .order .say { letter-spacing: -.04em; } }   /* 글자가 15px보다 작아지지 않게 그림이 자리를 내준다 */
+#world .addr .order.reading { animation: reading .7s ease-in-out infinite; }   /* 노바가 읽는 단서 */
+@keyframes reading { 40% { transform: translateY(-3px) scale(1.05); } }
 #world .order.held { border-color: #36c8ff; background: linear-gradient(#ffffff, #cdf1ff); animation: heldGlow 1.4s ease-in-out infinite alternate; }
 @keyframes heldGlow { from { box-shadow: 0 3px 0 #14638a, 0 0 8px #36e6ff88; } to { box-shadow: 0 3px 0 #14638a, 0 0 26px 5px #36e6ff; } }
 /* 막 집은 카드가 가운데로 크게 떴다가 제자리로(townui.js가 갈 곳과 크기를 정한다) */
@@ -443,14 +446,11 @@ img { -webkit-user-drag: none; }
   #world .addr .order { width: calc(var(--oh) * 1.4); }
   #world .addr .order .say { display: none; }
   #world .addr .order.held { width: calc(var(--oh) * 3.2); }
-  #world .addr .order.held .say { display: block; font-size: 15px; }
-  #world .addr .order.held .say.long { font-size: 14px; }
+  #world .addr .order.held .say { display: block; }
 }
 @media (max-width: 600px) {
   #world .addr .order { flex: 1 1 0; width: 0; min-width: 0; justify-content: center; }
-  #world .addr .order.held { flex: 2.5 1 0; width: 0; }
-  #world .addr .order.held .say { font-size: 14px; }
-  #world .addr .order.held .say.long { font-size: 13px; }
+  #world .addr .order.held { flex: 3 1 0; width: 0; }
   #world .addr:has(.held ~ .held) .say, #world .addr:has(.held ~ .held) .held .say { display: none; }
   #world .addr:has(.held ~ .held) .held { flex: 1 1 0; }
   #world.mailing #nova .bubble { top: calc(60px + 56px + 10px); }

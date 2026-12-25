@@ -19,8 +19,8 @@ function clue(id) {
   return `<span class="pics">${pic(sightImg(near), sight.replace(/ 옆$/, ''), '#8fc7e8')}${roof(id)}</span><span class="say${name.length > 6 ? ' long' : ''}">${sight} <br>${name}</span>`;
 }
 
-// root: 탐험 화면(#world. 도구 버튼 .tool이 이미 있다), onHint(집 id): 카드를 눌렀으니 단서를 읽어 달라
-export function createTownUi(root, state, { onHint } = {}) {
+// root: 탐험 화면(#world. 도구 버튼 .tool이 이미 있다), onHint(집 id): 카드를 눌렀으니 단서를 읽어 달라, reading(집 id): 노바가 지금 그 단서를 읽나
+export function createTownUi(root, state, { onHint, reading } = {}) {
   const t = state.town;
   const board = document.createElement('div');
   board.className = 'orders addr';
@@ -43,7 +43,6 @@ export function createTownUi(root, state, { onHint } = {}) {
       if (!p || p.state === 'done') return;
       if (c.heard || talking) tap = { home: p.home, until: time + SHOW };   // 처음엔 단서만. 노바가 말하는 중이면 말없이 화살표만
       if (talking) return;
-      c.heard = true;
       if (onHint) onHint(p.home);
     });
     board.append(b);
@@ -65,11 +64,12 @@ export function createTownUi(root, state, { onHint } = {}) {
     c.b.classList.toggle('done', p.state === 'done');
     const { text } = HOMES[p.home].clue;
     c.b.setAttribute('aria-label', p.state === 'done' ? `${text}, 배달했어요` : `${text}${held ? ', 들고 있는 택배' : ''}. 단서 듣기`);
-    if (held && c.since === null) { c.since = time; c.heard = true; grow(c); }   // 집으면 노바가 단서를 읽어 준다(app.js)
+    if (held && c.since === null) { c.since = time; grow(c); }   // 집으면 노바가 단서를 읽어 준다(app.js)
   }
   // 막 집은 카드: 가운데로 크게 떴다가 제자리로. 그림일 뿐이라 손가락은 그대로 지나간다(그동안에도 조종된다)
+  const shrink = () => { if (big) big.el.remove(); big = null; };
   function grow(c) {
-    if (big) big.el.remove();
+    shrink();
     const el = document.createElement('div'), to = c.b.getBoundingClientRect(), o = root.getBoundingClientRect();
     el.className = 'bigcard';
     el.setAttribute('aria-hidden', 'true');
@@ -93,23 +93,29 @@ export function createTownUi(root, state, { onHint } = {}) {
       time = now; talking = !!busy;
       rest.update(now, busy);
       cards.forEach(drawCard);
-      for (const c of cards) {
-        if (c.p.state !== 'held' || c.lost || now - c.since < LOST) continue;
-        c.lost = true;
-        if (!tap) tap = { home: c.p.home, until: now + SHOW };
+      for (const c of cards) {   // 읽는 단서의 카드는 살짝 튄다. 읽어 준 다음부터가 들은 것이다
+        const on = !!reading && reading(c.p.home);
+        if (on) c.heard = true;
+        c.b.classList.toggle('reading', on);
       }
       if (tap && (now >= tap.until || !t.parcels.some(p => p.home === tap.home && p.state !== 'done'))) tap = null;
-      if (big && now >= big.until) { big.el.remove(); big = null; }
+      for (const c of cards) {   // 다른 화살표가 떠 있으면 끝나기를 기다린다
+        if (c.p.state !== 'held' || c.lost || tap || now - c.since < LOST) continue;
+        c.lost = true;
+        tap = { home: c.p.home, until: now + SHOW };
+      }
+      if (big && now >= big.until) shrink();
       todos.draw();
     },
     // 화살표가 가리킬 칸 { x, y } 또는 null
     arrow: () => (tap ? mailTarget(state, tap.home) : rest.resting() ? mailTarget(state) : null),
     bump() { board.classList.remove('bump'); void board.offsetWidth; board.classList.add('bump'); },
+    pause: shrink,   // 도감을 열면 크게 뜬 카드는 바로 제자리로
     destroy() {
       rest.destroy();
       todos.destroy();
       board.remove();
-      if (big) big.el.remove();
+      shrink();
       root.classList.remove('mailing');
     },
   };

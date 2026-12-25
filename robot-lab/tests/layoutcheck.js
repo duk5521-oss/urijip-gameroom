@@ -178,6 +178,24 @@ export async function check(stage) {
   ['taekwondo', 'star', 'bakery'].forEach((home, i) => { t.parcels[i].home = home; t.parcels[i].state = 'shelf'; });
   t.parcels = t.parcels.map(p => ({ ...p }));
   s.x = post.x + 1.5; s.y = post.y + 1.5;
+  // 카드 글: 보이는 카드마다 15px 이상, 테두리에서 3px 넘게 떨어지고, 그림과 겹치지 않는다
+  const sayRoom = scr => {
+    for (const e of document.querySelectorAll('#world .order')) for (const an of e.getAnimations()) if (an.animationName === 'orderIn') an.finish();   // 새 택배가 튀어나오는 동안은 커진다
+    for (const e of [...document.querySelectorAll('#world .order .say')].filter(vis)) {
+      const r = document.createRange(); r.selectNodeContents(e);
+      const card = e.closest('.order'), c = box(card), bw = parseFloat(getComputedStyle(card).borderLeftWidth), t = r.getBoundingClientRect(), pic = box(card.querySelector('.pics')), fs = parseFloat(getComputedStyle(e).fontSize), name = e.textContent.trim();
+      if (fs < 15) bad(scr, `카드 글자가 작음 ${name} ${fs.toFixed(1)}px`);
+      if (t.right > c.right - bw - 3 || t.top < c.top + bw || t.bottom > c.bottom - bw) bad(scr, `카드 글이 테두리에 닿음 ${name} ${(c.right - bw - t.right).toFixed(1)}px`);
+      if (t.left < pic.right - 1) bad(scr, `카드 글이 그림과 겹침 ${name} ${(t.left - pic.right).toFixed(1)}px`);
+    }
+  };
+  for (const three of [['taekwondo', 'star', 'bakery'], ['star', 'fire', 'farm'], ['fire', 'library', 'diving'], ['camp', 'vet', 'star'], ['library', 'fire', 'camp'], ['diving', 'farm', 'vet']]) {   // 집마다, 든 카드 하나
+    t.parcels = t.parcels.map((p, i) => ({ ...p, home: three[i], state: i ? 'shelf' : 'held' }));
+    await wait(80);
+    sayRoom(`마을 카드 ${three[0]}`);
+  }
+  t.parcels = t.parcels.map((p, i) => ({ ...p, home: ['taekwondo', 'star', 'bakery'][i], state: 'shelf' }));
+  await wait(1900);
   for (const [held, done] of [[0, 0], [1, 0], [2, 0], [2, 1]]) {
     t.parcels.forEach((p, i) => { p.state = i < held ? 'held' : i === 2 && done ? 'done' : 'shelf'; });
     await wait(250);
@@ -195,6 +213,7 @@ export async function check(stage) {
     for (const q of parts) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad(scr, `${q} 화면 밖`);
     for (const o of overlaps(['#world .order .say', '#world .order .pics'])) bad(scr, `겹침 ${o}`);
     for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
+    sayRoom(scr);
   }
   const [hx, hy] = homes.find(h => h.id === 'star').host;
   s.x = hx + 0.5; s.y = hy + 1.5;

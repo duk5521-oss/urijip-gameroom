@@ -226,6 +226,14 @@ function pick(key, variant) {
   return all[i];
 }
 
+// 말하기 전에 ms만큼 쉰다. hush하면 바로 끝난다
+function rest(ms) {
+  if (ms <= 0) return null;
+  return new Promise(res => {
+    const done = () => { if (finish === done) finish = null; clearTimeout(t); res(); }, t = setTimeout(done, ms);
+    finish = done;
+  });
+}
 // 대사 하나를 말한다. 끝까지 말했으면 true, hush로 끊겼거나 안 했으면 false. 절대 실패(reject)하지 않는다.
 async function speak(k, g) {
   if (g !== gen) return false;
@@ -274,13 +282,18 @@ export function say(key, opts) {
   return opts && opts.wait === false ? Promise.resolve() : p;
 }
 // 줄에 세우고, 끝까지 말했는지(true/false)를 돌려준다
-function enqueue(key, { variant } = {}) {
+// after: 줄을 선 때부터 적어도 이만큼(ms) 지나야 말한다. when: 차례가 왔을 때 false면 말하지 않고 넘어간다(그 사이 소용없어진 말)
+function enqueue(key, { variant, after = 0, when } = {}) {
   const k = pick(key, variant);
   if (!k) return Promise.resolve(false);
-  const g = gen;
+  const g = gen, t0 = performance.now();
+  const turnOf = async () => {
+    if (after) await rest(after * timeScale - (performance.now() - t0));
+    return g === gen && !(when && !when()) && speak(k, g);
+  };
   const line = { k, begins: queue, off: false };   // off: 말하기 전에 줄에서 빠졌다
   lineup.push(line);
-  queue = line.ends = queue.then(() => !line.off && speak(k, g)).catch(() => false).finally(() => { lineup = lineup.filter(l => l !== line); });
+  queue = line.ends = queue.then(() => !line.off && turnOf()).catch(() => false).finally(() => { lineup = lineup.filter(l => l !== line); });
   return queue;
 }
 

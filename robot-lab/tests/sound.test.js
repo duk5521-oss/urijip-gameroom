@@ -668,6 +668,21 @@ test('마을 효과음 연결: 이벤트 → 소리 이름. 엘리베이터 소�
   for (const o of REGIONS.town.toys) ok(SFX_NAMES.includes(eventSound({ type: 'toy', kind: o.kind })), o.kind);
 });
 
+test('배달 소리의 이름과 차례: 마을은 배달마다 쾅만(goal 소리 없음), 마지막 팡파르는 쾅 0.4초 뒤. 다른 지역은 그대로', async () => {
+  const heard = async (region, evs) => {
+    const out = [], w = await miniWorld({ sfx: name => out.push(name) }, region);
+    try { w.step(3); w.h.fire(evs); const now = out.splice(0); w.step(9); const slam = out.splice(0); w.step(20); const soon = out.splice(0); w.step(20); return [now, slam, soon, out]; }
+    finally { w.end(); }
+  };
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    const stamp = { type: 'stamp', stamp: 'stamp-bakery', first: true }, goal = done => ({ type: 'goal', done, total: 3 });
+    eq(await heard(REGIONS.town, [stamp, goal(1)]), [[], ['stampHit'], ['chime'], []]);
+    eq(await heard(REGIONS.town, [stamp, goal(3), { type: 'complete' }]), [[], ['stampHit'], ['chime'], ['fanfare']]);
+    eq(await heard(REGIONS.mars, [goal(3), { type: 'complete' }]), [['fanfare'], [], [], []]);
+  } finally { done(); }
+});
+
 test('상자 뜯기: 뚜껑이 "툭" 열리는 때가 0.25초(world.js가 이때를 그림에 맞춘다)', async () => {
   try {
     const out = await render('unwrap');

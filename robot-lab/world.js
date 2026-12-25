@@ -6,7 +6,8 @@ import { initInput } from './input.js';
 import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
 import { sfx, setLoop, stopLoop, stopLoops, ambient } from './sound.js';
-import { createFx, fxEvent, reducedMotion } from './fx.js';
+import { createFx, fxEvent, reducedMotion, HIT } from './fx.js';
+import { LID } from './towndraw.js';
 import { newMotion, stepMotion, startGrab } from './robotview.js';
 import { createLife } from './sealife.js';
 import { DEX, SPECIES } from './creatures.js';
@@ -16,6 +17,7 @@ import { createKitchenUi } from './kitchenui.js';
 import { mails } from './mail.js';
 import { createTownUi } from './townui.js';
 
+const LOW = 0.62;
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
@@ -25,9 +27,9 @@ const SOUND = {
 };
 // 마을의 깜짝 사건: 사건 id + 상태. 새로 생길 때는 노바가 말하므로 소리가 없다
 const EVENT_SOUND = { 'duck.follow': 'quack', 'smoke.coming': 'bell', 'smoke.done': 'douse', 'cat.done': 'yum' };
-// 그림의 때에 맞춰 조금 뒤에 내는 소리(초). 택배: 상자는 0.35초에 뚜껑이 튀고(towndraw.js LID) unwrap은 0.25초에 "툭" 열린다.
-// 우표: 0.16초에 찍히고(fx.js HIT) stampHit은 0.03초쯤에 가장 크다
-const UNWRAP = 0.1, GLAD = 0.6, SLAM = 0.13, SHINE = 0.2;
+// 그림의 때에 맞춰 조금 뒤에 내는 소리(초). 택배: 상자는 LID에 뚜껑이 튀고 unwrap은 0.25초에 "툭" 열린다.
+// 우표: HIT에 찍히고 stampHit은 0.03초쯤에 가장 크다. 마지막 배달의 팡파르(CHEER)는 쾅이 들린 다음에
+const UNWRAP = LID - 0.25, GLAD = 0.6, SLAM = HIT - 0.03, SHINE = 0.2, CHEER = 0.4;
 const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'rocketgun', claw: 'claw', hook: 'claw' };
 // 도구로 연 땅: 얼음은 녹아 깨지고, 바위벽은 무너지고, 덩굴은 타고, 기름때는 씻긴다
 const OPEN_SOUND = { i: 'melt', I: 'melt', b: 'crumble', v: 'sizzle', x: 'splash' };
@@ -111,7 +113,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   let goalHtml = null;
   // 식당은 주문표, 마을은 주소 카드가 목표 글자를 대신한다(kitchenui.js·townui.js, 같은 모양)
   const createUi = cooks(state.region) ? createKitchenUi : mails(state.region) ? createTownUi : null;
-  const ui = createUi && createUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); } });
+  const ui = createUi && createUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); }, reading: hooks.reading });
   if (ui) goalEl.hidden = true;
   function hud() {
     if (ui) { ui.update(now, !!(hooks.busy && hooks.busy())); return; }
@@ -172,9 +174,19 @@ export function startWorld(canvas, state, images, hooks = {}) {
     // 아래쪽에서 조종 버튼이 덮는 높이: 세로는 띠 전체, 가로는 조이스틱·버튼 중 높은 쪽
     const tops = v.port ? [input.el] : [...input.el.querySelectorAll('.stick, .btns')];
     v.pad = Math.max(0, v.h - Math.min(...tops.map(e => e.getBoundingClientRect().top)));
+    if (!v.port) { const [l, r] = tops.map(e => e.getBoundingClientRect()); v.keys = [l.right, r ? r.left : v.w]; }
     snap = true;
     aimCamera(0);
     draw();
+  }
+
+  // 가로 화면에서 로봇이 설 높이(0 위 ~ 1 아래). 마을은 집 앞에 섰을 때 지붕까지 보이게 아래쪽 62%.
+  // 지도 옆 끝에서 로봇이 조이스틱·버튼 쪽으로 가면 그 위로 비켜 선다
+  function low(camX, Z, vh, areaH) {
+    if (!mails(state.region)) return 0.5;
+    const x = (state.x - camX) * Z, room = Math.min(x - v.keys[0], v.keys[1] - x) / Z - 0.6, free = Math.max(0, Math.min(1, room));
+    const above = Math.min(LOW, Math.max(0.4, (areaH - 0.4) / vh));
+    return above + (LOW - above) * free;
   }
 
   // 카메라: 로봇을 따라가고(세로 화면이면 아래 띠 위 가운데), 지도 밖은 안 보이게 막는다.
@@ -188,7 +200,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const clampTo = (c, size, view) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, c)));
     const tx = clampTo(state.x - vw / 2, W, vw);
     const areaH = (v.h - v.pad) / Z;   // 조종 버튼에 안 가리는 높이(칸)
-    const ty = clampTo(state.y - (v.port ? areaH : vh) / 2, H, areaH);
+    const ty = clampTo(state.y - (v.port ? areaH / 2 : vh * low(tx, Z, vh, areaH)), H, areaH);
     const k = snap ? 1 : Math.min(1, dt * 7);
     v.camX = clampTo(v.camX + (tx - v.camX) * k, W, vw);
     v.camY = clampTo(v.camY + (ty - v.camY) * k, H, areaH);
@@ -236,14 +248,15 @@ export function startWorld(canvas, state, images, hooks = {}) {
   }
 
   // 조금 뒤에 낼 소리. 탐험이 돈 시간(now)으로 재서, 도감을 보는 동안에는 그림과 함께 기다리고 떠나면 나지 않는다
-  const cues = [];
+  const cues = [], play = hooks.sfx || sfx;   // 테스트에서는 소리 이름을 받아 본다
   const cue = (wait, name) => cues.push({ at: now + wait, name });
   function playCues() {
-    for (let i = 0; i < cues.length; i++) if (cues[i].at <= now) sfx(cues.splice(i--, 1)[0].name);
+    for (let i = 0; i < cues.length; i++) if (cues[i].at <= now) play(cues.splice(i--, 1)[0].name);
   }
   // 우표: 앞 우표가 아직 있으면 그다음에 찍히므로(fx.js) 그만큼 더 기다린다
+  const slamIn = () => { const slam = fx.list().filter(p => p.k === 'stamp').at(-1); return SLAM + (slam ? Math.max(0, -slam.t) : 0); };
   function stampCue(name, first) {
-    const slam = fx.list().filter(p => p.k === 'stamp').at(-1), wait = SLAM + (slam ? Math.max(0, -slam.t) : 0);
+    const wait = slamIn();
     cue(wait, name);
     if (first) cue(wait + SHINE, 'chime');
   }
@@ -253,7 +266,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const name = eventSound(e, state.region);
     if (e.type === 'stamp') { safe(fxEvent, fx, e, state, pre); stampCue(name, e.first); return; }
     if (e.type === 'give') { cue(UNWRAP, 'unwrap'); cue(GLAD, 'yum'); }
-    if (name) sfx(name, e.note != null ? { note: e.note } : undefined);
+    if (e.type === 'complete' && mails(state.region)) cue(slamIn() + CHEER, name);
+    else if (name) play(name, e.note != null ? { note: e.note } : undefined);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
     if (e.type === 'dish' && (e.first || e.again)) sfx('chime');   // 새 음식·다시 설명하는 음식
     if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
@@ -369,6 +383,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       if (!alive) return;
       paused = !!on;
       input.pause(paused);
+      if (paused && ui && ui.pause) ui.pause();
       if (paused) { stopLoops(); calm(state); }   // 식당에서 기억해 둔 톡 밀기도 놓은 것으로
     },
     stop() {

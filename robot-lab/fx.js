@@ -850,10 +850,10 @@ export function tagSpot({ cx, cy, hw, hh }, tw, th, { w, top, bottom }, avoid, a
   return best;
 }
 // 쾅 찍히는 우표: 크게 내려와 찍히고(0.16초), 살짝 눌렸다가 빛이 한 번 쓸고 지나간 뒤 스러진다
-const HIT = 0.16;
+export const HIT = 0.16;
 function drawSlam(ctx, p, cam, reduced) {
   if (!cam.stamp) return;
-  const top = cam.ui ? cam.ui().top : 0, b = p.box || (p.box = cam.slam(cam.w, cam.bottom || cam.h, top)), q = Math.min(1, p.t / HIT), after = p.t - HIT;
+  const top = cam.ui ? cam.ui().top : 0, H = cam.bottom || cam.h, turned = !p.box || p.box.W !== cam.w || p.box.H !== H, b = turned ? (p.box = { ...cam.slam(cam.w, H, top), W: cam.w, H }) : p.box, q = Math.min(1, p.t / HIT), after = p.t - HIT;
   const k = reduced ? 1 : q < 1 ? 2.3 - 1.3 * q * q : 1 - 0.07 * Math.exp(-after * 9) * Math.cos(after * 26);
   ctx.save();
   ctx.globalAlpha = Math.min(1, 0.25 + q) * Math.min(1, (p.dur - p.t) / 0.25);

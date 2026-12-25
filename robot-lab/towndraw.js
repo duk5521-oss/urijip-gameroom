@@ -97,14 +97,17 @@ function drawParcel(ctx, home, cx, by, w, art, tag = true) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke();
   drawRoof(ctx, home, x, y, r * 1.5);
 }
+function heart(ctx, x, y, r) {
+  ctx.fillStyle = '#ff5d86'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = max(1.5, r * 0.2);
+  ctx.beginPath(); ctx.moveTo(x, y + r); ctx.bezierCurveTo(x - r * 2, y - r * 0.4, x - r * 0.8, y - r * 1.5, x, y - r * 0.45); ctx.bezierCurveTo(x + r * 0.8, y - r * 1.5, x + r * 2, y - r * 0.4, x, y + r);
+  ctx.stroke(); ctx.fill();
+}
 function hearts(ctx, cx, cy, Z, t) {
   for (let i = 0; i < 3; i++) {
     const q = (t * 0.7 + i / 3) % 1, r = Z * 0.1 * sin(min(1, q * 3) * Math.PI / 2), x = cx + (i - 1) * Z * 0.36 + sin(t * 3 + i) * Z * 0.03, y = cy - q * Z * 0.45;
     ctx.save();
     ctx.globalAlpha *= 1 - q;
-    ctx.fillStyle = '#ff5d86'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = max(1.5, Z * 0.02);
-    ctx.beginPath(); ctx.moveTo(x, y + r); ctx.bezierCurveTo(x - r * 2, y - r * 0.4, x - r * 0.8, y - r * 1.5, x, y - r * 0.45); ctx.bezierCurveTo(x + r * 0.8, y - r * 1.5, x + r * 2, y - r * 0.4, x, y + r);
-    ctx.stroke(); ctx.fill();
+    heart(ctx, x, y, r);
     ctx.restore();
   }
 }
@@ -203,7 +206,7 @@ function drawShelf(ctx, s, art, cx, by, Z, now, dpr) {
 // ── 이웃: 자기 집 문 앞에 서 있다. 식당 손님 여섯은 앞발을 올린 그림이라 지붕 색 띠를 두른 작은 나무 가판대 뒤에 선다 ──
 const LEAN = new Set(['bear', 'penguin', 'fox', 'rabbit', 'otter', 'tiger']);
 const PAW = { bear: '#6b3f22', penguin: '#2f5fae', fox: '#c9601f', rabbit: '#fff8f0', otter: '#6f4a33', tiger: '#f39a2c', raccoon: '#4b3d42', owl: '#9a5a26', puppy: '#f3c98a' };
-const LID = 0.35;      // 상자를 열기 시작하는 때(초)
+export const LID = 0.35;      // 상자를 열기 시작하는 때(초)
 function drawHost(ctx, id, m, art, cx, by, Z, now, dpr) {
   const who = HOMES[id].host, lean = LEAN.has(who);
   oval(ctx, cx, by - Z * 0.1, Z * (lean ? 0.6 : 0.42), Z * 0.13, 'rgba(20,14,30,0.32)');
@@ -375,18 +378,18 @@ export function drawSigns(ctx, s, v, art, sx, sy, Z, now, ui) {
     const [u, m] = SIGN[l.id], img = art.get(sightImg(l.kind)), h = img ? l.w * img.height / img.width : l.h + 0.8, name = NAME(l.id);
     const size = max(22, Z * 0.42), q = easeOut(k);
     ctx.font = `${size}px ${FONT}`;
-    const hw = ctx.measureText(name).width / 2 + size * 0.6, hh = size * 0.78;
+    const rw = l.id === 'post' ? 0 : size * 1.75;   // 이름 왼쪽의 지붕 그림: 화면 밖이라 안 보이는 지붕도 주소 카드와 맞춰 볼 수 있다
+    const hw = (ctx.measureText(name).width + rw) / 2 + size * 0.6, hh = size * (rw ? 0.9 : 0.78);
     let x = max(hw + 6, min(v.w - hw - 6, sx(l.x + l.w * u))), y = max((ui.top || 0) + hh + 6, sy(l.y + l.h - h * (1 - m)));
     const rect = () => [x - hw, y - hh, x + hw, y + hh];
     if (hit(rect(), body)) y = body[1] - hh - 4 > (ui.top || 0) + hh ? body[1] - hh - 4 : body[3] + hh + 4;
-    // 단추에 가리면 그 아래나 옆으로 비켜 선다
-    const under = () => (ui.rects || []).find(b => hit(rect(), b)), stuck = under();
-    if (stuck) {
-      const x0 = x, y0 = y;
-      for (const [a, b] of [[x0, stuck[3] + hh + 6], [stuck[2] + hw + 6, y0], [stuck[0] - hw - 6, y0]]) {
-        x = a; y = b;
-        if (!under() && !hit(rect(), body) && x > hw && x < v.w - hw) break;
-      }
+    // 단추에 가리거나 이웃의 얼굴을 덮으면 그 아래나 옆으로 비켜 선다. 이웃까지 피할 자리가 없으면 단추만 피한다
+    const home = s.region.homes.find(o => o.id === l.id), who = home && [sx(home.host[0] + 0.05), sy(home.host[1] - 0.45), sx(home.host[0] + 0.95), sy(home.host[1] + 1)];
+    const x0 = x, y0 = y, under = () => (ui.rects || []).find(b => hit(rect(), b)), face = () => !!who && hit(rect(), who), stuck = under();
+    if (stuck || face()) {
+      const beside = b => (b ? [[x0, b[3] + hh + 6], [b[2] + hw + 6, y0], [b[0] - hw - 6, y0]] : []);
+      const spots = [...beside(stuck), ...(who ? beside(who).slice(1) : [])], fits = ([a, b]) => { x = a; y = b; return !under() && !hit(rect(), body) && x > hw && x < v.w - hw; };
+      if (!spots.some(p => fits(p) && !face()) && !(stuck ? spots : [[x0, y0]]).some(fits)) { x = x0; y = y0; }
     }
     // 선물을 여는 이웃 위, 화면 밖 건물, 단추 밑, 더 가까운 건물의 간판과 겹치는 것은 띄우지 않는다
     if (busy(l.id) || sx(l.x + l.w) < Z * 0.3 || sx(l.x) > v.w - Z * 0.3 || y + hh > bottom || used.some(b => hit(rect(), b)) || (ui.rects || []).some(b => hit(rect(), b))) continue;
@@ -399,39 +402,58 @@ export function drawSigns(ctx, s, v, art, sx, sy, Z, now, ui) {
     ctx.strokeStyle = '#2a1608'; ctx.lineWidth = size * 0.3; ctx.stroke();
     ctx.fillStyle = '#ffeec4'; ctx.fill();
     ctx.strokeStyle = l.id === 'post' ? POST_ROOF : HOMES[l.id].roof.color; ctx.lineWidth = size * 0.13; ctx.stroke();
-    word(ctx, name, 0, size * 0.04, size, hw * 2, '#2f1a0a');
+    if (rw) drawRoof(ctx, l.id, -hw + size * 0.4 + rw * 0.45, 0, rw * 0.9);
+    word(ctx, name, rw / 2, size * 0.04, size, hw * 2, '#2f1a0a');
     ctx.restore();
   }
 }
 
 // ── 깜짝 사건 느낌표: 그 자리 위에서 통통. 화면 밖이면 가장자리에서 그쪽을 가리킨다 ──
+// 아기 오리가 따라오는 동안에는 엄마 오리 위의 하트. 화면 밖이면 엄마 얼굴이 그쪽을 가리킨다
 const TALL = { duck: 0.55, cat: 1.75, smoke: 1.5 };
-export function drawMark(ctx, s, v, sx, sy, Z, now, ui) {
-  const e = s.town && s.town.event;
-  if (!e || e.state !== 'new') return;
+export function drawMark(ctx, s, v, sx, sy, Z, now, ui, art) {
+  const ev = s.town && s.town.event, mom = ev && ev.id === 'duck' && ev.state === 'follow';
+  if (!ev || (ev.state !== 'new' && !mom)) return;
+  const [mx, my] = s.region.events.duck.to, e = mom ? { x: mx + 0.5, y: my + 0.9, tall: 1.05 } : { x: ev.x, y: ev.y, tall: TALL[ev.id] };
   const bottom = v.port ? v.h - v.pad : v.h, r = max(20, Z * 0.26), rects = ui.rects || [], hop = abs(sin(now * 4)) * r * 0.35 * calm;
   const free = (x, y, m) => !rects.some(b => x > b[0] - m && x < b[2] + m && y > b[1] - m && y < b[3] + m);
   // 보이면 바로 위에(위가 단추에 가리면 옆에)
-  const x = sx(e.x), side = Z * 0.8 + r, mid = sy(e.y - TALL[e.id] * 0.55);
-  for (const [px, py, a] of [[x, sy(e.y - TALL[e.id]) - r, Math.PI / 2], [x + side, mid, Math.PI], [x - side, mid, 0]]) {
+  const x = sx(e.x), side = Z * 0.8 + r, mid = sy(e.y - e.tall * 0.55);
+  for (const [px, py, a] of [[x, sy(e.y - e.tall) - r, Math.PI / 2], [x + side, mid, Math.PI], [x - side, mid, 0]]) {
     if (px < r * 1.4 || px > v.w - r * 1.4 || py < r * 1.4 || py > bottom - r * 0.5 || !free(px, py, r * 0.6)) continue;
-    bang(ctx, px - cos(a) * hop, py - sin(a) * hop, r, a);
+    if (mom) heart(ctx, px - cos(a) * hop, py - sin(a) * hop, r * (0.8 + 0.12 * sin(now * 5) * calm));
+    else bang(ctx, px - cos(a) * hop, py - sin(a) * hop, r, a);
     return;
   }
   const cx = v.w / 2, cy = bottom / 2, a = Math.atan2(sy(e.y) - cy, sx(e.x) - cx), m = r * 1.7;
   let far = min((v.w / 2 - m) / max(0.001, abs(cos(a))), (bottom / 2 - m) / max(0.001, abs(sin(a))));
   while (far > 0 && !free(cx + cos(a) * far, cy + sin(a) * far, r * 1.5)) far -= 8;   // 단추에 가리지 않게 안쪽으로
-  bang(ctx, cx + cos(a) * (far + hop * 0.5), cy + sin(a) * (far + hop * 0.5), r * 0.9, a);
+  (mom ? momFace : bang)(ctx, cx + cos(a) * (far + hop * 0.5), cy + sin(a) * (far + hop * 0.5), r * (mom ? 1.15 : 0.9), a, art);
 }
 // 노란 동그라미 속 느낌표. a: 뾰족한 꼬리가 가리키는 쪽
-function bang(ctx, x, y, r, a) {
-  ctx.save();
-  ctx.translate(x, y);
+// 한쪽이 뾰족해 a 쪽을 가리키는 동그란 바탕
+function balloon(ctx, r, a, color) {
   ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.arc(0, 0, r, a + 0.5, a - 0.5 + TAU); ctx.lineTo(cos(a) * r * 1.55, sin(a) * r * 1.55); ctx.closePath();
   ctx.strokeStyle = '#4a2600'; ctx.lineWidth = r * 0.34; ctx.stroke();
   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.16; ctx.stroke();
-  ctx.fillStyle = '#ffc21a'; ctx.fill();
+  ctx.fillStyle = color; ctx.fill();
+}
+// 엄마 오리 얼굴이 든 표시(그림이 없으면 하트)
+function momFace(ctx, x, y, r, a, art) {
+  const img = art && art.get(`${W}duck.webp`), k = img ? img.width / 354 : 1;
+  ctx.save();
+  ctx.translate(x, y);
+  balloon(ctx, r, a, '#8fd3f5');
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.94, 0, TAU); ctx.clip();
+  if (img) { ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 172 * k, 0, 182 * k, 182 * k, -r * 0.92, -r * 0.8, r * 1.84, r * 1.84); }
+  else heart(ctx, 0, 0, r * 0.5);
+  ctx.restore();
+}
+function bang(ctx, x, y, r, a) {
+  ctx.save();
+  ctx.translate(x, y);
+  balloon(ctx, r, a, '#ffc21a');
   ctx.fillStyle = '#4a2600';
   ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.62); ctx.lineTo(r * 0.2, -r * 0.62); ctx.lineTo(r * 0.11, r * 0.14); ctx.lineTo(-r * 0.11, r * 0.14); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.arc(0, r * 0.44, r * 0.16, 0, TAU); ctx.fill();

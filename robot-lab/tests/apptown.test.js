@@ -1,5 +1,5 @@
 // 화면 테스트: 마을(드론 배달)
-import { test, eq, ok } from './harness.js';
+import { test, eq, ok, near } from './harness.js';
 import { REGIONS } from '../regions.js';
 import { DEX } from '../creatures.js';
 import { sleep, open, waitFor, record, center, touch, shown, progressNow, press, LINES } from './apphelp.js';
@@ -150,6 +150,82 @@ test('택배를 집으면 단서를 읽고, 카드를 누르면 다시 읽는다
     await sleep(60);
   }
   eq(n, 2, '네 번 가운데 1·4번째');
+});
+
+test('마을 카메라: 가로 화면에서는 로봇이 아래쪽 60~65%에 온다. 다른 지역은 가운데', async () => {
+  const w = await openTown(), h = () => w.__rl.world.robotScreen().y / 375;
+  put(w.__rl.world.state, 24, 16);
+  await sleep(1500);   // 카메라가 따라와 멈춘 뒤에
+  ok(h() >= 0.6 && h() <= 0.65, `로봇 자리 ${h()}`);
+  await w.__rl.enterWorld('mars', MAIL_BOT);
+  const m = w.__rl.world.state; put(m, 20, 12);
+  await sleep(1500);
+  near(h(), 0.5, 0.02);
+});
+
+test('밀린 단서는 그 택배를 아직 들고 있을 때만 말하고, 읽는 동안 그 카드가 튄다', async () => {
+  const w = await openTown({ dex: DEX.town }), said = record(w), s = w.__rl.world.state;
+  w.__rl.skipSay(false); await novaPace(w, 0.3);
+  const [a, b] = s.town.parcels, pick = p => { p.state = 'held'; w.__rl.world.fire([{ type: 'pick', home: p.home }]); };
+  pick(a);
+  await waitFor(() => said.includes(LINES['clue.' + a.home]), 2000);
+  await waitFor(() => w.document.querySelectorAll('#world .order')[0].classList.contains('reading'), 500, '읽는 카드가 안 튐');
+  pick(b); b.state = 'done';
+  await waitFor(() => w.__rl.idle(), 5000);
+  ok(!said.includes(LINES['clue.' + b.home]), '이미 드린 택배의 단서를 읽음');
+  await sleep(60);
+  ok(!w.document.querySelector('#world .order.reading'), '계속 튐');
+});
+
+test('사건 알림이 줄을 서는 동안 풀리면 말하지 않는다', async () => {
+  const w = await openTown(), said = record(w), s = w.__rl.world.state, p = s.town.parcels[0];
+  w.__rl.skipSay(false); await novaPace(w, 0.3);
+  p.state = 'held';
+  w.__rl.world.fire([{ type: 'pick', home: p.home }]);
+  s.town.event = { id: 'cat', state: 'new', x: 16.5, y: 22.5, t: 0 };
+  w.__rl.world.fire([{ type: 'event', id: 'cat', state: 'new' }]);
+  await sleep(100);
+  s.town.event.state = 'done'; s.town.event.t = 0;
+  await waitFor(() => w.__rl.idle(), 5000);
+  eq(events(said), []);
+});
+
+test('새 우표 설명은 우표가 찍히고 0.5초쯤 뒤에 시작한다. 그 사이 도감을 열어도 이어지고, 떠나면 말하지 않는다', async () => {
+  const w = await openTown({ dex: DEX.town.filter(id => id !== 'stamp-bakery' && id !== 'stamp-farm') }), said = record(w), d = w.document;
+  w.__rl.skipSay(false); await novaPace(w, 1);
+  const stamp = id => w.__rl.world.fire([{ type: 'stamp', stamp: 'stamp-' + id, first: true }]), t0 = w.performance.now();
+  stamp('bakery');
+  ok(!w.__rl.idle(), '줄에 안 섬');
+  ok(progressNow().dex.includes('stamp-bakery'), '저장이 늦음');
+  d.querySelector('#world .dexbtn').click();
+  await waitFor(() => said.includes(tale('bakery')), 3000, '설명이 없음');
+  const late = w.performance.now() - t0;
+  ok(late >= 600 && late < 1100, `시작 ${late}ms`);
+  w.__rl.dex.close();
+  await waitFor(() => w.__rl.idle(), 9000);
+  stamp('farm');
+  d.querySelector('#world .back').click();
+  await novaPace(w, 0.1);
+  await waitFor(() => w.__rl.screen() === 'lab', 2000, '갇힘');
+  await sleep(900);
+  ok(!said.includes(tale('farm')), '떠난 뒤에 말함');
+  await waitFor(() => w.__rl.idle(), 9000, '안 풀림');
+});
+
+test('도감을 열면 큰 카드가 바로 사라지고, 마을을 떠나면 담아 둔 우표를 비운다', async () => {
+  const w = await openTown(), d = w.document, s = w.__rl.world.state;
+  put(s, R.post.x + 1, R.post.y + 1); press(w, 'left');
+  await waitFor(() => d.querySelector('#world .bigcard'), 1000);
+  d.querySelector('#world .dexbtn').click();
+  await waitFor(() => w.__rl.dex.isOpen(), 2000);
+  eq(d.querySelector('#world .bigcard'), null);
+  w.__rl.dex.close(); await sleep(60);
+  const { _stampCache } = await w.eval(`import(${JSON.stringify(new URL('../stampart.js', import.meta.url).href)})`);
+  await opened(w, await give(w, 1));
+  ok(_stampCache().bytes > 0, '미리 담지 않음');
+  d.querySelector('#world .back').click();
+  await waitFor(() => w.__rl.screen() === 'lab', 3000);
+  eq(_stampCache().bytes, 0, '우표가 남음');
 });
 
 test('막힘: 낮은 지붕은 지붕 이야기, 선반·이웃 앞에서는 말도 소리도 없다', async () => {
