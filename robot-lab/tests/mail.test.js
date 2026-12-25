@@ -1,5 +1,6 @@
 // 마을 배달(mail.js)과 이웃·우표 데이터(neighbors.js): 작은 가짜 마을에서 본다.
 import { test, eq, ok, near } from './harness.js';
+import { REGIONS } from '../regions.js';
 import { createPlay, step, useTool, goalParts } from '../play.js';
 import { mails, newTown, handCap, mailAction, useMail, mailTarget } from '../mail.js';
 import { capacity } from '../cook.js';
@@ -89,7 +90,8 @@ test('이웃 아홉과 우표 열둘: 순서, 이름, 신기한 점', () => {
   eq(new Set(HOME_IDS.map(id => HOMES[id].roof.name)).size, 9, '지붕 이름이 겹침');
   for (const id of HOME_IDS) {
     const h = HOMES[id];
-    eq([h.id, h.gift.img, h.clue.near], [id, `img/town/gift-${id}.webp`, null]);
+    eq([h.id, h.gift.img], [id, `img/town/gift-${id}.webp`]);
+    ok(REGIONS.town.landmarks.some(l => l.kind === h.clue.near), `${id} 단서의 볼거리가 지도에 없음: ${h.clue.near}`);
     ok(h.clue.text.includes(h.roof.name), `${id} 단서에 지붕 색이 없음`);
   }
   eq(HOSTS.bear, GUESTS.bear, '식당 손님과 같은 이웃');
