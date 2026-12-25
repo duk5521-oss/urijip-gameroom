@@ -325,8 +325,15 @@ test('탐험: enterWorld를 빠르게 두 번 부르면 마지막 것만 열림'
   eq(d.querySelectorAll('#world .back').length, 1, '랩으로 버튼이 두 개');
 });
 
+// 돌아다니는 생물을 치운다(우연히 지나가다 찍혀 대사가 끼어들지 않게)
+async function noRoamers(w) {
+  const l = w.__rl.world.life.list;
+  for (let i = l.length - 1; i >= 0; i--) if (l[i].mode !== 'still') l.splice(i, 1);
+  await waitFor(() => w.__rl.idle() && !w.document.querySelector('#nova .bubble').textContent, 3000);   // 말풍선도 비워질 때까지
+}
 test('탐험: 상자에 닿으면 바로 기기에 저장되고 노바가 말함, 다시 안 열림', async () => {
   const w = await openWorld('sea', 'core,screw,lamp,claw');
+  await noRoamers(w);
   const s = w.__rl.world.state;
   const bubble = w.document.querySelector('#world #nova .bubble'), said = [];
   s.x = 35.5; s.y = 24.6;                    // 깊은 해구 바닥 상자(35,25) 바로 위
@@ -765,6 +772,27 @@ test('촬영: 설명 중에 미션이 끝나면 설명을 끝까지 말한 뒤 �
     ok(shown >= want - 5, `${k} 설명이 끊김 ${shown | 0}ms < ${want | 0}ms`);
   }
   eq(progressNow().missions.sea, true);
+});
+
+test('촬영: 미션이 끝난 뒤에는 새 생물을 찍지 않고, 줄 선 설명만 마저 한 다음 팡파르와 함께 축하한다', async () => {
+  const w = await openWorld('sea', 'core,screw,claw,claw');
+  await noRoamers(w);
+  const said = record(w), s = w.__rl.world.state, had = progressNow().dex.length;
+  const kinds = [], fx = w.__rl.world.fx, spawn = fx.spawn;
+  fx.spawn = (k, o) => { kinds.push(k); return spawn(k, o); };
+  seaLife(w, 'octopus').by = seaLife(w, 'seahorse').by + 1;   // 두 생물이 한꺼번에 보이게
+  s.x = (seaLife(w, 'seahorse').x + seaLife(w, 'octopus').x) / 2; s.y = 18; s.lampOn = true;
+  await waitFor(() => progressNow().dex.length >= had + 2, 1000, '둘 다 안 찍힘');
+  const dex = progressNow().dex;
+  w.__rl.world.fire([{ type: 'complete' }]);
+  eq(kinds.filter(k => k === 'complete').length, 1);
+  beside(w, 'nautilus');   // 설명을 듣는 동안 새 생물 곁으로
+  await sleep(100);
+  ok(w.__rl.world && !said.includes(LINES['done.sea']), '설명을 듣는 중이어야 함');
+  await waitFor(() => said.includes(LINES['done.sea']), 4000, '축하가 없음');
+  eq(progressNow().dex, dex, '새 생물이 도감에 더해짐');
+  eq(said.filter(t => t !== LINES['done.sea']), dex.slice(had).map(k => LINES[`dex.${k}`]), '대사가 늘어남');
+  eq(kinds.filter(k => k === 'complete').length, 2, '오래 기다렸는데 불꽃을 다시 안 터뜨림');
 });
 
 test('촬영: 14종을 다 찾는 순간 한 번 축하하고 기억한다', async () => {

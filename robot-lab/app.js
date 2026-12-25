@@ -221,7 +221,7 @@ function foundBox(e) {
   if (!locked) say('box.found', { variant: e.hidden ? 1 : 0, wait: false });
 }
 
-// 도감에 없는 생물인가. 미션 축하 중(finale)에는 찍지 않는다(설명을 못 듣고 지나가지 않게. 다음에 만나면 찍힌다)
+// 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(설명을 못 듣고 지나가지 않게. 다음에 만나면 찍힌다)
 let finale = false, praising = false;
 const isNew = id => !finale && !progress.dex.includes(id);
 // 생물이 찍혔다: 처음이면 바로 도감에 저장하고 설명한다(설명은 줄을 서서 하나씩 끝까지)
@@ -262,8 +262,13 @@ function missionDone(regionId) {
   if (again) { if (!locked) say('done.again', { wait: false }); return; }
   worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
-    await drain();   // 생물 설명을 하던 중이면 끝까지 듣는다
-    finale = true;
+    finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 자꾸 붙어 축하가 밀리지 않게)
+    const t0 = performance.now(), w = world;
+    await drain();   // 이미 줄 선 생물 설명은 끝까지 듣는다
+    if (performance.now() - t0 > 1500 * pace && w) {   // 듣는 사이 불꽃과 팡파르가 끝났으면 다시 터뜨린다
+      sfx('fanfare');
+      try { w.fx.spawn('complete', { x: w.state.x, y: w.state.y }); } catch (err) { console.error(err); }
+    }
     cut();
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
     await say(`done.${regionId}`);
