@@ -771,6 +771,170 @@ const SFX = {
     return 0.55;
   },
 
+  // ── 한 화면 주방 ── 이름은 기구에 일어나는 일. 언제 내는지는 world.js가 정한다
+  // 믹서 1.5초(cook.js COOK.mixer): 딸깍 → 모터가 올라가다 재료에 걸려 살짝 처지고 → 갈릴수록 가벼워져 높아지고 → 꺼지며 내려온다
+  mixer(ac, t) {
+    const D = 1.5, OFF = 1.24, r = 0.97 + Math.random() * 0.06, home = dst;
+    const g = ac.createGain(), body = ac.createBiquadFilter(), top = ac.createBiquadFilter();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.14); g.gain.setValueAtTime(1, t + OFF);
+    for (const [at, v] of [[OFF + 0.12, 0.35], [D - 0.05, 0.06], [D, 0]]) g.gain.linearRampToValueAtTime(v, t + at);
+    body.type = 'peaking'; body.frequency.value = 760; body.Q.value = 1.1; body.gain.value = 9;   // 플라스틱 몸통의 울림
+    top.type = 'lowpass'; top.frequency.value = 4500; top.Q.value = 0.5;
+    body.connect(top).connect(g).connect(home);
+    // 빠르기 곡선: 모든 음과 날개 바람이 함께 따른다
+    const spin = (p, f) => {
+      p.setValueAtTime(f * 0.3, t);
+      for (const [at, k] of [[0.15, 1.08], [0.3, 0.86], [0.75, 1], [OFF, 1.13], [D, 0.35]]) p.exponentialRampToValueAtTime(f * k, t + at);
+    };
+    const wob = ac.createOscillator(), wg = ac.createGain();   // 덩어리에 걸려 음이 흔들린다
+    wob.frequency.value = 8.3; wg.gain.setValueAtTime(38, t); wg.gain.linearRampToValueAtTime(9, t + 1); wob.connect(wg); wob.start(t); wob.stop(t + D);
+    for (const [type, f, v] of [['sawtooth', 124, 0.14], ['sawtooth', 249.5, 0.18], ['square', 373, 0.05], ['triangle', 1120, 0.06], ['sine', 1683, 0.035]]) {
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = type; og.gain.value = v; spin(o.frequency, f * r); wg.connect(o.detune);
+      o.connect(og).connect(body); o.start(t); o.stop(t + D + 0.01);
+    }
+    // 날이 액체를 치는 소리: 잡음을 날개 도는 빠르기로 떤다. 위는 바람, 아래는 출렁이는 회오리
+    const am = ac.createGain(), blade = ac.createOscillator(), bg = ac.createGain();
+    am.gain.value = 0.6; bg.gain.value = 0.4; spin(blade.frequency, 62 * r); blade.connect(bg).connect(am.gain); blade.start(t); blade.stop(t + D);
+    am.connect(g);
+    for (const [f, q, v] of [[2700, 0.7, 0.34], [520, 1.3, 0.5]]) {
+      const n = noise(ac), bp = ac.createBiquadFilter(), ng = ac.createGain();
+      bp.type = 'bandpass'; bp.Q.value = q; bp.frequency.setValueAtTime(f * 0.7, t); bp.frequency.linearRampToValueAtTime(f * 1.15, t + OFF); ng.gain.value = v;
+      n.connect(bp).connect(ng).connect(am); n.start(t, Math.random() * 0.4); n.stop(t + D);
+    }
+    // 덩어리가 날과 벽에 부딪는 "드르륵": 처음에 많고 갈리면서 줄어든다
+    for (let at = 0.06; at < 0.95; at += 0.026 + at * 0.05 + Math.random() * 0.02) {
+      const v = (1 - at) * (0.5 + Math.random() * 0.5);
+      grain(ac, g, t + at, 1150, 2.2, 1.3 * v, 0.03); ring(ac, t + at, (380 + Math.random() * 240) * r, 0.035, 0.12 * v);
+    }
+    smp(ac, 'motor', t, 0.3, 1.5, { to: g, max: 1.45 });
+    for (const [at, v] of [[0, 0.5], [OFF, 0.35]]) if (!smp(ac, 'switch', t + at, 0.5 * v)) { tick(ac, t + at, 2300, v); ring(ac, t + at, 520, 0.03, 0.15 * v); }
+    return D;
+  },
+  // 냄비 한 번 젓기: 국자가 냄비 벽에 "통" → 크고 작은 방울이 "보글보글보글" 솟아 터진다
+  bubble(ac, t) {
+    const r = 0.92 + Math.random() * 0.16;
+    for (const [f, v, d] of [[410, 0.1, 0.16], [986, 0.06, 0.13], [1730, 0.03, 0.08]]) ring(ac, t, f * r, d, v);
+    hiss(ac, t, 0.75, 'lowpass', 420, 300, 0.12, 0.8);                    // 국물이 휘도는 낮은 소리
+    hiss(ac, t + 0.03, 0.4, 'bandpass', 700, 1050, 0.09, 1);
+    for (let i = 0, at = 0.05; i < 11; i++) {
+      const big = i % 3 === 0, f = (big ? 290 + Math.random() * 110 : 430 + Math.random() * 360) * r, d = big ? 0.085 : 0.05, v = (big ? 0.34 : 0.22) * (1 - i * 0.05);
+      const o = ac.createOscillator();
+      o.frequency.setValueAtTime(f, t + at); o.frequency.exponentialRampToValueAtTime(f * (big ? 1.5 : 1.8), t + at + d);
+      env(ac, o, t + at, v, 0.006, d); o.start(t + at); o.stop(t + at + d + 0.03);
+      if (big) grain(ac, dst, t + at + d * 0.8, 900, 1.2, 0.18, 0.018);   // 큰 방울이 터진다
+      at += 0.048 + Math.random() * 0.035;
+    }
+    return 0.85;
+  },
+  // 오븐 타이머 "땡!": 태엽이 풀리는 "틱" → 두꺼운 종을 한 번 친다. 살짝 어긋난 두 음이 일렁이며 잦아든다
+  ding(ac, t) {
+    const r = 0.99 + Math.random() * 0.02, u = t + 0.035;
+    tick(ac, t, 3000, 0.12);
+    for (const [f, v, d] of [[1568, 0.22, 1.9], [1571.5, 0.07, 1.6], [3650, 0.1, 0.85], [3662, 0.04, 0.7], [6420, 0.04, 0.22], [9300, 0.015, 0.09]]) ring(ac, u, f * r, d, v);
+    for (const [f, v, d] of [[392, 0.07, 0.07], [784, 0.03, 0.09]]) ring(ac, u, f * r, d, v);   // 오븐 몸통이 같이 "퉁"
+    grain(ac, dst, u, 4200, 1, 0.3, 0.012);                               // 추가 닿는 순간
+    return 1.9;
+  },
+  // 수수께끼 요리 "펑": 뚜껑이 들썩할 만큼 묵직하게 터지고 → 연기가 "푸스스" 퍼지며 → 냄비가 살짝 떤다
+  poof(ac, t) {
+    const r = 0.94 + Math.random() * 0.12;
+    slide(ac, 150 * r, 46, t, 0.3, 'sine', 0.54);
+    slide(ac, 620 * r, 230, t, 0.24, 'triangle', 0.5);                   // 작은 스피커에서도 들리는 "펑"
+    grain(ac, dst, t, 620, 0.5, 1.7, 0.42);
+    grain(ac, dst, t, 1500, 0.6, 0.8, 0.2);
+    smp(ac, 'punch', t, 0.3, 0.8 * r);
+    const n = noise(ac), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(1700 * r, t); f.frequency.exponentialRampToValueAtTime(420, t + 1.05);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.05); g.gain.exponentialRampToValueAtTime(0.11, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0002, t + 1.05);
+    n.connect(f).connect(g).connect(dst); n.start(t, Math.random() * 0.8); n.stop(t + 1.07);
+    for (const [at, v] of [[0.2, 1], [0.29, 0.7], [0.36, 0.45], [0.42, 0.25]]) for (const [h, k] of [[610, 0.07], [1490, 0.045], [2380, 0.02]]) ring(ac, t + at, h * r, 0.07, k * v);
+    return 1.1;
+  },
+  // 먹보 통: 음식이 날아들고(0.34초, kitchendraw.js GULP) → 목으로 "꿀-꺽" → 배를 두드리듯 한 박자 쉬고 → 깡통 배에서 "끄으윽"
+  gulp(ac, t) {
+    const r = 0.95 + Math.random() * 0.1, u = t + 0.34, b = t + 0.8, home = dst;
+    hiss(ac, t + 0.04, 0.28, 'bandpass', 500, 1300, 0.07, 1);
+    // 꿀: 목이 좁아지며 내려가고, 꺽: 넘어가며 톡 올라온다
+    slide(ac, 520 * r, 190, u, 0.1, 'sine', 0.5); grain(ac, dst, u, 620, 1.4, 0.5, 0.035);
+    slide(ac, 170 * r, 400, u + 0.13, 0.07, 'sine', 0.55); slide(ac, 120, 70, u + 0.15, 0.1, 'sine', 0.3); grain(ac, dst, u + 0.19, 900, 2, 0.3, 0.02);
+    smp(ac, 'soft', u, 0.35, 0.75);
+    // 트림: 거칠게 떨리는 목청(톱니)이 "그으윽" 입 모양을 지난다
+    const D = 0.42, o = ac.createOscillator(), am = ac.createGain(), rough = ac.createOscillator(), rg = ac.createGain(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(82 * r, b); o.frequency.linearRampToValueAtTime(112 * r, b + 0.12); o.frequency.linearRampToValueAtTime(66 * r, b + D);
+    rough.type = 'triangle'; rough.frequency.setValueAtTime(33, b); rough.frequency.linearRampToValueAtTime(21, b + D);
+    am.gain.value = 0.62; rg.gain.value = 0.38; rough.connect(rg).connect(am.gain);
+    g.gain.setValueAtTime(0, b); g.gain.linearRampToValueAtTime(1, b + 0.04); g.gain.setValueAtTime(1, b + 0.2); g.gain.linearRampToValueAtTime(0, b + D);
+    for (const [f0, f1, q, v] of [[330, 480, 3, 0.95], [820, 640, 5, 0.7], [1500, 1150, 6, 0.2]]) {
+      const f = ac.createBiquadFilter(), fg = ac.createGain(); f.type = 'bandpass'; f.Q.value = q; fg.gain.value = v;
+      f.frequency.setValueAtTime(f0 * r, b); f.frequency.linearRampToValueAtTime(f1 * r, b + 0.15); f.frequency.linearRampToValueAtTime(f0 * 0.9 * r, b + D);
+      o.connect(f).connect(fg).connect(am);
+    }
+    am.connect(g).connect(home);
+    o.start(b); o.stop(b + D + 0.01); rough.start(b); rough.stop(b + D + 0.01);
+    for (const [f, v] of [[287, 0.06], [655, 0.03]]) ring(ac, b + D - 0.05, f * r, 0.16, v);   // 빈 깡통 배의 울림
+    return 1.35;
+  },
+  // 천 걷기: 잡아채는 "휙" → 공중에서 "파라락" 펄럭인다. 가장 큰 때는 0.13초쯤(fx.js unveil의 빛과 함께)
+  whisk(ac, t) {
+    const r = 0.88 + Math.random() * 0.24;
+    const n = noise(ac), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(420 * r, t); f.frequency.exponentialRampToValueAtTime(2300 * r, t + 0.14); f.frequency.exponentialRampToValueAtTime(900 * r, t + 0.32);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.07); g.gain.linearRampToValueAtTime(0.95, t + 0.13); g.gain.exponentialRampToValueAtTime(0.0004, t + 0.33);
+    n.connect(f).connect(g).connect(dst); n.start(t, Math.random() * 1.5); n.stop(t + 0.34);
+    rustle(ac, t, 'bandpass', 1500 * r, 3000 * r, 0.7, [[0.1, 0.5], [0.15, 1], [0.3, 0.2], [0.42, 0]]);   // 올이 스치는 결
+    slide(ac, 210 * r, 95, t + 0.12, 0.09, 'sine', 0.26);                 // 두꺼운 천이 공기를 "펑" 친다
+    for (const [at, v] of [[0.2, 0.5], [0.262, 0.36], [0.32, 0.22], [0.375, 0.12]]) grain(ac, dst, t + at, 560 * r, 0.8, v, 0.045);
+    return 0.45;
+  },
+  // 은쟁반 뚜껑(kitchenui.js reward의 그림): 쟁반 위에서 "달그락" → 0.4초에 "스르챙-" 열려 크고 맑게 울린다
+  lid(ac, t) {
+    const r = 0.99 + Math.random() * 0.02, u = t + 0.4;
+    // 두꺼운 은 그릇: 낮은 두 음은 무게, 위는 맑은 울림. 짝지은 음이 살짝 어긋나 일렁인다
+    const DOME = [[262, 0.17, 0.5], [523, 0.17, 0.9], [1174, 0.18, 1.95], [1177.5, 0.07, 1.7], [1687, 0.05, 0.8], [2093, 0.11, 1.3], [2100, 0.04, 1.1], [3320, 0.06, 0.7], [4790, 0.035, 0.4], [6900, 0.015, 0.18]];
+    for (const [at, v, h] of [[0, 0.24, 1], [0.1, 0.32, 1.06], [0.19, 0.22, 0.97], [0.26, 0.28, 1.04]]) {
+      for (const [f, k, d] of DOME.slice(1)) ring(ac, t + at, f * h * r, Math.min(0.09, d * 0.1), k * v);   // 손에 눌려 울림이 짧다
+      grain(ac, dst, t + at, 2600, 1, 0.5 * v, 0.02);
+    }
+    // 쟁반 가장자리를 스치며 떨어지는 "스르"
+    hiss(ac, u - 0.1, 0.18, 'bandpass', 2600, 5200, 0.14, 1.6);
+    for (const [f, k, d] of DOME) ring(ac, u, f * r, d, k);
+    grain(ac, dst, u, 3000, 0.7, 0.45, 0.025);
+    slide(ac, 170, 80, u, 0.14, 'sine', 0.3);
+    smp(ac, 'metalHeavy', u, 0.28, 1.1); smp(ac, 'ring', u, 0.16, 1.2);
+    return 2;
+  },
+  // 재료가 그릇에 담김: 말랑한 "톡" + 그릇이 작게 "통"
+  put(ac, t) {
+    const r = 0.92 + Math.random() * 0.16;
+    slide(ac, 360 * r, 170, t, 0.08, 'sine', 0.4);
+    grain(ac, dst, t, 800, 0.9, 0.5, 0.03);
+    for (const [f, v, d] of [[690, 0.12, 0.13], [1510, 0.06, 0.12], [2480, 0.025, 0.07]]) ring(ac, t + 0.012, f * r, d, v);
+    smp(ac, 'soft', t, 0.2, 1.1);
+    return 0.2;
+  },
+  // 재료가 모자람: 나무 그릇을 두 번 "똑… 또옥?" 끝이 살짝 올라가 묻는 것처럼
+  short(ac, t) {
+    for (const [at, f, v] of [[0, 392, 0.8], [0.15, 494, 1]]) {
+      const u = t + at;
+      for (const [h, k, d] of [[1, 0.3, 0.26], [2.76, 0.07, 0.09], [0.5, 0.08, 0.14]]) ring(ac, u, f * h, d, k * v);
+      grain(ac, dst, u, 900, 1.2, 0.22 * v, 0.016);
+    }
+    return 0.45;
+  },
+  // 주문과 다른 음식: 손님이 고개를 저으며 입을 다물고 "으음, 음"(부드럽게, 끝을 낮추되 화난 목소리는 아니게)
+  no(ac, t) {
+    const r = 0.95 + Math.random() * 0.1;
+    for (const [at, f0, f1, f2, D, v] of [[0, 262, 330, 294, 0.24, 1], [0.27, 277, 294, 247, 0.26, 0.85]]) {
+      const u = t + at, o = ac.createOscillator(), o2 = ac.createOscillator(), lp = ac.createBiquadFilter(), bp = ac.createBiquadFilter(), g = ac.createGain(), bg = ac.createGain();
+      o.type = 'triangle'; o2.type = 'sawtooth';
+      for (const x of [o, o2]) { x.frequency.setValueAtTime(f0 * r, u); x.frequency.linearRampToValueAtTime(f1 * r, u + D * 0.35); x.frequency.linearRampToValueAtTime(f2 * r, u + D); x.start(u); x.stop(u + D + 0.01); }
+      lp.type = 'lowpass'; lp.frequency.value = 700; bp.type = 'bandpass'; bp.frequency.value = 620; bp.Q.value = 2; bg.gain.value = 0.35;
+      g.gain.setValueAtTime(0, u); g.gain.linearRampToValueAtTime(0.3 * v, u + 0.045); g.gain.setValueAtTime(0.3 * v, u + D * 0.55); g.gain.linearRampToValueAtTime(0, u + D);
+      o.connect(lp); o2.connect(bp).connect(bg).connect(lp); lp.connect(g).connect(dst);
+    }
+    return 0.55;
+  },
+
   // ── 드론 배달 마을 ──
   // 상자 뜯기: 테이프 "찌이익"(뜯을수록 빨라져 높아짐) → 끝이 "딱" → 골판지 뚜껑 두 장 "툭, 툭" → 작은 반짝. 첫 뚜껑은 0.25초(world.js가 상자 그림에 맞춘다)
   unwrap(ac, t) {
@@ -901,6 +1065,7 @@ const LEVEL = {
   step: [9.4, 9.9], shutter: [6, 6], page: [7, 7], whale: [-4, -4], drone: [3, 3], charge: [3, 3],
   pour: [3, 3], flip: [2, 2], plate: [5, 5], doorbell: [4, 4], yum: [5, 5], slide: [6, 6],
   unwrap: [0, 0], stampHit: [-2, -1.5], pigeon: [9.5, 9.5], quack: [5.5, 5.5], elevator: [-1, -1], bell: [-3.3, -3.3], douse: [1, 1],
+  mixer: [-7.5, -7], bubble: [2, 2], ding: [-1.5, -1.5], poof: [1, 1], gulp: [-4, -3], whisk: [-3.5, -3.5], lid: [-3.5, -3.5], put: [5.5, 6], short: [-5.5, -5.5], no: [-8, -8],
 };
 const dB = v => Math.pow(10, v / 20);
 
@@ -1152,9 +1317,12 @@ const LOOPS = {
   sizzle(ac, out) {
     const L = rig(ac, out, 0.3);
     const am = gainNode(ac, 0.7, L.amp);
-    noiseLoop(L, filt(ac, 'bandpass', 3400, 0.8, gainNode(ac, 0.45, am)));
+    noiseLoop(L, filt(ac, 'bandpass', 3400, 0.8, gainNode(ac, 0.42, am)));
     noiseLoop(L, filt(ac, 'bandpass', 1500, 1.2, gainNode(ac, 0.2, am)));   // 작은 스피커에서도 들리는 "자글"
-    lfo(L, 7.3, 0.2, am.gain);
+    for (const [f, rate, v] of [[2500, 0.9, 1.3], [1300, 0.61, 0.9]]) {      // 기름이 자글자글 튀는 결(두 벌의 빠르기가 달라 되풀이가 안 들린다)
+      const n = crackle(ac); n.playbackRate.value = rate; n.connect(filt(ac, 'bandpass', f, 0.7, gainNode(ac, v, am))); L.run(n);
+    }
+    lfo(L, 7.3, 0.12, am.gain); lfo(L, 1.7, 0.12, am.gain);
     L.set = (p, t, dt) => {
       L.level(p.gain, t);
       L.acc += dt * 20;
