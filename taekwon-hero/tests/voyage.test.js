@@ -1,0 +1,11 @@
+import { test, ok, eq } from './harness.js';
+import { PATHS, MAP_W, MAP_H, voyage, routeLength, pointAt } from '../js/map-path.js';
+import { viewFor } from '../js/gates/fit.js';
+const sea = PATHS[1].sea, near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01, all = f => { for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) if (a !== b) f(a, b, voyage(sea, a, b)); };
+test('지도 배: 1장에는 뱃길이 없고 2장에는 섬마다 배 대는 곳이 있다', () => { eq(PATHS[0].sea, undefined); eq([sea.docks.length, sea.shores.length, sea.legs.length], [5, 5, 4]); });
+test('지도 배: 어느 섬에서 어느 섬으로 가도 출발 섬 배 자리에서 도착 섬 배 자리까지 이어진다', () => all((a, b, r) => { ok(near(r[0], sea.docks[a]), a + '에서'); ok(near(r[r.length - 1], sea.docks[b]), b + '까지'); }));
+test('지도 배: 뱃길이 뚝 끊기거나 지도 밖으로 나가지 않는다', () => all((a, b, r) => { for (let i = 1; i < r.length; i++) ok(Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]) < 40); ok(r.every(([x, y]) => x > 110 && x < MAP_W - 110 && y > 170 && y < MAP_H - 40)); }));
+test('지도 배: 돌아오는 길은 가는 길을 거꾸로', () => { const f = voyage(sea, 0, 4), b = voyage(sea, 4, 0); ok(Math.abs(routeLength(f) - routeLength(b)) < 0.01); ok(near(pointAt(f, 200).p, pointAt(b, routeLength(b) - 200).p)); });
+const slots = [[957, 920, { x: 12, y: 70, w: 780, h: 838 }], [1180, 820, { x: 12, y: 70, w: 990, h: 738 }], [390, 844, { x: 12, y: 180, w: 366, h: 206 }], [844, 390, { x: 12, y: 70, w: 640, h: 308 }]];
+test('관문 화면 맞춤: 어떤 크기든 꼭 보여야 할 네모가 단추를 뺀 자리 안에 다 들어온다', () => { for (const [W, H, s] of slots) { const [x, y, w, h] = viewFor(W, H, s), k = W / w; ok(Math.abs(k - H / h) < 1e-6, '늘어나지 않음');
+  const L = (0 - x) * k, T = (0 - y) * k, R = (800 - x) * k, B = (450 - y) * k; ok(L >= s.x - 0.01 && R <= s.x + s.w + 0.01 && T >= s.y - 0.01 && B <= s.y + s.h + 0.01, `${W}x${H}`); ok(Math.abs(R - L - s.w) < 0.01 || Math.abs(B - T - s.h) < 0.01, '가장 크게'); } });

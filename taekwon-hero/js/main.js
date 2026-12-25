@@ -75,7 +75,7 @@ $('#go').addEventListener('click', async () => {
 });
 
 // 지도: 장마다 그림이 다르고, 가장자리 화살표로 오감
-function openMap(ch = chapterOf(mapAt)) {
+function openMap(ch = chapterOf(mapAt), sailTo = null) {   // sailTo: 섬을 깨고 돌아왔을 때 배를 타고 건너갈 다음 섬
   show('map');
   audio.bgm('title');
   const C = CHAPTERS[ch];
@@ -85,7 +85,7 @@ function openMap(ch = chapterOf(mapAt)) {
   const world = mountWorld($('#world-area'), {
     stages: STAGES, progress, at: mapAt, chapter: ch, chapters: CHAPTERS, openAll: location.hash === '#all', img: imgOf({ hero: heroOf }), sfx: n => audio.sfx(n), onMove: i => (mapAt = i),
     onChapter: n => { audio.sfx('open'); if (n > 0) audio.preload(['voice2.mp3']); mapAt = -1; openMap(n); if (n === 1) audio.say('ch2'); },
-    onEnter: i => { if (!STAGES[i].gate) { toast('이 섬은 지금 만들고 있어요!'); return; } mapAt = i; startStage(i); },
+    sailOn: sailTo, onEnter: i => { if (!STAGES[i].gate) { toast('이 섬은 지금 만들고 있어요!'); return; } mapAt = i; startStage(i); },
   });
   current = () => world.destroy();
   $('#to-ending').hidden = !allCleared(progress, C.from, Math.min(C.to, STAGES.length - 1));
@@ -149,7 +149,7 @@ function clear(i) {
   audio.sayQueue([clearCount++ % 2 ? 'clear2' : 'clear1', 'star']);
   // 한 장을 다 깬 순간에는 "○ 번째 모험 끝!", 그 밖에는 지도로
   const ch = chapterOf(i), C = CHAPTERS[ch];
-  $('#clear-next').onclick = () => (allCleared(progress, C.from, C.to) && !(progress.seen || []).includes('end' + (ch + 1)) ? ending(ch) : openMap());
+  $('#clear-next').onclick = () => (allCleared(progress, C.from, C.to) && !(progress.seen || []).includes('end' + (ch + 1)) ? ending(ch) : openMap(ch, ch === 1 && i < C.to ? i + 1 : null));
 }
 
 const ENDS = [{ hero: 'hero-cheer', title: '첫 번째 모험 끝!<br>번개 히어로 최고!', says: ['ending', 'ch1-end'] }, { hero: 'h10-cheer', title: '두 번째 모험 끝!<br>완전한 번개 최고!', says: ['ch2-end'] }];

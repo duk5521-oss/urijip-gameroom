@@ -7,7 +7,12 @@ export const START_AT = 0;
 // 장마다 길과 정류장. 2장은 섬 다섯 개(bg-map2.webp)
 export const PATHS = [{ path: MAP_PATH, nodes: NODE_AT },
   { path: [[247, 728], [350, 738], [455, 728], [520, 690], [550, 630], [574, 576], [660, 592], [740, 602], [800, 575], [845, 520], [857, 476],
-    [960, 490], [1050, 495], [1108, 465], [1122, 420], [1130, 370], [1136, 332], [1240, 342], [1320, 335], [1385, 300], [1412, 245], [1420, 190], [1443, 160]], nodes: [0, 5, 10, 16, 22] }];
+    [960, 490], [1050, 495], [1108, 465], [1122, 420], [1130, 370], [1136, 332], [1240, 342], [1320, 335], [1385, 300], [1412, 245], [1420, 190], [1443, 160]], nodes: [0, 5, 10, 16, 22],
+    // 뱃길. shores: 섬에서 배에 오르내리는 발 자리, docks: 배 대는 곳(물에 닿는 줄), legs: 섬 사이에서 거쳐 가는 점
+    // stands: 정류장 바로 위가 좁은 섬에서 서 있을 발 자리
+    sea: { stands: { 4: [1376, 160] }, shores: [[[320, 690], [395, 775]], [[700, 592]], [[1000, 508]], [[1255, 332]], [[1350, 158]]],
+      docks: [[505, 805], [795, 660], [1115, 562], [1345, 402], [1280, 226]],
+      legs: [[[620, 785], [725, 735]], [[905, 655], [1020, 625]], [[1235, 548], [1335, 490]], [[1440, 395], [1480, 325], [1410, 262]]] } }];
 
 export function route(from, to, path = MAP_PATH) {
   if (from <= to) return path.slice(from, to + 1);
@@ -25,4 +30,19 @@ export function pointAt(r, d) {
     }
     d -= L;
   }
+}
+
+// 뱃길: 점들을 부드러운 곡선으로 이어 잘게 나눔. 여러 섬을 건너면 사이 섬 앞바다를 지나간다
+const curve = pts => {
+  const out = [pts[0]], at = i => pts[Math.min(pts.length - 1, Math.max(0, i))];
+  for (let i = 0; i < pts.length - 1; i++) for (let j = 1; j <= 12; j++) {
+    const t = j / 12, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    out.push([0, 1].map(n => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t ** 3)));
+  }
+  return out;
+};
+export function voyage(sea, from, to) {
+  const a = Math.min(from, to), b = Math.max(from, to), pts = [sea.docks[a]];
+  for (let i = a; i < b; i++) pts.push(...sea.legs[i], sea.docks[i + 1]);
+  const r = curve(pts); return from < to ? r : r.reverse();
 }

@@ -1,5 +1,7 @@
 // 스테이지 7 관문: 태권 번개가 커다란 새총에 먼저 올라타고, 줄을 골라 걸고, 꾹 당겼다 놓아서 화산섬까지 날아감
 import { heroActor } from '../hero-svg.js';
+import { fitScene } from './fit.js';
+import { waves, isleGround, highClouds, skyRect, WIDE } from './scenery.js';
 export const CORDS = [{ id: 'rope', label: '밧줄' }, { id: 'thin', label: '얇은 고무줄' }, { id: 'thick', label: '굵은 고무줄' }];
 export const PULL = { min: 0.15, full: 0.8, T: 1.1 };
 // 얼마나 멀리 날아가나(1이면 화산섬). 밧줄은 안 늘어나니 거의 안 날아가고, 같은 만큼 당기면 굵은 고무줄이 더 멀리
@@ -28,22 +30,20 @@ const cordIcon = id => { const l = LOOK[id], p = id === 'rope' ? 'M12 46 C26 12 
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
   let st = initSling(), busy = true, alive = true, idle = 0, holding = false, drag = null, k = 0, shown = 0, t = 0, last = 0, raf = 0, recoil = 9, rk = 0, flying = false, aboard = false;
   const hero = { x: 66, y: GY, r: 0, s: 1 };
-  const waves = (y, r, fill, line, op, end = 470) => { let d = ''; for (let j = 0; y + j * r * 0.55 < end; j++) for (let x = -r * 2 + (j % 2 ? r : 0); x < 800 + r * 2; x += r * 2) d += `<path d="M${x - r} ${y + j * r * 0.55 + r} a${r} ${r} 0 0 1 ${r * 2} 0 v${r} h${-r * 2} z M${x - r * 0.6} ${y + j * r * 0.55 + r} a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 1.2} 0"/>`; return `<g fill="${fill}" stroke="${line}" stroke-width="2" opacity="${op}">${d}</g>`; };
   const isles = `<image href="${img('e-isles')}" x="0" y="150" width="800" height="176" preserveAspectRatio="none"/>`, G = 0.42;
   el.innerHTML = `<div class="gate sail sling" style="--bg:url(${img('e-isles')}),linear-gradient(#f3a457,#fde3a6 55%,#2d8590 60%)">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="새총으로 화산섬까지 날아가기 관문">
-      <defs><linearGradient id="s7sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef9a4a"/><stop offset=".5" stop-color="#fbc673"/><stop offset=".9" stop-color="#fff0c4"/></linearGradient><linearGradient id="s7sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fc0a8"/><stop offset="1" stop-color="#2d8590"/></linearGradient>
-        <radialGradient id="s7sun"><stop offset=".22" stop-color="#fffbe6"/><stop offset=".25" stop-color="#ffeaa0" stop-opacity=".75"/><stop offset="1" stop-color="#ffe28c" stop-opacity="0"/></radialGradient>
-        <pattern id="s7gr" patternUnits="userSpaceOnUse" x="0" y="${GY - 55 * G}" width="${768 * G}" height="${519 * G}"><image href="${img('e-ground')}" width="${768 * G}" height="${519 * G}" preserveAspectRatio="none"/></pattern></defs>
-      <rect x="-400" y="-300" width="1600" height="700" fill="url(#s7sky)"/><circle cx="452" cy="196" r="150" fill="url(#s7sun)"/>
+      <defs><linearGradient id="s7sky" gradientUnits="userSpaceOnUse" x1="0" y1="-300" x2="0" y2="400"><stop offset="0" stop-color="#ef9a4a"/><stop offset=".5" stop-color="#fbc673"/><stop offset=".9" stop-color="#fff0c4"/></linearGradient><linearGradient id="s7sea" gradientUnits="userSpaceOnUse" x1="0" y1="322" x2="0" y2="822"><stop offset="0" stop-color="#8fc0a8"/><stop offset="1" stop-color="#2d8590"/></linearGradient>
+        <radialGradient id="s7sun"><stop offset=".22" stop-color="#fffbe6"/><stop offset=".25" stop-color="#ffeaa0" stop-opacity=".75"/><stop offset="1" stop-color="#ffe28c" stop-opacity="0"/></radialGradient></defs>
+      ${skyRect('s7sky', 400)}${highClouds(img, 'e')}<circle cx="452" cy="196" r="150" fill="url(#s7sun)"/>
       <image href="${img('e-cloud1')}" x="300" y="30" width="150" height="54" opacity=".95"/><image href="${img('e-cloud3')}" x="560" y="66" width="130" height="44" opacity=".85"/>
       <g opacity=".6">${isles}<g transform="translate(.5 0) scale(-1 1)">${isles}</g><g transform="translate(1599.5 0) scale(-1 1)">${isles}</g></g>
-      <rect x="-400" y="322" width="1600" height="500" fill="url(#s7sea)"/>${waves(330, 26, '#79b9a8', 'rgba(255,240,190,.55)', 0.75)}
+      <rect x="${WIDE.x0}" y="322" width="${WIDE.x1 - WIDE.x0}" height="2000" fill="url(#s7sea)"/>${waves('s7w1', 330, 26, '#79b9a8', 'rgba(255,240,190,.55)', 0.75)}
       <image href="${img('e-volcano')}" x="545" y="172" width="262" height="160"/><g class="smoke" fill="#fff3d8" stroke="#a8683a" stroke-width="3"></g>
       <g class="dots"></g>
       <g class="fly2"></g>
-      <g class="front">${waves(376, 40, '#2f9a9c', 'rgba(255,214,120,.85)', 1, 1100)}</g>
-      <image href="${img('e-rock2')}" x="296" y="392" width="118" height="52"/><path d="M-20 ${GY - 55 * G} H322 q22 2 24 26 V470 H-20 z" fill="url(#s7gr)"/><image href="${img('e-grass')}" x="6" y="${GY - 58}" width="78" height="56"/><image href="${img('e-flower1')}" x="286" y="${GY - 34}" width="50" height="33"/>
+      <g class="front">${waves('s7w2', 376, 40, '#2f9a9c', 'rgba(255,214,120,.85)')}</g>
+      <image href="${img('e-rock2')}" x="296" y="392" width="118" height="52"/>${isleGround(img('e-ground'), 1149, GY - 55 * G, '#42182c', 346)}<image href="${img('e-grass')}" x="6" y="${GY - 58}" width="78" height="56"/><image href="${img('e-flower1')}" x="286" y="${GY - 34}" width="50" height="33"/>
       <path class="b2o" fill="none" stroke-linecap="round"/><path class="b2" fill="none" stroke-linecap="round"/>
       <image href="${img('e-big')}" x="${FX}" y="${FY}" width="${F.w}" height="${F.h}"/>
       <path class="b1o" fill="none" stroke-linecap="round"/><path class="b1" fill="none" stroke-linecap="round"/><path class="b1d" fill="none"/>
@@ -54,6 +54,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
     <div class="side"><div class="shelf three" role="group" aria-label="줄 고르기">${CORDS.map(s => `<button class="item-btn" type="button" data-id="${s.id}" aria-label="${s.label}" disabled>${cordIcon(s.id)}<span>${s.label}</span></button>`).join('')}</div>
     <button class="push-btn blow" type="button" disabled>꾹 당기기!</button></div></div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img), svg = $('.gate-scene'), hg = $('.hero-g');
   const btns = [...el.querySelectorAll('.item-btn')], blow = $('.blow');
   const dots = Array.from({ length: 16 }, () => { const c = document.createElementNS(NS, 'circle'); $('.dots').append(c); return c; });
@@ -127,6 +128,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   }
   function splash(x, y) { const g = $('.rings'); for (let i = 0; i < 3; i++) { const c = document.createElementNS(NS, 'ellipse'); g.append(c); c.setAttribute('cx', x); c.setAttribute('cy', y); wait(i * 160).then(() => tween(700, q => { c.setAttribute('rx', 14 + 60 * q); c.setAttribute('ry', 5 + 18 * q); c.setAttribute('opacity', 1 - q); })).then(() => c.remove()); } }
   async function finish() {
+    $('.side').classList.add('gone');
     hint(false); const go = say('s7-fly'); await Promise.all([fly(1, 2100, 1), go]); if (!alive) return;
     hero.r = 0; hero.s = 0.58; place(); actor.hop(0.95); sfx('thud'); await wait(240); if (!alive) return; actor.pose('hero-cheer');
     await say('s7-win'); await wait(500); if (alive) onWin();

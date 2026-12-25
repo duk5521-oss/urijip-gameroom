@@ -1,5 +1,7 @@
 // 스테이지 6 관문: 태권 번개가 돛 없는 배에 먼저 타고, 배 위에서 돛을 골라 끌어 올린 뒤 바람을 막게 돌려서 출발
 import { heroActor } from '../hero-svg.js';
+import { fitScene } from './fit.js';
+import { waves, highClouds, skyRect, WIDE } from './scenery.js';
 export const SAILS = [{ id: 'small', label: '손수건', im: 'w-sail-small' }, { id: 'net', label: '큰 그물', im: 'w-sail-net' }, { id: 'big', label: '넓은 돛', im: 'w-sail-flat' }];
 // 돛이 바람을 막는 만큼 밀림. 넓은 돛은 45도씩 돎(0: 바람과 나란히, 2: 바람을 정면으로 막음)
 export const pushOf = (id, turn) => id === 'small' ? 0.24 : id === 'net' ? 0.05 : id === 'big' ? Math.max(0.04, Math.abs(Math.sin(turn * Math.PI / 4)) ** 2) : 0;
@@ -24,19 +26,18 @@ const BOAT = { w: 200, h: 176, mast: 0.56 };
 
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
   let st = initSail(), busy = true, alive = true, idle = 0, holding = false, hold = 0, wind = 0, boatX = HOME, t = 0, last = 0, raf = 0, sailing = false, turnShown = 0, puff = 0, raise = 1;
-  const scale = (y, r, fill, line, op, end = 470) => { let d = ''; for (let j = 0; y + j * r * 0.55 < end; j++) for (let x = -r * 2 + (j % 2 ? r : 0); x < 800 + r * 2; x += r * 2) d += `<path d="M${x - r} ${y + j * r * 0.55 + r} a${r} ${r} 0 0 1 ${r * 2} 0 v${r} h${-r * 2} z M${x - r * 0.6} ${y + j * r * 0.55 + r} a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 1.2} 0"/>`; return `<g fill="${fill}" stroke="${line}" stroke-width="2" opacity="${op}">${d}</g>`; };
   el.innerHTML = `<div class="gate sail" style="--bg:url(${img('w-isles')}),linear-gradient(#7fbce8,#cfe9f2 55%,#1f93a8 60%)">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="돛단배 띄우기 관문">
-      <defs><linearGradient id="s6sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f97de"/><stop offset=".8" stop-color="#d6f0f6"/></linearGradient><linearGradient id="s6sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cc6cf"/><stop offset="1" stop-color="#1f8aa6"/></linearGradient></defs>
-      <rect x="-400" y="-300" width="1600" height="700" fill="url(#s6sky)"/>
+      <defs><linearGradient id="s6sky" gradientUnits="userSpaceOnUse" x1="0" y1="-300" x2="0" y2="400"><stop offset="0" stop-color="#3f97de"/><stop offset=".8" stop-color="#d6f0f6"/></linearGradient><linearGradient id="s6sea" gradientUnits="userSpaceOnUse" x1="0" y1="312" x2="0" y2="812"><stop offset="0" stop-color="#6cc6cf"/><stop offset="1" stop-color="#1f8aa6"/></linearGradient></defs>
+      ${skyRect('s6sky', 400)}${highClouds(img, 'w')}
       <image href="${img('w-cloud1')}" x="300" y="26" width="150" height="62" opacity=".9"/><image href="${img('w-cloud3')}" x="560" y="60" width="130" height="58" opacity=".8"/>
       <g opacity=".85"><image href="${img('w-isles')}" x="0" y="118" width="800" height="196" preserveAspectRatio="none"/><g transform="translate(.5 0) scale(-1 1)"><image href="${img('w-isles')}" x="0" y="118" width="800" height="196" preserveAspectRatio="none"/></g><g transform="translate(1599.5 0) scale(-1 1)"><image href="${img('w-isles')}" x="0" y="118" width="800" height="196" preserveAspectRatio="none"/></g></g>
-      <rect x="-400" y="312" width="1600" height="500" fill="url(#s6sea)"/>${scale(326, 26, '#4fb7c6', 'rgba(255,250,225,.45)', 0.7)}
+      <rect x="${WIDE.x0}" y="312" width="${WIDE.x1 - WIDE.x0}" height="2000" fill="url(#s6sea)"/>${waves('s6w1', 326, 26, '#4fb7c6', 'rgba(255,250,225,.45)', 0.7)}
       <g class="goal"><image href="${img('w-rock2')}" x="690" y="296" width="130" height="78"/><image href="${img('w-pine')}" x="706" y="190" width="130" height="120"/><path d="M706 312 v-70" stroke="#6b3d16" stroke-width="6" stroke-linecap="round"/><path class="flag" d="M706 242 l44 14 l-44 14 z" fill="#e24b4a" stroke="#5a1212" stroke-width="3" stroke-linejoin="round"/></g>
       <g class="streaks" fill="none" stroke-linecap="round"></g>
       <clipPath id="s6hull"><rect x="-140" y="-30" width="280" height="90"/></clipPath>
       <g class="boat"><image href="${img('w-boat')}" x="${-BOAT.w * BOAT.mast}" y="${-BOAT.h + 34}" width="${BOAT.w}" height="${BOAT.h}"/><g class="sailg"></g><g class="ride" pointer-events="none"></g><image clip-path="url(#s6hull)" pointer-events="none" href="${img('w-boat')}" x="${-BOAT.w * BOAT.mast}" y="${-BOAT.h + 34}" width="${BOAT.w}" height="${BOAT.h}"/></g>
-      <g class="front">${scale(384, 40, '#1f93aa', 'rgba(255,243,205,.75)', 1, 1100)}</g>
+      <g class="front">${waves('s6w2', 384, 40, '#1f93aa', 'rgba(255,243,205,.75)')}</g>
       <image href="${img('w-dragon')}" x="-18" y="212" width="216" height="180"/>
       <g class="hero-g" transform="translate(176 398)"><image class="hero-img" href="${img('hero-stand')}" x="-44" y="-118" width="88" height="118"/></g>
       <g class="mini" transform="translate(668 104)" opacity="0">
@@ -47,6 +48,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
     <div class="side"><div class="shelf three" role="group" aria-label="돛 고르기">${SAILS.map(s => `<button class="item-btn" type="button" data-id="${s.id}" aria-label="${s.label}" disabled><img src="${img(s.im)}" alt=""><span>${s.label}</span></button>`).join('')}</div>
     <button class="push-btn blow" type="button" disabled>바람 꾹!</button></div></div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img);
   const btns = [...el.querySelectorAll('.item-btn')], blow = $('.blow');
   const streaks = Array.from({ length: 11 }, (_, i) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('stroke-width', 5 + (i % 3) * 2); p.setAttribute('stroke', i % 2 ? '#fff' : '#c9f3fa'); $('.streaks').append(p); return { p, y: 212 + i * 13, o: (i * 0.618) % 1 }; });
@@ -133,6 +135,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     busy = false; enable();
   }
   async function finish() {
+    $('.side').classList.add('gone');
     busy = true; sailing = true; enable(); hint(false); sfx('flap');
     const said = say('s6-win'), x0 = boatX;
     await tween(1500, k => { boatX = x0 + 70 * ease(k); });

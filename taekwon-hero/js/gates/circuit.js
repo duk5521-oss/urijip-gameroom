@@ -1,5 +1,7 @@
 // 스테이지 9 관문: 태권 번개가 케이블카에 먼저 타고, 끊어진 전기 길 두 군데를 물건으로 이은 뒤 스위치를 켜서 로켓섬으로 감
 import { heroActor } from '../hero-svg.js';
+import { fitScene } from './fit.js';
+import { waves, isleGround, highClouds, skyRect, wideStars, WIDE } from './scenery.js';
 export const THINGS = [{ id: 'spoon', label: '쇠숟가락', metal: true }, { id: 'stick', label: '나무 막대', metal: false, why: 's9-wood' }, { id: 'coin', label: '동전', metal: true }, { id: 'eraser', label: '지우개', metal: false, why: 's9-rubber' }];
 const thing = id => THINGS.find(q => q.id === id);
 export const initCircuit = () => ({ slots: [null, null], won: false });
@@ -26,21 +28,19 @@ const ICON = {
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
   let st = initCircuit(), busy = true, alive = true, idle = 0, t = 0, last = 0, raf = 0, aboard = false, ending = false, trip = 0, reach = 0, live = false, humT = 0, closed = false;
   const hero = { x: 48, y: GY }, W0 = 90, W1 = 604;
-  const waves = (y, r, fill, line, op, end = 470) => { let d = ''; for (let j = 0; y + j * r * 0.55 < end; j++) for (let x = -r * 2 * Math.ceil(420 / r / 2) + (j % 2 ? r : 0); x < 2200; x += r * 2) d += `<path d="M${x - r} ${y + j * r * 0.55 + r} a${r} ${r} 0 0 1 ${r * 2} 0 v${r} h${-r * 2} z M${x - r * 0.6} ${y + j * r * 0.55 + r} a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 1.2} 0"/>`; return `<g fill="${fill}" stroke="${line}" stroke-width="2" opacity="${op}">${d}</g>`; };
-  const G = 0.42, stars = Array.from({ length: 60 }, (_, i) => `<circle cx="${(-300 + (i * 0.618034 % 1) * 1400).toFixed(0)}" cy="${((i * 0.7548777 % 1) * 260).toFixed(0)}" r="${1.2 + i % 3 * 0.7}" fill="#fff6d0" opacity="${0.4 + (i % 4) * 0.14}"/>`).join('');
+  const G = 0.42;
   // 전기 길: 건전지 통 위 → 전깃줄(빈자리 둘) → 큰 바퀴 → 땅으로 내려와 스위치 → 건전지 통 아래로 한 바퀴
   const segs = [`M${W0} 262V${TOP}H${GAPS[0][0]}`, `M${GAPS[0][1]} ${TOP}H${GAPS[1][0]}`, `M${GAPS[1][1]} ${TOP}H${W1}V140`, `M${W1} 212V${GY - 12}H480`, `M392 ${GY - 12}H${W0}V346`], LOOP = `M${W0} 262V${TOP}H${W1}V${GY - 12}H${W0}V346`;
   el.innerHTML = `<div class="gate sail sling circuit" style="--bg:url(${img('n-isles')}),linear-gradient(#121a56,#4a68b8 60%,#4f63c0 62%)">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="전기 길을 이어 케이블카로 로켓섬에 가는 관문">
-      <defs><linearGradient id="s9sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121a56"/><stop offset=".45" stop-color="#26388c"/><stop offset=".8" stop-color="#4a68b8"/><stop offset="1" stop-color="#9fbde4"/></linearGradient>
+      <defs><linearGradient id="s9sky" gradientUnits="userSpaceOnUse" x1="0" y1="-60" x2="0" y2="500"><stop offset="0" stop-color="#121a56"/><stop offset=".45" stop-color="#26388c"/><stop offset=".8" stop-color="#4a68b8"/><stop offset="1" stop-color="#9fbde4"/></linearGradient>
         <linearGradient id="s9au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fc8ff" stop-opacity="0"/><stop offset=".8" stop-color="#7dffd8" stop-opacity=".6"/><stop offset="1" stop-color="#7dffd8" stop-opacity="0"/></linearGradient>
-        <radialGradient id="s9gl"><stop offset="0" stop-color="#ffe98a" stop-opacity=".95"/><stop offset="1" stop-color="#ffd84a" stop-opacity="0"/></radialGradient>
-        <pattern id="s9gr" patternUnits="userSpaceOnUse" x="0" y="${GY - 55 * G}" width="${768 * G}" height="${519 * G}"><image href="${img('n-ground')}" width="${768 * G}" height="${1285 * G}" preserveAspectRatio="none"/></pattern></defs>
-      <g class="back"><rect x="-400" y="-60" width="1600" height="560" fill="url(#s9sky)"/>${stars}<path class="au" d="M-400 60 C-160 10 60 120 300 66 S760 10 1200 84 V170 C860 100 620 190 320 150 S-120 130 -400 180Z" fill="url(#s9au)"/><path class="au" d="M-400 150 C-100 90 180 190 420 140 S900 110 1200 160 V236 C900 180 640 250 380 214 S-100 210 -400 250Z" fill="url(#s9au)" opacity=".7"/>
+        <radialGradient id="s9gl"><stop offset="0" stop-color="#ffe98a" stop-opacity=".95"/><stop offset="1" stop-color="#ffd84a" stop-opacity="0"/></radialGradient></defs>
+      <g class="back">${skyRect('s9sky', 500)}${wideStars(150, -1500, 260)}${highClouds(img, 'n')}<path class="au" d="M-400 60 C-160 10 60 120 300 66 S760 10 1200 84 V170 C860 100 620 190 320 150 S-120 130 -400 180Z" fill="url(#s9au)"/><path class="au" d="M-400 150 C-100 90 180 190 420 140 S900 110 1200 160 V236 C900 180 640 250 380 214 S-100 210 -400 250Z" fill="url(#s9au)" opacity=".7"/>
         <g class="far" opacity=".8">${[-1, 0, 1, 2].map(k => `<g transform="translate(${k % 2 ? k * 800 + 800 : k * 800} 0) scale(${k % 2 ? -1 : 1} 1)"><image href="${img('n-isles')}" x="-1" y="176" width="802" height="170" preserveAspectRatio="none"/></g>`).join('')}</g></g>
-      <g class="cam">${waves(338, 26, '#6f86d8', 'rgba(255,240,190,.55)', 0.9)}
+      <g class="cam">${waves('s9w1', 338, 26, '#6f86d8', 'rgba(255,240,190,.55)', 0.9, 2900)}
         <g class="isle"><image href="${img('n-rocket')}" x="${CX + FAR + 66}" y="118" width="470" height="442" preserveAspectRatio="none"/></g>
-        <path d="M-400 ${GY - 55 * G} H648 q22 2 24 26 V760 H-400 z" fill="url(#s9gr)"/><image href="${img('n-rock2')}" x="606" y="394" width="130" height="58"/><image href="${img('n-tree')}" x="-140" y="${GY - 150}" width="215" height="150"/>${waves(424, 40, '#5a6ecb', 'rgba(255,234,165,.8)', 1, 500)}
+        ${isleGround(img('n-ground'), 1285, GY - 55 * G, '#0a0c32', 672)}<image href="${img('n-rock2')}" x="606" y="394" width="130" height="58"/><image href="${img('n-tree')}" x="-140" y="${GY - 150}" width="215" height="150"/>${waves('s9w2', 424, 40, '#5a6ecb', 'rgba(255,234,165,.8)', 1, 2900)}
         <image href="${img('n-post')}" x="${CX - 178}" y="${LINE - 26}" width="112" height="${GY - LINE + 28}" preserveAspectRatio="none"/><image href="${img('n-post')}" x="${W1 - 58}" y="${LINE - 48}" width="116" height="${GY - LINE + 50}" preserveAspectRatio="none"/>
         <path class="line" d="M${CX - 122} ${LINE} H${W1} L${CX + FAR + 330} ${LINE - 4}" fill="none" stroke="#0d1330" stroke-width="11"/><path d="M${CX - 122} ${LINE} H${W1} L${CX + FAR + 330} ${LINE - 4}" fill="none" stroke="#aeb9d8" stroke-width="4.5"/>
         <g fill="none" stroke-linecap="round" stroke-linejoin="round">${segs.map(d => `<path d="${d}" stroke="#0d1330" stroke-width="15"/>`).join('')}${segs.map(d => `<path class="cu" d="${d}" stroke="#d98a4e" stroke-width="8"/>`).join('')}</g>
@@ -58,6 +58,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
     <div class="side"><div class="shelf four" role="group" aria-label="끼울 물건 고르기">${THINGS.map(s => `<button class="item-btn" type="button" data-id="${s.id}" aria-label="${s.label}" disabled><svg viewBox="0 0 100 68" aria-hidden="true">${ICON[s.id]}</svg><span>${s.label}</span></button>`).join('')}</div>
     <button class="push-btn blow" type="button" disabled>스위치 켜기!</button></div></div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img), hg = $('.hero-g');
   const btns = [...el.querySelectorAll('.item-btn')], go = $('.blow'), gaps = [...el.querySelectorAll('.gap')], lamps = [...el.querySelectorAll('.lamp')];
   const loopP = document.createElementNS(NS, 'path'); loopP.setAttribute('d', LOOP); const LEN = loopP.getTotalLength(), up = 262 - TOP, at = x => up + x - W0;       // 전기 길 길이로 잰 자리
@@ -99,7 +100,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       z.setAttribute('opacity', 0); gaps[r.stop].classList.remove('nope'); sfx('poweroff'); arm(false); reach = 0; const it = gaps[r.stop].querySelector('.it'); await tween(420, q => it.setAttribute('transform', `translate(-50 ${-34 + 190 * q * q}) rotate(${40 * q} 50 34)`)); if (!alive) return; it.setAttribute('transform', 'translate(-50 -34)');
       st = takeOut(st, r.stop); show(); busy = false; enable(); return;
     }
-    st = r.state; live = true; reach = LEN; const said = say('s9-go'); actor.pose('hero-ride'); await wait(350);
+    $('.side').classList.add('gone'); st = r.state; live = true; reach = LEN; const said = say('s9-go'); actor.pose('hero-ride'); await wait(350);
     await tween(4600, q => { trip = ease(q); }); trip = 1; await said; if (!alive) return;
     ending = true; sfx('jump'); $('.car-f').after($('.ride')); const a = { ...hero }, L = { x: CX + FAR + 180, y: 118 + 442 * 0.47 };                // 로켓섬 풀밭에 폴짝
     await tween(760, q => { hero.x = a.x + (L.x - a.x) * q; hero.y = a.y + (L.y - a.y) * q - 96 * Math.sin(Math.PI * q); actor.hop(q); place(); });

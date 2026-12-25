@@ -1,6 +1,7 @@
 // 스테이지 2 관문: 물건을 수조에 넣어 보고, 뜨는 것 4개로 뗏목 만들기
 import { heroActor } from '../hero-svg.js';
-import { ground, plank } from './scenery.js';
+import { fitScene } from './fit.js';
+import { wideGround, backdrop, WIDE, plank } from './scenery.js';
 import { FLOAT_ITEMS, RAFT_NEED } from '../science.js';
 
 export function initFloat() {
@@ -40,11 +41,11 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   el.innerHTML = `
   <div class="gate float" style="--bg:url(${img('bgt-2')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="뗏목 만들기 관문">
-      <image href="${img('bg-2')}" x="0" y="0" width="800" height="380" preserveAspectRatio="xMidYMax slice"/>
-      <rect x="${RIVER_X}" y="352" width="${800 - RIVER_X}" height="98" fill="#1288dc"/>
+      ${backdrop(img, 2, 380)}
+      <rect x="${RIVER_X}" y="352" width="${WIDE.x1 - RIVER_X}" height="${WIDE.y1 - 352}" fill="url(#rvDeep)"/><defs><linearGradient id="rvDeep" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="352" y2="1100"><stop offset="0" stop-color="#1288dc"/><stop offset=".45" stop-color="#0b62b4"/><stop offset="1" stop-color="#083a78"/></linearGradient></defs>
       <path class="river-wave" fill="#1ca6f6" d=""/>
-      ${ground(img, 'river', 372, 0, RIVER_X)}
-      <rect x="${RIVER_X - 5}" y="362" width="5" height="94" rx="2" fill="#2b1a08"/>
+      ${wideGround(img, 'river', 372, WIDE.x0, RIVER_X)}
+      <rect x="${RIVER_X - 5}" y="362" width="5" height="1900" rx="2" fill="#2b1a08"/>
       <g class="raft-frame">
         ${plank(img, 582, 374, 208, 20)}
         ${[0, 1, 2, 3].map(i => `<circle class="slot" cx="${SLOT(i).x + 25}" cy="365" r="17" fill="rgba(255,255,255,.35)" stroke="#fff" stroke-width="3" stroke-dasharray="6 5"/>`).join('')}
@@ -68,6 +69,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       ${FLOAT_ITEMS.map(i => `<button class="item-btn" type="button" data-id="${i.id}" aria-label="${i.label}"><img src="${img('item-' + i.id)}" alt=""><span>${i.label}</span></button>`).join('')}
     </div>
   </div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s);
   const items = $('.items'), fx = $('.fx'), heroG = $('.hero-g'), heroImg = $('.hero-img'), actor = heroActor(heroImg, img);
   const NS = 'http://www.w3.org/2000/svg';
@@ -84,9 +86,9 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     for (let x = TANK.x0 + 6; x <= TANK.x1 - 6; x += 10) pts.push(`${x} ${wave(x, t).toFixed(1)}`);
     $('.tank-front').setAttribute('d', `M${TANK.x0 + 6} ${TANK.bot - 6} L${pts.join(' L')} L${TANK.x1 - 6} ${TANK.bot - 6} Z`);
     $('.tank-line').setAttribute('d', `M${pts.join(' L')}`);
-    let r = `M${RIVER_X} 450`;
-    for (let x = RIVER_X; x <= 800; x += 12) r += ` L${x} ${(360 + 3 * Math.sin(x * 0.04 + t * 2.4)).toFixed(1)}`;
-    $('.river-wave').setAttribute('d', r + ' L800 450 Z');
+    let r = `M${RIVER_X} ${WIDE.y1}`;
+    for (let x = RIVER_X; x <= WIDE.x1; x += 12) r += ` L${x} ${(360 + 3 * Math.sin(x * 0.04 + t * 2.4)).toFixed(1)}`;
+    $('.river-wave').setAttribute('d', r + ` L${WIDE.x1} ${WIDE.y1} Z`);
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);

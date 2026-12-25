@@ -1,5 +1,7 @@
 // 스테이지 8 관문: 태권 번개가 열기구 바구니에 먼저 타고, 풍선에 넣을 공기를 골라 꾹 눌러 넣어서 번개 구름섬까지 둥실 떠오름
 import { heroActor } from '../hero-svg.js';
+import { fitScene } from './fit.js';
+import { waves, isleGround, highClouds, skyRect, wideStars, WIDE } from './scenery.js';
 export const AIRS = [{ id: 'cold', label: '찬 공기' }, { id: 'plain', label: '그냥 공기' }, { id: 'hot', label: '더운 공기' }];
 export const RISE = { fill: 1.3, warm: 1.2, cool: 1.5, up: 0.24, down: -0.4, ease: 2.6, say: 0.5 };
 // 떠오르려는 힘: 바깥보다 더워야만 위로. 찬 공기는 무거워 아래로, 똑같은 공기는 풍선 무게 때문에 못 뜸
@@ -32,20 +34,18 @@ const ICON = {
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
   let st = initBalloon(), busy = true, alive = true, idle = 0, holding = false, t = 0, last = 0, raf = 0, aboard = false, cam = 0, ending = false, puffT = 0;
   const hero = { x: 70, y: GY };
-  const waves = (y, r, fill, line, op, end = 470) => { let d = ''; for (let j = 0; y + j * r * 0.55 < end; j++) for (let x = -r * 2 * Math.ceil(320 / r / 2) + (j % 2 ? r : 0); x < 1120; x += r * 2) d += `<path d="M${x - r} ${y + j * r * 0.55 + r} a${r} ${r} 0 0 1 ${r * 2} 0 v${r} h${-r * 2} z M${x - r * 0.6} ${y + j * r * 0.55 + r} a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 1.2} 0"/>`; return `<g fill="${fill}" stroke="${line}" stroke-width="2" opacity="${op}">${d}</g>`; };
-  const G = 0.42, stars = Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 0.618034 % 1 * 800).toFixed(0)}" cy="${(-660 + (i * 0.7548777 % 1) * 420).toFixed(0)}" r="${1.4 + i % 3}" fill="#fff6d0" opacity="${0.5 + (i % 4) * 0.12}"/>`).join('');
+  const G = 0.42;
   el.innerHTML = `<div class="gate sail sling balloon" style="--bg:url(${img('v-isles')}),linear-gradient(#7a5a9c,#f08a4e 55%,#a5321c 60%)">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="열기구로 번개 구름섬까지 떠오르기 관문">
-      <defs><linearGradient id="s8sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1b4e"/><stop offset=".42" stop-color="#5a4590"/><stop offset=".7" stop-color="#d9706a"/><stop offset=".88" stop-color="#ffb35e"/><stop offset="1" stop-color="#ffe3a0"/></linearGradient>
+      <defs><linearGradient id="s8sky" gradientUnits="userSpaceOnUse" x1="0" y1="-760" x2="0" y2="330"><stop offset="0" stop-color="#1d1b4e"/><stop offset=".42" stop-color="#5a4590"/><stop offset=".7" stop-color="#d9706a"/><stop offset=".88" stop-color="#ffb35e"/><stop offset="1" stop-color="#ffe3a0"/></linearGradient>
         <radialGradient id="s8sun"><stop offset=".2" stop-color="#fff6cf"/><stop offset=".24" stop-color="#ffdf8a" stop-opacity=".7"/><stop offset="1" stop-color="#ffb35e" stop-opacity="0"/></radialGradient>
-        <radialGradient id="s8glow" cx=".5" cy=".82" r=".75"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ff9a2e" stop-opacity=".75"/><stop offset="1" stop-color="#ff5a1a" stop-opacity="0"/></radialGradient>
-        <pattern id="s8gr" patternUnits="userSpaceOnUse" x="0" y="${GY - 55 * G}" width="${768 * G}" height="${519 * G}"><image href="${img('v-ground')}" width="${768 * G}" height="${519 * G}" preserveAspectRatio="none"/></pattern></defs>
-      <g class="cam"><rect x="-400" y="-760" width="1600" height="1090" fill="url(#s8sky)"/>${stars}<circle cx="600" cy="212" r="150" fill="url(#s8sun)"/>
+        <radialGradient id="s8glow" cx=".5" cy=".82" r=".75"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ff9a2e" stop-opacity=".75"/><stop offset="1" stop-color="#ff5a1a" stop-opacity="0"/></radialGradient></defs>
+      <g class="cam">${skyRect('s8sky', 330)}${wideStars(150, -2100, -260)}${highClouds(img, 'v')}<circle cx="600" cy="212" r="150" fill="url(#s8sun)"/>
         <image href="${img('v-cloud1')}" x="60" y="60" width="170" height="60"/><image href="${img('v-cloud3')}" x="610" y="-40" width="150" height="50" opacity=".9"/><image href="${img('v-cloud2')}" x="70" y="-170" width="190" height="66" opacity=".95"/><image href="${img('v-cloud4')}" x="560" y="-250" width="170" height="58" opacity=".85"/>
         <g opacity=".85">${[0, -1, 1].map(k => `<g transform="translate(${k ? (k < 0 ? 0 : 1600) : 0} 0) scale(${k ? -1 : 1} 1)"><image href="${img('v-isles')}" x="-1" y="142" width="802" height="190" preserveAspectRatio="none"/></g>`).join('')}</g>
-        <rect x="-400" y="328" width="1600" height="500" fill="#a5321c"/>${waves(330, 26, '#e0632a', 'rgba(255,220,120,.6)', 0.85)}${waves(384, 40, '#d8451c', 'rgba(255,214,90,.9)', 1, 760)}
+        <rect x="${WIDE.x0}" y="328" width="${WIDE.x1 - WIDE.x0}" height="2000" fill="#a5321c"/>${waves('s8w1', 330, 26, '#e0632a', 'rgba(255,220,120,.6)', 0.85)}
         <g class="isle"><image class="sky-isle" href="${img('v-sky')}" x="436" y="-326" width="330" height="250" preserveAspectRatio="none"/></g>
-        <path d="M-400 ${GY - 55 * G} H424 q22 2 24 26 V760 H-400 z" fill="url(#s8gr)"/><image href="${img('v-grass')}" x="4" y="${GY - 56}" width="74" height="54"/><image href="${img('v-flower1')}" x="386" y="${GY - 36}" width="50" height="35"/><image href="${img('v-rock2')}" x="392" y="388" width="120" height="54"/>${waves(424, 40, '#d8451c', 'rgba(255,214,90,.9)', 1, 760)}
+        ${isleGround(img('v-ground'), 1157, GY - 55 * G, '#3a0c1e', 448)}<image href="${img('v-grass')}" x="4" y="${GY - 56}" width="74" height="54"/><image href="${img('v-flower1')}" x="386" y="${GY - 36}" width="50" height="35"/><image href="${img('v-rock2')}" x="392" y="388" width="120" height="54"/>${waves('s8w2', 424, 40, '#d8451c', 'rgba(255,214,90,.9)')}
         <g class="tie" stroke="#6b3d16" stroke-width="5" stroke-linecap="round" fill="none"><path d="M${BX - 45} ${GY - 26} L${BX - 82} ${GY + 2}"/><path d="M${BX + 45} ${GY - 26} L${BX + 82} ${GY + 2}"/></g>
         <g class="puffs"></g><g class="craft"><g class="bag"><image class="bag-img" href="${img('v-balloon')}" x="-128" y="-268" width="256" height="256"/><ellipse class="bag-glow" cx="0" cy="-128" rx="96" ry="112" fill="url(#s8glow)" opacity="0"/><ellipse class="bag-chill" cx="0" cy="-128" rx="96" ry="112" fill="#8fd0ff" opacity="0"/><g class="dots"></g></g>
           <g class="ropes" stroke="#3a1c08" stroke-width="6" stroke-linecap="round"></g><g class="ropes2" stroke="#e2a24a" stroke-width="2.6" stroke-linecap="round"></g>
@@ -59,6 +59,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
     <div class="side"><div class="shelf three" role="group" aria-label="공기 고르기">${AIRS.map(s => `<button class="item-btn" type="button" data-id="${s.id}" aria-label="${s.label}" disabled><svg viewBox="0 0 100 68" aria-hidden="true">${ICON[s.id]}</svg><span>${s.label}</span></button>`).join('')}</div>
     <button class="push-btn blow" type="button" disabled>꾹 넣기!</button></div></div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img), hg = $('.hero-g');
   const btns = [...el.querySelectorAll('.item-btn')], blow = $('.blow');
   const mk = (n, box) => Array.from({ length: n }, () => { const c = document.createElementNS(NS, 'circle'); box.append(c); return c; });
@@ -112,6 +113,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   function press(e) { e.preventDefault(); if (busy || st.won || !st.air || holding) return; idle = 0; holding = true; blow.classList.remove('pulse'); hint(false); enable(); }
   function release() { if (!holding) return; holding = false; if (!st.won) { enable(); if (st.alt <= 0 && st.full < 1 && !busy) { hint(true); } } }
   async function finish() {
+    $('.side').classList.add('gone');
     holding = false; hint(false); enable(); const go = say('s8-fly'); setPose('hero-ride');
     await tween(1900, q => { slide = 46 * ease(q); $('.meter').style.opacity = 1 - q; }); await go; if (!alive) return;
     // 구름섬에 폴짝 내림

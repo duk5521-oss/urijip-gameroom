@@ -1,6 +1,7 @@
 // 스테이지 3 관문: 무거운 탑 문을 줄로 올리기. 도르래 하나로는 안 되고, 움직도르래를 걸면 힘이 반으로
 import { heroActor } from '../hero-svg.js';
-import { ground, plank, post, wall } from './scenery.js';
+import { fitScene } from './fit.js';
+import { wideGround, backdrop, plank, post, wall } from './scenery.js';
 import { pulleyForce, pulleyPull } from '../science.js';
 
 export const DOOR_LOAD = 100;   // 문 무게(힘 단위)
@@ -43,10 +44,10 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   el.innerHTML = `
   <div class="gate pulley" style="--bg:url(${img('bgt-3')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="탑 문 올리기 관문">
-      <image href="${img('bg-3')}" x="0" y="0" width="800" height="400" preserveAspectRatio="xMidYMax slice"/>
+      ${backdrop(img, 3, 400, 640)}
       
       ${wall(img, 236, 40, 328, 360)}
-      ${ground(img, 'tower', 402)}
+      ${wideGround(img, 'tower', 402)}
       <g class="door-clip"><clipPath id="pc-door"><rect x="${DOOR.x}" y="${DOOR.top - 6}" width="${DOOR.w}" height="${DOOR.bot - DOOR.top + 6}"/></clipPath>
         <rect x="${DOOR.x}" y="${DOOR.top - 6}" width="${DOOR.w}" height="${DOOR.bot - DOOR.top + 6}" fill="#2a1c12"/>
         <image class="door" clip-path="url(#pc-door)" href="${img('tower-door')}" x="${DOOR.x}" y="${DOOR.top}" width="${DOOR.w}" height="${DOOR.bot - DOOR.top}"/></g>
@@ -74,6 +75,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
     <button class="push-btn pull-btn" type="button">당겨!</button>
   </div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s);
   const heroG = $('.hero-g'), heroImg = $('.hero-img'), actor = heroActor(heroImg, img), mov = $('.mov'), btn = $('.pull-btn');
   let movAt = { x: SHELF.x, y: SHELF.y }, heroAt = { x: 664, y: 400 }, tilt = 0, shake = 0;
