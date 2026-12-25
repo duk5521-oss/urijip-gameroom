@@ -407,103 +407,161 @@ const mars = {
   ],
 };
 
-// 📦 드론 배달. 강이 흐르는 마을.
-// - 오른쪽 위 큰길: 우체국(home, 택배 3개), 시계탑 꼭대기 상자(p 2칸: 프로펠러·로켓).
-// - 가운데 강가: 굽이진 강(w)과 다리 두 곳, 모래톱. 강가 집(house2)은 스크루로도 간다.
-// - 왼쪽 위 공원: 울타리 안 정원. 큰 문은 아래쪽, 오른쪽 옆문은 덩굴(v: 레이저·물대포 지름길). 공원 집(house1).
-// - 왼쪽 아래 골목: 크기가 다른 집, ㄱ자 골목, 덩굴 골목 끝 상자(레이저·물대포), 공사 잔해(b), 광장 동상.
-// - 오른쪽 아래 옥상: 높은 건물(p) 위 옥상 집(house3). 바퀴는 엘리베이터(links)나 동쪽 경사로로 오르내린다.
+// 📦 드론 배달. 굽이치는 강과 물길이 있는 마을. 우체국에서 택배를 들고 단서를 보며 이웃 아홉을 찾아간다.
+// - 위쪽 가운데·오른쪽 큰길: 우체국(home, 택배 선반 post, 나루터), 소방서(종 옆), 빵집(시계탑 옆).
+// - 가운데 강가: 강이 S자로 흐르고 물길 고리가 섬을 만든다. 섬에 잠수 가게(돛단배 옆), 다리 다섯 곳으로 사방과 이어진다. 아래쪽 못가에 엄마 오리.
+// - 왼쪽 위 공원: 채소 가게(온실 옆), 탐험 캠프(큰 나무 옆), 분수 풀밭. 물길이 가운데를 가른다. 북쪽 강 징검다리(g)는 다리 지름길.
+// - 왼쪽 아래 골목: 담 사이 구불구불한 길, 동물병원(빨랫줄 옆), 태권도장(로봇 동상 옆). 덩굴(v) 안 상자, 태권도장 뒤 좁은 골목, 고양이 나무.
+// - 오른쪽 언덕 옥상: 위층 천문대(바람개비 옆), 아래층 도서관(해바라기 옆). 비탈 (32~33,21)로 이어지고 엘리베이터가 층마다 하나씩.
+//   옥상 끝 발코니 상자(p에 둘러싸임: 프로펠러·로켓), 옥상 아래 모래 길 끝에 숨은 풀밭, 동쪽 물길 끝 뒤에 숨은 꽃밭.
+// 낮은 지붕(빵집·잠수 가게·채소 가게·태권도장·동물병원)과 옥상 가장자리는 p, 강과 물길은 w(다리는 .), 낮은 담과 울타리는 g, 갈대는 r.
+// post: 택배 선반(막힌 칸, 바로 아래에서 집는다). homes: 이웃 집(building = landmarks id, host = 이웃이 선 막힌 칸, far = 우체국에서 0 가까움·1 중간·2 멂).
+// events: 깜짝 사건 자리(duck 아기 오리 → 엄마, cat 나무 칸과 트램펄린, smoke 쓰레기통과 소방서 종 앞).
 const town = {
   id: 'town', name: '드론 배달', emoji: '📦', medium: 'land', dark: false,
   briefKey: 'brief.town', real: 'town',
   map: [
    //01234567890123456789012345678901234567890123
-    '.............#......wwww....................', // 0
-    '.........#####......wwww.s..##..#######.###.', // 1
-    '.........#####......wwww.ss.##..#######.###.', // 2
-    '.........#####.....swwww..s.....#######.###.', // 3
-    '.............v.........................pp.pp', // 4
-    '......www....v...........................p..', // 5
-    '......www....#......wwww.....s...........p..', // 6
-    '..g.g.....##.#.....swwww....................', // 7
-    '..........##.#....ssswwww..........s........', // 8
-    '.............#.....sswwww...###.####..####..', // 9
-    '.............#......wwww....###.####..####..', // 10
-    '##..##########...##.wwww....###.####..####..', // 11
-    '.................##.wwww....................', // 12
-    '....................wwww.s..................', // 13
-    '.###.#####..###.....wwww.ss.................', // 14
-    '.###.#####..###....swwww..s...ppppppppp.....', // 15
-    '.###.......#####..sswwww......ppppppppp.##..', // 16
-    '......##.#.#####...swwww......pp.....pp.##..', // 17
-    '.####v##.#..........wwww......pp.........s..', // 18
-    '.####v##.#.##.##....wwwws.....pp.....pp.##..', // 19
-    '.####.##...##.##....wwww......pp.....pp.##..', // 20
-    '.########.###.................pp.....pp.....', // 21
-    '..........###.##..............ppppppppp.....', // 22
-    '.##.###.......##....wwww......ppppppppp.....', // 23
-    '.##.###.##.#...b...swwww....................', // 24
-    '.......##..#.###..sswwww.s..##.....##..###..', // 25
-    '.###.....###.###....wwww.ss.##..s..##..###..', // 26
-    '....................wwww....................', // 27
+    '#.............wwww..........................', // 0
+    '.......................#....##..#.#.........', // 1
+    '...................####.....................', // 2
+    '...pppp###..wwww.#.####.####.......pppp.##..', // 3
+    '...pppp###..wwww...#....#######....pppp.##..', // 4
+    '......#...g.wwww...................#.......#', // 5
+    '..........g..gsg............................', // 6
+    '..........g...wwww....#.....wwww.#..........', // 7
+    '####..ww.....rwwwww.........wwww....wwwwwww.', // 8
+    '####..wwwww..wwwwww..wwwww..wwwww..wwwwwwww.', // 9
+    '...#..wwwww..wwwwww..wwwwwwwwwwww..ww..wwww.', // 10
+    '......wwww....#..ww......wwwwww....##...ww..', // 11
+    '......www.................ww..........#.ww..', // 12
+    '###...www............pppp.ww.#........#.ww..', // 13
+    '###...#########wwwwr.pppp.ww...pppppp...pppp', // 14
+    '..........pppp#www......#.....pp####pppppppp', // 15
+    '###..###..pppp#www............pp#####p#.pppp', // 16
+    '..#.......#.#.......#.....ww..p#...#.p#.####', // 17
+    '..#.#.......g............ww.r.p#.....p..####', // 18
+    'v##.........g...wwww.##.rww...p......p..#...', // 19
+    '..#pppp....ww..wwwwww##..ww...p......p....##', // 20
+    '..#pppp..wwww..wwwwwww...ww...#p..pppp....pp', // 21
+    '..#...#..www...##.rwwww..www..#p.........p..', // 22
+    '..#................wwww...ww...p...#...ppppp', // 23
+    '..##........................#.pppppppppppppp', // 24
+    '..##.....ww###................ppppppppp.....', // 25
+    '....###.#........wwwwwwwwwwww...............', // 26
+    '...............#.wwwwwwwwwwww...............', // 27
   ],
-  start: [35, 5],
-  links: [{ from: [34, 24], to: [34, 21] }, { from: [34, 21], to: [34, 24] }], // 엘리베이터: 오가는 두 방향
-  zones: {
-    home: { x: 33, y: 4, w: 4, h: 2 },
-    house1: { x: 10, y: 4, w: 2, h: 1 },
-    house2: { x: 17, y: 13, w: 2, h: 2 },
-    house3: { x: 33, y: 18, w: 2, h: 2 },
+  start: [27, 6],
+  links: [   // 엘리베이터 둘: 오가는 두 방향씩
+    { from: [38, 14], to: [38, 18] }, { from: [38, 18], to: [38, 14] },   // 큰길 쪽 ↔ 아래층(도서관)
+    { from: [30, 23], to: [31, 19] }, { from: [31, 19], to: [30, 23] },   // 섬 쪽 물길 옆 ↔ 위층(천문대)
+  ],
+  zones: { home: { x: 26, y: 5, w: 5, h: 2 } },
+  post: { x: 28, y: 4, w: 3 },
+  homes: [
+    { id: 'bakery', building: 'bakery', host: [35, 5], far: 0 },
+    { id: 'fire', building: 'fire', host: [19, 4], far: 0 },
+    { id: 'diving', building: 'diving', host: [24, 15], far: 0 },
+    { id: 'star', building: 'star', host: [35, 17], far: 1 },
+    { id: 'camp', building: 'camp', host: [3, 10], far: 2 },
+    { id: 'farm', building: 'farm', host: [6, 5], far: 1 },
+    { id: 'taekwondo', building: 'taekwondo', host: [6, 22], far: 2 },
+    { id: 'library', building: 'library', host: [40, 19], far: 1 },
+    { id: 'vet', building: 'vet', host: [10, 17], far: 2 },
+  ],
+  events: {
+    duck: { at: [9, 13], to: [23, 25] },
+    cat: { tree: [16, 22], tramp: 'tramp2' },
+    smoke: { at: [32, 5], bell: [17, 4] },
   },
   items: [
-    { id: 'parcel1', type: 'parcel', x: 33, y: 4, to: 'house1' },
-    { id: 'parcel2', type: 'parcel', x: 34, y: 4, to: 'house2' },
-    { id: 'parcel3', type: 'parcel', x: 36, y: 4, to: 'house3' },
-    { id: 'crate1', type: 'crate', x: 26, y: 21 },
-    { id: 'crate2', type: 'crate', x: 41, y: 13 },
-    { id: 'crate3', type: 'crate', x: 41, y: 23 },
+    { id: 'crate1', type: 'crate', x: 42, y: 1 },
+    { id: 'crate2', type: 'crate', x: 2, y: 1 },
+    { id: 'crate3', type: 'crate', x: 32, y: 12 },
   ],
   boxes: [
-    { id: 'town-rocketgun', x: 5, y: 20, part: 'rocketgun', needs: [['laser'], ['water']] },
-    { id: 'town-light', x: 41, y: 4, part: 'light', needs: [['propeller'], ['rocket']] },
+    { id: 'town-rocketgun', x: 0, y: 17, part: 'rocketgun', needs: [['laser'], ['water']] },
+    { id: 'town-light', x: 43, y: 22, part: 'light', needs: [['propeller'], ['rocket']] },
   ],
-  goal: { type: 'deliver', count: 3, needsAny: ['claw', 'hook'] },
+  goal: { type: 'mail', count: 3, needsAny: ['claw', 'hook'] },
   areas: [
-    { id: 'park', name: '공원', theme: 'grass', x: 0, y: 0, w: 13, h: 11 },
-    { id: 'alley', name: '골목', theme: 'brick', x: 0, y: 13, w: 17, h: 15 },
-    { id: 'river', name: '강가', theme: 'riverbank', x: 17, y: 0, w: 10, h: 28 },
-    { id: 'street', name: '큰길', theme: 'asphalt', x: 27, y: 0, w: 17, h: 14 },
-    { id: 'roof', name: '옥상', theme: 'rooftop', x: 28, y: 14, w: 16, h: 14 },
+    { id: 'street', name: '큰길', theme: 'paving', x: 18, y: 0, w: 26, h: 9 },
+    { id: 'river', name: '강가', theme: 'sand', x: 16, y: 9, w: 14, h: 19 },
+    { id: 'park', name: '공원', theme: 'grass', x: 0, y: 0, w: 14, h: 14 },
+    { id: 'alley', name: '골목', theme: 'brick', x: 0, y: 14, w: 15, h: 14 },
+    { id: 'hill', name: '언덕 옥상', theme: 'roof', x: 30, y: 14, w: 14, h: 12 },
+  ],
+  floors: [   // 구역을 넘나드는 산책길과 풀밭
+    { theme: 'paving', x: 31, y: 10, w: 13, h: 4 },
+    { theme: 'grass', x: 39, y: 25, w: 5, h: 3 },
+    { theme: 'grass', x: 22, y: 24, w: 7, h: 2 },
+    { theme: 'grass', x: 20, y: 18, w: 4, h: 3 },
+    { theme: 'sand', x: 10, y: 0, w: 3, h: 9 },
+    { theme: 'sand', x: 3, y: 6, w: 8, h: 2 },
+    { theme: 'sand', x: 4, y: 8, w: 2, h: 7 },
+    { theme: 'paving', x: 20, y: 14, w: 6, h: 4 },
+    { theme: 'sand', x: 30, y: 26, w: 9, h: 2 },
+    { theme: 'sand', x: 28, y: 14, w: 2, h: 12 },
   ],
   landmarks: [
-    { id: 'post', kind: 'postOffice', x: 32, y: 1, w: 7, h: 3 },
-    { id: 'clock', kind: 'clockTower', x: 40, y: 1, w: 3, h: 3 },
-    { id: 'house1', kind: 'house', x: 9, y: 1, w: 4, h: 3 },
-    { id: 'statue', kind: 'statue', x: 4, y: 23, w: 3, h: 2 },
+    { id: 'post', kind: 'post', x: 24, y: 3, w: 4, h: 2 },
+    { id: 'bakery', kind: 'bakery', x: 35, y: 3, w: 4, h: 2 },
+    { id: 'fire', kind: 'fire', x: 19, y: 2, w: 4, h: 2 },
+    { id: 'diving', kind: 'diving', x: 21, y: 13, w: 4, h: 2 },
+    { id: 'star', kind: 'star', x: 32, y: 15, w: 4, h: 2 },
+    { id: 'camp', kind: 'camp', x: 0, y: 8, w: 4, h: 2 },
+    { id: 'farm', kind: 'farm', x: 3, y: 3, w: 4, h: 2 },
+    { id: 'taekwondo', kind: 'taekwondo', x: 3, y: 20, w: 4, h: 2 },
+    { id: 'library', kind: 'library', x: 40, y: 17, w: 4, h: 2 },
+    { id: 'vet', kind: 'vet', x: 10, y: 15, w: 4, h: 2 },
+    { id: 'clock', kind: 'clock', x: 40, y: 3, w: 2, h: 2 },
+    { id: 'bell', kind: 'bell', x: 17, y: 3, w: 1, h: 1 },
+    { id: 'boat', kind: 'boat', x: 21, y: 19, w: 2, h: 2 },
+    { id: 'pinwheel', kind: 'pinwheel', x: 36, y: 16, w: 1, h: 1 },
+    { id: 'bigTree', kind: 'bigTree', x: 0, y: 13, w: 3, h: 2 },
+    { id: 'greenhouse', kind: 'greenhouse', x: 7, y: 3, w: 3, h: 2 },
+    { id: 'statue', kind: 'statue', x: 2, y: 24, w: 2, h: 2 },
+    { id: 'planter', kind: 'planter', x: 42, y: 20, w: 2, h: 1 },
+    { id: 'laundry', kind: 'laundry', x: 5, y: 16, w: 3, h: 1 },
+    { id: 'liftA', kind: 'elevator', x: 38, y: 12, w: 1, h: 2 },
+    { id: 'liftATop', kind: 'elevator', x: 38, y: 16, w: 1, h: 2 },
+    { id: 'liftB', kind: 'elevator', x: 30, y: 21, w: 1, h: 2 },
+    { id: 'liftBTop', kind: 'elevator', x: 31, y: 17, w: 1, h: 2 },
+    { id: 'catTree', kind: 'catTree', x: 15, y: 22, w: 2, h: 1 },
+    { id: 'tree1', kind: 'tree', x: 23, y: 1, w: 1, h: 1 }, { id: 'tree2', kind: 'tree', x: 32, y: 1, w: 1, h: 1 }, { id: 'tree3', kind: 'tree', x: 43, y: 5, w: 1, h: 1 },
+    { id: 'tree4', kind: 'tree', x: 0, y: 0, w: 1, h: 1 }, { id: 'tree5', kind: 'tree', x: 14, y: 11, w: 1, h: 1 }, { id: 'tree6', kind: 'tree', x: 8, y: 26, w: 1, h: 1 },
+    { id: 'tree7', kind: 'tree', x: 28, y: 24, w: 1, h: 1 }, { id: 'tree8', kind: 'tree', x: 34, y: 1, w: 1, h: 1 }, { id: 'tree9', kind: 'tree', x: 15, y: 27, w: 1, h: 1 },
+    { id: 'lamp1', kind: 'lampPost', x: 22, y: 7, w: 1, h: 1 }, { id: 'lamp2', kind: 'lampPost', x: 33, y: 7, w: 1, h: 1 }, { id: 'lamp3', kind: 'lampPost', x: 29, y: 13, w: 1, h: 1 },
+    { id: 'lamp4', kind: 'lampPost', x: 20, y: 17, w: 1, h: 1 }, { id: 'lamp5', kind: 'lampPost', x: 4, y: 18, w: 1, h: 1 }, { id: 'lamp6', kind: 'lampPost', x: 35, y: 23, w: 1, h: 1 },
+    { id: 'bench1', kind: 'bench', x: 35, y: 11, w: 2, h: 1 }, { id: 'bench2', kind: 'bench', x: 28, y: 1, w: 2, h: 1 },
   ],
   toys: [
-    { id: 'fountain1', kind: 'fountain', x: 4, y: 3 },
-    { id: 'flowers1', kind: 'flowerbed', x: 2, y: 6 },
-    { id: 'flowers2', kind: 'flowerbed', x: 7, y: 2 },
-    { id: 'pigeons1', kind: 'pigeons', x: 6, y: 9 },
-    { id: 'tramp1', kind: 'trampoline', x: 11, y: 9 },
-    { id: 'pigeons2', kind: 'pigeons', x: 9, y: 13 },
-    { id: 'flowers3', kind: 'flowerbed', x: 14, y: 21 },
-    { id: 'tramp2', kind: 'trampoline', x: 5, y: 25 },
-    { id: 'pigeons3', kind: 'pigeons', x: 18, y: 7 },
-    { id: 'flowers4', kind: 'flowerbed', x: 25, y: 16 },
-    { id: 'pigeons4', kind: 'pigeons', x: 30, y: 7 },
-    { id: 'fountain2', kind: 'fountain', x: 38, y: 12 },
-    { id: 'pigeons5', kind: 'pigeons', x: 34, y: 20 },
-    { id: 'flowers5', kind: 'flowerbed', x: 33, y: 21 },
-    { id: 'tramp3', kind: 'trampoline', x: 38, y: 24 },
+    { id: 'fountain1', kind: 'fountain', x: 12, y: 12 },
+    { id: 'tramp1', kind: 'trampoline', x: 1, y: 5 },
+    { id: 'flowers1', kind: 'flowerbed', x: 12, y: 8 },
+    { id: 'flowers2', kind: 'flowerbed', x: 10, y: 12 },
+    { id: 'pigeons1', kind: 'pigeons', x: 24, y: 7 },
+    { id: 'pigeons2', kind: 'pigeons', x: 42, y: 6 },
+    { id: 'flowers3', kind: 'flowerbed', x: 33, y: 3 },
+    { id: 'flowers4', kind: 'flowerbed', x: 19, y: 16 },
+    { id: 'pigeons3', kind: 'pigeons', x: 22, y: 18 },
+    { id: 'pigeons4', kind: 'pigeons', x: 26, y: 24 },
+    { id: 'pigeons5', kind: 'pigeons', x: 0, y: 20 },
+    { id: 'flowers5', kind: 'flowerbed', x: 7, y: 18 },
+    { id: 'tramp2', kind: 'trampoline', x: 15, y: 23 },
+    { id: 'flowers6', kind: 'flowerbed', x: 36, y: 20 },
+    { id: 'tramp3', kind: 'trampoline', x: 33, y: 23 },
+    { id: 'pigeons6', kind: 'pigeons', x: 38, y: 22 },
+    { id: 'tramp4', kind: 'trampoline', x: 42, y: 26 },
+    { id: 'flowers7', kind: 'flowerbed', x: 40, y: 26 },
+    { id: 'flowers8', kind: 'flowerbed', x: 42, y: 12 },
   ],
   fun: [
-    { move: 'wheel', kind: 'ramp', x: 29, y: 8 },
-    { move: 'propeller', kind: 'wind', x: 39, y: 17 },
-    { move: 'legs', kind: 'stones', x: 3, y: 7 },
-    { move: 'screw', kind: 'current', x: 21, y: 10 },
-    { move: 'rocket', kind: 'peak', x: 35, y: 19 },
+    { move: 'wheel', kind: 'ramp', x: 38, y: 6 },
+    { move: 'propeller', kind: 'wind', x: 36, y: 22 },
+    { move: 'legs', kind: 'stones', x: 14, y: 6 },
+    { move: 'screw', kind: 'current', x: 17, y: 10 },
+    { move: 'rocket', kind: 'peak', x: 33, y: 20 },
   ],
   ambient: [
     { kind: 'bird', area: 'park' },
