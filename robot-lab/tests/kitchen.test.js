@@ -2,12 +2,12 @@
 import { test, eq, ok, near } from './harness.js';
 import { REGIONS } from '../regions.js';
 import { createPlay, useTool, step } from '../play.js';
-import { actionAt, nextTarget, openStage, readySeat } from '../cook.js';
+import { actionAt, judge, nextTarget, openStage, readySeat } from '../cook.js';
 import { DISHES, DISH_IDS, FOODS, GUESTS, MYSTERY, TOOLS } from '../dishes.js';
 import { PARTS } from '../parts.js';
 import { initInput } from '../input.js';
 import { createKitchenUi } from '../kitchenui.js';
-import { loadKitchenArt, kitchenParts, kitchenEvent, kitchenHint, drawFront, drawHold, drawDish, drawMeal, drawOver, drawArrow } from '../kitchendraw.js';
+import { loadKitchenArt, kitchenParts, kitchenEvent, kitchenHint, drawFront, drawHold, drawDish, drawMeal, drawOver, drawArrow, freeSpot } from '../kitchendraw.js';
 import { createFx, fxEvent } from '../fx.js';
 
 const R = REGIONS.kitchen;
@@ -33,6 +33,16 @@ function stage({ robot = { body: 'core', move: 'wheel', left: 'claw', right: 'fl
   const $$ = q => [...root.querySelectorAll(q)];
   return { root, s, k, ui, hints, $$, cards: () => $$('.orders button.order'), dev: id => k.devices.find(d => d.id === id), bin: f => k.bins.find(b => b.food === f),
     todo: side => root.querySelector(`.tool[data-side="${side}"] .todo`), end() { ui.destroy(); input.destroy(); root.remove(); } };
+}
+// style.css를 붙이고(#world) 돌린다
+async function styled(v, run) {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet'; css.href = 'style.css';
+  v.root.id = 'world';
+  try {
+    await new Promise((r, no) => { css.onload = r; css.onerror = no; document.head.append(css); });
+    await run();
+  } finally { css.remove(); }
 }
 const down = (el, Ev = PointerEvent) => el.dispatchEvent(new Ev('pointerdown', { bubbles: true, cancelable: true, pointerId: 9 }));
 const srcs = el => [...el.querySelectorAll('img')].map(i => i.getAttribute('src'));
@@ -97,11 +107,8 @@ test('준비됨은 넣은 재료와 기구가 그 주문과 똑같을 때만. �
 });
 
 test('카드가 바뀌어도 주문표 높이는 같다(바뀌면 지도가 툭 옮겨진다)', async () => {
-  const v = stage({ served: 12 }), css = document.createElement('link');
-  css.rel = 'stylesheet'; css.href = 'style.css';
-  try {
-    v.root.id = 'world';
-    await new Promise((r, no) => { css.onload = r; css.onerror = no; document.head.append(css); });
+  const v = stage({ served: 12 });
+  try { await styled(v, async () => {
     const h = () => { v.ui.update(0, false); const b = v.root.querySelector('.orders'); return [b.offsetTop, b.offsetHeight]; }, first = h();
     ok(first[1] > 50, `높이 ${first}`);
     for (let i = 0; i < DISH_IDS.length; i += 3) { v.k.seats.forEach((o, j) => { o.dish = DISH_IDS[i + j]; }); eq(h(), first, `주문 ${i}`); }
@@ -110,7 +117,7 @@ test('카드가 바뀌어도 주문표 높이는 같다(바뀌면 지도가 툭 
     for (const mood of ['eat', 'leave', 'enter', 'wait']) { Object.assign(v.k.seats[1], { mood, ate: 'dish-pizza' }); eq(h(), first, mood); }
     v.ui.wrong(v.k.seats[2].id, [...DISHES[v.k.seats[2].dish].foods], DISHES[v.k.seats[2].dish].tool); eq(h(), first, '틀렸을 때');
     v.cards().forEach(c => c.querySelectorAll('img').forEach(i => i.dispatchEvent(new Event('error')))); eq(h(), first, '그림이 안 올 때');
-  } finally { css.remove(); v.end(); }
+  }); } finally { v.end(); }
 });
 
 test('그림이 늦으면 이름표가 먼저 보이다가 다 오면 그림으로 바뀐다. 이미 받아 둔 그림은 바로 그림', async () => {
@@ -210,6 +217,30 @@ test('틀렸을 때: short·no·mystery가 맞는 카드와 그림을 움직인�
   } finally { v.end(); }
 });
 
+test('틀렸을 때의 흔들림은 끝나면 떨어진다: 채우면 초록 빛이 돌고, 손님 얼굴이 안 숨는다', async () => {
+  const v = stage(), wait = ms => new Promise(r => setTimeout(r, ms));
+  try { await styled(v, async () => {
+    v.ui.update(0, false);
+    const [a, b] = v.k.seats.map(o => o.id), [one, two] = v.cards(), name = el => getComputedStyle(el).animationName;
+    const z = el => +getComputedStyle(el).zIndex || 0;
+    v.ui.event({ type: 'short', seat: a, missing: ['strawberry'] });
+    v.ui.event({ type: 'no', seat: b, dish: 'dish-kimchi' });
+    eq(name(one), 'orderNo');
+    ok(z(two.querySelector('.face')) > z(two.querySelector('.dish')), '음식이 튀는 동안 얼굴이 숨음');
+    // 움직임이 끝났다는 알림이 오면 바로
+    const done = (el, animationName) => el.dispatchEvent(new AnimationEvent('animationend', { animationName, bubbles: true }));
+    done(one, 'orderNo'); ok(!one.classList.contains('wrong'), '카드'); eq(one.querySelectorAll('.jump').length, 1, '재료는 아직');
+    done(one.querySelector('.jump'), 'picJump'); eq(one.querySelectorAll('.jump').length, 0);
+    // 알림이 안 와도(움직임이 막힌 기기) 시간이 지나면. 잇달아 틀려도
+    v.ui.event({ type: 'short', seat: a, missing: ['strawberry'] });
+    await wait(1000); v.ui.event({ type: 'short', seat: a, missing: ['strawberry'] });
+    await wait(2200);
+    eq(v.$$('.wrong, .jump').length, 0, '안 떨어짐');
+    v.dev('pan1').foods = ['dough', 'strawberry']; v.ui.update(3, false);
+    eq(name(one), 'readyGlow');
+  }); } finally { v.end(); }
+});
+
 test('남은 접시: 다음 파츠 그림자와 접시 칸이 손님 수와 같다', () => {
   for (const [served, part, full, slots] of [[0, 'ladle', 0, 3], [2, 'ladle', 2, 3], [3, 'hook', 0, 4], [6, 'hook', 3, 4], [7, 'water', 0, 5], [11, 'water', 4, 5], [12, null, 0, 5], [14, null, 2, 5]]) {
     const v = stage({ served });
@@ -249,17 +280,34 @@ test('은쟁반: 뚜껑이 열리고 파츠와 이름, 다 끝나야 풀린다. 
   } finally { if (gone) v.root.remove(); else v.end(); }
 });
 
+test('은쟁반은 언제나 풀린다: 말이 안 끝나도, 파츠가 없어도, 아무것도 안 줘도', async () => {
+  const v = stage({ served: 3 });
+  const run = async o => { const t = performance.now(), p = v.ui.reward(o), tray = v.root.querySelector('.tray'), text = tray.textContent, imgs = srcs(tray); await p; return { text, imgs, ms: performance.now() - t }; };
+  try {
+    const stuck = await run({ part: 'ladle', hold: new Promise(() => {}) });
+    ok(stuck.ms > 6000 && stuck.ms < 14000, `안 끝나는 말 ${stuck.ms}`);
+    const bare = await run({ dishes: ['dish-pajeon', 'dish-ramen', 'dish-없음'] });
+    eq(bare.imgs.filter(q => q.includes('/dish-')), [DISHES['dish-pajeon'].img, DISHES['dish-ramen'].img]);
+    ok(bare.text.trim().length > 1 && bare.ms > 2000 && bare.ms < 6000, `${bare.text} ${bare.ms}`);
+    for (const o of [undefined, {}, { part: 'x', dishes: null, hold: Promise.reject(new Error('말')) }]) ok((await run(o)).ms < 6000);
+    eq(v.root.querySelectorAll('.tray').length, 0);
+  } finally { v.end(); }
+});
+
 test('도구 버튼의 할 일 그림이 actionAt과 같다(없으면 숨김)', () => {
   const v = stage();
   try {
     const { s, k, ui } = v, show = side => (v.todo(side).hidden ? null : v.todo(side).dataset.act), pan = v.dev('pan1');
-    const same = msg => { ui.update(0, false); for (const side of ['left', 'right']) { const a = actionAt(s, side); eq(show(side), a && (a.act === 'cook' && !readySeat(k, a.target) && a.target.foods.length < 3 ? 'short' : a.act), `${msg} ${side}`); } };
+    const same = msg => { ui.update(0, false); for (const side of ['left', 'right']) { const a = actionAt(s, side); eq(show(side), a && (a.act === 'cook' && !readySeat(k, a.target) ? (judge(k, a.target).short ? 'short' : 'odd') : a.act), `${msg} ${side}`); } };
     at(s, 5, 3, [0, -1]); same('빈 자리');
     standBy(s, pan);
     same('빈 팬'); eq(show('left'), 'short'); eq(show('right'), null);
     k.hold = [{ kind: 'food', id: 'dough' }]; same('반죽을 들고'); eq(show('left'), 'put'); eq(srcs(v.todo('left')), [FOODS.dough.img]);
     k.hold = []; pan.foods = ['dough']; same('모자란 팬'); eq(show('left'), 'short');
     pan.foods = ['dough', 'strawberry']; same('초록 팬'); eq(show('left'), 'cook');
+    const fire = v.todo('left').innerHTML;
+    pan.foods = ['dough', 'banana']; same('주문에 없는 조합'); eq(show('left'), 'odd'); ok(v.todo('left').innerHTML !== fire, '초록일 때와 같은 그림');
+    k.seats[0].dish = 'dish-berrymilk'; pan.foods = ['dough', 'strawberry']; same('만들 수 있지만 아무도 안 시킨 음식'); eq(show('left'), 'odd'); eq(srcs(v.todo('left')), [DISHES['dish-strawberry'].img]); k.seats[0].dish = 'dish-strawberry';
     Object.assign(pan, { state: 'flip', dish: 'dish-strawberry' }); same('뒤집을 팬'); eq(show('right'), 'flip');
     Object.assign(pan, { state: 'done' }); same('다 된 팬'); eq(show('left'), 'plate'); eq(srcs(v.todo('left')), [DISHES['dish-strawberry'].img]);
     Object.assign(pan, { dish: MYSTERY }); same('수수께끼'); eq(srcs(v.todo('left')), ['img/kitchen/dish-mystery.webp']);
@@ -329,6 +377,20 @@ test('그리기: 그림이 있어도 없어도 모든 상태를 오류 없이 �
   drawFront(ctx, s, sx, sy, Z, 1);
   drawArrow(ctx, s, { w: 720, h: 520, pad: 0 }, { x: 4, y: 3 }, sx, sy, Z, 1);
   near(ctx.globalAlpha, 1, 0); eq(ctx.globalCompositeOperation, 'source-over');
+});
+
+test('기구 위에 뜨는 것은 주문표·로봇·기구 몸통을 피한다: 위가 막히면 아래, 로봇이 있으면 옆', () => {
+  const Z = 44, hit = (p, w, h, b) => p.x < b[2] && b[0] < p.x + w && p.y < b[3] && b[1] < p.y + h;
+  const body = (x, y) => [x - Z * 0.5, y - Z * 0.72, x + Z * 0.5, y + Z * 0.25];
+  // [기구 가운데 x, 칸 위쪽 y, 주문표 아래 끝, 로봇 x, y]: 멀리, 주문표에 붙은 첫 줄, 그 앞에 로봇, 섬 북쪽, 섬 남쪽, 양쪽 끝
+  const spots = [[200, 200, 60, 500, 300], [200, 66, 72, 500, 300], [200, 66, 72, 200, 128], [200, 200, 60, 200, 178], [200, 200, 60, 200, 266], [30, 66, 72, 30, 128], [500, 66, 72, 500, 128]];
+  for (const [w, h] of [[Z * 1.15, Z * 0.46], [Z * 0.62, Z * 0.95], [Z * 2.2, Z * 1.2]]) for (const [cx, py, top, x, y] of spots) {
+    const p = freeSpot(w, h, cx, py, Z, top, body(x, y), 528), at = JSON.stringify([w, h, cx, py, x, y, p]);
+    ok(!hit(p, w, h, body(x, y)), `로봇을 가림 ${at}`);
+    ok(p.y >= top && p.x >= 0 && p.x + w <= 528, `화면 밖이나 주문표 뒤 ${at}`);
+    ok(p.y + h <= py + 1 || p.y >= py + Z * 0.9, `기구를 덮음 ${at}`);
+  }
+  eq(freeSpot(40, 20, 200, 200, Z, 60, body(500, 300), 528).x, 180, '평소에는 기구 위 가운데');
 });
 
 test('반죽이 든 팬만 팬케이크 반죽 그림을 쓴다', async () => {

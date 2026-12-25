@@ -11,7 +11,8 @@ const FLIP = svg('<ellipse cx="24" cy="36" rx="17" ry="8" fill="#e8a93a" stroke=
 const FIRE = svg('<path d="M25 3c3 9 14 14 14 27a15 15 0 0 1-30 0c0-7 4-10 6-16 3 2 4 5 4 8 4-4 7-10 6-19Z" fill="#ff7a1c" stroke="#a83200" stroke-width="3" stroke-linejoin="round"/><path d="M24 24c2 5 7 7 7 13a7 7 0 0 1-14 0c0-5 5-7 7-13Z" fill="#ffe04a"/>');
 const SPIN = svg('<path d="M8 14c6-7 26-7 32 0M12 24c5-6 19-6 24 0M17 34c3-4 11-4 14 0" fill="none" stroke="#1787c9" stroke-width="6" stroke-linecap="round"/><path d="M44 5v14H31ZM40 17l-2 13-9-7ZM35 28l-3 12-8-7Z" fill="#1787c9"/>');
 const STIR = svg('<path d="M10 20a15 9 0 0 1 28 2M39 30a15 9 0 0 1-29 1" fill="none" stroke="#c2410c" stroke-width="6" stroke-linecap="round"/><path d="M44 12v14H31ZM4 40V27h13Z" fill="#c2410c"/>');
-const ASK = '<i class="mk">' + svg('<circle cx="24" cy="24" r="21" fill="#7a4fd0" stroke="#fff" stroke-width="4"/><path d="M17 18c1-9 15-8 14 1-1 5-7 5-7 11" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="36" r="3" fill="#fff"/>') + '</i>';
+const QUEST = svg('<circle cx="24" cy="24" r="21" fill="#7a4fd0" stroke="#fff" stroke-width="4"/><path d="M17 18c1-9 15-8 14 1-1 5-7 5-7 11" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="36" r="3" fill="#fff"/>');
+const ASK = `<i class="mk">${QUEST}</i>`;
 const CHECK = svg('<circle cx="24" cy="24" r="21" fill="#1fae52" stroke="#fff" stroke-width="4"/><path d="M14 25l7 8 14-17" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>');
 const STAR = svg('<path d="M24 3l6 14 15 1-12 10 4 15-13-8-13 8 4-15L3 18l15-1Z" fill="#ffd23f" stroke="#b86d00" stroke-width="3" stroke-linejoin="round"/>');
 const PLATE = svg('<circle cx="24" cy="24" r="20" fill="currentColor" stroke="#fff" stroke-width="4"/><circle cx="24" cy="24" r="10" fill="none" stroke="#fff" stroke-width="3" opacity=".8"/>');
@@ -28,6 +29,7 @@ function todoArt(s, a) {
   switch (a.act) {
     case 'cook': return o.tool === 'mixer' ? SPIN : FIRE;
     case 'short': { const { missing } = judge(k, o); return foodPic(missing[0]) + ASK; }   // 이 재료가 아직 없다
+    case 'odd': { const { dish } = judge(k, o); return dish ? dishPic(dish) + ASK : QUEST; }   // 아무도 안 시킨 조합: 만들 수 있는 음식이면 그 음식, 아니면 물음표
     case 'flip': return FLIP;
     case 'stir': return STIR;
     case 'plate': return dishPic(o.dish);
@@ -45,6 +47,7 @@ function todoArt(s, a) {
 
 const replay = (el, name) => { el.classList.remove(name); void el.offsetWidth; el.classList.add(name); };   // 움직임을 처음부터
 const TRAY = 4200;   // 은쟁반이 나와서 들어가기까지(ms). style.css .tray와 같은 시간
+const HOLD = 12000;  // 말(hold)이 안 끝나도 은쟁반은 이 시간(ms)이면 들어간다
 
 // root: 탐험 화면(#world. 도구 버튼 .tool이 이미 있다), onHint(음식 id): 주문을 눌렀다
 export function createKitchenUi(root, state, { onHint } = {}) {
@@ -123,28 +126,30 @@ export function createKitchenUi(root, state, { onHint } = {}) {
   const todos = toolTodos(root, side => {
     const a = actionAt(state, side), held = a && k.hold[a.i];
     if (!a) return null;
-    const lack = a.act === 'cook' && judge(k, a.target).missing, act = lack ? 'short' : a.act;
-    return { act, key: [act, a.target.id, a.target.dish, lack && lack[0], held && held.id, act === 'refuse' && k.hold[0] && k.hold[0].id].join(), html: () => todoArt(state, { ...a, act }) };
+    const j = a.act === 'cook' && !readySeat(k, a.target) && judge(k, a.target), lack = j && j.missing, act = lack ? 'short' : j ? 'odd' : a.act;
+    return { act, key: [act, a.target.id, a.target.dish, lack && lack[0], j && j.dish, held && held.id, act === 'refuse' && k.hold[0] && k.hold[0].id].join(), html: () => todoArt(state, { ...a, act }) };
   });
   const rest = restGuide(root, state);
 
   // ── 은쟁반 ── 떠 있는 것: { el, end }
   let tray = null;
-  function reward({ part, dishes = [], hold = null }) {
+  // part가 없으면 파츠 없는 축하: 쟁반 위에 새 음식들이, 그것도 없으면 별이 나온다
+  function reward({ part, dishes, hold } = {}) {
     if (!alive) return Promise.resolve();
     if (tray) tray.end();
-    const el = document.createElement('div'), p = PARTS[part];
+    const el = document.createElement('div'), p = PARTS[part], menu = (dishes || []).filter(d => DISHES[d]);
     el.className = 'tray';
     el.setAttribute('role', 'status');
-    fill(el, `<div class="shine"></div><div class="silver"><img class="base" src="img/kitchen/tray.webp" alt=""><span class="gift">${pic(p.img, p.name, '#36c8ff')}</span><img class="lid" src="img/kitchen/lid.webp" alt=""></div>`
-      + `<b class="nm">${p.name}</b><div class="menu">${dishes.filter(d => DISHES[d]).map((d, i) => `<span style="--i:${i}">${dishPic(d)}</span>`).join('')}</div>`);
+    fill(el, `<div class="shine"></div><div class="silver"><img class="base" src="img/kitchen/tray.webp" alt=""><span class="gift${p ? '' : ' feast'}">${p ? pic(p.img, p.name, '#36c8ff') : menu.map(dishPic).join('') || STAR}</span><img class="lid" src="img/kitchen/lid.webp" alt=""></div>`
+      + `<b class="nm">${p ? p.name : menu.length ? '새 음식!' : '최고예요!'}</b><div class="menu">${(p ? menu : []).map((d, i) => `<span style="--i:${i}">${dishPic(d)}</span>`).join('')}</div>`);
     root.append(el);
     return new Promise(resolve => {
-      let timer = null;
-      const mine = tray = { end() { clearTimeout(timer); el.remove(); if (tray === mine) tray = null; resolve(); } };
+      let timer = null, late = null;
+      const mine = tray = { end() { clearTimeout(timer); clearTimeout(late); el.remove(); if (tray === mine) tray = null; resolve(); } };
       // 뚜껑이 열리고 다 보여 준 뒤, hold(노바의 말)도 끝나면 물러난다
       const shown = new Promise(r => { timer = setTimeout(r, TRAY - 400); });
-      Promise.all([shown, Promise.resolve(hold).catch(() => {})]).then(() => {
+      const said = Promise.race([Promise.resolve(hold).catch(() => {}), new Promise(r => { late = setTimeout(r, HOLD - 400); })]);
+      Promise.all([shown, said]).then(() => {
         if (tray !== mine) return;
         el.classList.add('out');
         timer = setTimeout(mine.end, 400);
@@ -152,15 +157,25 @@ export function createKitchenUi(root, state, { onHint } = {}) {
     });
   }
 
+  // 잠깐 하는 움직임(wrong·jump): 끝나면 뗀다. 남아 있으면 초록 빛을 막고 손님 얼굴을 가린다. 끝났다는 알림이 안 오는 기기는 시간으로
+  const flashes = new Map(), ENDS = { orderNo: 'wrong', picJump: 'jump', dishJump: 'jump' };
+  function calmDown(el, name) { clearTimeout(flashes.get(el)); flashes.delete(el); el.classList.remove(name); }
+  function flash(el, name) {
+    clearTimeout(flashes.get(el));
+    replay(el, name);
+    flashes.set(el, setTimeout(calmDown, 1800, el, name));
+  }
+  board.addEventListener('animationend', e => { if (ENDS[e.animationName]) calmDown(e.target, ENDS[e.animationName]); });
+
   // 틀렸을 때: 그 손님의 카드가 흔들리고, 살펴볼 그림(재료·기구, 둘 다 아니면 음식)이 튄다. seat: 자리 id
   function wrong(seat, foods = [], tool = null) {
     const c = cards.find(o => o.seat.id === seat);
     if (!c || !open(c.seat)) return;
     c.b.classList.remove('new');
-    replay(c.b, 'wrong');
+    flash(c.b, 'wrong');
     const mine = foods.map(f => c.b.querySelector(`.foods [data-food="${f}"]`)).filter(Boolean);
     const jump = tool ? ['.toolpic'] : foods.length ? ['.foods'] : ['.dish'];
-    for (const el of !tool && mine.length ? mine : jump.map(q => c.b.querySelector(q))) if (el) replay(el, 'jump');
+    for (const el of !tool && mine.length ? mine : jump.map(q => c.b.querySelector(q))) if (el) flash(el, 'jump');
   }
 
   return {
@@ -196,6 +211,7 @@ export function createKitchenUi(root, state, { onHint } = {}) {
     destroy() {
       alive = false;
       if (tray) tray.end();
+      flashes.forEach(clearTimeout);
       rest.destroy();
       todos.destroy();
       board.remove();

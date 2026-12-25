@@ -125,6 +125,13 @@ function cross(ctx, x, y, r) {   // 이건 아니에요: 보라 동그라미와 
   ctx.beginPath(); for (const d of [-1, 1]) { ctx.moveTo(x - r * 0.4, y - r * 0.4 * d); ctx.lineTo(x + r * 0.4, y + r * 0.4 * d); } ctx.stroke();
 }
 
+function ask(ctx, x, y, r) {   // 이대로 하면 뭐가 될까: 보라 동그라미와 흰 물음표
+  oval(ctx, x, y, r * 1.18, r * 1.18, '#ffffff'); oval(ctx, x, y, r, r, '#7a4fd0');
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.28; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y - r * 0.24, r * 0.3, PI, PI * 2.4); ctx.lineTo(x, y + r * 0.24); ctx.stroke();
+  oval(ctx, x, y + r * 0.6, r * 0.16, r * 0.16, '#ffffff');
+}
+
 // 재료 하나(가운데 cx, cy, 긴 쪽 w)
 function drawFood(ctx, id, cx, cy, w, art = KITCHEN_ART) {
   const img = art.get(FOODS[id].img), k = img ? min(1, img.width / img.height) : 1;
@@ -439,19 +446,32 @@ function hearts(ctx, cx, cy, Z, t) {
 }
 
 // ── 맨 위에 뜨는 것 ── 기구마다 넣은 재료 칩(빠진 재료는 빈 칸), 뒤집기·젓기 표시, 튀어나오는 틀린 재료, 먹보 통으로 날아가는 음식
-// top: 주문표 아래 끝(px). 뒤쪽 줄의 칩이 주문표에 숨지 않게 그 아래로 내린다
+// top: 주문표 아래 끝(px)
+// 폭 w, 높이 h인 것을 띄울 왼쪽 위 { x, y }. 기구 위가 먼저고, 주문표에 막히거나 로봇이 있으면 기구 아래, 그래도 로봇이 있으면 로봇 옆(기구 몸통은 안 덮는다).
+// cx: 기구 가운데, py: 그 칸 위쪽, bot: 로봇이 있는 네모 [왼, 위, 오른, 아래], W: 화면 폭
+export function freeSpot(w, h, cx, py, Z, top, bot, W = Infinity) {
+  const up = py - Z * 0.1 - h, down = max(top, py + Z), mid = max(0, min(W - w, cx - w / 2)), right = bot[2] + Z * 0.06, left = bot[0] - Z * 0.06 - w;
+  const free = ([x, y]) => y >= top && x >= 0 && x + w <= W && !(x < bot[2] && bot[0] < x + w && y < bot[3] && bot[1] < y + h);
+  const [x, y] = [[mid, up], [mid, down], [right, down], [left, down], [right, up], [left, up]].find(free) || [mid, down];
+  return { x, y };
+}
+const bodyOf = (at, sx, sy, Z) => [sx(at.x) - Z * 0.5, sy(at.y) - (0.72 + at.alt * 0.8) * Z, sx(at.x) + Z * 0.5, sy(at.y) + (0.25 - at.alt * 0.8) * Z];   // 로봇이 그려지는 네모(worlddraw.js와 같다)
 export function drawOver(ctx, s, v, sx, sy, Z, now, top = 0, art = KITCHEN_ART) {
   const k = s.kitchen;
   if (!k || !k.devices) return;
-  const S = showOf(k);
+  const S = showOf(k), W = v.w || Infinity, bot = bodyOf({ x: s.x, y: s.y, alt: s.alt || 0 }, sx, sy, Z);
+  if (k.hold.length) bot[2] += Z * 0.36;   // 오른쪽에 든 것도 안 가린다
   for (const d of k.devices) {
     if (isShut(k, d)) continue;
     const cx = sx(d.x + 0.5), py = sy(d.y);
-    if (d.state === 'flip' || d.state === 'stir') cue(ctx, d, cx, max(top + Z * 0.3, py - Z * 0.24), Z, now);
-    else if (d.foods.length && d.state !== 'done') chips(ctx, k, d, cx, py, Z, now, top, art, since(S.put[d.id], now, 0.4));
+    if (d.state === 'flip' || d.state === 'stir') cue(ctx, d, cx, py, Z, now, top, bot, W);
+    else if (d.foods.length && d.state !== 'done') chips(ctx, k, d, cx, py, Z, now, top, art, since(S.put[d.id], now, 0.4), bot, W);
     const stuck = since(S.toss[d.id], now, TOSS), o = S.out[d.id], q = o && since(o.at, now, OUT);
     if (stuck != null) splat(ctx, d, cx, py, stuck, { Z, art }, top);
-    if (q != null) popOut(ctx, o.foods, cx, py, q * OUT, Z, top, art, v.w || Infinity);
+    if (q != null) {
+      o.from = o.from || { x: s.x, y: s.y, alt: s.alt || 0 };   // 튀어나올 때 로봇이 있던 곳을 피한다(걸어도 그림이 옮겨 다니지 않게)
+      popOut(ctx, o.foods, cx, py, q * OUT, Z, top, art, bodyOf(o.from, sx, sy, Z), W);
+    }
   }
   const g = S.gulp, t = g ? (now - g.at) / GULP[0] : 1;
   if (g && k.trash && t >= 0 && t < 1) {
@@ -459,14 +479,19 @@ export function drawOver(ctx, s, v, sx, sy, Z, now, top = 0, art = KITCHEN_ART) 
     pose(ctx, sx(x), sy(y), 1 - t * 0.55, t * 5 * calm, () => (g.dish ? drawMeal : drawFood)(ctx, g.id, 0, 0, Z * 0.6, ...(g.dish ? [null, art] : [art])));
   }
 }
-// 넣은 재료 칩: 주문 재료의 일부면 빠진 재료를 옅은 빈 칸으로, 딱 맞으면 초록과 체크
-function chips(ctx, k, d, cx, py, Z, now, top, art, put) {
-  const ready = d.state === 'idle' && readySeat(k, d), j = d.state === 'idle' ? judge(k, d) : {}, lack = j.short ? j.missing : [];
+// 넣은 재료 칩: 주문 재료의 일부면 빠진 재료를 옅은 빈 칸으로, 딱 맞으면 초록과 체크, 아무도 안 시킨 조합이면 보라와 물음표
+function chips(ctx, k, d, cx, py, Z, now, top, art, put, bot, W) {
+  const ready = d.state === 'idle' && readySeat(k, d), j = d.state === 'idle' ? judge(k, d) : {}, lack = j.short ? j.missing : [], odd = d.state === 'idle' && !ready && !j.short;
   const all = [...d.foods, ...lack], c = Z * (all.length > 2 ? 0.34 : 0.42), pad = Z * 0.06, w = all.length * c + pad * 2, h = c + pad * 2;
-  const x = cx - w / 2, y = max(top, py - Z * 0.1 - h);
+  if (d.state !== 'idle' && py - Z * 0.1 - h < top) return;   // 익는 동안 위에 자리가 없으면 안 그린다(기구 속과 카드에 보인다)
+  const { x, y } = freeSpot(w, h, cx, py, Z, top, bot, W), edge = ready ? '#22c55e' : odd ? '#7a4fd0' : '#8a5a2a';
   ctx.save();
+  if (y > py) {   // 기구 아래나 옆: 꼬리로 제 기구를 가리킨다
+    const u = max(x + h * 0.4, min(x + w - h * 0.4, cx));
+    ctx.fillStyle = edge; ctx.beginPath(); ctx.moveTo(u - Z * 0.12, y + 1); ctx.lineTo(cx + (u - cx) * 0.6, y - Z * 0.15); ctx.lineTo(u + Z * 0.12, y + 1); ctx.fill();
+  }
   ctx.fillStyle = 'rgba(20,10,0,0.35)'; box(ctx, x, y + Z * 0.04, w, h, h * 0.4); ctx.fill();
-  ctx.fillStyle = ready ? '#d9ffe2' : '#fffdf6'; ctx.strokeStyle = ready ? '#22c55e' : '#8a5a2a'; ctx.lineWidth = max(2, Z * (ready ? 0.055 : 0.03));
+  ctx.fillStyle = ready ? '#d9ffe2' : odd ? '#efe4ff' : '#fffdf6'; ctx.strokeStyle = edge; ctx.lineWidth = max(2, Z * (ready || odd ? 0.055 : 0.03));
   box(ctx, x, y, w, h, h * 0.4); ctx.fill(); ctx.stroke();
   all.forEach((f, i) => {
     const X = x + pad + c * (i + 0.5), Y = y + h / 2, has = i < d.foods.length, last = put != null && i === d.foods.length - 1;
@@ -479,11 +504,13 @@ function chips(ctx, k, d, cx, py, Z, now, top, art, put) {
     ctx.restore();
   });
   if (ready) tick(ctx, x + w, y + h * 0.12, Z * 0.14 * (1 + 0.1 * sin(now * 7) * calm));
+  if (odd) ask(ctx, x + w, y + h * 0.12, Z * 0.14);
   ctx.restore();
 }
 // 지금 할 일: 뒤집기는 넘기는 화살표, 젓기는 도는 화살표와 남은 수만큼의 점
-function cue(ctx, d, cx, y, Z, now) {
-  const R = Z * 0.27, Y = y - abs(sin(now * 5)) * Z * 0.1 * calm;
+function cue(ctx, d, mid, py, Z, now, top, bot, W) {
+  const R = Z * 0.27, w = R * 2.3, h = Z * (d.state === 'stir' ? 0.95 : 0.72), p = freeSpot(w, h, mid, py, Z, top, bot, W);
+  const cx = p.x + w / 2, Y = p.y + Z * 0.1 + R * 1.14 - abs(sin(now * 5)) * Z * 0.1 * calm;
   glow(ctx, cx, Y, R * 2, R * 2, '255,214,60', 0.7);
   oval(ctx, cx, Y, R * 1.14, R * 1.14, '#ffffff'); oval(ctx, cx, Y, R, R, '#ff8a1c');
   ctx.save();
@@ -516,9 +543,10 @@ function splat(ctx, d, cx, py, q, e, top) {
   ctx.restore();
 }
 // 틀린 재료: 기구에서 큰 그림으로 튀어나와 가위표가 붙고, 흔들리다 스러진다. t: 지난 초
-function popOut(ctx, foods, cx, py, t, Z, top, art, W) {
-  const size = Z * (foods.length > 1 ? 0.95 : 1.25), k = spring(t / 0.7), fade = 1 - clamp01((t - OUT + 0.4) / 0.4), gap = size * 1.12, half = foods.length * gap / 2;
-  const mid = max(half + 6, min(W - half - 6, cx)), y = max(top + size * 0.62, py - Z * 0.75), from = py + Z * 0.35;
+function popOut(ctx, foods, cx, py, t, Z, top, art, bot, W) {
+  if (!foods.length) return;
+  const size = Z * (foods.length > 1 ? 0.95 : 1.25), k = spring(t / 0.7), fade = 1 - clamp01((t - OUT + 0.4) / 0.4), gap = size * 1.12, w = foods.length * gap + size * 0.12, h = size * 1.24;
+  const p = freeSpot(w, h, cx, py, Z, top, bot, W), mid = p.x + w / 2, y = p.y + h / 2, from = py + Z * 0.35;
   foods.forEach((f, i) => {
     const x = cx + (mid + (i - (foods.length - 1) / 2) * gap - cx) * k, Y = from + (y - from) * k;
     ctx.save();
