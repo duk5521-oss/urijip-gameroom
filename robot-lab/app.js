@@ -16,6 +16,7 @@ import { loadCreatureArt } from './creatureart.js';
 import { DEX } from './creatures.js';
 import { playFunny } from './fx.js';
 import { showCard } from './cards.js';
+import { createDex } from './dex.js';
 import { createScreens } from './screens.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
@@ -76,6 +77,7 @@ const lab = initLab(labEl, {
   onMission(id) { if (locked) return; cut(); brief(id); },
   onNoMove() { if (locked) return; cut(); say('launch.noMove', { wait: false }); },
   onLaunch,
+  onDex: openDex,
   hidden: () => pending(),
   onSound() { progress = { ...progress, muted: !progress.muted }; save(progress); setMuted(progress.muted); },
 });
@@ -84,9 +86,23 @@ const lab = initLab(labEl, {
 const briefed = new Set();
 function brief(id) { say(`brief.${id}`).then(done => { if (done) briefed.add(id); }); }
 
+// ── 도감: 랩과 탐험에서 연다. 탐험은 닫을 때까지 멈춘다 ──
+// 노바가 하던 말은 도감 위에서 끝까지 한다. 첫 안내만은 그만둔다(손가락이 도감에 가린 것을 가리키니까)
+const dex = createDex(document.getElementById('dex'), { getProgress, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined });
+let dexShut = Promise.resolve();   // 도감이 닫히면 끝난다
+async function openDex() {
+  if (locked || dex.isOpen()) return;
+  if (introRunning) cut();
+  const w = world;
+  if (w) w.pause(true);
+  try { await (dexShut = dex.open(w ? w.state.region.id : 'sea')); }
+  finally { if (w) w.pause(false); }   // 도감이 고장 나도 탐험은 다시 돈다
+}
+
 // ── 화면 바꾸기 ──
 let world = null, images = null, entering = 0, funnyStop = null;
 function show(name) {
+  dex.close();
   cut();
   if (name !== 'world') stopWorld();
   if (name !== 'funny' && funnyStop) { funnyStop.abort(); funnyStop = null; }
@@ -195,6 +211,7 @@ async function enterWorld(regionId, robot = progress.robot) {
     onTool(side) { tools.push(side); },
     isNew,
     onExit: goBack,
+    onDex: openDex,
     // 헤드리스 테스트(가상 시간)에서는 requestAnimationFrame이 돌지 않아 setTimeout으로 돌린다
     nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
   });
@@ -336,7 +353,7 @@ function seeIntro() {
 let greeting = false;
 async function greetBack() {
   greeting = true;
-  try { await say('hello.back'); } finally { greeting = false; }
+  try { await say('hello.back'); await dexShut; } finally { greeting = false; }   // 도감을 보고 있으면 새 파츠는 닫은 뒤에
   if (pending().length) run(revealNew);
 }
 
@@ -367,7 +384,7 @@ function lightsOn() {
 const q = new URLSearchParams(location.search);
 if (TEST) {
   window.__rl = {
-    ready: true, lab, launches, entered, tools, completes, enterWorld, world: null,
+    ready: true, lab, dex, launches, entered, tools, completes, enterWorld, world: null,
     getProgress: () => progress,
     screen: () => screen,
     idle: () => started && !locked && !busy() && !introRunning && !greeting,

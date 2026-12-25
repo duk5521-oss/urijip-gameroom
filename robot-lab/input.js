@@ -33,6 +33,7 @@ export function initInput(root) {
   const stick = ctl.querySelector('.stick'), knob = ctl.querySelector('.knob'), sp = ctl.querySelector('.sp');
   const tools = [...ctl.querySelectorAll('.tool')];
 
+  let held = false;   // 멈춤(도감을 연 동안): 새로 눌러도 받지 않는다
   let stickId = null, center = null, vec = [0, 0];
   let spId = null;
   let toolCb = () => {};
@@ -46,7 +47,7 @@ export function initInput(root) {
     knob.style.transform = `translate(${vx * k}px, ${vy * k}px)`;
   }
   const down = e => {
-    if (stickId !== null) return;
+    if (held || stickId !== null) return;
     e.preventDefault();
     stickId = e.pointerId;
     const b = stick.getBoundingClientRect();
@@ -64,7 +65,7 @@ export function initInput(root) {
     if (e.pointerId === spId) { spId = null; sp.classList.remove('on'); }
   };
   stick.addEventListener('pointerdown', down);
-  sp.addEventListener('pointerdown', e => { e.preventDefault(); spId = e.pointerId; sp.classList.add('on'); });
+  sp.addEventListener('pointerdown', e => { e.preventDefault(); if (held) return; spId = e.pointerId; sp.classList.add('on'); });
   for (const b of tools) {
     b.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -73,6 +74,7 @@ export function initInput(root) {
     });
   }
   const kd = e => {
+    if (held) return;
     if (KEYS[e.key] || e.key === ' ') { keys.add(e.key); e.preventDefault(); }
   };
   const ku = e => keys.delete(e.key);
@@ -94,6 +96,15 @@ export function initInput(root) {
       [dx, dy] = snap8(kx, ky);
     }
     return { dx, dy, special: spId !== null || keys.has(' ') };
+  }
+
+  // 멈추거나 다시 받는다. 누르고 있던 것은 모두 놓은 것으로 친다(다시 받을 때 혼자 걸어가지 않게)
+  function pause(on) {
+    held = !!on;
+    stickId = spId = null; vec = [0, 0];
+    keys.clear();
+    knob.style.transform = '';
+    stick.classList.remove('on'); sp.classList.remove('on');
   }
 
   function setButtons({ left, right, special } = {}) {
@@ -123,5 +134,5 @@ export function initInput(root) {
     ctl.remove();
   }
 
-  return { read, onTool(cb) { toolCb = cb || (() => {}); }, setButtons, destroy, el: ctl };
+  return { read, onTool(cb) { toolCb = cb || (() => {}); }, setButtons, pause, destroy, el: ctl };
 }

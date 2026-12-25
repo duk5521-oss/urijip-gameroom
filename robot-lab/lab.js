@@ -54,7 +54,7 @@ function markup(isOpen) {
 <div class="bg" aria-hidden="true"><div class="floor"></div><div class="beam"></div><div class="lamp"></div>
   <div class="motes">${'<i></i>'.repeat(8)}</div>
   <div class="pad"><i class="shadow"></i><i class="disc"></i><i class="ring"></i><i class="ring2"></i><i class="ring3"></i></div></div>
-<div class="top"><a class="btn" id="home" href="../index.html"><span class="ic">🏠</span><span class="t">게임방</span></a><button class="btn" id="sound"><span class="ic">🔊</span><span class="t">소리</span></button></div>
+<div class="top"><a class="btn" id="home" href="../index.html"><span class="ic">🏠</span><span class="t">게임방</span></a><button class="btn" id="sound"><span class="ic">🔊</span><span class="t">소리</span></button><button class="btn" id="dexBtn" aria-label="도감"><span class="ic">📖</span><span class="t">도감</span></button></div>
 <nav id="map" aria-label="미션 지도">${regions}</nav>
 <div id="nova"><div class="orb"></div><div class="bubble"></div></div>
 <section id="stage"><div id="rig"><div id="fig"><div class="bot"></div></div><div id="hits"></div>
@@ -65,7 +65,7 @@ ${shelves}
 }
 
 export function initLab(root, opts) {
-  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop } = opts;
+  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop, onDex = noop } = opts;
   const hidden = opts.hidden || (() => []);   // 가졌지만 아직 소개 전이라 진열대에서 잠가 둘 파츠
   // 아이가 고를 수 있는 지역(테스트가 다른 지역도 열 수 있게 바꿀 수 있다)
   const isOpen = opts.isOpen || regionOpen;
@@ -403,6 +403,7 @@ export function initLab(root, opts) {
     else if (t.matches('.tab')) setTab(t.dataset.tab);
     else if (t === go) launch();
     else if (t.id === 'sound') { onSound(); refresh(); }
+    else if (t.id === 'dexBtn') onDex();
   });
 
   // 새 파츠: 조명을 받으며 진열대에 철컥 올라간다

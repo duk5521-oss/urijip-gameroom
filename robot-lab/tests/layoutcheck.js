@@ -1,9 +1,10 @@
-// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
+// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·도감(탐험 심해의 버튼, 목록, 카드 14장)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
 // 쓰는 법: http://localhost:8775/robot-lab/index.html?test=1&lock=1 을 원하는 창 크기로 열고,
 //   const { check } = await import('./tests/layoutcheck.js'); await check()
 // (test=1은 __rl 훅이 있어야 하고, lock=1은 잠긴 지역 카드를 보려고 붙인다.) 결과 problems가 []이면 통과.
 import { loadPartImages } from '../robotview.js';
 import { showCard } from '../cards.js';
+import { DEX } from '../creatures.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => document.querySelector(s);
@@ -34,7 +35,7 @@ function clipped(sels) {
   return sels.flatMap(s => [...document.querySelectorAll(s)].filter(vis).filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map(() => s));
 }
 
-// stage: 'lab' | 'lock' | 'world' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
+// stage: 'lab' | 'lock' | 'world' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
 export async function check(stage) {
   const small = Math.min(innerWidth, innerHeight) < 500;   // 휴대폰
   const minH = small ? 44 : 56;
@@ -101,6 +102,43 @@ export async function check(stage) {
   for (const o of wov) bad('탐험', `겹침 ${o}`);
   for (const s of ['#world .stick', '#world .tool', '#world .sp', '#world .goal']) for (const e of document.querySelectorAll(s)) if (vis(e) && !insideView(box(e))) bad('탐험', `${s} 화면 밖`);
   out.world.nova = checkNova('탐험', bad);
+  }
+
+  // ── 도감: 심해 화면의 버튼 → 목록(0·14마리) → 카드 14장 ──
+  if (want('dex')) {
+  const had = [...RL.getProgress().dex];
+  const fill = ids => RL.getProgress().dex.splice(0, 99, ...ids);   // 화면만 보려고 잠깐 바꾼다(저장하지 않는다)
+  const press = b => { b.click(); return wait(450); };              // 화면이 바뀐 직후의 톡은 무시된다
+  const tidy = (scr, sels) => {
+    base(scr);
+    for (const s of sels) for (const e of document.querySelectorAll(s)) if (vis(e) && !insideView(box(e))) bad(scr, `${s} 화면 밖`);
+    for (const o of overlaps(sels)) bad(scr, `겹침 ${o}`);
+    for (const b of buttons('#dex button')) if (b.h < minH) bad(scr, `버튼 낮음 ${b.name} ${b.h}px`);
+  };
+  if (RL.world) RL.world.stop();   // 앞에서 연 화성을 치운다
+  await RL.enterWorld('sea');
+  await wait(600);
+  for (const b of buttons('#world .dexbtn')) if (b.h < minH) bad('심해', `도감 버튼 낮음 ${b.h}px`);
+  for (const o of overlaps(['#world .back', '#world .dexbtn', '#world .goal', '#world .stick', '#world .tool', '#world .sp', '#nova .orb'])) bad('심해', `겹침 ${o}`);
+  for (const ids of [[], DEX.sea]) {
+    fill(ids);
+    await press($('#world .dexbtn'));
+    const scr = `도감 목록 ${ids.length}`;
+    tidy(scr, ['#dex .exit', '#dex .head h1', '#dex .cell', '#nova .orb']);
+    for (const c of clipped(['#dex .cell .nm', '#dex .head h1'])) bad(scr, `글자가 잘림 ${c}`);
+    if ([...document.querySelectorAll('#dex .cell .nm')].filter(vis).length !== 14) bad(scr, '이름·구역이 안 보임');
+    if (document.querySelectorAll('#dex .cell').length !== 14) bad(scr, '14칸이 아님');
+    if (!ids.length) await press($('#dex .exit'));
+  }
+  for (const id of DEX.sea) {
+    await press($(`#dex .cell[data-id="${id}"]`));
+    const scr = `도감 카드 ${id}`;
+    tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);   // 휴대폰 가로는 [목록]이 수조 구석에 있다
+    for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
+    await press($('#dex .exit'));
+  }
+  if (stage !== 'dex') await press($('#dex .exit'));
+  fill(had);
   }
 
   // ── 진짜 로봇 카드 ──

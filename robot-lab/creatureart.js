@@ -5,7 +5,7 @@ import { SPECIES } from './creatures.js';
 import { sized } from './worlddraw.js';
 import { reducedMotion } from './fx.js';
 
-const TAU = Math.PI * 2, STRIPS = 14, REACT = 1.2;
+const TAU = Math.PI * 2, REACT = 1.2;
 const FONT = 'Ssurround, system-ui, sans-serif';
 const FOOT = 0.38;        // 바닥에 선 생물의 발: 칸 가운데에서 아래로(칸)
 const calm = reducedMotion() ? 1 / 3 : 1;   // 동작 줄이기: 흔들림을 1/3로
@@ -62,9 +62,9 @@ const WAVE = {
   spermwhale: { cols: (u, t) => [0.13 * pos(1 - u / 0.8) ** 1.8 * sin(t * 1.3 - 0.6 + u * 2.4), 1] },
 };
 
-// 그림을 가운데 (0, 0), 폭 w로 물결치게 그린다. seam: 띠 사이가 벌어져 보이지 않게 겹치는 길이(더하는 빛은 겹친 줄이 밝아 보여서 짧게)
+// 그림을 가운데 (0, 0), 폭 w로 물결치게 그린다. o.strips: 띠 수(없으면 14. 크게 그릴 때는 늘려야 층이 안 보인다). seam: 띠 사이가 벌어져 보이지 않게 겹치는 길이(더하는 빛은 겹친 줄이 밝아 보여서 짧게)
 function wavy(ctx, img, id, w, t, o, seam) {
-  const W = img.width, H = img.height, h = w * H / W, wave = WAVE[id], k = calm;
+  const W = img.width, H = img.height, h = w * H / W, wave = WAVE[id], k = calm, STRIPS = o.strips || 14;
   if (wave.rows) {
     let [d0] = wave.rows(0, t, o);
     for (let i = 0; i < STRIPS; i++) {
@@ -152,9 +152,9 @@ function paint(ctx, id, w, t, o, layer, art) {
   ctx.globalAlpha = a0;
 }
 
-// 도감·그림자용: 종류 하나를 (cx, cy) 가운데에 폭 w로. o: { react(0~1), show, hide, face(-1이면 뒤집기), rot, glow(false면 빛 없음), art }
+// 도감·그림자용: 종류 하나를 (cx, cy) 가운데에 폭 w로. o: { react(0~1), show, hide, face(-1이면 뒤집기), rot, glow(false면 빛 없음), strips(띠 수), art }
 export function drawSpecies(ctx, id, cx, cy, w, now, o = {}) {
-  const art = o.art || ART, p = o.react || 0, pose = { ...REST, p, k: p ? sin(p * Math.PI) : 0, show: o.show, hide: o.hide };
+  const art = o.art || ART, p = o.react || 0, pose = { ...REST, p, k: p ? sin(p * Math.PI) : 0, show: o.show, hide: o.hide, strips: o.strips };
   ctx.save();
   try {
     ctx.translate(cx, cy + sin(now * 1.3) * w * 0.012 * calm);
