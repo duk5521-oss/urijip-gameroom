@@ -4,6 +4,7 @@ import { test, eq, ok } from './harness.js';
 import { sfx, SFX_NAMES, setLoop, stopLoop, stopLoops, ambient, setMuted, _setContext, _setSprite, _state, _pageHidden, _duck } from '../sound.js';
 import { CUES } from '../kitchenui.js';
 import { unveil } from '../fx.js';
+import { UNVEIL } from '../kitchendraw.js';
 import { REGIONS } from '../regions.js';
 import { STAGES, openAt } from '../dishes.js';
 
@@ -197,17 +198,27 @@ test('은쟁반: 뚜껑은 노바가 말하기 전에 크게 울리고, 말이 �
   ok(dB(loud(cut(d, talk + 0.15, 4))) < -22, `${how}: 말하는 동안 ${dB(loud(cut(d, talk + 0.15, 4))).toFixed(1)}dB`);
 }));
 
+test('믹서는 소리를 끄거나 화면을 가리면 바로 멈춘다', () => both(async how => {
+  const plain = rms(await one('mixer', 1.4), 0.6, 1.3);
+  ok(plain > 0.005, `${how}: 믹서가 안 남`);
+  for (const [name, stop, back] of [['소리 끄기', () => setMuted(true), () => setMuted(false)], ['화면 가림', () => _pageHidden(true), () => _pageHidden(false)]]) {
+    const d = await scene(1.4, [[0, () => sfx('mixer')], [0.3, stop]]);
+    ok(rms(d, 0.6, 1.3) < plain * 0.1, `${how} ${name}: 계속 남 ${rms(d, 0.6, 1.3).toFixed(4)}`);
+    back();
+  }
+}));
+
 test('천 걷기: 새 메뉴 말은 마지막 천이 걷힌 다음이고, 그 뒤에 요리를 시작해도 말을 덮지 않음', () => both(async how => {
   const of = kind => REGIONS.kitchen.stations.filter(o => o.kind === kind), k = { bins: of('bin'), devices: of('device') };
   let was = 0;
   for (const { at } of STAGES) {
     const a = openAt(was), b = openAt(at), list = unveil({ kitchen: k }, { foods: b.foods.filter(f => !a.foods.includes(f)), tools: b.tools.filter(f => !a.tools.includes(f)) });
     was = at;
-    ok(list.at(-1).delay + 0.4 <= CUES.cloth / 1000, `${at}명째 마지막 천 ${list.at(-1).delay}초`);
-    const talk = CUES.cloth / 1000;
-    const d = await scene(3.4, [...list.map(o => [o.delay, () => sfx('whisk')]), [talk, () => _duck(true)], [talk + 0.3, () => sfx('mixer')], [talk + 0.6, () => sfx('put')], [talk + 0.9, () => sfx('ding')]],
+    ok(CUES.cloth / 1000 >= UNVEIL, '천이 다 날아가기 전에 말함');
+    const talk = list.at(-1).delay + CUES.cloth / 1000;   // app.js uncover
+    const d = await scene(talk + 2.2, [...list.map(o => [o.delay, () => sfx('whisk')]), [talk, () => _duck(true)], [talk + 0.3, () => sfx('mixer')], [talk + 0.6, () => sfx('put')], [talk + 0.9, () => sfx('ding')]],
       () => { ambient('kitchen'); setLoop('sizzle', { gain: 1 }); });
     ok(dB(loud(cut(d, 0, talk))) > -18, `${how} ${at}명째: 천이 작음`);
-    ok(dB(loud(cut(d, talk + 0.15, 3.4))) < -18, `${how} ${at}명째: 말하는 동안 ${dB(loud(cut(d, talk + 0.15, 3.4))).toFixed(1)}dB`);
+    ok(dB(loud(cut(d, talk + 0.15, talk + 2.2))) < -18, `${how} ${at}명째: 말하는 동안 ${dB(loud(cut(d, talk + 0.15, talk + 2.2))).toFixed(1)}dB`);
   }
 }));

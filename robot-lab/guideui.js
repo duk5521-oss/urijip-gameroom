@@ -1,6 +1,7 @@
 // 식당과 마을이 같이 쓰는 안내: 도구 버튼 귀퉁이의 할 일 그림, 쉬면 뜨는 길 안내, 화살표, 그림이 없을 때의 이름.
 // 무엇을 할지는 cook.js·mail.js가, 어디를 가리킬지는 kitchenui.js·townui.js가 정한다.
 import { reducedMotion } from './fx.js';
+import { passable, tileAt } from './play.js';
 
 export const SHOW = 4;      // 카드를 누르면 화살표가 뜨는 시간(초)
 const REST = 10;            // 이만큼 쉬면 다음 할 일을 알려 준다(초)
@@ -109,6 +110,9 @@ function tipOf(s, t) {
   if (s.town && r.post.y === t.y && t.x >= r.post.x - 0.5 && t.x < r.post.x + r.post.w) return 1.25;
   return 0;
 }
+// 칸 (x, y)에서 이 로봇이 땅으로 걸어 나갈 수 있는 옆 칸 쪽 [dx, dy]. 아래를 먼저 본다
+const wayOut = (s, x, y) => [[0, 1], [1, 0], [-1, 0], [0, -1]].find(([a, b]) => passable(s, tileAt(s, x + a, y + b), false)
+  && !s.crates.some(c => Math.abs(c.x - x - a) < 1 && Math.abs(c.y - y - b) < 1)) || [0, 1];
 // t: { x, y }(칸). 목표가 보이면 그 위에서 통통, 안 보이면 로봇 곁에서 그쪽을 가리킨다.
 // t.ahead [x, y](마을): 먼저 갈 길목. 로봇 곁 화살표는 이쪽을 가리키고, 목표가 보여도 담이나 물을 돌아가야 하면 함께 뜬다.
 // rects: 화면 단추 자리 [[x0, y0, x1, y1]](그 밑에 깔린 목표는 안 보이는 것으로 친다)
@@ -125,10 +129,11 @@ export function drawArrow(ctx, s, v, t, sx, sy, Z, now, rects = []) {
     ctx.beginPath(); ctx.ellipse(tx, ty + Z * 0.1, Z * (0.5 + p * 0.35), Z * (0.42 + p * 0.3), 0, 0, TAU); ctx.stroke();
     twinkles(ctx, tx, ty, Z * 0.62, now);
     const up = tipOf(s, t), tip = ty - Z * (up || 0.62);
-    // 막 내린 엘리베이터를 다시 타야 한다: 한 걸음 나왔다가 다시 들어가라고 화살표가 내려갔다 올라온다
+    // 막 내린 엘리베이터를 다시 타야 한다: 한 걸음 나왔다가 다시 들어가라고 화살표가 나갈 수 있는 옆 칸으로 나갔다 돌아온다
     if (s.town && (s.region.links || []).some(l => l.from[0] === t.x && l.from[1] === t.y) && Math.floor(s.x) === t.x && Math.floor(s.y) === t.y) {
-      const q = (now * 0.55) % 1, out = q < 0.45, k = out ? q / 0.45 : 1 - (q - 0.45) / 0.55, y = ty + Z * (0.55 + 0.75 * k);
-      arrow(ctx, tx, out ? y + Z * 0.62 : y, out ? Math.PI / 2 : -Math.PI / 2, Z * 0.62);
+      const q = (now * 0.55) % 1, out = q < 0.45, k = out ? q / 0.45 : 1 - (q - 0.45) / 0.55, far = Z * (0.55 + 0.75 * k + (out ? 0.62 : 0));
+      const [ax, ay] = wayOut(s, t.x, t.y);
+      arrow(ctx, tx + ax * far, ty + ay * far, Math.atan2(ay, ax) + (out ? 0 : Math.PI), Z * 0.62);
       ctx.restore();
       return;
     }

@@ -14,6 +14,27 @@ const box = e => e.getBoundingClientRect();
 const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
 const insideView = r => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
 
+// 네모 r이 e를 가리나. 그림은 비치는 구석을 빼고 칠해진 점이 덮일 때만 가린 것으로 친다
+function covers(r, e) {
+  const b = box(e);
+  if (!overlap(r, b)) return false;
+  if (!e.naturalWidth) return true;
+  const c = document.createElement('canvas'), g = c.getContext('2d'), k = Math.min(b.width / e.naturalWidth, b.height / e.naturalHeight), w = e.naturalWidth * k, h = e.naturalHeight * k;   // object-fit: contain
+  c.width = Math.ceil(b.width); c.height = Math.ceil(b.height);
+  g.drawImage(e, (b.width - w) / 2, (b.height - h) / 2, w, h);
+  const x = Math.max(0, r.left - b.left), y = Math.max(0, r.top - b.top), x2 = Math.min(b.width, r.right - b.left), y2 = Math.min(b.height, r.bottom - b.top);
+  return g.getImageData(x, y, Math.max(1, x2 - x), Math.max(1, y2 - y)).data.some((v, i) => i % 4 === 3 && v > 128);
+}
+
+// 노바 말풍선이 뜰 때까지 기다렸다가 다 나온 자리에 둔다(나오는 동안 0.25초는 6px 위에서 내려온다).
+// 검사가 부르는 click()은 진짜 터치가 아니라 소리 잠금이 안 풀린다. 그러면 노바는 목소리를 2.5초까지 기다렸다가 글자로 말하니, 그보다 오래 본다
+async function bubbleUp(scr, bad) {
+  const b = () => document.querySelector('#nova .bubble');
+  for (const t0 = performance.now(); !vis(b()) && performance.now() - t0 < 4000;) await new Promise(r => setTimeout(r, 5));
+  if (!vis(b())) bad(scr, '말풍선이 안 뜸');
+  for (const an of b().getAnimations()) an.finish();
+}
+
 // 문서가 스크롤되면 안 된다(꽉 찬 화면)
 const scroll = () => ({ x: document.documentElement.scrollWidth - innerWidth, y: document.documentElement.scrollHeight - innerHeight });
 // 보이는 버튼 중 가장 낮은 것(최소 56px, 휴대폰 44px)
@@ -141,7 +162,7 @@ export async function check(stage) {
   s.x = p.x + 0.5; s.y = p.y + 1.5; s.facing = [0, -1];
   k.seats[1].mood = 'eat'; k.seats[1].ate = 'dish-friedrice'; k.seats[1].t = -9;
   await wait(900);
-  for (const e of document.querySelectorAll('#world .order')) for (const an of e.getAnimations()) if (an.animationName === 'orderIn') an.finish();   // 새 주문이 튀어나오는 동안은 작다
+  for (const e of document.querySelectorAll('#world :is(.order, .plates)')) for (const an of e.getAnimations()) if (['orderIn', 'platesBump'].includes(an.animationName)) an.finish();   // 새 주문이 튀어나오는 동안은 작고, 접시는 커진다
   out.kitchen = { scroll: base('식당'), order: [...document.querySelectorAll('#world .order')].map(e => { const b = box(e); return [b.width, b.height].map(Math.round); }) };
   if (out.kitchen.order.length !== 3) bad('식당', '주문표가 세 칸이 아님');
   if ([...document.querySelectorAll('#world .todo')].filter(vis).length !== 2) bad('식당', '할 일 그림이 안 보임');
@@ -163,9 +184,7 @@ export async function check(stage) {
   for (const q of [...parts, '#world .todo']) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad('식당', `${q} 화면 밖`);
   for (const o of overlaps(['#world .todo', '#world .sp'])) bad('식당', `겹침 ${o}`);
   const line = say(Object.keys(LINES).filter(q => /^(order|cook|trash|menu)\./.test(q)).sort((a, b) => String(LINES[b].text || LINES[b]).length - String(LINES[a].text || LINES[a]).length)[0]);   // 가장 긴 안내. 말풍선이 주문표를 안 가린다
-  for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
-  if (!vis($('#nova .bubble'))) bad('식당', '말풍선이 안 뜸');
-  for (const an of $('#nova .bubble').getAnimations()) an.finish();   // 나오는 동안(0.25초)은 6px 위에서 내려온다. 다 나온 자리를 잰다
+  await bubbleUp('식당', bad);
   out.kitchen.nova = checkNova('식당', bad);
   for (const o of overlaps(['#world .order', '#nova .bubble'])) bad('식당', `겹침 ${o}`);
   await line; hush();
@@ -175,6 +194,15 @@ export async function check(stage) {
   for (const e of document.querySelectorAll('#world .tray :is(.gift img, .nm, .menu span)')) if (!insideView(box(e))) bad('은쟁반', `${e.className || e.localName} 화면 밖`);
   for (const o of overlaps(['#world .tray .nm', '#world .tray .menu', '#world .tray .base'])) bad('은쟁반', `겹침 ${o}`);
   if (!$('#world .tray .nm')) bad('은쟁반', '이름이 없음');
+  // 말하는 내내 말풍선이 새 파츠·이름·새 음식을 안 가린다
+  for (const key of ['reward.first', 'reward.more']) {
+    const line = say(key);
+    await bubbleUp('은쟁반', bad);
+    const items = [...document.querySelectorAll('#world .tray :is(.gift > *, .nm, .menu span)')], over = $('#nova .bubble');
+    if (items.length !== 5) bad('은쟁반', `그림이 모자람 ${items.length}`);
+    for (const e of items) if (vis(over) && covers(box(over), e)) bad('은쟁반', `${key} 말풍선이 ${e.className || e.localName}을 가림`);
+    await line; hush();
+  }
   if (!stage) {
     RL.world.stop();
     $('#world').hidden = true; $('#card').hidden = false;
@@ -244,9 +272,7 @@ export async function check(stage) {
   for (const o of overlaps(['#world .todo', '#world .sp'])) bad('마을', `겹침 ${o}`);
   hush();
   const line = say('event.smoke');   // 가장 긴 편인 말. 말풍선이 주소 카드를 안 가린다
-  for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
-  if (!vis($('#nova .bubble'))) bad('마을', '말풍선이 안 뜸');
-  for (const an of $('#nova .bubble').getAnimations()) an.finish();
+  await bubbleUp('마을', bad);
   out.town.nova = checkNova('마을', bad);
   for (const o of overlaps(['#world .order', '#nova .bubble'])) bad('마을', `겹침 ${o}`);
   await line; hush();

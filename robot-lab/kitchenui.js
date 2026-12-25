@@ -3,7 +3,7 @@
 import { actionAt, judge, nextTarget, readySeat } from './cook.js';
 import { DISHES, FOODS, GUESTS, MYSTERY, STAGES, TOOLS } from './dishes.js';
 import { PARTS } from './parts.js';
-import { COLOR, kitchenEvent, kitchenHint } from './kitchendraw.js';
+import { COLOR, UNVEIL, kitchenEvent, kitchenHint } from './kitchendraw.js';
 import { SHOW, svg, pic, fill, DOWN, TURN, HEART, toolTodos, onPress, restGuide } from './guideui.js';
 
 // 할 일 그림 가운데 음식·재료가 아닌 것
@@ -48,8 +48,9 @@ function todoArt(s, a) {
 const replay = (el, name) => { el.classList.remove(name); void el.offsetWidth; el.classList.add(name); };   // 움직임을 처음부터
 const TRAY = 4200;   // 은쟁반이 나와서 들어가기까지(ms). style.css .tray와 같은 시간
 // 은쟁반과 천 걷기의 소리와 말(ms, app.js가 쓴다). lid: 뚜껑이 덜컹거리기 시작(0.4초 뒤 열림, style.css lidWait), gift: 파츠가 떠오름(giftUp),
-// talk: 뚜껑 소리가 지나가고 이름이 뜰 때 노바가 말한다. cloth: 마지막 천까지 걷힌 다음 새 메뉴 이야기
-export const CUES = { lid: 550, gift: 1050, talk: 1500, cloth: 1100 };
+// talk: 뚜껑 소리가 지나가고 이름이 뜰 때 노바가 말한다. cloth: 마지막 천이 날아가기 시작해서 다 걷힐 때까지. 그다음에 새 메뉴 이야기
+// mystery·short·no: 수수께끼 요리가 펑 터진 다음, 모자란 재료가 튄 다음, 손님이 "으음" 하고 난 다음에 말한다
+export const CUES = { lid: 550, gift: 1050, talk: 1500, cloth: UNVEIL * 1000, mystery: 700, short: 450, no: 550 };
 const HOLD = 12000;  // 말(hold)이 안 끝나도 은쟁반은 이 시간(ms)이면 들어간다
 
 // root: 탐험 화면(#world. 도구 버튼 .tool이 이미 있다), onHint(음식 id): 주문을 눌렀다
@@ -71,17 +72,19 @@ export function createKitchenUi(root, state, { onHint } = {}) {
     const b = document.createElement('button');
     b.className = 'order';
     b.type = 'button';
-    onPress(b, () => {
-      if (!open(seat)) return;
-      const { id, foods, tool } = DISHES[seat.dish];
-      tap = { dish: id, until: time + SHOW };
-      k.tap = id;   // 규칙도 이 주문을 먼저 본다
-      kitchenHint(state, foods, [tool], tap.until);
-      if (onHint) onHint(id);
-    });
+    onPress(b, () => call(seat));
     board.append(b);
     return { seat, b, key: '', look: '' };
   });
+  // 이 손님의 주문을 읽는다(카드를 눌렀을 때). 카드와 재료 선반·기구가 빛나고 화살표가 뜬다
+  function call(seat) {
+    if (!open(seat)) return;
+    const { id, foods, tool } = DISHES[seat.dish];
+    tap = { dish: id, until: time + SHOW };
+    k.tap = id;   // 규칙도 이 주문을 먼저 본다
+    kitchenHint(state, foods, [tool], tap.until);
+    if (onHint) onHint(id);
+  }
   function drawCard(c) {
     const { seat, b } = c, g = GUESTS[seat.guest], wait = open(seat), d = DISHES[wait ? seat.dish : seat.ate || seat.dish];
     const key = [seat.guest, d.id, wait].join();
@@ -96,6 +99,7 @@ export function createKitchenUi(root, state, { onHint } = {}) {
       b.classList.remove('new', 'wrong');
       if (fresh) replay(b, 'new');   // 새 주문은 통 튀어나온다
     }
+    b.classList.toggle('called', wait && !!tap && tap.dish === d.id);
     drawState(c, d, wait);
   }
   // 기구에 넣은 재료, 준비됨, 만드는 중, 들고 있음
@@ -203,6 +207,8 @@ export function createKitchenUi(root, state, { onHint } = {}) {
       }
     },
     wrong,
+    // 카드를 누른 것과 똑같이 주문 하나를 읽는다: 눌러 둔 주문, 없으면 첫 손님
+    call() { const seats = k.seats.filter(open), seat = seats.find(o => o.dish === k.tap) || seats[0]; if (seat) call(seat); },
     // 은쟁반: 뚜껑이 열리고 파츠와 이름, 새 음식들이 나온다. 다 끝나면(hold를 주면 그것까지 끝나면) 풀리고, destroy하면 바로 풀린다
     reward,
     // 화살표가 가리킬 칸 { x, y } 또는 null

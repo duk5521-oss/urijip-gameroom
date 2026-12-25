@@ -12,7 +12,7 @@ export { useTool, goalProgress, goalParts, sight } from './playtools.js';
 
 export const RADIUS = 0.35;   // 로봇 반지름(칸)
 const BASE = 2;               // 기본 속도: 2칸/초 × speedOn (바퀴·물속 스크루 3.2칸/초. 6살이 방향을 잡을 수 있는 빠르기)
-const CRAWL = 3;              // 엉금엉금 가는 땅(speedOn 0.5 아래)은 3칸/초 × speedOn: 더 늦추면 답답하다
+const CRAWL = 3;              // 엉금엉금 가는 땅(speedOn 0.5 아래)은 3칸/초 × speedOn: 더 늦추면 답답하다. 지역마다 crawl배(regions.js)
 const BOOST = 0.6;            // 대시·잠수 돌진: 0.6초 동안 ×DASH
 const DASH = 1.75;
 export const RISE = 0.4;      // 날기: 0→1까지 0.4초
@@ -108,7 +108,7 @@ export function speedHere(s, x = s.x, y = s.y) {
   const med = s.region.medium, mv = s.ab.move;
   // 공중에서 AIR 칸 위를 지날 때는 평지 속도
   const v = speedOn(mv, tileAt(s, Math.floor(x), Math.floor(y)), med) || speedOn(mv, '.', med) || 1;
-  return (v > 0.5 ? BASE : CRAWL) * v * (light(s) ? 1.2 : 1) * (s.boost > 0 ? DASH : 1);
+  return (v > 0.5 ? BASE : CRAWL * (s.region.crawl || 1)) * v * (light(s) ? 1.2 : 1) * (s.boost > 0 ? DASH : 1);
 }
 
 export function startSpecial(s, sp, ev) {

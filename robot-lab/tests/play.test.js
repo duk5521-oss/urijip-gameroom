@@ -1,6 +1,6 @@
 // 탐험 움직임(play.js) 검사: 작은 가짜 지역에서 속도, 막힘, 날기, 점프, 로켓을 본다.
 import { test, eq, ok, near } from './harness.js';
-import { createPlay, step, useTool, goalProgress } from '../play.js';
+import { createPlay, step, useTool, goalProgress, speedHere } from '../play.js';
 import { REGIONS } from '../regions.js';
 
 const bot = (move, body = 'core') => ({ body, move, left: null, right: null });
@@ -150,6 +150,13 @@ test('바퀴 대시는 0.6초 1.75배, 스크루 잠수 돌진은 물에서만',
   eq(types(run(land, { dx: 1, dy: 0, special: true }, 1)), [], '땅에서 잠수 돌진');
   const sea = createPlay(strip('..........', 0, 'water'), bot('screw'));
   eq(types(run(sea, { dx: 1, dy: 0, special: true }, 1)), ['dive']);
+});
+
+test('물 밖 스크루: 식당에서만 1.5배(1.125칸/초). 그래도 다른 이동 파츠보다 느리고, 다른 지역은 그대로다', () => {
+  const walk = (id, move) => speedHere(createPlay(REGIONS[id], bot(move)));
+  near(walk('kitchen', 'screw'), 1.125, 1e-6);
+  for (const m of ['wheel', 'propeller', 'tread', 'legs', 'rocket']) { ok(walk('kitchen', m) > walk('kitchen', 'screw') * 1.3, m); near(walk('kitchen', m), speedHere(createPlay(strip('....'), bot(m))), 1e-6); }
+  for (const id of ['mars', 'town']) near(walk(id, 'screw'), 0.75, 1e-6);
 });
 
 test('대각선으로 벽을 따라 미끄러짐, 좁은 길 입구에서 가운데로 맞춰 줌', () => {

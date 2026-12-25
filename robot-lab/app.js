@@ -23,7 +23,7 @@ import { mails } from './mail.js';
 import { DISHES, STAGES } from './dishes.js';
 import { STAMPS } from './neighbors.js';
 import { DEX } from './creatures.js';
-import { playFunny, HIT } from './fx.js';
+import { playFunny, unveil, HIT } from './fx.js';
 import { showCard } from './cards.js';
 import { createDex } from './dex.js';
 import { createScreens } from './screens.js';
@@ -185,6 +185,14 @@ async function launchTo(id, robot) {
   // 이미 깬 곳이나 끝까지 들은 곳은 다시 말하지 않는다
   if (!progress.missions[id] && !briefed.has(id)) brief(id);
   if (cooks(REGIONS[id]) && covered(w.state)) { await wait(900); uncover(); }   // 지난번에 천을 걷기 전에 나갔으면, 내려선 다음에 걷는다
+  if (cooks(REGIONS[id])) firstOrder(world);
+}
+// 식당에 내려 할 일 이야기와 "새 메뉴"까지 끝나면 첫 손님의 주문을 한 번 읽어 준다. 아이가 먼저 시작했으면(begun) 읽지 않는다
+async function firstOrder(w) {
+  const mine = () => !!w && world === w && !begun;
+  await wait(900);
+  while (mine() && (locked || busy() || dex.isOpen())) await new Promise(r => setTimeout(r, 100));
+  if (mine()) w.ui.call();
 }
 
 // 웃긴 실패: 지역에 착지하자마자 웃긴 장면(5초) → 노바 한마디 → 랩으로. 로봇은 그대로
@@ -231,7 +239,7 @@ async function enterWorld(regionId, robot = progress.robot) {
   [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt(), cooks(region) && loadKitchenArt(), ...(mails(region) ? [loadTownArt(), loadStampArt()] : [])]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
-  finale = false; served = later = surprise = gift = null; wrongs = shorts = nos = 0; star = false; made.clear();
+  finale = false; served = later = surprise = gift = null; wrongs = shorts = nos = 0; star = begun = false; made.clear();
   const state = createPlay(region, robot, progress);
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) { worldEvent(e, regionId); },
@@ -254,6 +262,7 @@ async function enterWorld(regionId, robot = progress.robot) {
 
 function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
+  if (e.type === 'take' || e.type === 'serve') begun = true;
   if (e.type === 'serve') { saveServed(e.dish, regionId); return; }
   if (e.type === 'reward') { gift = { ...e, first: gifted === e.part }; if (e.at !== REGIONS[regionId].goal.count) giftTime(); return; }   // 첫 선물은 바로 뒤에 오는 complete의 축하에서
   if (e.type === 'complete') { missionDone(regionId); return; }
@@ -263,17 +272,22 @@ function worldEvent(e, regionId) {
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'pick') say(`clue.${e.home}`, { wait: false, when: () => carrying(e.home) });   // 막 집은 택배의 단서. 하던 말이 있으면 그다음에(그때까지 들고 있으면)
   else if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
-  else if (e.type === 'mystery') { const k = e.why === 'tool' ? 'cook.wrongTool' : 'cook.wrongFood'; if (!coming(k)) say(k, { wait: false, after: 700 }); }   // 펑 하고 터진 다음에
+  else if (e.type === 'mystery') { const k = e.why === 'tool' ? 'cook.wrongTool' : 'cook.wrongFood'; if (!coming(k)) say(k, { wait: false, after: CUES.mystery, when: stillAsks(e.seat) }); }
   else if (e.type === 'plated' || e.type === 'refuse') trashHint();
   else if (e.type === 'goal' && regionId === 'kitchen' && e.done === e.total) { if (e.done > STAGES.at(-1).at) say('again.kitchen', { wait: false }); }   // 파츠를 다 받은 뒤로 다섯 명마다
   else if (busy()) return;
   else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${wayRound(e.tile, regionId)}`, { wait: false });
   else if (e.type === 'wrong') { if (wrongs++ % 3 === 0) say('wrong.home', { wait: false }); }   // 세 번에 한 번만. 나머지는 이웃의 몸짓으로
-  else if (e.type === 'short') { if (shorts++ % 3 === 0) say('cook.short', { wait: false, after: 450 }); }   // 모자란 재료는 카드에서 튄다
-  else if (e.type === 'no') { if (nos++ % 3 === 0) say('serve.no', { wait: false, after: 550 }); }   // 손님이 "으음" 하고 난 다음에
+  else if (e.type === 'short') { if (shorts++ % 3 === 0) say('cook.short', { wait: false, after: CUES.short, when: stillAsks(e.seat) }); }   // 모자란 재료는 카드에서 튄다
+  else if (e.type === 'no') { if (nos++ % 3 === 0) say('serve.no', { wait: false, after: CUES.no, when: stillAsks(e.seat) }); }
   else if (e.type === 'goal' && e.done < e.total) say('goal.one', { wait: false });
 }
 
+// 식당에서 늦춘 말이 아직 쓸모 있나: 그 식당에 그대로 있고, 도감을 안 열었고, 그 손님이 같은 음식을 아직 기다린다(seat: 자리 id, 없으면 안 본다)
+function stillAsks(id) {
+  const w = world, seat = w.state.kitchen.seats.find(o => o.id === id), dish = seat && seat.dish;
+  return () => world === w && !dex.isOpen() && (!seat || (seat.dish === dish && (seat.mood === 'wait' || seat.mood === 'enter')));
+}
 const carrying = home => !!world && !!world.state.town && world.state.town.parcels.some(p => p.home === home && p.state === 'held');
 
 // 상자를 찾으면 바로 기기에 저장한다(openBox가 save까지 한다). 안에 든 새 파츠는 랩에 돌아가서 소개한다
@@ -288,6 +302,7 @@ const made = new Set();     // 저장은 했지만 아직 새 음식이라고 �
 let gifted = null, star = false;   // gifted: 이번에 처음 받은 파츠, star: 이번에 처음 끝낸 임무
 let gift = null;            // 아직 안 보여 준 선물 { at, part, first: 처음 받은 파츠인가 }
 let shorts = 0, nos = 0;    // 모자람·안 받음 횟수(노바가 조용할 때만)
+let begun = false;          // 이번 방문에 아이가 먼저 주문을 듣거나 재료를 집거나 음식을 드렸나(firstOrder)
 function saveServed(dish, regionId) {
   const n = progress.served + 1, prize = STAGES.find(o => o.at === n), mission = n >= REGIONS[regionId].goal.count ? regionId : null;
   if (!progress.dex.includes(dish)) made.add(dish);
@@ -337,7 +352,13 @@ function uncover() {
   if (!evs.length) return;
   progress = markSeen(progress, `menu.${world.state.kitchen.stage}`);
   world.fire(evs);
-  say('menu.open', { wait: false, after: CUES.cloth });   // 바로 말하면 천 걷히는 소리가 작아진다
+  tellMenu(world, world.state.t + Math.max(...unveil(world.state, evs[0]).map(o => o.delay)) + CUES.cloth / 1000);   // 천이 다 걷힌 다음에
+}
+// 탐험 시간(state.t)이 off초가 되면 "새 메뉴" 이야기를 한다. 그 사이 도감을 열었으면(천도 멈춘다) 닫은 뒤에
+function tellMenu(w, off) {
+  say('menu.open', { after: (off - w.state.t) * 1000, when: () => world === w && !dex.isOpen() }).then(done => {
+    if (!done && world === w && dex.isOpen()) dexShut.then(() => { if (world === w) tellMenu(w, off); });
+  });
 }
 // 드릴 데 없는 음식으로 손이 꽉 찼다: 먹보 통을 처음 한 번만 말로 알려 준다(그 뒤로는 화살표와 벌린 입만)
 function trashHint() {
@@ -401,6 +422,7 @@ function tellSurprise() {
 let asked = null, telling = null;
 async function whereIs(id) {
   if (locked || !world) return;
+  begun = true;
   const key = `${id in DISHES ? 'order' : 'clue'}.${id}`;
   asked = key === telling ? null : key;
   if (telling) return;

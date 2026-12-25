@@ -79,7 +79,7 @@ export function unlock() {
 
 export function setMuted(b) {
   muted = !!b;
-  if (muted) { stopVoice(); stopLoops(); stopAmb(); } else startAmb();
+  if (muted) { stopVoice(); stopLoops(); stopSfx('mixer'); stopAmb(); } else startAmb();
 }
 export const isMuted = () => muted;
 
@@ -1063,9 +1063,11 @@ const dB = v => Math.pow(10, v / 20);
 // 같은 소리는 0.06초에 한 번만, 한꺼번에 8개까지만(시끄럽게 쌓이지 않게)
 const GAP = 0.06, MAX_ON = 8;
 const lastAt = {}, ends = new Float64Array(MAX_ON), ringing = [];   // ringing: 자리마다 지금 나는 소리 { name, trim }
-const stats = { played: 0, dropped: 0 };
+const stats = { played: 0, dropped: 0, recent: [] };   // recent: 마지막에 부른 소리 이름들(테스트용)
 function play(ac, name, o) {
   const t = ac.currentTime;
+  stats.recent.push(name);
+  if (stats.recent.length > 12) stats.recent.shift();
   if (t - (lastAt[name] ?? -1) < GAP) { stats.dropped++; return; }
   let k = -1;
   for (let i = 0; i < MAX_ON; i++) if (ends[i] <= t) { k = i; break; }
@@ -1497,10 +1499,10 @@ function stopAmb() {
   amb = null;
 }
 
-// 화면이 숨으면(앱 전환, 잠금) 고리와 배경 소리를 멈추고, 돌아오면 배경 소리를 다시 낸다
+// 화면이 숨으면(앱 전환, 잠금) 고리와 배경 소리, 1.5초짜리 믹서를 멈추고, 돌아오면 배경 소리를 다시 낸다
 function pageHidden(h) {
   hidden = !!h;
-  if (hidden) { stopLoops(); stopAmb(); } else startAmb();
+  if (hidden) { stopLoops(); stopSfx('mixer'); stopAmb(); } else startAmb();
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => pageHidden(document.hidden));
 
@@ -1510,6 +1512,6 @@ export const _duck = duck;
 export function _state() {
   return {
     loops: [...loops.keys()], ambient: amb ? amb.name : null, ducked, sprite: !!sbuf, families: Object.keys(SEG),
-    shift, played: stats.played, dropped: stats.dropped, duckGain: bus && bus.duck ? bus.duck.gain : null,
+    shift, played: stats.played, dropped: stats.dropped, recent: [...stats.recent], duckGain: bus && bus.duck ? bus.duck.gain : null,
   };
 }

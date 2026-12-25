@@ -1,7 +1,7 @@
 // 마을 화면: 주소 카드, 도구 버튼의 할 일 그림, 길 안내, 그리기, 연출
 import { test, eq, ok, near } from './harness.js';
 import { REGIONS } from '../regions.js';
-import { createPlay, useTool, step } from '../play.js';
+import { createPlay, useTool, step, passable, tileAt } from '../play.js';
 import { mailAction, mailTarget, mailWay } from '../mail.js';
 import { HOMES, HOSTS, STAMPS } from '../neighbors.js';
 import { initInput } from '../input.js';
@@ -253,6 +253,34 @@ test('화살표: 화면 밖이면 로봇 곁에서 먼저 갈 길목 쪽을, 보
   eq(show({ x: 26, y: 20, ahead: [20, 8] }), [180], '화면 밖: 길목 쪽만');
   eq(show({ x: 26, y: 11, ahead: [22, 8] }), [180, 90], '보이는데 돌아가야 함: 둘 다');
   eq(show({ x: 26, y: 11, ahead: [26, 10] }), [90], '곧장 가면 됨');
+});
+
+test('막 내린 엘리베이터를 다시 타야 할 때: 화살표가 실제로 걸어 나갈 수 있는 옆 칸을 가리켰다가 돌아온다. 모든 도착 칸, 모든 이동 파츠에서', () => {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 500;
+  const ctx = c.getContext('2d'), Z = 60, move = ctx.translate.bind(ctx), turn = ctx.rotate.bind(ctx);
+  let tip = null, dir = null;
+  ctx.translate = (x, y) => { tip = [x, y]; move(x, y); };
+  ctx.rotate = a => { dir = a; turn(a); };
+  ok(R.links.length >= 4, '엘리베이터가 없음');
+  for (const m of ['wheel', 'screw', 'propeller', 'tread', 'legs', 'rocket']) for (const { to: [x, y] } of R.links) {
+    const s = createPlay(R, { ...HANDS, move: m }, { boxes: [], dex: [] }), who = `${m} (${x},${y})`;
+    at(s, x, y);
+    const show = now => { drawArrow(ctx, s, { w: 600, h: 500, pad: 0 }, { x, y }, X => (X - x) * Z + 300, Y => (Y - y) * Z + 250, Z, now); return [Math.round(Math.cos(dir)), Math.round(Math.sin(dir))]; };
+    const [dx, dy] = show(0.4 / 0.55), [px, py] = [(tip[0] - 330) / Z, (tip[1] - 280) / Z];
+    eq(Math.abs(dx) + Math.abs(dy), 1, `${who} 방향`);
+    ok(passable(s, tileAt(s, x + dx, y + dy), false), `${who}: 못 가는 칸 (${x + dx},${y + dy})을 가리킴`);
+    ok(px * dx + py * dy > 0.5 && Math.abs(px * dy) + Math.abs(py * dx) < 0.01, `${who}: 화살표 자리 ${px},${py}`);
+    eq(show(0.9 / 0.55).map(v => v + 0), [-dx, -dy].map(v => v + 0), `${who} 돌아올 때`);
+  }
+  // 막힌 쪽이 나무 상자뿐이어도 비킨다
+  const s = createPlay(R, HANDS, { boxes: [], dex: [] });
+  at(s, 38, 18);
+  const free = [[0, 1], [1, 0], [-1, 0], [0, -1]].filter(([a, b]) => passable(s, tileAt(s, 38 + a, 18 + b), false));
+  if (free.length > 1) {
+    s.crates.push({ id: 't', x: 38 + free[0][0], y: 18 + free[0][1], home: [0, 0] });
+    drawArrow(ctx, s, { w: 600, h: 500, pad: 0 }, { x: 38, y: 18 }, X => (X - 38) * Z + 300, Y => (Y - 18) * Z + 250, Z, 0.4 / 0.55);
+    eq([Math.round(Math.cos(dir)), Math.round(Math.sin(dir))].map(v => v + 0), free[1], '상자 쪽을 가리킴');
+  }
 });
 
 test('큰 간판에는 그 집 지붕 그림이 함께 있다(우체국은 없다)', async () => {

@@ -6,42 +6,7 @@ import { pathTo } from '../rules.js';
 import { nextTarget, actionAt } from '../cook.js';
 import { DISHES, DISH_IDS, MYSTERY, STAGES } from '../dishes.js';
 import { KEY, frame, sleep, open, reopen, waitFor, record, center, touch, shown, progressNow, SEA_OK, walk, press, hurry, LINES } from './apphelp.js';
-
-const COOK_BOT = { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' };
-// 손님 served명까지 드린 저장(그때까지 받은 파츠도 소개까지 끝났고, 딱 3·7·12명이면 마지막 천만 아직이다)
-function after(served, more = {}) {
-  const got = STAGES.filter(o => o.at <= served);
-  return { served, missions: served >= 3 ? { kitchen: true } : {}, boxes: got.map(o => o.box), owned: [...START_PARTS, ...got.map(o => o.part)], seen: [...got.map(o => `newpart.${o.part}`), ...got.filter(o => o.at < served).map(o => `menu.${o.at}`)], ...more };
-}
-// 휴대폰 가로 크기로 연다: 그리는 화면이 작아 빨리 끝난다(화면 크기별 배치는 layoutcheck.js가 잰다)
-async function openKitchen(patch = {}) {
-  const w = await open(COOK_BOT, { patch, size: [812, 375] });
-  w.__rl.skipSay(true);
-  await w.__rl.enterWorld('kitchen', COOK_BOT);
-  return w;
-}
-// 손님 자리 옆에 서서, 들고 있는 음식을 버튼으로 드린다(음식은 손에 쥐여 준다). dish를 주면 손님이 그것을 주문한 것으로 한다
-async function serve(w, i, dish) {
-  const s = w.__rl.world.state, seat = s.kitchen.seats[i];
-  // 먹고·나가고·새로 앉는 시간은 빨리 감는다(차례는 그대로 거친다)
-  await waitFor(() => { if (seat.mood !== 'wait') seat.t = 99; return seat.mood === 'wait'; }, 9000, `${i}번 손님이 안 앉음`);
-  const [dx, dy] = [[0, -1], [0, 1], [-1, 0], [1, 0]].find(([x, y]) => s.tiles[seat.y + y][seat.x + x] === '.');
-  s.go = null; s.next = null;
-  s.x = seat.x + dx + 0.5; s.y = seat.y + dy + 0.5; s.facing = [-dx, -dy];
-  if (dish) seat.dish = dish;
-  s.kitchen.hold = [{ kind: 'dish', id: seat.dish }];
-  const id = s.kitchen.hold[0].id;
-  press(w, 'left');
-  eq(seat.mood, 'eat', '음식을 못 드림');
-  await sleep(40);
-  return id;
-}
-const tray = w => w.document.querySelector('#world .tray');
-// 은쟁반(4.2초)과 저절로 도는 시간을 빨리 감는다
-const rush = (w, k = 8) => { const real = w.setTimeout.bind(w); w.setTimeout = (fn, ms, ...a) => real(fn, ms > 3000 ? ms / k : ms, ...a); };
-const cardUp = (w, ms = 9000) => waitFor(() => w.__rl.screen() === 'card' && !w.document.querySelector('#card .acts').hidden, ms, '카드가 안 나옴');
-const pick = (w, v) => w.document.querySelector(`#card .acts [data-pick="${v}"]`).click();
-const inOrder = (said, keys) => { const at = keys.map(k => said.indexOf(LINES[k])); ok(at.every((v, i) => v >= 0 && (!i || v > at[i - 1])), `차례 ${keys} ${at} ${JSON.stringify(said)}`); };
+import { COOK_BOT, after, openKitchen, serve, tray, rush, cardUp, pick, inOrder, trayCues, goTo, novaPace } from './cookhelp.js';
 
 test('3명째: 음식 설명 → 축하 → 은쟁반 → 진짜 로봇 카드 → [더 요리하기]면 같은 식당에서 천이 걷힌다', async () => {
   const w = await openKitchen(), said = record(w), d = w.document, s = w.__rl.world.state;
@@ -52,7 +17,7 @@ test('3명째: 음식 설명 → 축하 → 은쟁반 → 진짜 로봇 카드 �
   // 드린 바로 뒤: 축하를 듣기 전에 모두 저장돼 있다
   const p = progressNow();
   eq([p.served, p.boxes, p.owned.includes('ladle'), p.missions, [...p.dex].sort()], [3, ['kitchen-ladle'], true, { kitchen: true }, [...ids].sort()]);
-  await waitFor(() => tray(w), 9000, '은쟁반이 안 나옴');
+  await trayCues(w, said, 'reward.first', '3명째');
   inOrder(said, [`dex.${ids[0]}`, `dex.${ids[2]}`, 'done.kitchen']);
   ok(tray(w).textContent.includes('국자') && w.__rl.screen() === 'world' && s.kitchen.stage === 0, '파츠 이름이 없거나 천이 먼저 걷힘');
   const t = s.t;
@@ -82,11 +47,7 @@ test('7·12명째: 음식 설명 → 은쟁반(그동안 식당은 멈춤) → �
     const p = progressNow();
     eq([p.served, p.boxes.includes(box), p.owned.includes(part)], [n, true, true], `${n}명째 저장`);
     touch(w, stick, 'pointerdown', 1, c); touch(w, stick, 'pointermove', 1, { x: c.x, y: c.y - 90 });   // 조이스틱을 쥔 채
-    const heard = () => w.__rl.sound().played + w.__rl.sound().dropped;
-    await waitFor(() => tray(w), 9000, '은쟁반이 안 나옴');
-    const before = heard();
-    await waitFor(() => said.includes(LINES['reward.more']), 3000, '선물 말이 없음');
-    eq(heard() - before, 2, '뚜껑과 새 파츠 소리가 말보다 먼저 나야 함');
+    await trayCues(w, said, 'reward.more', `${n}명째`);
     inOrder(said, [`dex.${dish}`, 'reward.more']);
     ok(tray(w).textContent.includes(name), tray(w).textContent);
     eq(tray(w).querySelectorAll('.menu span').length, DISH_IDS.filter(id => DISHES[id].open === n).length, '새 음식');
@@ -151,14 +112,6 @@ test('세 번째 손님께 드리자마자 앱을 끄거나 [랩으로]를 눌�
   }
 });
 
-// 랩에서 지역을 골라 출동한다. 탐험 화면이 뜨자마자 돌아온다
-async function goTo(w, id) {
-  const d = w.document;
-  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 6000, '랩이 아님');
-  d.querySelector(`.rg[data-region="${id}"]`).click(); d.querySelector('#go').click();
-  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 6000, `${id}로 안 감`);
-}
-
 test('축하하는 동안 4번째 손님께 드리고 [랩으로]를 골라도 다음에 들어오면 천이 걷히고 말한다. 그다음에는 조용하다', async () => {
   const w = await openKitchen(after(2)), said = record(w), d = w.document;
   rush(w); w.__rl.skipSay(false);
@@ -209,8 +162,6 @@ test('3·7·12명째 흐름 내내 화면을 돌리고 [랩으로]·도감·주�
   }
 });
 
-// 노바를 느리게(배율 k) 해서 말하는 동안·축하하는 동안 음식을 드릴 틈을 만든다
-const novaPace = async (w, k) => (await w.eval(`import(${JSON.stringify(new URL('../nova.js', import.meta.url).href)})`))._setTimeScale(k);
 // 세 분을 다 드려 축하가 시작된 뒤, 카드가 뜨기 전에 dishes(드린 음식들)를 한 자리씩 더 드린다
 async function serveInFinale(w, dishes) {
   const s = w.__rl.world.state;

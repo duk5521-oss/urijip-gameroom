@@ -135,6 +135,7 @@ const bin = (food, x, y) => ({ id: `bin-${food}`, kind: 'bin', food, x, y });
 const device = (id, tool, x, y) => ({ id, kind: 'device', tool, x, y });
 const kitchen = {
   id: 'kitchen', name: '로봇 식당', emoji: '🍳', medium: 'land', dark: false, grid: true, fit: true,
+  crawl: 1.5,   // 스크루가 엉금엉금 가는 빠르기의 배수: 선반과 기구를 자주 오가는 곳이라 덜 답답하게
   briefKey: 'brief.kitchen', real: 'kitchen',
   map: [
    //012345678901

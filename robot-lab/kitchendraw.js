@@ -35,7 +35,8 @@ function showOf(k) {
   return shows.get(k);
 }
 const spot = o => `${o.x},${o.y}`;
-const UNVEIL = 0.8, NO = 0.9, OUT = 2.4, TOSS = 1.5, GULP = [0.34, 0.62, 2.1];   // GULP: 삼키는 때, 배부른 때, 돌아오는 때(초)
+export const UNVEIL = 0.8;   // 천 하나가 다 날아가기까지(초)
+const NO = 0.9, OUT = 2.4, TOSS = 1.5, GULP = [0.34, 0.62, 2.1];   // GULP: 삼키는 때, 배부른 때, 돌아오는 때(초)
 
 export function kitchenEvent(s, e, now) {
   const k = s.kitchen, S = showOf(k);
