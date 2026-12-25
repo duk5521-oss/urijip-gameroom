@@ -4,9 +4,10 @@ import { createRiver } from './river-view.js';
 import { createTower } from './tower-view.js';
 import { createCave } from './cave-view.js';
 import { createCastle } from './castle-view.js';
-import { createWind, SEA } from './wind-view.js';
+import { createWind } from './wind-view.js';
+import { createLand } from './land-view.js';
 import { createHeroAnim, slopeAt } from './hero-anim.js';
-import { portBottom, drawbridgeLift, groundH } from './runner.js';
+import { portBottom, drawbridgeLift, groundH, groundHAt } from './runner.js';
 
 const ease = k => k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
 import { fitStage } from './layout.js';
@@ -31,6 +32,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   const cave = (c.beams?.length || c.cart) ? createCave(g, img) : null;
   const castle = (c.ceils?.length || c.chase) ? createCastle(g, img) : null;
   const wind = c.theme === 'wind' ? createWind(g, img, c) : null;
+  const land = wind ? null : createLand(g, img, c, c.land || 'trail');
   let held = false, windSaid = {}, landed = 0;
   const hero = createHeroAnim();
   let zk = 1, zv = 0;            // 화면 멀어지기(바람섬)
@@ -116,10 +118,12 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     if (wasAir && st.onGround && hero.state.landT > 0 && !st.cart?.on) puffs(st.x, st.y, hero.state.big ? 8 : 5);
     hudBump = Math.max(0, hudBump - dt * 3);
     if (st.onGround) footY = st.y;
+    const ahead = wind || !st.onGround ? undefined : groundHAt(c, st.x + 0.55);     // 내리막에서는 화면이 조금 먼저 내려가 앞길이 보임
+    if (ahead !== undefined && ahead < footY) footY += (ahead - footY) * 0.6;
     let camT = Math.max(0, footY - 0.05);                                   // 딛은 땅이 화면 아래쪽에 오게
     const head = wind ? 0.14 : 0.04, over = st.y + 0.34 > camT + visTop - head;
     if (over) camT = st.y + 0.34 - visTop + head;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
-    if (wind) { const zt = st.mill ? (fit.portrait ? 0.85 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
+    if (wind) { const zt = st.mill ? (fit.portrait ? 0.75 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
     camY += (camT - camY) * Math.min(1, dt * (wind ? (over ? 6 : 3.2) : 4));
     wind?.step(dt, st); river?.step(dt); cave?.step(dt); castle?.step(dt);
     if (st.knight && !st.knight.stop) { stompT -= dt; if (stompT <= 0) { audio?.sfx('stomp'); stompT = 0.32; } }
@@ -161,69 +165,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     return 0;   // 그림이 아직 없으면 아무것도 안 그림(빨간 네모 방지)
   }
 
-  // 땅 색: 기본은 풀밭, 동굴은 돌바닥과 작은 수정
-  const PAL = c.theme === 'castle'
-    ? { d0: '#6b6f85', d1: '#4f5266', d2: '#2c2e3d', peb: ['#3c3f50', '#8d91a8'], wall: 'rgba(10,10,25,.45)', top0: '#4a4d61', top1: '#a3a7bd', bump: '#a3a7bd', deco: ['#ffcf5a', '#ff6b6b'], hill: ['#2a2c45', '#151628'], pit: '#0d0f1e' }
-    : c.theme === 'cave'
-    ? { d0: '#5a5280', d1: '#3d365e', d2: '#1d1933', peb: ['#2c2647', '#7a72a8'], wall: 'rgba(10,6,25,.5)', top0: '#3a3358', top1: '#8f88c4', bump: '#8f88c4', deco: ['#7fe7ff', '#d58bff'], hill: ['#3a3358', '#1d1933'], pit: '#120f22' }
-    : { d0: '#a06a3a', d1: '#7d4f2a', d2: '#4e2f18', peb: ['#6b4425', '#b07c4a'], wall: 'rgba(40,20,8,.45)', top0: '#3f8a32', top1: '#5fbf45', bump: '#5fbf45', deco: ['#ffd24a', '#ff7aa8'], hill: ['#4f8f3a', '#2e5426'], pit: '#2a180c' };
-  const hash = i => { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); };
-
-  // 땅 한 구간: 풀 띠, 흙, 자갈, 양옆 절벽 면
-  function drawSeg(s, sx0, sx1, top, H, unit, toX) {
-    if (sx1 < -20 || sx0 > canvas.width / dpr + 20) return;
-    const grassH = Math.max(8, unit * 0.04);
-    const dirt = g.createLinearGradient(0, top, 0, H);
-    dirt.addColorStop(0, PAL.d0); dirt.addColorStop(0.3, PAL.d1); dirt.addColorStop(1, PAL.d2);
-    g.fillStyle = dirt; g.fillRect(sx0, top, sx1 - sx0, H - top);
-    g.save(); g.beginPath(); g.rect(sx0, top, sx1 - sx0, H - top); g.clip();
-    if (c.theme === 'castle') {   // 성: 돌 벽돌 무늬
-      const bh = unit * 0.11, bw = unit * 0.22;
-      g.strokeStyle = 'rgba(20,20,40,.35)'; g.lineWidth = Math.max(1.5, unit * 0.004);
-      for (let row = 0, y = top + grassH; y < H; row++, y += bh) {
-        g.beginPath(); g.moveTo(sx0, y); g.lineTo(sx1, y); g.stroke();
-        const off = (row % 2) * bw / 2, base = toX(0) % bw;
-        for (let x = base + off - bw; x < sx1; x += bw) if (x > sx0) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + bh); g.stroke(); }
-      }
-    }
-    const step = 0.09;
-    for (let i = Math.floor(s.x0 / step); i < s.x1 / step; i++) {
-      const x = toX(i * step), r = hash(i);
-      g.fillStyle = r > 0.5 ? PAL.peb[0] : PAL.peb[1];
-      g.beginPath(); g.ellipse(x + r * unit * step, top + grassH + (0.04 + r * 0.07) * unit, unit * (0.008 + r * 0.01), unit * (0.006 + r * 0.006), 0, 0, 7); g.fill();
-      g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(x, top + (0.13 + hash(i + 9) * 0.02) * unit, unit * step + 1, unit * 0.012);
-    }
-    g.restore();
-    // 절벽 면 그늘
-    const wall = Math.max(5, unit * 0.02);
-    g.fillStyle = PAL.wall; g.fillRect(sx0, top, wall, H - top); g.fillRect(sx1 - wall, top, wall, H - top);
-    // 풀
-    g.fillStyle = PAL.top0; g.fillRect(sx0, top, sx1 - sx0, grassH + 3);
-    g.fillStyle = PAL.top1; g.fillRect(sx0, top, sx1 - sx0, grassH);
-    for (let i = Math.floor(s.x0 / step); i <= s.x1 / step; i++) {
-      const x = toX(i * step); if (x < sx0 || x > sx1) continue;
-      const r = hash(i + 3);
-      g.fillStyle = PAL.bump; g.beginPath(); g.arc(x, top + 1, unit * (0.012 + r * 0.012), Math.PI, 0); g.fill();
-      if (r > 0.78) {
-        g.fillStyle = r > 0.9 ? PAL.deco[0] : PAL.deco[1];
-        if (c.theme === 'cave') { const cx = x + unit * 0.02, ch = unit * (0.02 + r * 0.015); g.beginPath(); g.moveTo(cx - unit * 0.007, top + 1); g.lineTo(cx, top - ch); g.lineTo(cx + unit * 0.007, top + 1); g.fill(); }
-        else { g.beginPath(); g.arc(x + unit * 0.02, top - unit * 0.012, unit * 0.007, 0, 7); g.fill(); }
-      }
-    }
-    // 가장자리 둥근 풀
-    g.fillStyle = PAL.top1;
-    for (const ex of [sx0, sx1]) { g.beginPath(); g.ellipse(ex, top + grassH * 0.5, grassH * 0.9, grassH * 0.6, 0, 0, 7); g.fill(); }
-  }
-
+  // 떠 있는 발판: 풀 덮인 통나무
   function drawPlatform(s, toX, yOf, unit) {
-    const x0 = toX(s.x0), x1 = toX(s.x1), top = yOf(s.h), th = unit * 0.06;
-    const wood = g.createLinearGradient(0, top, 0, top + th);
-    wood.addColorStop(0, '#c99258'); wood.addColorStop(1, '#8a5a2e');
-    g.fillStyle = wood; g.beginPath(); rrect(x0, top, x1 - x0, th, th * 0.4); g.fill();
-    g.strokeStyle = '#5b3a16'; g.lineWidth = 3; g.stroke();
-    g.fillStyle = '#5fbf45'; g.fillRect(x0 + 2, top - 2, x1 - x0 - 4, Math.max(6, unit * 0.018));
-    g.strokeStyle = '#3f8a32'; g.lineWidth = 3;
-    for (const vx of [x0 + (x1 - x0) * 0.2, x0 + (x1 - x0) * 0.7]) { g.beginPath(); g.moveTo(vx, top + th); g.quadraticCurveTo(vx + 6, top + th + unit * 0.05, vx, top + th + unit * 0.09); g.stroke(); }
+    const im = img['g-deck'], x0 = toX(s.x0) - unit * 0.03, w = toX(s.x1) - toX(s.x0) + unit * 0.06; if (!im?.naturalWidth) return;
+    const h = w * im.naturalHeight / im.naturalWidth; g.drawImage(im, x0, yOf(s.h) - h * 0.2, w, h);
   }
 
   // 번개 조각: 번쩍이는 빛 + 도는 반짝임 + 둥실둥실
@@ -244,18 +189,18 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   }
 
 
-  function plank(xa, ya, xb, yb, th, fill = '#c99258') {
-    g.save(); g.translate(xa, ya); g.rotate(Math.atan2(yb - ya, xb - xa));
-    const L = Math.hypot(xb - xa, yb - ya);
-    g.fillStyle = fill; g.strokeStyle = '#5b3a16'; g.lineWidth = 3;
-    g.beginPath(); rrect(0, -th, L, th, th * 0.4); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(91,58,22,.35)'; g.lineWidth = 2;
-    for (let x = L * 0.15; x < L; x += L * 0.2) { g.beginPath(); g.moveTo(x, -th + 3); g.lineTo(x, -3); g.stroke(); }
+  // 판자: 양끝 쇠테는 그대로 두고 가운데 나무만 늘림. 윗면이 밟는 높이
+  function plank(xa, ya, xb, yb, th) {
+    const im = img['g-plank']; if (!im?.naturalWidth) return;
+    const L = Math.hypot(xb - xa, yb - ya), iw = im.naturalWidth, ih = im.naturalHeight, cap = iw * 0.17, hh = th * 1.35, cw = Math.min(L * 0.3, cap * hh / ih);
+    g.save(); g.translate(xa, ya); g.rotate(Math.atan2(yb - ya, xb - xa)); g.translate(0, -th);
+    g.drawImage(im, cap, 0, iw - cap * 2, ih, cw - 1, 0, L - cw * 2 + 2, hh);
+    g.drawImage(im, 0, 0, cap, ih, 0, 0, cw, hh); g.drawImage(im, iw - cap, 0, cap, ih, L - cw, 0, cw, hh);
     g.restore();
   }
   function wedge(x, yTop, yBot, w) {
-    g.fillStyle = '#ffd267'; g.strokeStyle = '#1f2a5c'; g.lineWidth = 4; g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(x - w, yBot); g.lineTo(x + w, yBot); g.lineTo(x, yTop); g.closePath(); g.fill(); g.stroke();
+    const im = img['g-wedge']; if (!im?.naturalWidth) return;
+    g.drawImage(im, x - w * 1.15, yTop - (yBot - yTop) * 0.06, w * 2.3, (yBot - yTop) * 1.1);
   }
   // 널뛰기: 받침 가운데, 밟으면 판이 뒤집히고 바위가 날아가 번개 상자를 깸
   function drawSeesaw(toX, yOf, unit) {
@@ -267,11 +212,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 번개 상자
     if (!sw.box) {
       const bx = toX(k.box.x), by = yOf(k.box.y), bs = unit * 0.13;
-      g.fillStyle = '#d9a05a'; g.strokeStyle = '#6b3d16'; g.lineWidth = 4;
-      g.fillRect(bx - bs / 2, by - bs / 2, bs, bs); g.strokeRect(bx - bs / 2, by - bs / 2, bs, bs);
-      g.beginPath(); g.moveTo(bx - bs / 2, by - bs / 2); g.lineTo(bx + bs / 2, by + bs / 2); g.moveTo(bx + bs / 2, by - bs / 2); g.lineTo(bx - bs / 2, by + bs / 2); g.stroke();
-      drawBolt(bx, by, bs * 0.42, st.t);
+      const halo = g.createRadialGradient(bx, by, 0, bx, by, bs * 1.1); halo.addColorStop(0, `rgba(255,235,120,${0.6 + 0.2 * Math.sin(st.t * 5)})`); halo.addColorStop(1, 'rgba(255,220,80,0)');
+      g.fillStyle = halo; g.fillRect(bx - bs * 1.1, by - bs * 1.1, bs * 2.2, bs * 2.2);
       g.strokeStyle = 'rgba(255,255,255,.5)'; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(bx, by - bs / 2); g.lineTo(bx, yOf(k.box.y + 0.3)); g.stroke(); g.setLineDash([]);
+      sprite('g-crate', bx, by + bs * 0.55, 0.145, unit);
     }
     // 바위: 처음엔 낮은 쪽(오른쪽) 끝. 세게 밟으면 위로 날아가 상자를 치고 뒤로 떨어짐, 약하면 살짝 들썩
     let rx = k.x1 - 0.06, ry = hr + 0.0, rot = 0;
@@ -288,7 +232,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const rise = b.rise * (1 - d), L = b.x1 - (b.x0 - b.tip), S = 0.24;
     const hTip = b.h + rise, hShort = b.h - rise * S / L;
     wedge(toX(b.x1), yOf(b.h) + 2, yOf(b.h - 0.0) + unit * 0.06, unit * 0.045);
-    plank(toX(b.x0 - b.tip), yOf(hTip), toX(b.x1 + S), yOf(hShort), unit * 0.04, '#b9824a');
+    plank(toX(b.x0 - b.tip), yOf(hTip), toX(b.x1 + S), yOf(hShort), unit * 0.04);
     sprite('rock', toX(b.x1 + S - 0.07), yOf(hShort + 0.03), 0.17, unit);
     // 손잡이(밟는 곳) 표시
     if (!st.bridge.down) {
@@ -320,11 +264,11 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     g.fillStyle = '#2fa6f0'; g.fillRect(0, 0, W, H);   // 지난 화면이 남지 않게
     if (W < 40 || H < 40) return;      // 화면이 접혀 크기가 0일 때는 그리지 않음
     const { stage, zoom } = fit;
-    const unit0 = stage.h / zoom, unit = unit0 * zk;                        // 바람섬에서 높이 오르면 화면이 살짝 멀어져 주변이 다 보임
-    const groundY = wind && fit.portrait ? H * 0.7 : stage.y + stage.h - 0.14 * unit0 * zoom;   // 세로 화면 바람섬은 하늘을 넓게
+    const unit0 = stage.h / (wind && fit.portrait ? 1.1 : zoom), unit = unit0 * zk;                        // 바람섬에서 높이 오르면 화면이 살짝 멀어져 주변이 다 보임
+    const groundY = fit.portrait ? H * (wind ? 0.7 : 0.74) : stage.y + stage.h - 0.14 * unit0 * zoom;   // 세로 화면은 하늘을 넓게
     const chase = (st.cart?.on && st.boulder && !st.boulder.stop) || (st.knight && !st.knight.stop);
     if (heroOff === null) heroOff = HERO_X * stage.w;
-    const heroTarget = chase ? Math.max(HERO_X * stage.w, Math.min(stage.w * 0.62, unit * 1.2)) : HERO_X * stage.w;
+    const heroTarget = chase ? Math.max(HERO_X * stage.w, Math.min(stage.w * (fit.portrait ? 0.5 : 0.62), unit * 1.2)) : HERO_X * stage.w;
     heroOff += (heroTarget - heroOff) * Math.min(1, (chase ? 0.06 : 0.04));
     const heroSX = stage.x + heroOff;
     const toX = wx => heroSX + (wx - st.x) * unit;
@@ -337,41 +281,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const v2 = wind && Object.assign(v, { unit0, camY, groundY, heroSX, heroOff: heroSX, horizon: groundY - 0.2 * unit + camY * 0.16 * unit });
     if (wind) wind.back(v2, st, dpr);
     else {
-    const bg = img.bg;
-    if (bg && bg.complete && bg.naturalWidth) {
-      const s = groundY / bg.naturalHeight;
-      const bw = bg.naturalWidth * s, bh = bg.naturalHeight * s, by = groundY - bh + (c.bgFixed ? 0 : camY * unit), off = -((st.x * unit * 0.3) % bw);
-      if (by > 0) { g.fillStyle = '#2fa6f0'; g.fillRect(0, 0, W, by + 2); }
-      const first = Math.floor(st.x * unit * 0.3 / bw);
-      for (let x = off, i = first; x < W; x += bw, i++) {
-        if (i % 2) { g.save(); g.translate(x + bw, by); g.scale(-1, 1); g.drawImage(bg, 0, 0, bw, bh); g.restore(); }
-        else g.drawImage(bg, x, by, bw, bh);
-      }
-    } else { g.fillStyle = '#9fd3f5'; g.fillRect(0, 0, W, H); }
-    // 구덩이 바닥(어둠) 위에 땅 구간을 덮어 그림
-    if (river) river.back(v, c, st);
+    const bottom = land.back(v, st, groundY, camY, !!c.bgFixed);
+    if (river) river.back(v, c, st, bottom);
     else {
-      const deep = g.createLinearGradient(0, groundY, 0, H);
-      deep.addColorStop(0, '#2a180c'); deep.addColorStop(1, '#000');
-      if (!c.bgFixed) { g.fillStyle = deep; g.fillRect(0, yOf(0), W, H - yOf(0)); }
-      else {
-        // 고정 배경(탑): 배경 그림 아래는 먼 산 색으로 채우고, 구덩이만 어둡게
-        const hill = g.createLinearGradient(0, groundY, 0, H);
-        hill.addColorStop(0, PAL.hill[0]); hill.addColorStop(1, PAL.hill[1]);
-        g.fillStyle = hill; g.fillRect(0, groundY - 1, W, H - groundY + 1);
-        const segs = c.ground.slice().sort((a, b) => a.x0 - b.x0);
-        for (let k = 0; k + 1 < segs.length; k++) {
-          const a = segs[k], b = segs[k + 1];
-          if (b.x0 - a.x1 < 0.01) continue;
-          const top = yOf(Math.min(a.h, b.h)) - 2, x0 = toX(a.x1), x1 = toX(b.x0);
-          if (x1 < 0 || x0 > W) continue;
-          const pit = g.createLinearGradient(0, top, 0, H); pit.addColorStop(0, PAL.pit); pit.addColorStop(1, '#000');
-          g.fillStyle = pit; g.fillRect(x0, top, x1 - x0, H - top);
-        }
-      }
+      // 배경 아래끝은 골짜기 안개로 부드럽게 녹임
+      const [f0, f1] = c.theme === 'castle' ? ['20,24,72', '6,10,30'] : c.theme === 'cave' ? ['24,34,92', '8,8,30'] : ['86,176,176', '14,52,58'], fy = bottom - unit * 0.2;
+      const far = g.createLinearGradient(0, fy, 0, bottom + unit * 0.45);
+      far.addColorStop(0, `rgba(${f0},0)`); far.addColorStop(0.3, `rgba(${f0},1)`); far.addColorStop(1, `rgba(${f1},1)`); g.fillStyle = far; g.fillRect(0, fy, W, H - fy);
+      land.pits(v, H, c.moats || []);
     }
     if (castle) castle.moat(v, c, st);
-    for (const s of c.ground) drawSeg(s, toX(s.x0), toX(s.x1), yOf(s.h), H, unit, toX);
+    land.ground(v, st, dpr, H);
     }
     for (const s of c.platforms) drawPlatform(s, toX, yOf, unit);
     if (c.seesaw) drawSeesaw(toX, yOf, unit);
@@ -438,12 +358,12 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const openNow = wind && st.upI >= 0 && !st.onGround && st.glideT <= 0 && st.vy < 0.1;   // 바람 속: 지금 톡 하면 망토가 펴짐
     if (openNow || (wind && st.upI >= 0 && st.blockedT > 0.6) || st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
       const hy = yOf(st.y + 0.45) + Math.sin(st.t * 8) * unit * 0.02;
-      g.font = `${Math.round(unit * 0.09)}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillText('👆', heroSX, hy);
-      g.font = `900 ${Math.round(unit * 0.05)}px system-ui,sans-serif`; g.lineWidth = 5; g.strokeStyle = '#1f2a5c'; g.strokeText('톡!', heroSX + unit * 0.08, hy - unit * 0.04); g.fillStyle = '#fff'; g.fillText('톡!', heroSX + unit * 0.08, hy - unit * 0.04);
+      g.font = `${Math.round(Math.max(34, unit * 0.09))}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillText('👆', heroSX, hy);
+      g.font = `900 ${Math.round(Math.max(20, unit * 0.05))}px system-ui,sans-serif`; g.lineWidth = 5; g.strokeStyle = '#1f2a5c'; g.strokeText('톡!', heroSX + Math.max(34, unit * 0.08), hy - unit * 0.04); g.fillStyle = '#fff'; g.fillText('톡!', heroSX + Math.max(34, unit * 0.08), hy - unit * 0.04);
     }
     g.restore();   // 화면 흔들림 끝
     // 번개 조각 개수 (왼쪽 위)
-    const n = st.got.filter(Boolean).length, sc = 1 + hudBump * 0.35, hx = Math.max(16, stage.x + 16), hy0 = wind ? 16 : Math.max(16, stage.y + 14);
+    const n = st.got.filter(Boolean).length, sc = 1 + hudBump * 0.35, hx = Math.max(16, stage.x + 16), hy0 = 16;
     g.save(); g.translate(hx + 26, hy0 + 26); g.scale(sc, sc);
     g.fillStyle = 'rgba(31,42,92,.75)'; g.beginPath(); rrect(-26, -24, 130, 48, 24); g.fill();
     drawBolt(0, 0, 22, st.t);
@@ -453,7 +373,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 세로 화면 힌트
     if (fit.portrait && fit.tapZones.length) {
       g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '700 18px system-ui,sans-serif'; g.textAlign = 'center';
-      g.fillText('여기를 눌러도 점프!', W / 2, wind ? H * 0.9 : stage.y + stage.h + Math.min(60, (H - stage.y - stage.h) / 2));
+      g.fillText('여기를 눌러도 점프!', W / 2, H * 0.92);
     }
   }
 

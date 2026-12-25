@@ -4,7 +4,7 @@
 <body><h1>태권 번개 테스트</h1><ul id="out"></ul><pre id="result"></pre>
 <script type="module">
 import { run } from './tests/harness.js';
-try { for (const n of ['wind', 'progress', 'sail', 'hero']) await import(`./tests/${n}.test.js?v=${Date.now()}`); }
+try { for (const n of ['wind', 'progress', 'sail', 'hero', 'run15']) await import(`./tests/${n}.test.js?v=${Date.now()}`); }
 catch (e) { document.getElementById('result').textContent = 'RESULT ' + JSON.stringify({ pass: 0, fail: 1, failures: [{ name: 'import', msg: String(e) }] }); document.title = 'FAIL import'; throw e; }
 await run();
 </script></body></html>

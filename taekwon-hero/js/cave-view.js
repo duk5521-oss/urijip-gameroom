@@ -85,21 +85,22 @@ export function createCave(g, img) {
       const a = Math.max(s.x0, c.cart.x0 - 0.3), b = Math.min(s.x1, c.cart.x1 + 0.1);
       if (b <= a || toX(b) < 0 || toX(a) > W) continue;
       const y = yOf(s.h);
-      g.save(); g.fillStyle = '#5d4037';
-      for (let x = Math.ceil(a / 0.12) * 0.12; x < b; x += 0.12) g.fillRect(toX(x) - unit * 0.012, y - unit * 0.012, unit * 0.024, unit * 0.02);
-      g.strokeStyle = '#90a4ae'; g.lineWidth = Math.max(2, unit * 0.008);
-      g.beginPath(); g.moveTo(toX(a), y - unit * 0.014); g.lineTo(toX(b), y - unit * 0.014); g.stroke(); g.restore();
+      const x0 = toX(a), x1 = toX(b), lw = Math.max(2, unit * 0.006); g.save(); g.lineCap = 'round';
+      for (let x = Math.ceil(a / 0.1) * 0.1; x < b - 0.02; x += 0.1) {          // 침목
+        const sx = toX(x); g.fillStyle = '#2b1a0c'; g.fillRect(sx - unit * 0.021, y - unit * 0.012, unit * 0.042, unit * 0.034); g.fillStyle = '#a5692f'; g.fillRect(sx - unit * 0.015, y - unit * 0.008, unit * 0.03, unit * 0.022); g.fillStyle = '#c98a4a'; g.fillRect(sx - unit * 0.015, y - unit * 0.008, unit * 0.03, unit * 0.006);
+      }
+      for (const [w, col, dy] of [[0.026, '#141020', 0], [0.016, '#8d9bb5', 0], [0.005, '#e6efff', -0.004]]) { g.strokeStyle = col; g.lineWidth = Math.max(lw * 0.5, unit * w); g.beginPath(); g.moveTo(x0, y - unit * (0.014 - dy)); g.lineTo(x1, y - unit * (0.014 - dy)); g.stroke(); }
+      g.restore();
     }
     // 끝 막이(나무 버팀)와 좁은 통로 입구
     const ex = toX(c.cart.x1 + 0.12), gy = yOf(0.1);
     if (ex > -unit && ex < W + unit) {
-      g.save(); g.fillStyle = '#8d5a2b'; g.strokeStyle = '#2b1a0c'; g.lineWidth = Math.max(2, unit * 0.006);
-      g.fillRect(ex - unit * 0.03, gy - unit * 0.12, unit * 0.06, unit * 0.12); g.strokeRect(ex - unit * 0.03, gy - unit * 0.12, unit * 0.06, unit * 0.12);
-      // 통로 입구 아치(바위가 여기에 낌)
-      const ax = toX(c.cart.x1 + 0.05);
-      g.fillStyle = '#3b3550'; g.strokeStyle = '#141020'; g.lineWidth = Math.max(3, unit * 0.01);
-      g.beginPath(); g.rect(ax - unit * 0.06, gy - unit * 0.62, unit * 0.06, unit * 0.62); g.fill(); g.stroke();
-      g.restore();
+      const post = (x, yT, yB, w, rot = 0) => { const im = img['g-post']; if (!im?.naturalWidth) return; g.save(); g.translate(x, (yT + yB) / 2); if (rot) g.rotate(rot); const L = yB - yT; g.drawImage(im, -w / 2, -L / 2, w, L); g.restore(); };
+      const ax = toX(c.cart.x1 + 0.02);          // 갱도 문: 바위가 여기에 낌
+      post(ax, gy - unit * 0.62, gy + unit * 0.01, unit * 0.085); post(ax + unit * 0.3, gy - unit * 0.62, gy + unit * 0.01, unit * 0.085);
+      post(ax + unit * 0.15, gy - unit * 0.88, gy - unit * 0.36, unit * 0.09, Math.PI / 2);
+      draw('lantern', ax + unit * 0.15, gy - unit * 0.45, unit * 0.13);
+      post(ex, gy - unit * 0.13, gy + unit * 0.005, unit * 0.06);
     }
   }
 

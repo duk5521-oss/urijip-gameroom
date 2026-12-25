@@ -1,6 +1,6 @@
 // 스테이지 5 철문 성 그리기: 쇠 천장, 나무 들보, 자석 발판, 쇠창살 문, 해자 물, 도개교, 갑옷 기사.
 // 물리는 runner.js. 사슬, 물, 경고등은 코드로 그린다.
-import { PORT, portBottom, portWarn, DRAW, drawbridgeLift } from './runner.js';
+import { groundHAt, PORT, portBottom, portWarn, DRAW, drawbridgeLift } from './runner.js';
 
 export function createCastle(g, img) {
   const fx = [];      // 불꽃, 먼지
@@ -126,7 +126,7 @@ export function createCastle(g, img) {
   function knight(v, c, st) {
     if (!st.knight) return;
     const { toX, yOf, unit } = v, kx = toX(st.knight.x);
-    const gh = (c.ground.find(s => st.knight.x >= s.x0 && st.knight.x <= s.x1)?.h) ?? 0;
+    const gh = groundHAt(c, st.knight.x) ?? 0;
     const run = !st.knight.stop, f = run ? (Math.floor(t / 0.16) % 2 ? 'knight2' : 'knight1') : 'knight1';
     const bob = run ? Math.abs(Math.sin(t * Math.PI / 0.16)) * unit * 0.015 : 0;
     g.save(); g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(kx, yOf(gh) + 2, unit * 0.12, unit * 0.025, 0, 0, 7); g.fill(); g.restore();

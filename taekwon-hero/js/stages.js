@@ -12,13 +12,13 @@ const B = (x, y, box = false) => (box ? { x, y, box } : { x, y });
 const F = (x0, x1, kind) => ({ x0, x1, kind });
 const BOTTLE = x => ({ x, y: -0.02, bottle: true });
 export const STAGES = [
-  { id: 1, name: '바위 산길', principle: '지렛대', gate: 'lever', gateSprite: 'rock', bg: 'bg-1',
+  { id: 1, name: '바위 산길', principle: '지렛대', gate: 'lever', gateSprite: 'rock', bg: 'bg-1', land: 'trail',
     learn: { title: '지렛대의 비밀', scenes: LEVER_SCENES },
     course: {
       gateX: 30,
-      ground: [G(-1, 3.5), G(3.5, 6, 0.04), G(6.25, 9, 0.04), G(9, 11, 0.22), G(11, 13.5), G(13.5, 14.1, 0.18),
-        G(14.1, 16, 0.36), G(16, 18.5, 0.1), G(19.35, 22.94), G(22.94, 23, 0.2), G(23.9, 23.96, 0.2), G(23.96, 26, 0.05),
-        G(26, 27, 0.2), G(27, 31.5)],
+      ground: [G(-1, 3.2), R(3.2, 4.0, 0, 0.12), R(4.0, 4.9, 0.12, 0.04), G(4.9, 6, 0.04), G(6.25, 9, 0.04), G(9, 11, 0.22), G(11, 13.5), G(13.5, 14.1, 0.18),
+        G(14.1, 16, 0.36), R(16, 17, 0.36, 0.1), G(17, 18.5, 0.1), G(19.35, 22.94), G(22.94, 23, 0.2), G(23.9, 23.96, 0.2), G(23.96, 26, 0.05),
+        R(26, 26.6, 0.05, 0.2), G(26.6, 27, 0.2), R(27, 27.9, 0.2, 0), G(27.9, 31.5)],
       platforms: [G(18.7, 19.1, 0.16)],
       seesaw: { x0: 11, x1: 11.8, base: 0, lift: 0.16, box: { x: 11.8, y: 0.74 } },          // 널뛰기
       bridge: { x0: 23, x1: 23.9, h: 0.2, tip: 0.35, rise: 0.14 },                            // 지렛대 다리
@@ -27,14 +27,14 @@ export const STAGES = [
         B(15, 0.48), B(17, 0.52), B(18.9, 0.3), B(21, 0.45)],
       prompts: [{ x: 8.3, voice: 'jump1' }, { x: 9.8, voice: 'neol' }, { x: 18.0, voice: 'jump2' }, { x: 21.0, voice: 'bridge' }],   // 설명이 끝난 뒤에 널뛰기, 다리에 닿게(2026-12-09)
     } },
-  { id: 2, name: '강가 다리', principle: '뜨고 가라앉기', gate: 'float', bgm: 'run2', gateSprite: 'none', bg: 'bg-2',
+  { id: 2, name: '강가 다리', principle: '뜨고 가라앉기', gate: 'float', bgm: 'run2', gateSprite: 'none', bg: 'bg-2', land: 'river',
     learn: { title: '뜨고 가라앉기의 비밀', scenes: FLOAT_SCENES },
     sprites: ['lily', 'raft', 'buoy', 'bottle', 'fish', 'crab', 'bush', 'frog',
       'item-big-log', 'item-bottle', 'item-apple', 'item-iron-bowl', 'item-pebble', 'item-brick', 'item-iron-ball', 'raft-done'],   // 관문 그림도 미리
     course: {
       gateX: 30, water: true,
-      ground: [G(-1, 3.2), G(7.32, 8.3, 0.2), G(8.3, 9.6, 0.24), G(14.0, 15.4), G(15.4, 16.0, 0.18), G(16.0, 16.7, 0.36),
-        G(17.55, 20.4, 0.56), G(20.4, 21.0, 0.36), G(21.0, 21.6, 0.16), G(24.7, 30.6)],
+      ground: [G(-1, 3.2), G(7.32, 8.1, 0.2), R(8.1, 8.6, 0.2, 0.24), G(8.6, 9.6, 0.24), G(14.0, 15.4), G(15.4, 16.0, 0.18), G(16.0, 16.7, 0.36),
+        G(17.55, 20.4, 0.56), R(20.4, 21.3, 0.56, 0.16), G(21.3, 21.6, 0.16), G(24.7, 30.6)],
       floats: [F(3.33, 3.85, 'lily'), F(4.0, 4.5, 'lily'), F(4.65, 5.9, 'raft'), F(6.05, 6.55, 'lily'), F(6.7, 7.25, 'lily'),   // 첫 강
         F(9.78, 10.28, 'lily'), F(10.43, 10.93, 'lily'), F(11.08, 11.58, 'lily'), F(11.73, 13.85, 'raft'),                         // 둘째 강: 연잎 리듬 + 긴 뗏목
         F(16.95, 17.3, 'buoy'),                                                                                                   // 부표 점프
@@ -45,15 +45,15 @@ export const STAGES = [
       frogs: [{ x: 11.3 }, { x: 24.3 }],
       prompts: [{ x: 2.9, voice: 'lily' }, { x: 16.2, voice: 'buoy' }],
     } },
-  { id: 3, name: '도르래 탑', principle: '도르래', gate: 'pulley', bgm: 'run3', gateSprite: 'none', bg: 'bg-3',
+  { id: 3, name: '도르래 탑', principle: '도르래', gate: 'pulley', bgm: 'run3', gateSprite: 'none', bg: 'bg-3', land: 'tower',
     learn: { title: '도르래의 비밀', scenes: PULLEY_SCENES },
     sprites: ['pulley', 'sandbag', 'lift', 'portcullis', 'handle', 'bucket', 'gear', 'swingbag', 'tower-door', 'pulley-fixed', 'pulley-move', 'rope', 'arch'],
     course: {
       gateX: 31, bgFixed: true,          // 탑을 오르는 길: 배경은 화면에 고정, 땅만 올라감
       ground: [G(-1, 3.0), G(3.0, 4.2, 0.22), G(4.36, 6.6, 0.22), G(6.6, 7.0, 0.22), G(7.45, 8.6, 0.84), G(9.42, 10.2, 0.84),       // 출발 → 첫 승강기
-        G(10.2, 11.6, 0.6), G(11.76, 16.5, 0.6),                                                                // 내려와서 손잡이 문
+        R(10.2, 10.9, 0.84, 0.6), G(10.9, 11.6, 0.6), G(11.76, 16.5, 0.6),                                                                // 내려와서 손잡이 문
         G(16.5, 19.2, 0.8), G(19.65, 20.5, 1.42), G(21.32, 22.6, 1.42),                                                              // 둘째 승강기
-        G(22.6, 24.0, 1.2), G(24.16, 26.0, 1.2), G(26.0, 33, 1.38)],                                            // 꼭대기 문 앞
+        R(22.6, 23.1, 1.42, 1.2), G(23.1, 24.0, 1.2), G(24.16, 26.0, 1.2), R(26.0, 26.6, 1.2, 1.38), G(26.6, 33, 1.38)],                                            // 꼭대기 문 앞
       lifts: [{ x0: 7.0, x1: 7.45, h0: 0.22, h1: 0.84 }, { x0: 19.2, x1: 19.65, h0: 0.8, h1: 1.42 }],
       handles: [{ x0: 14.3, x1: 14.6, top: 0.96, bot: 0.64, gx: 14.64 }],
       swings: [{ x: 9.22, base: 0.84 }, { x: 21.12, base: 1.42 }],                                           // 줄 그네로 넓은 구덩이 건너기
@@ -64,14 +64,14 @@ export const STAGES = [
         { x: 25.2, y0: 1.25, y1: 1.75, period: 3, basket: true }, B(21.12, 1.67)],
       prompts: [{ x: 5.3, voice: 'lift' }, { x: 13.9, voice: 'handle' }, { x: 21.0, voice: 'jump2' }],   // 승강기 설명은 타기 전에 끝까지. 승강기 위에서 나오던 '뛰어!'는 뺌, '점프!'는 둘째 그네 바로 앞(2026-12-09)
     } },
-  { id: 4, name: '빛의 동굴', principle: '빛 반사', gate: 'light', bgm: 'run4', gateSprite: 'none', bg: 'bg-4', bgFixed: true,
+  { id: 4, name: '빛의 동굴', principle: '빛 반사', gate: 'light', bgm: 'run4', gateSprite: 'none', bg: 'bg-4', land: 'cave', bgFixed: true,
     learn: { title: '빛 반사의 비밀', scenes: LIGHT_SCENES },
     sprites: ['cart', 'boulder', 'mirror', 'bat', 'spider', 'stalactite', 'mirror-top', 'lantern', 'gem', 'cave-door', 'rock-top', 'cave-door-open'],
     course: {
       gateX: 34, bgFixed: true, theme: 'cave',
-      ground: [G(-1, 3.2), G(3.2, 6.5, 0.1), G(6.65, 10.0, 0.1),                   // 입구, 작은 구덩이, 빛다리 1 앞
+      ground: [G(-1, 3.1), R(3.1, 3.6, 0, 0.1), G(3.6, 6.5, 0.1), G(6.65, 10.0, 0.1),                   // 입구, 작은 구덩이, 빛다리 1 앞
         G(11.0, 14.6, 0.1), G(14.95, 17.6, 0.1), G(17.95, 20.4, 0.1), G(20.75, 27.6, 0.1),   // 수레 레일(끊긴 곳 3), 빛다리 2 앞
-        G(28.7, 31.0, 0.1), G(31.0, 36)],
+        G(28.7, 31.0, 0.1), R(31.0, 31.5, 0.1, 0), G(31.5, 36)],
       beams: [
         { mirrors: [{ x: 9.55, y: 0.72 }], bridge: { x0: 10.0, x1: 11.0, h: 0.1 }, src: { x: 10.9, y: 1.3 } },
         { mirrors: [{ x: 25.2, y: 0.72 }, { x: 27.15, y: 0.72 }], bridge: { x0: 27.6, x1: 28.7, h: 0.1 }, src: { x: 24.0, y: 1.3 } },
@@ -82,14 +82,14 @@ export const STAGES = [
       bolts: [B(3.0, 0.35), B(4.9, 0.5), B(10.5, 0.45), B(13.4, 0.35), B(14.9, 0.55), B(16.9, 0.35), B(17.9, 0.6), B(20.7, 0.55), B(28.2, 0.45), B(32.8, 0.5)],
       prompts: [{ x: 8.9, voice: 'mirror' }, { x: 11.9, voice: 'cart' }, { x: 24.6, voice: 'mirror2' }],   // '빛이 튕겨서 다리가 생겼다'가 끝난 뒤 수레
     } },
-  { id: 5, name: '철문 성', principle: '자석', gate: 'magnet', bgm: 'run5', gateSprite: 'none', bg: 'bg-5', bgFixed: true,
+  { id: 5, name: '철문 성', principle: '자석', gate: 'magnet', bgm: 'run5', gateSprite: 'none', bg: 'bg-5', land: 'castle', bgFixed: true,
     learn: { title: '자석의 비밀', scenes: MAGNET_SCENES },
     sprites: ['rail-iron', 'beam-wood', 'mag-pad', 'knight1', 'knight2', 'drawbridge', 'portcullis', 'arch',
       'glove', 'key-iron', 'key-wood', 'key-gold', 'ball', 'coin', 'can-alu', 'nail', 'can-tin', 'clip', 'pencil', 'basket', 'iron-door', 'iron-door-open', 'lock', 'lock-open'],
     course: {
       gateX: 36.8, bgFixed: true, theme: 'castle',     // 다리를 건넌 뒤 "휴, 살았다" 대사가 끝날 만큼 달리고 관문
-      ground: [G(-1, 9.2), G(10.8, 13.8), G(13.8, 20.5, 0.62),            // 성 앞(쇠창살, 나무 천장), 쇠 천장 밑 구덩이, 성벽
-        G(20.5, 22.9), G(22.9, 26.0, 0.62), G(26.0, 31.2), G(33.4, 38)],     // 내려와서 다시 성벽, 추격 길, 해자(도개교), 성 안
+      ground: [G(-1, 9.2), G(10.8, 13.8), G(13.8, 19.9, 0.62), R(19.9, 21.1, 0.62, 0),            // 성 앞(쇠창살, 나무 천장), 쇠 천장 밑 구덩이, 성벽
+        G(21.1, 22.9), G(22.9, 25.4, 0.62), R(25.4, 26.6, 0.62, 0), G(26.6, 31.2), G(33.4, 38)],     // 내려와서 다시 성벽, 추격 길, 해자(도개교), 성 안
       ceils: [{ x0: 6.3, x1: 7.6, y: 0.7, kind: 'wood' }, { x0: 8.85, x1: 11.0, y: 0.7, kind: 'iron' }],
       pads: [{ x: 13.68 }, { x: 22.78 }],   // 벽 바로 앞: 점프로 발판을 건너뛰어도 벽 앞에 멈춘 자리가 발판 위라서 갇히지 않음
       portcullis: [{ x: 3.4, phase: 0 }, { x: 15.4, phase: 1.1 }, { x: 18.3, phase: 2.2 }],

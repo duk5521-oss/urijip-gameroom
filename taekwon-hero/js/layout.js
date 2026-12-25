@@ -9,5 +9,5 @@ export function fitStage(w, h) {
   const tapZones = [];
   if (y > 0.5) tapZones.push({ x: 0, y: 0, w, h: y }, { x: 0, y: y + sh, w, h: h - y - sh });
   if (x > 0.5) tapZones.push({ x: 0, y: 0, w: x, h }, { x: x + sw, y: 0, w: w - x - sw, h });
-  return { stage: { x, y, w: sw, h: sh }, tapZones, portrait, zoom: portrait ? 1.25 : 1 };
+  return { stage: { x, y, w: sw, h: sh }, tapZones, portrait, zoom: portrait ? 0.9 : 1 };
 }

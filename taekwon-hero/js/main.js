@@ -3,6 +3,7 @@ import { createAudio } from './audio.js';
 import { loadProgress, saveProgress, addStar, recordBolts, isUnlocked, allCleared } from './progress.js';
 import { STAGES, CHAPTERS, chapterOf } from './stages.js';
 import { mountRun } from './runner-view.js';
+import { landImages } from './land-view.js';
 import { createRun, levers, swingAngle, groundHAt } from './runner.js';
 import { mountBreak } from './break.js';
 import { mountLearn } from './learn.js';
@@ -33,7 +34,7 @@ const COMMON = ['hero-anim', 'hero-stand', 'hero-bump', 'hero-kick', 'hero-cheer
   'spike', 'barrel', 'rock', 'board', 'dad-sit', 'hero-sit', 'bg-map'];
 // 스테이지마다 영웅 모습이 다름: hero: 'h6'이면 hero-anim 자리에 h6-anim 그림을 씀
 const imgOf = s => n => IMG(s.hero && n.startsWith('hero-') && n !== 'hero-sit' ? n.replace('hero', s.hero) : n);
-const stageImages = s => [...COMMON, s.bg, s.gateSprite, ...(s.sprites || [])].filter(n => n && n !== 'none');
+const stageImages = s => [...COMMON, s.bg, s.gateSprite, ...landImages(s.land), ...(s.sprites || [])].filter(n => n && n !== 'none');
 // 확인용: 코스 중간(x)에서 시작
 function warp(course, x) {
   const st = createRun(course), c = st.course;
@@ -102,7 +103,7 @@ async function startStage(i, warpX = null) {
   const img = imgOf(s);
   $('#loading').hidden = true;
   audio.bgm(s.bgm || 'run');   // 스테이지마다 다른 달리기 곡
-  let run = mountRun(area, { ...s.course, gateSprite: s.gateSprite }, { startState: warpX === null ? null : warp({ ...s.course, gateSprite: s.gateSprite }, warpX), audio, img: images, onEvent: (ev, rs) => { if (ev === 'gate') { bolts = { got: rs.got.filter(Boolean).length, total: rs.got.length }; toGate(); } if (ev === 'bump') window.__bumps = (window.__bumps || 0) + 1; } });
+  let run = mountRun(area, { ...s.course, gateSprite: s.gateSprite, land: s.land }, { startState: warpX === null ? null : warp({ ...s.course, gateSprite: s.gateSprite, land: s.land }, warpX), audio, img: images, onEvent: (ev, rs) => { if (ev === 'gate') { bolts = { got: rs.got.filter(Boolean).length, total: rs.got.length }; toGate(); } if (ev === 'bump') window.__bumps = (window.__bumps || 0) + 1; } });
   window.__runState = () => { if (!run) return null; const r = run.state(); return { x: r.x, y: r.y, onGround: r.onGround, got: r.got, cleared: r.cleared, hz: r.hazards.map(h => h.x), hzLive: r.hazards.map(h => h.kind !== 'fish' || (!!h.landed && !h.gone)), ground: r.course.ground, platforms: r.course.platforms, surf: r.course.ground.concat(r.course.platforms, levers(r.course, r)), blocked: r.blocked, swingA: r.swing !== null && r.swing !== undefined ? swingAngle(r.swings[r.swing], r.t) : null }; };
   window.__runRaw = () => run?.state() || null;
   let gate = null, brk = null;

@@ -46,9 +46,9 @@ export function createRiver(g, img) {
   }
 
   // 뒤쪽 물: 화면 전체 수면 아래를 채움(땅이 위에 덮임)
-  function back(v, c, st) {
+  function back(v, c, st, bottom) {
     const { toX, yOf, W, H, unit } = v;
-    const top = yOf(WATER_Y), surf = yOf(0) - 2;   // 배경 그림 아래끝(땅 높이)부터 물로 채움
+    const top = yOf(WATER_Y), surf = Math.min(yOf(0), bottom) - 2;   // 배경 그림 아래끝(땅 높이)부터 물로 채움
     g.fillStyle = '#1ca6f6'; g.fillRect(0, surf, W, top - surf + 2);
     const deep = g.createLinearGradient(0, top, 0, Math.max(top + 1, H));
     deep.addColorStop(0, '#1ca6f6'); deep.addColorStop(0.35, '#1288dc'); deep.addColorStop(1, '#0a4f9a');
