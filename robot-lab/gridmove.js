@@ -58,9 +58,9 @@ export function gridStep(s, input, dt) {
   if (!s.air && press) { if (HOP[sp]) startHop(s, sp, dirs, ev); else startSpecial(s, sp, ev); }
   if (s.air && s.air.kind === 'bounce') landInCell(s);
   if (s.air) {
-    const { kind } = s.air;
+    const { kind, home, to } = s.air;
     hop(s, dt, ev);
-    if (!s.air && !link(s, ev) && HOP[kind]) slideOn(s);
+    if (!s.air && !link(s, ev) && HOP[kind]) slideOn(s, [Math.sign(to[0] - home[0]), Math.sign(to[1] - home[1])]);
   } else {
     if (sp === 'fly') flyGrid(s, hold, dt, ev);
     if (s.alt > 0 || s.go || !link(s, ev)) walk(s, dirs, dt, ev);   // 연결 칸에 서 있으면 걷기보다 먼저 탄다
@@ -85,14 +85,26 @@ function walk(s, dirs, dt, ev) {
       s.facing = want[0];
       s.next = null;
     }
+    const { from, to } = s.go;
     left = advance(s, left);
     if (s.go) return;
     if (s.alt > 0 && s.alt <= SKIM && !s.held) { s.alt = 0; ev.push({ type: 'land' }); }
     if (s.alt === 0 && link(s, ev)) { s.next = null; return; }
-    slideOn(s);
+    slideOn(s, [to[0] - from[0], to[1] - from[1]]);
     if (left <= 1e-9) return;
   }
 }
+
+// 지역마다 팬·재료 통·식탁이 있는 칸 "x,y" (한 번만 모은다)
+const stationCells = new WeakMap();
+function isStation(s, [x, y]) {
+  let cells = stationCells.get(s.region);
+  if (!cells) stationCells.set(s.region, cells = new Set((s.region.stations || []).map(o => `${o.x},${o.y}`)));
+  return cells.has(`${x},${y}`);
+}
+
+// 막혔어도 옆으로 새지 않을 때: 쓰려고 다가선 팬·재료 통·식탁이거나, 떠오르는 중이라 곧 넘을 칸
+const holdsAim = (s, to, hit) => isStation(s, to) || (special(s) === 'fly' && s.held && airTiles(s).includes(hit));
 
 // 그쪽을 보고 옆 칸으로 출발한다. 막혔으면 다른 축으로, 그쪽도 안 되면 보기만 한다
 function setOff(s, [dir, side], ev) {
@@ -101,7 +113,7 @@ function setOff(s, [dir, side], ev) {
   const hit = hitAt(s, to, high), push = hit === 'crate' ? pushCrate(s, to, dir, ev) : null;
   s.facing = dir;
   if (hit && !push) {
-    if (!side || hitAt(s, ahead(cellOf(s), side), high)) { blocked(s, hit, ev); return false; }
+    if (!side || holdsAim(s, to, hit) || hitAt(s, ahead(cellOf(s), side), high)) { blocked(s, hit, ev); return false; }
     s.facing = side;
     to = ahead(cellOf(s), side);
   }
@@ -116,10 +128,11 @@ function leave(s, to, push) {
 
 const cellSpeed = (s, cell, slide) => speedHere(s, ...mid(cell)) * (slide ? SLIDE : 1);
 
-// 얼음 칸에 들어섰으면 보던 쪽으로 계속 간다: 얼음이 끝나는 첫 칸 또는 막힌 곳 앞까지
-function slideOn(s) {
+// 얼음 칸에 들어섰으면 오던 쪽(dir)으로 계속 간다: 얼음이 끝나는 첫 칸 또는 막힌 곳 앞까지.
+// 바라보는 쪽(facing)이 아니다: 미끄러지는 중에 도구를 쓰면 옆을 돌아본다
+function slideOn(s, dir) {
   if (s.alt > 0 || tileAt(s, ...cellOf(s)) !== ICE) return;
-  const to = ahead(cellOf(s), s.facing);
+  const to = ahead(cellOf(s), dir);
   if (hitAt(s, to, false)) return;
   leave(s, to, null);
   s.next = null;

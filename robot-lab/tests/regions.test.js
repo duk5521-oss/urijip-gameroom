@@ -3,6 +3,9 @@ import { REGIONS, REGION_ORDER, OPEN_REGIONS, isOpen } from '../regions.js';
 import { TILE, reachable, distances, pathTo, unlockOrder, speedOn } from '../rules.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { emptyRobot } from '../assembly.js';
+import { createPlay, step, useTool } from '../play.js';
+import { actionAt, newKitchen, nextTarget } from '../cook.js';
+import { FOODS } from '../dishes.js';
 
 const bot = (move, left = null, right = null) => ({ ...emptyRobot(), move, left, right });
 const key = (x, y) => `${x},${y}`;
@@ -24,7 +27,7 @@ const BLOCKS = ['#', 'i', 'I', 'b', 'v', 'x'];
 // 설계서 "여러 정답" 중 처음 파츠 조합. 맨 앞이 갈림길·지름길 검사의 대표 로봇이다.
 const SOLUTIONS = {
   sea: [bot('screw', 'claw', 'lamp')],
-  kitchen: [bot('wheel', 'claw', 'flipper')],
+  kitchen: [bot('wheel', 'claw', 'flipper'), bot('propeller', 'claw', 'lamp'), bot('screw', 'claw', 'flipper')],
   mars: [bot('wheel', 'claw')],
   town: [bot('propeller', 'claw'), bot('wheel', 'claw')],
 };
@@ -35,12 +38,12 @@ const ALTERNATIVES = {
   mars: [bot('tread', 'claw'), bot('propeller', 'claw')],
   town: [],
 };
-// 미션에 드는 물건 종류 (묻힌 돌처럼 선택인 것은 빠짐)
-const GOAL_ITEMS = { sea: ['creature', 'clam'], kitchen: ['batter', 'pan', 'plate'], mars: ['sample'], town: ['parcel'] };
+// 미션에 드는 물건 종류 (묻힌 돌처럼 선택인 것은 빠짐. 식당은 물건 대신 stations를 쓴다)
+const GOAL_ITEMS = { sea: ['creature', 'clam'], kitchen: [], mars: ['sample'], town: ['parcel'] };
 // 놀거리 종류는 설계서 목록에서
 const TOY_KINDS = {
   sea: ['jelly', 'crab', 'bubbler', 'fishes'],
-  kitchen: ['toaster', 'tomato', 'pot', 'dishes'],
+  kitchen: ['toaster', 'tomato', 'pot', 'dishes', 'iceBlock', 'beehive', 'flowerbed'],
   mars: ['dustDevil', 'geyser', 'rollingRock', 'oldProbe', 'crystal', 'drone', 'charger'],
   town: ['pigeons', 'fountain', 'trampoline', 'flowerbed'],
 };
@@ -49,20 +52,30 @@ const FUN_KIND = { wheel: 'ramp', propeller: 'wind', legs: 'stones', screw: 'cur
 
 const goalItems = (r) => r.items.filter((i) => GOAL_ITEMS[r.id].includes(i.type));
 const goalZones = (r) => [...new Set(['home', ...goalItems(r).filter((i) => i.to).map((i) => i.to)])];
-// 반드시 닿아야 하는 칸: 목표 물건 칸 + 목표 영역의 모든 칸
+const stations = (r, kind) => (r.stations || []).filter((o) => !kind || o.kind === kind);
+// 팬·재료 통·식탁에 다가서는 칸: 상하좌우 옆 칸 가운데 걸을 수 있는 칸
+const sidesOf = (r, o) => [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => [o.x + dx, o.y + dy])
+  .filter(([x, y]) => inside(r, x, y) && speedOn('wheel', r.map[y][x], r.medium) > 0);
+// 필수 길 검사용 지도: 미끄러운 얼음은 벽으로 친다(미끄러지지 않고도 다 갈 수 있어야 한다)
+const dry = (r) => (r.grid ? { ...r, map: r.map.map((row) => row.replace(/~/g, '#')) } : r);
+// 반드시 닿아야 하는 곳들. 하나마다 [닿으면 되는 칸들]: 목표 물건 칸, 목표 영역의 모든 칸, stations의 옆 칸 가운데 하나
 const mustReach = (r) => [
-  ...goalItems(r).map((i) => [i.x, i.y]),
-  ...goalZones(r).flatMap((z) => cells(r.zones[z])),
+  ...goalItems(r).map((i) => [[i.x, i.y]]),
+  ...goalZones(r).flatMap((z) => cells(r.zones[z]).map((c) => [c])),
+  ...stations(r).map((o) => sidesOf(r, o)),
 ];
-// 갈림길·지름길에서 쓰는 목표 칸: 목표 물건 칸 + 목표 영역 가운데
+// 갈림길·지름길에서 쓰는 목표: 목표 물건 칸 + 목표 영역 가운데 + stations. spots 가운데 하나에 닿으면 된다
 const targets = (r) => [
-  ...goalItems(r).map((i) => ({ name: i.id, at: [i.x, i.y] })),
-  ...goalZones(r).map((z) => ({ name: z, at: center(r.zones[z]) })),
+  ...goalItems(r).map((i) => ({ name: i.id, at: [i.x, i.y], spots: [[i.x, i.y]] })),
+  ...goalZones(r).map((z) => ({ name: z, at: center(r.zones[z]), spots: [center(r.zones[z])] })),
+  ...stations(r).map((o) => ({ name: o.id, at: [o.x, o.y], spots: sidesOf(r, o) })),
 ];
 const missing = (r, robot, list) => {
-  const s = reachable(r, robot);
-  return list.filter(([x, y]) => !s.has(key(x, y)));
+  const s = reachable(dry(r), robot);
+  return list.filter((spots) => !spots.some(([x, y]) => s.has(key(x, y))));
 };
+// 여러 칸 가운데 가장 가까운 칸까지 걸음(못 가면 Infinity)
+const nearestOf = (d, spots) => Math.min(...spots.map((c) => d.get(key(...c)) ?? Infinity));
 
 // 파츠 하나를 더한 로봇: 이동·몸통은 바꾸고, 팔 도구는 빈 팔 또는 집게가 아닌 팔에 단다
 function withPart(robot, p) {
@@ -145,7 +158,7 @@ test('처음 파츠로 모든 미션 가능', () => {
   eq(all().map((r) => r.goal.type), ['sea', 'cook', 'collect', 'deliver']);
   eq(REGIONS.sea.items.filter((i) => i.type === 'creature').length, REGIONS.sea.goal.creatures);
   eq(REGIONS.sea.items.find((i) => i.type === 'clam').to, 'home');
-  eq(REGIONS.kitchen.items.filter((i) => i.type === 'plate').length, REGIONS.kitchen.goal.count);
+  eq(stations(REGIONS.kitchen, 'seat').length, REGIONS.kitchen.goal.count);
   eq(REGIONS.mars.items.filter((i) => i.type === 'sample').length, REGIONS.mars.goal.count);
   eq(REGIONS.town.items.filter((i) => i.type === 'parcel').length, REGIONS.town.goal.count);
   eq(new Set(REGIONS.town.items.filter((i) => i.type === 'parcel').map((i) => i.to)).size, 3, '택배는 서로 다른 집 3곳');
@@ -162,7 +175,7 @@ test('여러 정답 확인', () => {
   // 마을: 스크루로 강을 따라 헤엄쳐 택배를 집고 강가 집 한 곳에 배달
   const town = REGIONS.town, screw = bot('screw', 'claw');
   const parcels = town.items.filter((i) => i.type === 'parcel');
-  ok(parcels.some((p) => missing(town, screw, [[p.x, p.y], ...cells(town.zones[p.to])]).length === 0), '스크루 배달');
+  ok(parcels.some((p) => missing(town, screw, [[p.x, p.y], ...cells(town.zones[p.to])].map((c) => [c])).length === 0), '스크루 배달');
 });
 
 test('지역마다 처음 파츠로 열리는 상자 ≥1', () => {
@@ -257,33 +270,34 @@ test('화성 새 놀거리: 수정은 음이 모두 다르고, 수정 골짜기�
 });
 
 test('갈림길: 길 위 한 칸을 막아도 목표에 닿음 (모든 정답 로봇)', () => {
-  for (const r of all()) for (const robot of [...SOLUTIONS[r.id], ...ALTERNATIVES[r.id]]) {
+  for (const r of all().map(dry)) for (const robot of [...SOLUTIONS[r.id], ...ALTERNATIVES[r.id]]) {
     const [sx, sy] = r.start;
     for (const t of targets(r)) {
       const [tx, ty] = t.at;
-      const path = pathTo(r, robot, tx, ty);
+      const path = t.spots.map((c) => pathTo(r, robot, ...c)).filter(Boolean).sort((a, b) => a.length - b.length)[0];
       ok(path, `${r.id} ${robot.move} ${t.name} 길 없음`);
       for (const k of path) {
         const [x, y] = k.split(',').map(Number);
         const near = (ax, ay) => Math.max(Math.abs(x - ax), Math.abs(y - ay)) <= 2;
         if (near(sx, sy) || near(tx, ty)) continue;
         const map = r.map.map((row, yy) => (yy === y ? row.slice(0, x) + '#' + row.slice(x + 1) : row));
-        ok(reachable({ ...r, map }, robot).has(key(tx, ty)), `${r.id} ${robot.move} ${t.name}: (${x},${y})가 외길`);
+        const s = reachable({ ...r, map }, robot);
+        ok(t.spots.some((c) => s.has(key(...c))), `${r.id} ${robot.move} ${t.name}: (${x},${y})가 외길`);
       }
     }
   }
 });
 
 test('지름길: 상자 파츠 하나로 목표까지 30% 이상 짧아짐', () => {
-  for (const r of all()) {
+  for (const r of all().map(dry)) {
     const base = SOLUTIONS[r.id][0];
     const d0 = distances(r, base);
     const found = [];
     for (const p of BOX_PARTS) {
       const d1 = distances(r, withPart(base, p));
       for (const t of targets(r)) {
-        const k = key(...t.at), a = d0.get(k), b = d1.get(k);
-        if (a > 0 && b !== undefined && b <= 0.7 * a) found.push(`${p}→${t.name} ${a}→${b}`);
+        const a = nearestOf(d0, t.spots), b = nearestOf(d1, t.spots);
+        if (a > 0 && a < Infinity && b <= 0.7 * a) found.push(`${p}→${t.name} ${a}→${b}`);
       }
     }
     ok(found.length >= 1, `${r.id} 지름길 없음`);
@@ -311,5 +325,155 @@ test('나무 상자: 지역마다 2~3개, 어디로 밀어도 목표·상자 길
       const any = [...START_MOVES, o.move].filter(Boolean).some((m) => reachable(walled, bot(m)).has(key(o.x, o.y)));
       ok(any, `${r.id} ${o.id || o.kind}: 나무 상자 둘레를 막으면 못 감`);
     }
+  }
+});
+
+// ── 로봇 식당 ──
+const kitchen = REGIONS.kitchen;
+const walkable = (r, x, y) => inside(r, x, y) && speedOn('wheel', r.map[y][x], r.medium) > 0;
+const areaAt = (r, x, y) => r.areas.find((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h);
+// 두 바닥 칸 사이 걸음(얼음은 안 밟고)
+const stepsFrom = (c) => distances({ ...dry(kitchen), start: c }, SOLUTIONS.kitchen[0]);
+
+test('식당: 한 칸씩 움직이고, 구역 다섯 곳, 물건은 나무 상자뿐', () => {
+  eq([kitchen.grid, kitchen.map[0].length, kitchen.map.length], [true, 40, 26]);
+  eq(kitchen.areas.map((a) => [a.id, a.name, a.theme, !!a.dark]), [
+    ['kitchen', '주방', 'tile', false], ['fridge', '냉장고 방', 'frost', false], ['store', '창고', 'plank', true],
+    ['hall', '식당 홀', 'carpet', false], ['garden', '텃밭', 'grass', false]]);
+  eq(areaAt(kitchen, ...kitchen.start).id, 'kitchen');
+  ok(kitchen.items.every((i) => i.type === 'crate'));
+  eq(Object.keys(kitchen.zones), ['home']);
+  eq(kitchen.goal, { type: 'cook', count: 3, needsAny: ['claw', 'hook'] });
+  eq(kitchen.landmarks.map((l) => l.kind).sort(), ['bigFridge', 'cakeTable', 'greenhouse', 'oven', 'shelfTower']);
+  eq(kitchen.ambient, [{ kind: 'mouse', area: 'store' }, { kind: 'cat', area: 'hall' }, { kind: 'bee', area: 'garden' }]);
+  eq([...new Set(kitchen.toys.map((t) => t.kind))].sort(), [...TOY_KINDS.kitchen].sort());
+  eq(kitchen.boxes.map((b) => [b.id, b.part, b.needs, !!b.hidden]), [
+    ['kitchen-ladle', 'ladle', [['propeller']], false], ['kitchen-hook', 'hook', [['lamp']], true], ['kitchen-water', 'water', [['legs'], ['propeller']], false]]);
+});
+
+test('식당: 팬 2, 재료 통 8가지, 식탁 3이 막힌 칸에 있고 바로 옆에 설 수 있다', () => {
+  eq(['pan', 'bin', 'seat'].map((k) => stations(kitchen, k).length), [2, 8, 3]);
+  eq(stations(kitchen).length, 13);
+  eq(new Set(stations(kitchen).map((o) => o.id)).size, 13, 'id 겹침');
+  eq(stations(kitchen, 'bin').map((o) => o.food).sort(), Object.keys(FOODS).sort(), '재료마다 통 하나');
+  const room = { strawberry: 'fridge', blueberry: 'fridge', cheese: 'fridge', banana: 'store', choco: 'store', kimchi: 'store', honey: 'garden', pajeon: 'garden' };
+  eq(Object.fromEntries(stations(kitchen, 'bin').map((o) => [o.food, areaAt(kitchen, o.x, o.y).id])), room);
+  const used = new Map(), covered = new Set(kitchen.landmarks.flatMap(cells).map((c) => key(...c)));
+  for (const o of stations(kitchen)) {
+    ok('#p'.includes(kitchen.map[o.y][o.x]), `${o.id} 막힌 칸이 아님`);
+    ok(!covered.has(key(o.x, o.y)), `${o.id}가 볼거리에 가려짐`);
+    if (o.kind !== 'bin') eq(areaAt(kitchen, o.x, o.y).id, o.kind === 'pan' ? 'kitchen' : 'hall', o.id);
+    const sides = sidesOf(kitchen, o);
+    ok(sides.every(([x, y]) => kitchen.map[y][x] === '.'), `${o.id} 앞이 얼음`);
+    ok(sides.length >= (o.kind === 'bin' ? 1 : 2), `${o.id} 옆 칸 ${sides.length}개`);
+    for (const m of START_MOVES) eq(missing(kitchen, bot(m), [sides]), [], `${o.id}에 ${m}로 못 감`);
+    // 한 칸에 서면 쓸 곳이 하나뿐(어느 것을 쓸지 헷갈리지 않게)
+    for (const c of sides) { ok(!used.has(key(...c)), `(${c})에서 ${used.get(key(...c))}와 ${o.id}가 겹침`); used.set(key(...c), o.id); }
+  }
+  const [a, b] = stations(kitchen, 'pan');
+  eq([Math.abs(a.x - b.x), a.y - b.y], [2, 0], '팬 사이 한 칸');
+  const seats = stations(kitchen, 'seat');
+  for (const p of seats) for (const q of seats) ok(Math.hypot(p.x - q.x, p.y - q.y) <= 4, `${p.id}-${q.id} 멀다`);
+});
+
+test('식당: 재료까지 거리(걸음)', () => {
+  for (const pan of stations(kitchen, 'pan')) {
+    const from = sidesOf(kitchen, pan).map(stepsFrom);
+    for (const o of stations(kitchen)) {
+      if (o.kind === 'pan') continue;
+      const d = Math.min(...from.map((m) => nearestOf(m, sidesOf(kitchen, o))));
+      const max = o.kind === 'seat' || ['strawberry', 'banana'].includes(o.food) ? 14 : 26;
+      ok(d <= max, `${pan.id} → ${o.id} ${d}걸음`);
+    }
+  }
+});
+
+test('식당: 얼음 어디에 들어가도 gridStep으로 다시 나올 수 있다', () => {
+  const firm = reachable(dry(kitchen), SOLUTIONS.kitchen[0]);
+  const s = createPlay(kitchen, SOLUTIONS.kitchen[0], { boxes: [] });
+  // (x, y)에서 한쪽으로 톡 밀었을 때 멈추는 칸
+  const slide = ([x, y], [dx, dy]) => {
+    Object.assign(s, { x: x + 0.5, y: y + 0.5, go: null, next: null, stick: [0, 0], air: null, alt: 0 });
+    step(s, { dx, dy }, 0.05);
+    for (let i = 0; i < 400 && s.go; i++) step(s, { dx: 0, dy: 0 }, 0.05);
+    ok(!s.go, `(${x},${y})에서 안 멈춤`);
+    return [Math.floor(s.x), Math.floor(s.y)];
+  };
+  const ice = cells({ x: 0, y: 0, w: 40, h: 26 }).filter(([x, y]) => kitchen.map[y][x] === '~');
+  ok(ice.length >= 20, `얼음 ${ice.length}칸`);
+  for (const [x, y] of ice) eq(areaAt(kitchen, x, y).id, 'fridge');
+  const ends = new Map(), endsOf = (c) => {
+    if (!ends.has(key(...c))) ends.set(key(...c), [[1, 0], [-1, 0], [0, 1], [0, -1]].map((d) => slide(c, d)));
+    return ends.get(key(...c));
+  };
+  for (const c of ice) {
+    const seen = new Set([key(...c)]), queue = [c];
+    let out = false;
+    for (let i = 0; i < queue.length && !out; i++) for (const e of endsOf(queue[i])) {
+      if (firm.has(key(...e))) { out = true; break; }
+      if (!seen.has(key(...e))) { seen.add(key(...e)); queue.push(e); }
+    }
+    ok(out, `(${c})에서 못 나옴`);
+  }
+});
+
+test('식당: 방마다 드나드는 길이 둘 이상, 길 폭은 두 칸 이상', () => {
+  const r = dry(kitchen), doors = {};
+  // 구역 경계를 넘는 걸음들을 이웃끼리 묶으면 문 하나
+  const gaps = [];
+  for (const [x, y] of cells({ x: 0, y: 0, w: 40, h: 26 })) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+    if (!walkable(r, x, y) || !walkable(r, x + dx, y + dy)) continue;
+    const a = areaAt(r, x, y).id, b = areaAt(r, x + dx, y + dy).id;
+    if (a !== b) gaps.push({ x, y, dx, ab: [a, b].sort().join('-') });
+  }
+  for (const g of gaps) {
+    if (gaps.some((o) => o.ab === g.ab && o.dx === g.dx && o.x === g.x - (g.dx ? 0 : 1) && o.y === g.y - (g.dx ? 1 : 0))) continue;   // 문의 첫 칸만
+    let w = 1;
+    while (gaps.some((o) => o.ab === g.ab && o.dx === g.dx && o.x === g.x + (g.dx ? 0 : w) && o.y === g.y + (g.dx ? w : 0))) w++;
+    ok(w >= 2, `${g.ab} 문 폭 ${w} (${g.x},${g.y})`);
+    for (const id of g.ab.split('-')) doors[id] = (doors[id] || 0) + 1;
+  }
+  for (const a of r.areas) ok(doors[a.id] >= 2, `${a.id} 문 ${doors[a.id]}개`);
+});
+
+test('식당: 프로펠러는 긴 조리대를 넘어 홀로, 다리는 턱을 넘어 텃밭으로 질러간다', () => {
+  const far = (move, id) => nearestOf(distances(dry(kitchen), bot(move, 'claw')), sidesOf(kitchen, stations(kitchen).find((o) => o.id === id)));
+  ok(far('propeller', 'seat1') <= 0.7 * far('wheel', 'seat1'), `홀 ${far('wheel', 'seat1')}→${far('propeller', 'seat1')}`);
+  ok(far('legs', 'binPajeon') <= 0.7 * far('wheel', 'binPajeon'), `텃밭 ${far('wheel', 'binPajeon')}→${far('legs', 'binPajeon')}`);
+});
+
+test('식당: 처음 로봇이 진짜 지도를 걸어 다니며 세 손님의 주문을 그대로 해낸다', () => {
+  for (const robot of SOLUTIONS.kitchen) {
+    const s = createPlay(kitchen, robot, { boxes: [], dex: [] }), evs = [], who = robot.move;
+    let seed = 5;
+    s.kitchen = newKitchen(kitchen, [], () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; });
+    const cell = () => [Math.floor(s.x), Math.floor(s.y)];
+    const tap = (d, dt = 0.05) => { evs.push(...step(s, { dx: d[0], dy: d[1] }, dt)); for (let i = 0; i < 200 && s.go; i++) evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); };
+    const walk = (spots) => {   // 가장 가까운 옆 칸까지 한 칸씩
+      const near = spots.map((c) => pathTo({ ...dry(kitchen), start: cell() }, SOLUTIONS.kitchen[0], ...c)).filter(Boolean).sort((a, b) => a.length - b.length)[0];
+      for (const k of near.slice(1)) {
+        const [x, y] = k.split(',').map(Number), [cx, cy] = cell();
+        tap([x - cx, y - cy]);
+        eq([s.x, s.y], [x + 0.5, y + 0.5], `${who} ${k}`);
+      }
+    };
+    for (let i = 0; i < 400 && !evs.some((e) => e.type === 'complete'); i++) {
+      const n = nextTarget(s);
+      if (!n) { evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); continue; }
+      const o = stations(kitchen).find((q) => q.x === n.x && q.y === n.y);
+      walk(sidesOf(kitchen, o));
+      const [cx, cy] = cell();
+      tap([o.x - cx, o.y - cy]);
+      eq([cell(), s.facing], [[cx, cy], [o.x - cx, o.y - cy]], `${who} ${o.id} 바라보기`);
+      const side = ['left', 'right'].find((a) => actionAt(s, a));
+      if (!side) { evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); continue; }   // 굽는 중
+      const a = actionAt(s, side);
+      eq([a.act, a.target.id], [n.act, o.id], who);
+      evs.push(...useTool(s, side));
+    }
+    const served = evs.filter((e) => e.type === 'serve');
+    eq(served.length, 3, `${who} 드린 수`);
+    ok(served.every((e) => e.match), `${who} 다른 음식을 드림`);
+    ok(evs.some((e) => e.type === 'complete'), `${who} 안 끝남`);
   }
 });

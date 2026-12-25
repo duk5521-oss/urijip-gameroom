@@ -249,6 +249,27 @@ test('얼음 ~: 끝나는 첫 칸에서 멈추고, 벽이면 앞에서 멈추고
   at(s, 6, 1);
 });
 
+test('얼음 ~: 미끄러지다 도구를 써서 옆을 돌아봐도 가던 쪽으로 끝까지 간다', () => {
+  // 재료 통이 길 양옆에 줄지어 있다: 어느 칸에서 눌러도 로봇이 그쪽을 돌아본다
+  const bins = [0, 2].flatMap(y => [...'0123456789'].map(x => ({ id: `b${x}${y}`, kind: 'bin', x: +x, y, food: y ? 'banana' : 'choco' })));
+  const go = (move, start, first, presses) => {
+    const s = createPlay({ id: 'test', medium: 'land', grid: true, map: ['##########', '..~~~~~...', '##########'], start: [start, 1], items: [], boxes: [],
+      stations: bins.filter(b => b.y === 0), goal: { type: 'cook', count: 3 } }, { ...bot(move), right: 'claw' });
+    step(s, first, 0.05);
+    let turned = 0;
+    for (let i = 0; i < 80; i++) {
+      if (i % presses === 0) useTool(s, 'right');
+      if (s.go && s.facing[1]) turned++;
+      step(s, N, 0.05);
+      if (s.x >= 7.5 && !s.go) break;
+    }
+    ok(turned > 0, '돌아보지 않음(시험이 헛돎)');
+    return s;
+  };
+  for (const n of [1, 2, 3]) at(go('wheel', 1, R, n), 7, 1, `걸어서 ${n}`);
+  at(go('legs', 1, RS, 1), 7, 1, '뛰어서');
+});
+
 test('칸 ~: 빠르기는 .과 같고 reachable은 보통 칸처럼 센다', () => {
   for (const m of Object.keys(SPEED.land)) eq(speedOn(m, '~', 'land'), speedOn(m, '.', 'land'), m);
   eq(reachable({ medium: 'land', map: ['.~~.'], start: [0, 0] }, bot('wheel')).size, 4);
@@ -357,6 +378,41 @@ test('큰 쪽이 막혔으면 절반 넘게 민 다른 쪽으로 간다', () => 
   s = mk(['..#', '..#', '..#'], [1, 0], bot('legs'));
   step(s, { ...push(0.8, 0.5), special: true }, 0.05); run(s, N, 2);
   at(s, 1, 2);
+});
+
+// 35도 비스듬히: 큰 쪽은 아래, 다른 쪽도 절반 넘게 밀고 있다
+const SLANT = { dx: Math.SQRT1_2, dy: Math.SQRT1_2, rx: Math.sin(35 * Math.PI / 180), ry: Math.cos(35 * Math.PI / 180), special: false };
+
+test('프로펠러: 떠오르는 동안에는 옆으로 새지 않고 기다렸다가 한 칸짜리 조리대를 넘는다', () => {
+  const map = ['.......', '###p###', '.......'], s = mk(map, [3, 0], bot('propeller'));
+  const evs = [];
+  for (let i = 0; i < 200 && s.y < 2.5; i++) { evs.push(...step(s, { ...SLANT, special: true }, 0.016)); if (s.y < 2.5) eq([s.x, s.facing], [3.5, [0, 1]], `${i}번째 프레임`); }
+  eq(s.y, 2.5, '못 넘음');
+  eq(types(evs), ['takeoff']);
+  // 버튼을 안 눌러 넘을 수 없거나, 떠도 못 넘는 벽이면 전처럼 옆으로 간다
+  const low = mk(map, [3, 0], bot('propeller'));
+  run(low, SLANT, 0.2);
+  ok(low.x > 3.5, '땅에서 멈춰 섬');
+  const wall = mk(map, [2, 0], bot('propeller'));
+  run(wall, { ...SLANT, special: true }, 0.2);
+  ok(wall.x > 2.5, '벽 앞에서 기다림');
+});
+
+test('막힌 칸이 팬·재료 통·식탁이면 옆으로 새지 않고 그쪽을 바라본다', () => {
+  const stations = [{ id: 'pan1', kind: 'pan', x: 1, y: 1 }, { id: 'b1', kind: 'bin', x: 3, y: 1, food: 'banana' }];
+  for (const [x, facing] of [[1, [0, 1]], [3, [0, 1]], [2, [1, 0]]]) {   // 2번 칸 아래는 그냥 조리대
+    const s = mk(['......', 'pppppp', '......'], [x, 0], bot('wheel'), { stations });
+    step(s, SLANT, 0.05);
+    eq(s.facing, facing, `${x}번 칸`);
+    eq(s.x === x + 0.5, facing[1] === 1, `${x}번 칸 x=${s.x}`);
+  }
+  const s = mk(['......', 'pppppp', '......'], [1, 0], bot('wheel'), { stations });
+  run(s, SLANT, 2);
+  at(s, 1, 0); eq(frontCell(s), [1, 1]);
+  // 떠 있으면 조리대 위 팬도 그대로 넘어간다
+  const f = mk(['......', 'pppppp', '......'], [1, 0], bot('propeller'), { stations });
+  for (let i = 0; i < 200 && f.y < 2.5; i++) step(f, { ...SLANT, rx: 0, special: true }, 0.016);
+  eq([f.x, f.y], [1.5, 2.5]);
 });
 
 test('멈췄다 돌아오면(calm) 가던 칸 가운데까지만 간다', () => {
