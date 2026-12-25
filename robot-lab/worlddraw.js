@@ -1,7 +1,7 @@
 // 탐험 화면 그리기(임시 그림): 땅은 칸마다 단색과 간단한 무늬, 물체는 도형과 그림 글자.
 // 진짜 땅 무늬·물체 그림은 Task 15에서 바꾼다. world.js가 view(카메라·흔들림·로봇 몸짓·연출 fx)를 넘겨준다.
 import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
-import { sight, COOK } from './play.js';
+import { sight } from './play.js';
 import { regionArt, variantOf } from './worldart.js';
 import { cooks } from './cook.js';
 import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawDish, drawArrow, areaDark } from './kitchendraw.js';
@@ -52,9 +52,7 @@ export function droneLift(age) {
   return 1.05 * sm(Math.min(1, age / 0.35)) * sm(Math.min(1, (DRONE_T - age) / 0.5));
 }
 const FLOAT = new Set(['jelly', 'fishes']);   // 그림으로 그릴 때 바닥에서 떠 있는 놀거리(그림자는 바닥에)
-const ITEM = { clam: '🐚', batter: '🥣', plate: '🍽️', sample: '🔴', parcel: '📦', heavy: '🪨' };
-// 팬 위 팬케이크 색(상태별)
-const CAKE = { raw: '#f5e6b8', golden: '#e8a93a', flipped: '#c98428', done: '#b8741f' };
+const ITEM = { clam: '🐚', sample: '🔴', parcel: '📦', heavy: '🪨' };
 const ZONE = { home: '기지', table: '손님 식탁', house1: '1번 집', house2: '2번 집', house3: '3번 집' };
 export const DARK_ALPHA = 0.74;   // 깜깜한 지역에서 불빛 밖 어둠. 큰 물체의 윤곽은 보이게
 const FONT = 'Ssurround, system-ui, sans-serif';
@@ -234,26 +232,6 @@ function woodCrate(ctx, px, py, Z) {
   ctx.strokeStyle = '#6b4320'; ctx.lineWidth = Math.max(2, Z * 0.04);
   ctx.strokeRect(x, y, s, s * 0.78);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + s, y + s * 0.78); ctx.moveTo(x + s, y); ctx.lineTo(x, y + s * 0.78); ctx.stroke();
-}
-
-// 팬: 팬케이크 색이 상태대로 바뀌고, 익는 동안 둘레에 시간 고리
-function pan(ctx, it, px, py, Z, now) {
-  const cx = px + Z / 2, cy = py + Z * 0.5;
-  ctx.fillStyle = '#00000050';
-  ctx.beginPath(); ctx.ellipse(cx, cy + Z * 0.2, Z * 0.4, Z * 0.12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2b2d33'; ctx.fillRect(cx + Z * 0.3, cy - Z * 0.04, Z * 0.32, Z * 0.08);   // 손잡이
-  ctx.fillStyle = '#3c3f48'; ctx.beginPath(); ctx.ellipse(cx, cy, Z * 0.38, Z * 0.26, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#1d1f24'; ctx.beginPath(); ctx.ellipse(cx, cy, Z * 0.3, Z * 0.19, 0, 0, Math.PI * 2); ctx.fill();
-  if (CAKE[it.pan]) {
-    ctx.fillStyle = CAKE[it.pan];
-    ctx.beginPath(); ctx.ellipse(cx, cy, Z * 0.24, Z * 0.15, 0, 0, Math.PI * 2); ctx.fill();
-    if (it.pan === 'done' || it.pan === 'golden') emoji(ctx, '♨️', cx, cy - Z * 0.42 - Math.sin(now * 3) * Z * 0.04, Z * 0.3);
-  }
-  const c = COOK[it.pan];
-  if (c) {
-    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = Math.max(3, Z * 0.05); ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(cx, cy, Z * 0.46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, it.cook / c[1])); ctx.stroke();
-  }
 }
 
 // 묻힌 돌: 반짝이는 자국
@@ -1003,13 +981,13 @@ function itemArt(ctx, it, sp, px, py, Z, now, dpr) {
 function carried(ctx, s, gx, footY, scale, Z, now, A, dpr) {
   const fx = s.facing[0] || 0, fy = s.facing[1] || 0;
   s.carrying.forEach((it, i) => {
-    const ch = it.type === 'plate' && it.full ? '🥞' : ITEM[it.type] || '📦';
+    const ch = ITEM[it.type] || '📦';
     const x = gx + (fx ? fx : 0.6) * Z * 0.62 + i * Z * 0.34 * (fx < 0 ? -1 : 1);
     const y = footY - scale * 0.42 + fy * Z * 0.18 - i * Z * 0.1 + Math.sin(now * 3 + i) * Z * 0.03;
     const g = ctx.createRadialGradient(x, y, 0, x, y, Z * 0.36);
     g.addColorStop(0, 'rgba(190,250,255,0.75)'); g.addColorStop(1, 'rgba(190,250,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, Z * 0.36, 0, Math.PI * 2); ctx.fill();
-    const sp = A && !(it.type === 'plate' && it.full) && A.sprite[it.type];
+    const sp = A && A.sprite[it.type];
     if (sp) stand(ctx, sp.img, x, y + Z * 0.22, Z * 0.48, dpr);
     else emoji(ctx, ch, x, y, Z * 0.48);
   });
@@ -1173,11 +1151,9 @@ export function drawWorld(ctx, s, v, images, now) {
     if (s.carrying.includes(it) || !inView(it.x, it.y)) continue;
     const px = sx(it.x), py = sy(it.y);
     if (dark && it.type === 'clam' && spr('clam')) glows.push([it.x + 0.5, it.y + 0.5, () => clamGlow(ctx, px, py, Z, now), 0]);
-    if (spr(it.type) && it.type !== 'pan') list.push([it.y + (it.type === 'crate' ? 1 : it.type === 'buried' ? 0.4 : 0.5), () => itemArt(ctx, it, A.sprite[it.type], px, py, Z, now, dpr)]);
+    if (spr(it.type)) list.push([it.y + (it.type === 'crate' ? 1 : it.type === 'buried' ? 0.4 : 0.5), () => itemArt(ctx, it, A.sprite[it.type], px, py, Z, now, dpr)]);
     else if (it.type === 'crate') list.push([it.y + 1, () => woodCrate(ctx, px, py, Z)]);
-    else if (it.type === 'pan') list.push([it.y + 0.5, () => pan(ctx, it, px, py, Z, now)]);
     else if (it.type === 'buried') list.push([it.y + 0.4, () => buried(ctx, px, py, Z, now)]);
-    else if (it.type === 'plate' && it.full) list.push([it.y + 0.5, () => bob(ctx, '🥞', px, py, Z, now, 0.5)]);
     else if (ITEM[it.type]) list.push([it.y + 0.5, () => bob(ctx, ITEM[it.type], px, py, Z, now, 0.5)]);
   }
   // 도감 생물(sealife.js가 움직이고 creatureart.js가 그린다. world.js가 v.life·v.drawCreature로 이어 준다)

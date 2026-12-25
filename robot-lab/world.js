@@ -68,7 +68,7 @@ export function sizzleLoop(pans, x, y, lp) {
   return 'sizzle';
 }
 // 목표 글자: key → [그림, 이름]
-const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
+const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'] };
 
 // hooks: onEvent(e), onExit(), onDex()(도감 버튼), onTool(side), isNew(생물 id)(도감에 없는 생물인가), onAgain(생물 id)(아는 생물을 또 만났다. 다시 설명하면 true), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
 // 식당: onHint(음식 id)(주문표를 눌렀다), busy()(노바가 말하는 중인가. 그동안은 길 안내가 안 뜬다)

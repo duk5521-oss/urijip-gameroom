@@ -8,7 +8,6 @@ import { gridStep } from './gridmove.js';
 import { cooks, newKitchen } from './cook.js';
 
 export { useTool, goalProgress, goalParts, sight } from './playtools.js';
-export { COOK } from './cook.js';
 
 export const RADIUS = 0.35;   // 로봇 반지름(칸)
 const BASE = 2;               // 기본 속도: 2칸/초 × speedOn (바퀴·물속 스크루 3.2칸/초. 6살이 방향을 잡을 수 있는 빠르기)
