@@ -2,10 +2,11 @@
 // 규칙은 mail.js, 식당과 같이 쓰는 것은 guideui.js. 여기는 어디를 가리킬지만 정한다.
 import { mailAction, mailTarget, mailWay } from './mail.js';
 import { HOMES } from './neighbors.js';
-import { SHOW, svg, pic, fill, HEART, toolTodos, onPress, restGuide } from './guideui.js';
+import { svg, pic, fill, HEART, toolTodos, onPress, restGuide } from './guideui.js';
 import { ROOFS, sightImg } from './towndraw.js';
 
-const LOST = 30;     // 든 채로 이만큼 못 드리면 화살표가 한 번 저절로 뜬다(초). 말로는 재촉하지 않는다
+const SHOW = 10;     // 화살표가 떠 있는 시간(초). 집이 멀어 식당(guideui.js)보다 길다
+const LOST = 30;     // 든 채로 못 드리면 이만큼마다 화살표가 저절로 뜬다(초). 말로는 재촉하지 않는다
 const BIG = 1.6;     // 막 집은 카드가 크게 떠 있는 시간(초)
 
 const DROP = svg('<path d="M24 4C31 15 38 22 38 31a14 14 0 0 1-28 0C10 22 17 15 24 4Z" fill="#5cc4ff" stroke="#0f4c86" stroke-width="3"/><path d="M17 31a7 7 0 0 0 6 7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>');
@@ -32,12 +33,12 @@ export function createTownUi(root, state, { onHint, reading } = {}) {
   let big = null;      // 크게 뜬 카드 { el, until }
   const at = i => t.parcels[i];
 
-  // ── 주소 카드 ── 칸(버튼)은 그대로 두고 속만 바꾼다. heard: 단서를 들었나, since: 든 때, lost: 30초 안내를 했나
+  // ── 주소 카드 ── 칸(버튼)은 그대로 두고 속만 바꾼다. heard: 단서를 들었나, next: 들었으면 화살표가 저절로 뜰 때
   const cards = t.parcels.map((_, i) => {
     const b = document.createElement('button');
     b.className = 'order';
     b.type = 'button';
-    const c = { i, b, key: '', p: null, heard: false, since: null, lost: false };
+    const c = { i, b, key: '', p: null, heard: false, next: null };
     onPress(b, () => {
       const p = at(i);
       if (!p || p.state === 'done') return;
@@ -52,7 +53,7 @@ export function createTownUi(root, state, { onHint, reading } = {}) {
     const p = at(c.i), key = p.home + p.state;
     if (p !== c.p) {   // 새 택배
       const fresh = !!c.p;
-      Object.assign(c, { p, heard: false, since: null, lost: false });
+      Object.assign(c, { p, heard: false, next: null });
       fill(c.b, `${clue(p.home)}<i class="ok" aria-hidden="true">✔</i>`);
       c.b.classList.remove('new');
       if (fresh) { void c.b.offsetWidth; c.b.classList.add('new'); }
@@ -64,7 +65,7 @@ export function createTownUi(root, state, { onHint, reading } = {}) {
     c.b.classList.toggle('done', p.state === 'done');
     const { text } = HOMES[p.home].clue;
     c.b.setAttribute('aria-label', p.state === 'done' ? `${text}, 배달했어요` : `${text}${held ? ', 들고 있는 택배' : ''}. 단서 듣기`);
-    if (held && c.since === null) { c.since = time; grow(c); }   // 집으면 노바가 단서를 읽어 준다(app.js)
+    if (held && c.next === null) { c.next = time + LOST; grow(c); }   // 집으면 노바가 단서를 읽어 준다(app.js)
   }
   // 막 집은 카드: 가운데로 크게 떴다가 제자리로. 그림일 뿐이라 손가락은 그대로 지나간다(그동안에도 조종된다)
   const shrink = () => { if (big) big.el.remove(); big = null; };
@@ -105,8 +106,8 @@ export function createTownUi(root, state, { onHint, reading } = {}) {
       }
       if (tap && (now >= tap.until || !t.parcels.some(p => p.home === tap.home && p.state !== 'done'))) tap = null;
       for (const c of cards) {   // 다른 화살표가 떠 있으면 끝나기를 기다린다
-        if (c.p.state !== 'held' || c.lost || tap || now - c.since < LOST) continue;
-        c.lost = true;
+        if (c.p.state !== 'held' || tap || now < c.next) continue;
+        c.next = now + LOST;
         tap = { home: c.p.home, until: now + SHOW };
       }
       if (big && now >= big.until) shrink();

@@ -80,31 +80,32 @@ test('카드 첫 번째는 단서만, 두 번째는 화살표까지. 선반에 �
     eq(v.hints, ['bakery', 'bakery']);
     const a = point(ui);
     ok(a && a[1] === R.post.y && a[0] >= R.post.x - 0.5 && a[0] <= R.post.x + R.post.w, `우체국이 아님 ${a}`);
-    ui.update(4.3, false);
-    eq(ui.arrow(), null, '4초가 지났는데 남음');
+    ui.update(9.9, false); ok(ui.arrow(), '10초가 안 됐는데 사라짐');
+    s.x += 0.01; ui.update(10.3, false);   // 움직이는 중(쉬면 뜨는 안내가 아니다)
+    eq(ui.arrow(), null, '10초가 지났는데 남음');
     // 들면 노바가 단서를 읽어 준다. 듣고 나서 누르면 바로 화살표까지
     shelf(s); while (!s.town.parcels.some(p => p.home === 'fire' && p.state === 'held')) { useTool(s, 'left'); if (s.town.parcels.filter(p => p.state === 'held').length > 1) break; }
     const id = s.town.parcels.find(p => p.state === 'held').home;
-    ui.update(5, false); v.read(id); ui.update(5.02, true); v.read(null); ui.update(5.04, false);
-    down(v.card(id)); ui.update(5.1, false);
+    ui.update(11, false); v.read(id); ui.update(11.02, true); v.read(null); ui.update(11.04, false);
+    down(v.card(id)); ui.update(11.1, false);
     eq(v.hints.at(-1), id);
     eq(point(ui), Object.values(mailTarget(s, id)));
-    ui.update(9.3, false);
+    ui.update(21.3, false);
     // 노바가 말하는 중에는 새로 말하지 않고 화살표만
     const n = v.hints.length;
-    ui.update(9.4, true); down(v.card(id)); ui.update(9.5, true);
+    ui.update(21.4, true); down(v.card(id)); ui.update(21.5, true);
     eq(v.hints.length, n, '말이 겹침');
     ok(ui.arrow(), '화살표가 없음');
     // 드린 카드는 조용하다
     s.town.parcels.find(p => p.home === id).state = 'done';
-    ui.update(9.6, false);
+    ui.update(21.6, false);
     eq(ui.arrow(), null, '드렸는데 남음');
-    down(v.card(id)); ui.update(9.7, false);
+    down(v.card(id)); ui.update(21.7, false);
     eq([v.hints.length, ui.arrow()], [n, null]);
   } finally { v.end(); }
 });
 
-test('30초 못 찾으면 화살표가 한 번. 노바는 재촉하지 않는다', () => {
+test('못 찾으면 30초마다 화살표가 10초씩. 노바는 재촉하지 않는다', () => {
   const v = stage(), { s, ui } = v;
   try {
     ui.update(0, false);
@@ -113,9 +114,10 @@ test('30초 못 찾으면 화살표가 한 번. 노바는 재촉하지 않는다
     let t = 0;
     const roam = to => { const seen = []; for (; t < to; t += 0.5) { s.x += t % 1 ? 0.05 : -0.05; ui.update(t, false); if (ui.arrow()) seen.push(t); } return seen; };
     eq(roam(29.5), [], '너무 일찍 뜸');
-    const seen = roam(80);
-    ok(seen.length >= 7 && seen.length <= 9, `화살표가 뜬 때 ${seen}`);
-    ok(seen[0] >= 30 && seen.at(-1) - seen[0] <= 4, `4초보다 김 ${seen}`);
+    for (const from of [30, 60, 90]) {
+      const seen = roam(from + 29.5);
+      ok(seen.length >= 19 && seen.length <= 21 && seen[0] >= from && seen[0] <= from + 1 && seen.at(-1) <= from + 11, `${from}초: 화살표가 뜬 때 ${seen}`);
+    }
     eq(v.hints, [], '재촉함');
     eq(s.town.parcels.find(p => p.home === id).state, 'held');
   } finally { v.end(); }
@@ -151,7 +153,7 @@ test('둘을 들면: 둘째 택배의 30초 화살표는 첫째 것이 끝나기
       if (a) (seen[id] = seen[id] || []).push(t);
     }
     eq(Object.keys(seen).sort(), [...held].sort(), '한 집만 가리킴');
-    ok(Object.values(seen).every(l => l.length >= 7 && l.at(-1) - l[0] <= 4), JSON.stringify(seen));
+    ok(Object.values(seen).every(l => l.length >= 19 && l.at(-1) - l[0] <= 10), JSON.stringify(seen));
   } finally { v.end(); }
 });
 

@@ -749,8 +749,9 @@ test('이동 파츠 여섯 가지로 열두 우표를 모두 모을 수 있다',
   }
 });
 
+// 조이스틱 8방향(input.js snap8과 같다)
+const stick = (dx, dy) => { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, x = Math.round(Math.cos(a)), y = Math.round(Math.sin(a)), n = Math.hypot(x, y); return { dx: x / n, dy: y / n }; };
 test('마을: 화살표가 가리키는 쪽으로만 밀어도(8방향) 집·우체국·깜짝 사건에 닿는다. 강이나 담 앞에서 막히지 않는다', () => {
-  const stick = (dx, dy) => { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, x = Math.round(Math.cos(a)), y = Math.round(Math.sin(a)), n = Math.hypot(x, y); return { dx: x / n, dy: y / n }; };
   for (const [move, max] of [['wheel', 15], ['screw', 40], ['tread', 30], ['legs', 25], ['rocket', 25]]) {
     const robot = bot(move, 'claw');
     const follow = (name, s, goal, there) => {
@@ -772,6 +773,44 @@ test('마을: 화살표가 가리키는 쪽으로만 밀어도(8방향) 집·우
       s.x = x0 + 0.5; s.y = y0 + 1.5;
       follow(name, s, () => { const { lift } = mailWay(s, [x, y]); return lift || [x, y]; }, () => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < 0.8);
     }
+  }
+});
+
+test('마을: 나무 상자 둘레와 물가에서도 화살표만 따라가면 8초 넘게 막히지 않고, 화살표가 앞뒤로 떨지 않는다', () => {
+  const crates = town.items.filter((i) => i.type === 'crate'), D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const at = (x, y) => (town.map[y] || '')[x], tramp = town.toys.find((o) => o.id === town.events.cat.tramp), { duck, smoke } = town.events;
+  const goals = [...town.homes.map((h) => [h.host, 1.6]), [[town.post.x + 1, town.post.y], 1.6], ...[duck.at, duck.to, smoke.at, smoke.bell, [tramp.x, tramp.y]].map((c) => [c, 1.2])];
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // react: 방향을 고쳐 잡는 데 걸리는 시간(초). 사람처럼 조금씩 다르게
+  const follow = (move, react, from, [goal, near]) => {
+    const s = createPlay(town, bot(move, 'claw'), { boxes: [], dex: [] }), who = `${move} ${react}초 (${from}) → (${goal})`;
+    s.x = from[0] + 0.5; s.y = from[1] + 0.5;
+    let next = 0, dir = { dx: 0, dy: 0 }, last = null, flips = 0, still = [s.x, s.y, 0];
+    while (Math.hypot(goal[0] + 0.5 - s.x, goal[1] + 0.5 - s.y) >= near) {
+      if (s.t >= next) {
+        next = s.t + react * (0.75 + 0.5 * rnd());
+        const cell = [Math.floor(s.x), Math.floor(s.y)], { lift } = mailWay(s, goal), { ahead } = mailWay(s, lift || goal);
+        // 막 내린 엘리베이터를 다시 타야 하면 한 걸음 나왔다 들어간다(guideui.js 화살표)
+        const [x, y] = ahead || (lift ? D4.map(([a, b]) => [cell[0] + a, cell[1] + b]).find(([a, b]) => at(a, b) === '.') : goal);
+        const dx = x + 0.5 - s.x, dy = y + 0.5 - s.y, a = Math.atan2(dy, dx);
+        if (ahead && last !== null && Math.cos(a - last) < -0.5 && Math.hypot(dx, dy) > 0.6) flips++;
+        last = ahead ? a : null;
+        dir = stick(dx, dy);
+      }
+      step(s, dir, 0.03);
+      s.town.event = null;
+      if (Math.hypot(s.x - still[0], s.y - still[1]) > 1) still = [s.x, s.y, s.t];
+      ok(s.t - still[2] <= 8 && s.t < 90, `${who}: (${s.x.toFixed(1)}, ${s.y.toFixed(1)})에서 막힘`);
+    }
+    ok(react > 0.2 || flips < 3, `${who}: 화살표가 ${flips}번 뒤집힘`);   // 늦게 고쳐 잡으면 길목을 지나쳤다 돌아온다
+  };
+  for (const move of ['wheel', 'screw']) {
+    const cells = [...reachable(town, bot(move))].map((k) => k.split(',').map(Number)).filter(([x, y]) => '.w'.includes(at(x, y)) && !crates.some((c) => c.x === x && c.y === y));
+    const box = cells.filter(([x, y]) => crates.some((c) => Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) <= 2) || (x > 25 && x < 32 && y > 16 && y < 24));   // 상자 셋과 섬 엘리베이터 둘레
+    const shore = cells.filter(([x, y]) => D4.some(([a, b]) => '.w'.includes(at(x + a, y + b) || '#') && at(x + a, y + b) !== at(x, y)));
+    ok(box.length > 40 && shore.length > 100, `${box.length} ${shore.length}`);
+    [0.03, 0.2, 0.35].forEach((react, i) => { [...box.filter((_, n) => n % 3 === i), ...shore.filter((_, n) => n % 9 === i * 3)].forEach((from, n) => goals.forEach((g, m) => { if ((n + m) % 5 === 0) follow(move, react, from, g); })); });   // 전부는 오래 걸려 고루 뽑아 본다
   }
 });
 
@@ -909,7 +948,7 @@ test('마을: 진짜 지도에서 길 안내가 어디서나 맞다(집 또는 �
   const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], cells = [];
   town.map.forEach((row, y) => [...row].forEach((c, x) => cells.push([x, y, c])));
   for (const m of MOVE_IDS) {
-    const s = createPlay(town, bot(m, 'claw'), { boxes: [] }), same = (a, b) => Math.abs(a - b) < 1e-6;
+    const s = Object.assign(createPlay(town, bot(m, 'claw'), { boxes: [] }), { crates: [] }), same = (a, b) => Math.abs(a - b) < 1e-6;
     const speed = (c) => speedOn(m, c, 'land'), pace = new Map(cells.map(([x, y, c]) => [c, 0.5 / speedHere(s, x + 0.5, y + 0.5)])), half = (c) => pace.get(c);   // 반 칸 가는 시간
     const open = (c) => speed(c) > 0 || (m === 'propeller' && 'gpw'.includes(c)), at = (x, y) => (town.map[y] || '')[x] || '#';
     // goal까지 걸리는 시간을 칸마다: 더 줄지 않을 때까지 거꾸로 되풀이한다(mail.js와 다른 방법)
@@ -940,7 +979,7 @@ test('마을: 진짜 지도에서 길 안내가 어디서나 맞다(집 또는 �
     for (const k of reachable(town, bot(m))) {
       n += 2;
       const [x, y] = k.split(',').map(Number);
-      s.x = x + 0.5; s.y = y + 0.5;
+      s.x = x + 0.5; s.y = y + 0.5; s.town.way = null;
       for (const h of full ? homes : [homes[n % 9], homes[(n + 1) % 9]]) {
         Object.assign(s.town.parcels[0], { home: h.id, state: 'held' });
         const to = mailTarget(s, h.id), best = h.all.get(k);

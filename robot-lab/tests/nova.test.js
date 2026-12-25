@@ -14,7 +14,7 @@ function expectedKeys() {
   for (const id of Object.keys(PARTS)) k.push(`part.${id}`);
   for (const id of Object.keys(PARTS).filter(id => !START_PARTS.includes(id))) k.push(`newpart.${id}`);
   k.push('equip', 'equip.1', 'equip.2', 'equip.pair', 'launch', 'launch.noMove');
-  for (const b of ['water', 'pit', 'gap', 'rock', 'wall', 'ice', 'ice2', 'boulder', 'vine', 'grease']) k.push(`blocked.${b}`);
+  for (const b of ['water', 'pit', 'gap', 'rock', 'wall', 'ice', 'ice2', 'boulder', 'vine', 'grease', 'bridge']) k.push(`blocked.${b}`);
   k.push('funny.sea.wheel', 'funny.sea.propeller', 'scene.mars.screw', 'scene.kitchen.screw', 'scene.kitchen.flipfail');
   k.push('box.found', 'goal.one', 'goal.one.1', 'back');
   return k;

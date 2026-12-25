@@ -1,12 +1,10 @@
-// 화면 테스트: 마을을 처음 파츠로 끝까지, 카메라. apptown은 놀이 시간이 길어(가상 시간 120초) 나눠 둔다
+// 화면 테스트: 마을을 처음 파츠로 끝까지, 카메라, 물 앞의 말, 끌 때의 저장. apptown은 놀이 시간이 길어(가상 시간 120초) 나눠 둔다
 import { test, eq, ok, near } from './harness.js';
-import { REGIONS } from '../regions.js';
 import { pathTo } from '../rules.js';
 import { layoutRobot, robotBounds } from '../robotview.js';
-import { sleep, open, waitFor, center, touch, progressNow, press, walk, hurry } from './apphelp.js';
+import { sleep, open, waitFor, center, touch, progressNow, press, walk, hurry, record, LINES } from './apphelp.js';
+import { MAIL_BOT, R, tale, openTown, put, give, opened } from './townhelp.js';
 
-const R = REGIONS.town;
-const put = (s, x, y) => { s.go = null; s.next = null; s.stick = null; s.x = x + 0.5; s.y = y + 0.5; };
 const cardUp = w => waitFor(() => w.__rl.screen() === 'card' && !w.document.querySelector('#card .acts').hidden, 9000, '카드가 안 나옴');
 
 test('처음 파츠로 조이스틱과 버튼만으로 첫 배달 셋을 끝낸다(바퀴, 프로펠러, 스크루)', async () => {
@@ -80,4 +78,56 @@ test('어느 줄에서나 로봇이 주소 카드에 가리지 않는다(맨 윗
     for (let i = 0; i < 90; i++) { put(s, x, y); s.alt = 0; await sleep(16); }
     near(w.__rl.world.robotScreen().y, s.y * 375 / 7, 1, `${id} 카메라가 달라짐`);
   }
+});
+
+test('막힘: 물 앞에서 바퀴·무한궤도·다리에게는 나무다리 이야기. 날 수 있는 로봇과 다른 지역은 그대로', async () => {
+  for (const [region, move, key] of [['town', 'wheel', 'bridge'], ['town', 'tread', 'bridge'], ['town', 'legs', 'bridge'], ['town', 'propeller', 'water'], ['town', 'rocket', 'water'], ['mars', 'wheel', 'water']]) {
+    const w = await open({ ...MAIL_BOT, move }, { size: [812, 375] }), said = record(w);
+    w.__rl.skipSay(true);
+    await w.__rl.enterWorld(region, { ...MAIL_BOT, move });
+    await waitFor(() => w.__rl.idle(), 3000);
+    w.__rl.skipSay(false); said.length = 0;
+    w.__rl.world.fire([{ type: 'blocked', tile: 'w' }]);
+    await waitFor(() => said.length, 1500, `${region} ${move}: 말이 없음`);
+    eq(said[0], LINES[`blocked.${key}`], `${region} ${move}`);
+    await waitFor(() => w.__rl.idle(), 3000, '말이 안 끝남');   // 녹음이 없어도 멈추지 않는다
+  }
+});
+
+test('드린 뒤 우표가 찍히기 전에(도감을 연 채로도) 앱을 끄면 우표가 저장된다. 돌아오면 축하는 그대로 한 번', async () => {
+  for (const how of ['pagehide', 'hidden', 'dex']) {
+    const w = await openTown({ dex: ['stamp-duck'] }), d = w.document, s = w.__rl.world.state, said = record(w);
+    w.__rl.skipSay(false);
+    const hide = on => { Object.defineProperty(d, 'hidden', { value: on, configurable: true }); Object.defineProperty(d, 'visibilityState', { value: on ? 'hidden' : 'visible', configurable: true }); d.dispatchEvent(new w.Event('visibilitychange')); };
+    const id = await give(w, 0), key = 'stamp-' + id;
+    if (how === 'dex') { d.querySelector('#world .dexbtn').click(); await waitFor(() => w.__rl.dex.isOpen(), 2000); }
+    ok(s.town.news.includes(key) && !progressNow().dex.includes(key), `${how}: 벌써 저장됨`);
+    if (how === 'hidden') hide(true); else w.dispatchEvent(new w.Event('pagehide'));
+    eq(progressNow().dex, ['stamp-duck', key], how);
+    ok(!w.__rl.getProgress().dex.includes(key), '새 우표 연출이 사라짐');
+    // 돌아오면 이어서: 우표가 한 번 찍히고 설명도 한 번
+    if (how === 'hidden') hide(false);
+    if (how === 'dex') w.__rl.dex.close();
+    await opened(w, id);
+    await waitFor(() => said.includes(tale(id)), 3000, `${how}: 우표 설명이 없음`);
+    await waitFor(() => w.__rl.idle(), 5000);
+    eq(said.filter(t => t === tale(id)).length, 1);
+    eq(progressNow().dex, ['stamp-duck', key]);
+  }
+});
+
+test('우표가 찍히기 전에 끈 뒤 다시 열면: 우표는 도감에 있고, 다시 드려도 새 우표처럼 축하하지 않는다', async () => {
+  let w = await openTown({ dex: ['stamp-duck'] });
+  const id = await give(w, 0);
+  w.dispatchEvent(new w.Event('pagehide'));
+  const kept = progressNow();
+  w = await openTown(kept);
+  const said = record(w), s = w.__rl.world.state;
+  w.__rl.skipSay(false);
+  s.town.parcels[0].home = id;
+  eq(await give(w, 0), id);
+  await opened(w, id); await sleep(300);
+  ok(!said.includes(tale(id)), '새 우표처럼 설명함');
+  eq(progressNow().dex, ['stamp-duck', 'stamp-' + id]);
+  eq(progressNow().met['stamp-' + id], 1);
 });
