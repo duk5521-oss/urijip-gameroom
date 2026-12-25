@@ -78,6 +78,7 @@ export function initLab(root, opts) {
   const fallback = () => openIds.find(id => !getProgress().missions[id]) || openIds[0] || 'mars';
   let region = fallback();
   let tab = 'move';
+  let tries = [];       // 웃긴 장면 뒤에 "이걸 끼워 봐요" 하고 깜빡이는 이동 파츠
   let u = 100;          // 몸통 폭 1 = u px
   let drag = null;      // 끌고 있는 파츠
   let swallowClick = false, swallowTimer = 0;
@@ -127,12 +128,14 @@ export function initLab(root, opts) {
   function refresh() {
     const p = getProgress(), r = p.robot;
     const on = new Set(SLOTS.map(s => r[s]).filter(Boolean)), later = hidden();
+    if (tries.includes(r.move)) tries = [];   // 하나 끼웠으면 그만 알려 준다
     for (const c of $$('.shelf .cell')) {
       const id = c.dataset.part, own = p.owned.includes(id) && !later.includes(id);
       c.classList.toggle('locked', !own);
       c.disabled = !own;
       c.setAttribute('aria-label', own ? PARTS[id].name : '아직 못 찾은 파츠');
       c.classList.toggle('on', on.has(id));
+      c.classList.toggle('try', own && tries.includes(id));
     }
     for (const b of $$('.rg:not(.soon)')) {
       const id = b.dataset.region, boxes = REGIONS[id].boxes;
@@ -157,8 +160,15 @@ export function initLab(root, opts) {
     root.dataset.tab = k;
     for (const t of $$('.tab')) t.classList.toggle('sel', t.dataset.tab === k);
   }
+  // 이 지역에서 통하는 이동 파츠(ids) 가운데 가진 것을 은은하게 깜빡인다. 하나를 끼우거나 다른 지역을 고르면 꺼진다
+  function tryMoves(ids) {
+    tries = ids;
+    if (ids.length) setTab('move');   // 세로 화면은 탭이라, 깜빡이는 칸이 보이게
+    refresh();
+  }
   function setRegion(id) {
     if (!REGIONS[id] || !isOpen(id)) return;
+    if (id !== region) tryMoves([]);
     region = id;
     for (const b of $$('.rg:not(.soon)')) {
       b.classList.toggle('sel', b.dataset.region === id);
@@ -428,5 +438,5 @@ export function initLab(root, opts) {
     ro.observe(root); ro.observe(stage);
   } else window.addEventListener('resize', layout);
 
-  return { refresh, setRegion, showNewPart, setTab };
+  return { refresh, setRegion, showNewPart, setTab, tryMoves };
 }

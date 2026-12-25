@@ -579,6 +579,67 @@ test('흐름: 물속에 바퀴(출동 두 번 톡) → 웃긴 장면 → 대사 
   eq(w.__rl.entered, []);
 });
 
+// ── 웃긴 장면 뒤 알려 주기 ──
+const tries = w => [...w.document.querySelectorAll('.shelf .cell.try')].map(c => c.dataset.part);
+async function funnyTrip(w) {
+  w.__rl.skipSay(true);
+  w.document.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'funny', 3000, '웃긴 장면이 안 나옴');
+  eq(tries(w), [], '아직 랩이 아님');
+  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 8000, '랩으로 안 돌아옴');
+}
+
+test('알려 주기: 바퀴로 심해에 다녀오면 스크루 칸만 깜빡이고, 스크루를 끼우면 꺼진다', async () => {
+  const w = await open({ body: 'core', move: 'wheel', left: null, right: null });
+  eq(tries(w), []);
+  await funnyTrip(w);
+  eq(tries(w), ['screw']);
+  const st = w.getComputedStyle(cell(w, 'screw'));
+  if (!w.matchMedia('(prefers-reduced-motion: reduce)').matches) ok(st.animationName !== 'none' && st.animationIterationCount === 'infinite', '깜빡이지 않음');
+  cell(w, 'lamp').click(); cell(w, 'propeller').click();   // 물에서 안 통하는 파츠로 바꿔도 계속 알려 준다
+  eq(tries(w), ['screw']);
+  cell(w, 'screw').click();
+  eq(tries(w), [], '끼웠는데 안 꺼짐');
+  cell(w, 'wheel').click();
+  eq(tries(w), [], '다시 켜짐');
+});
+
+test('알려 주기: 다른 지역을 고르면 꺼지고, 같은 지역을 다시 누르면 그대로다', async () => {
+  const w = await open({ body: 'core', move: 'propeller', left: null, right: null }), rg = id => w.document.querySelector(`.rg[data-region="${id}"]`);
+  await funnyTrip(w);
+  rg('sea').click();
+  eq(tries(w), ['screw']);
+  rg('mars').click();
+  eq(tries(w), []);
+  rg('sea').click();
+  eq(tries(w), []);
+});
+
+test('알려 주기: 세로 화면에서 다른 탭을 보다 출동했고 새 파츠 소개가 있어도 이동 탭이 열린다', async () => {
+  const w = await open({ body: 'core', move: 'wheel', left: null, right: null }, { size: [390, 844], patch: GOT_TOUGH });
+  w.document.querySelector('.tab[data-tab="arm"]').click();
+  await funnyTrip(w);
+  eq(tries(w), ['screw']);
+  ok(shown(cell(w, 'screw')), '깜빡이는 칸이 안 보임');
+});
+
+test('알려 주기: 화성에 스크루로 가서 모래 분수를 보고 [랩으로] 오면 땅에서 통하는 가진 파츠가 깜빡인다', async () => {
+  const w = await open({ body: 'core', move: 'screw', left: null, right: 'claw' });
+  w.__rl.skipSay(true);
+  const trip = async () => {
+    w.document.querySelector('.rg[data-region="mars"]').click();
+    w.document.querySelector('#go').click();
+    await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world && w.__rl.idle(), 4000, '탐험 화면으로 안 감');
+    w.document.querySelector('#world .back').click();
+    await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 4000, '랩으로 안 돌아옴');
+  };
+  await trip();
+  eq(tries(w), ['wheel', 'propeller'], '아직 못 찾은 파츠는 빼고');
+  cell(w, 'wheel').click();
+  await trip();
+  eq(tries(w), [], '바퀴로 잘 다녀왔는데 깜빡임');
+});
+
 // 이 이름이 들어간 그림은 영영 오지 않는다(404가 아니라 멈춤)
 function hang(w, name) {
   const src = Object.getOwnPropertyDescriptor(w.HTMLImageElement.prototype, 'src');

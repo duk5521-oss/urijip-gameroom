@@ -236,6 +236,10 @@ img { -webkit-user-drag: none; }
   display: grid; place-items: center; position: absolute; inset: 0; font-style: normal;
   font-size: calc(var(--cell) * .4); color: #7feeffcc; text-shadow: 0 0 12px var(--cy);
 }
+/* 웃긴 장면 뒤: "이걸 끼워 봐요". 동작 줄이기에서는 깜빡이지 않고 밝은 테두리로만 */
+.cell.try { border-color: #ffe27a; box-shadow: 0 0 20px #ffd23f99, inset 0 0 16px #ffd23f55; animation: tryGlow 1.8s ease-in-out infinite; }
+@keyframes tryGlow { 50% { border-color: #36e6ff50; box-shadow: 0 0 0 #ffd23f00, inset 0 0 0 #ffd23f00; } }
+@media (prefers-reduced-motion: reduce) { .cell.try { animation: none; } }
 .cell.lift { opacity: .3; }
 .cell.bump { animation: bump .4s ease-out; }
 @keyframes bump { 30% { transform: scale(1.12); box-shadow: 0 0 22px #7ff0ff; } }

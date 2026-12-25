@@ -7,7 +7,7 @@ import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.
 import { say, sayOnce, busy, saying, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
-import { launchCheck } from './rules.js';
+import { launchCheck, goodMoves } from './rules.js';
 import { createPlay } from './play.js';
 import { startWorld } from './world.js';
 import { loadPartImages } from './robotview.js';
@@ -153,6 +153,7 @@ async function beamUp() {
   await wait(800);
 }
 
+const sandy = (id, robot) => robot.move === 'screw' && REGIONS[id].medium === 'land' && `scene.${id}.screw` in LINES;
 async function launchTo(id, robot) {
   await beamUp();
   const w = await enterWorld(id, robot);
@@ -161,12 +162,11 @@ async function launchTo(id, robot) {
   w.fire([{ type: 'land' }]);
   // 땅 위 지역에 스크루로 오면: 착지하자 모래(밀가루)가 분수처럼 솟는다. 한 번 보여 주고 그대로 진행
   // (강 마을 town은 스크루로 강을 헤엄치는 곳이라 모래 분수 장면이 일부러 없다 — LINES에 scene.town.screw가 없다)
-  const scene = `scene.${id}.screw`;
-  if (robot.move === 'screw' && REGIONS[id].medium === 'land' && scene in LINES) {
+  if (sandy(id, robot)) {
     const s = w.state, c = id === 'kitchen' ? '245,240,228' : undefined;
     try { for (let i = 0; i < 90; i++) w.fx.spawn('sandJet', { x: s.x + (Math.random() - 0.5) * 0.6, y: s.y, c }); } catch (err) { console.error(err); }
     sfx('geyser');   // 모래 분수 푸슉
-    say(scene, { wait: false });
+    say(`scene.${id}.screw`, { wait: false });
   }
   // 지도를 안 누르고 바로 출동해서(또는 브리핑이 끊겨서) 할 일을 못 들었으면, 내린 뒤 한 번 알려 준다.
   // 이미 깬 곳이나 끝까지 들은 곳은 다시 말하지 않는다
@@ -192,6 +192,7 @@ async function funnyFail(id, robot) {
   await say(`funny.${id}.${robot.move}`);
   show('lab');
   await revealNew();
+  lab.tryMoves(goodMoves(REGIONS[id]));   // 무엇으로 바꾸면 되는지 진열대가 깜빡여 알려 준다
 }
 
 // ── 탐험 화면 ──
@@ -265,10 +266,12 @@ function stopWorld() {
 
 // [랩으로]: 랩으로 돌아와 노바가 맞이하고, 새 파츠가 있으면 진열한다. 찾은 상자는 이미 저장되어 있다
 function goBack() {
+  const id = world && world.state.region.id, odd = id && sandy(id, world.state.robot);   // 땅에 스크루로 갔었나
   run(async () => {
     show('lab');
     await say('back');
     await revealNew();
+    if (odd) lab.tryMoves(goodMoves(REGIONS[id]));
   });
 }
 

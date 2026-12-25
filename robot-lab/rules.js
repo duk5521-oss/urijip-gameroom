@@ -1,5 +1,6 @@
 // 땅·이동 규칙과 도달 검사: DOM 없는 순수 모듈.
 import { abilities, launchBlock } from './assembly.js';
+import { MOVE_IDS } from './parts.js';
 
 // 격자 글자: . 평지(물속=바닷바닥) s 모래 r 돌밭(물속=높은 바위) w 물(땅 위만)
 // g 좁은 틈·턱(물속=낮은 바위) p 구덩이·강·높은 단(물속=해구) # 벽(언제나 막힘)
@@ -42,6 +43,9 @@ const JUMP_LIMIT = { legs: 1, rocket: 2, propeller: Infinity };
 export function isFunnyFail(moveId, medium) {
   return medium === 'water' && (moveId === 'wheel' || moveId === 'propeller');
 }
+
+// 그 지역 평지에서 제 속도가 나는 이동 파츠(웃긴 장면 뒤에 알려 줄 것). 겨우 엉금엉금 가는 것은 뺀다
+export const goodMoves = region => MOVE_IDS.filter(id => speedOn(id, '.', region.medium) > 0.5);
 
 // 장애물 → 열 수 있는 도구 조합 목록(대안). ['laser','laser']는 레이저 2개.
 export const OPENERS = {
