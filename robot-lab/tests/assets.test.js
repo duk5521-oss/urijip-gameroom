@@ -9,15 +9,15 @@ const load = src => new Promise(res => {
   img.src = src;
 });
 
-// 네 모서리 3×3 칸의 가장 큰 알파값
-function cornerAlpha(img) {
+// 네 모서리 n×n 칸의 가장 큰 알파값
+function cornerAlpha(img, n = 3) {
   const c = document.createElement('canvas');
   c.width = img.naturalWidth; c.height = img.naturalHeight;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(img, 0, 0);
   let max = 0;
-  for (const [x, y] of [[0, 0], [c.width - 3, 0], [0, c.height - 3], [c.width - 3, c.height - 3]]) {
-    const d = g.getImageData(x, y, 3, 3).data;
+  for (const [x, y] of [[0, 0], [c.width - n, 0], [0, c.height - n], [c.width - n, c.height - n]]) {
+    const d = g.getImageData(x, y, n, n).data;
     for (let i = 3; i < d.length; i += 4) max = Math.max(max, d[i]);
   }
   return max;
@@ -89,18 +89,19 @@ test('움직이는 조각 그림이 모두 로드되고 모서리가 투명함',
 test('지역 그림 모두 로드', async () => {
   const { artFiles, WORLD_ART } = await import('../worldart.js');
   const files = artFiles();
-  ok(WORLD_ART.mars && WORLD_ART.sea && files.length >= 81, `그림 수 ${files.length}`);
+  ok(WORLD_ART.mars && WORLD_ART.sea && WORLD_ART.kitchen && files.length >= 125, `그림 수 ${files.length}`);
   ok(files.some(([src]) => src.startsWith('img/world/common/')), '공통 그림이 없음');
   for (const k of ['miniRover', 'tumbleweed']) ok(files.some(([src]) => src === `img/world/mars/${k}.webp`), k + ' 배경 생명 그림이 없음');
   for (const [src, tile] of files) {
-    ok(/^img\/world\/(mars|sea|common)\/[A-Za-z0-9]+\.webp$/.test(src), `경로 ${src}`);
+    ok(/^img\/world\/(mars|sea|kitchen|common)\/[A-Za-z0-9]+\.webp$/.test(src), `경로 ${src}`);
     const img = await load(src);
     ok(img, src + '를 못 불러옴');
     if (tile) {
       ok(img.naturalWidth === img.naturalHeight && img.naturalWidth >= 256 && img.naturalWidth <= 512, `${src} 땅 무늬 크기 ${img.naturalWidth}×${img.naturalHeight}`);
     } else {
       ok(Math.max(img.naturalWidth, img.naturalHeight) >= 150, `${src} 그림이 너무 작음`);
-      ok(cornerAlpha(img) === 0, src + ' 모서리가 투명하지 않음');
+      // 큰 냉장고는 모서리가 조금만 둥근 몸통이 그림 끝까지 꽉 차서 맨 끝 점만 본다
+      ok(cornerAlpha(img, src.endsWith('/bigFridge.webp') ? 1 : 3) === 0, src + ' 모서리가 투명하지 않음');
     }
   }
 });

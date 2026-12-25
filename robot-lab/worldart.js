@@ -14,8 +14,12 @@
 // glow: 어둠 속에서도 빛나는 그림 이름(용암 틈). pit: 이어진 구덩이 바위·그늘 색('r,g,b'). 있으면 층층이 깊은 골짜기로 그린다(없으면 화성 크레이터 분지).
 //   wall: 골짜기 안 바위 무늬(ground 이름), rocks: 절벽 가장자리에 늘어놓을 바위 그림(sprite 이름)
 // pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge). 크게 하면 보이는 가장자리가 막힌 칸과 어긋난다(0.35칸까지, tests/worldart). rimRocks: 그 바깥 모서리에 놓는 바위 부스러기 그림(장식. 규칙이 있는 r·b 칸의 기본 그림은 쓰지 않는다)
+// skins: 이어진 벽(#)·조리대(p)를 한 덩어리로 그리는 지역(식당. roomdraw.js). 어떤 벽인지는 variants로 고르고 이름은 sprite와 같다
+//   quad: 벽 그림에서 앞면의 네 귀 [왼쪽 x, 위 y, 아래 y, 오른쪽 x, 위 y, 아래 y](px). face: 앞면 높이(칸), lift: 윗면이 뒤로 올라간 만큼(0.25 아래: 뒤에 선 로봇 발을 안 가린다)
+//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop }), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
+// slick: 미끄러운 바닥(~) 무늬. 이런 지역의 구역 경계는 곧은 문지방이다(wander 0)
 import { loadImages } from './loadimg.js';
-const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/';
+const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/', K = 'img/world/kitchen/';
 // 지역마다 같이 쓰는 물체(숨은 상자, 덩굴, 기름때)
 const COMMON = {
   box: [C + 'box.webp', 0.8, 0.86],
@@ -90,6 +94,39 @@ export const WORLD_ART = {
       jelly: [S + 'jelly.webp', 0.72, 0.84], bubbler: [S + 'bubbler.webp', 0.8, 0.88], crab: [S + 'crab.webp', 0.72, 0.86], fishes: [S + 'fishes.webp', 0.95, 0.84],
       fish: [S + 'fishes.webp', 0.8],   // 배경 생명(fx.js)
       current: [S + 'current.webp', 1.15, 0.95], stones: [S + 'stones.webp', 1.05, 0.95], peak: [S + 'peak.webp', 0.98, 0.96],
+    },
+  },
+  kitchen: {
+    base: 'plank', wander: 0, slick: 'slick', decorRate: 0.08,
+    ground: {
+      tile: [K + 'tile.webp', 4], frost: [K + 'frost.webp', 4], plank: [K + 'plank.webp', 3], carpet: [K + 'carpet.webp', 3], grass: [K + 'grass.webp', 3], slick: [K + 'slick.webp', 3],
+    },
+    variants: {
+      '#@tile': ['wallTile'], '#@frost': ['wallFrost'], '#@plank': ['wallShelf'], '#@carpet': ['wallHall'], '#@grass': ['hedge'],
+      'p@tile': ['counter'], 'p@carpet': ['counter'], 'p@frost': ['counterFrost'],
+    },
+    skins: {
+      wallTile: { quad: [57, 43, 349, 320, 62, 372], face: 0.72, lift: 0.2, r: 0.17, top: { crop: [70, 125, 230, 190], tile: 1.4 }, wash: 'rgba(248,238,216,0.72)', rim: 0.085, edge: '#c9922f', light: 'rgba(255,240,180,0.95)' },
+      wallFrost: { quad: [62, 45, 346, 325, 63, 367], face: 0.72, lift: 0.2, r: 0.2, top: { ground: 'slick', tile: 3 }, wash: 'rgba(228,243,255,0.55)', rim: 0.1, edge: '#f4fbff', light: 'rgba(255,255,255,1)' },
+      wallShelf: { quad: [40, 52, 346, 346, 74, 370], face: 0.8, lift: 0.2, r: 0.12, top: { ground: 'plank', tile: 1.9 }, wash: 'rgba(214,150,86,0.6)', rim: 0.08, edge: '#8a562c', light: 'rgba(255,206,140,0.85)' },
+      wallHall: { quad: [36, 55, 319, 360, 72, 346], face: 0.72, lift: 0.2, r: 0.17, top: { ground: 'plank', tile: 3 }, wash: 'rgba(74,18,16,0.55)', rim: 0.095, edge: '#cf9a30', light: 'rgba(255,240,170,0.95)' },
+      hedge: { quad: [20, 42, 345, 398, 48, 372], face: 0.66, lift: 0.2, r: 0.2, top: { crop: [182, 176, 128, 112], tile: 0.8 }, wash: 'rgba(190,240,90,0.2)', leafy: true, flower: [88, 76, 25] },
+      counter: { quad: [14, 62, 270, 378, 92, 300], face: 0.52, lift: 0.06, r: 0.14, top: { ground: 'plank', tile: 3 }, wash: 'rgba(246,190,112,0.62)', rim: 0.05, edge: '#d99a4c', light: 'rgba(255,232,180,0.9)' },
+      counterFrost: { quad: [14, 62, 270, 378, 92, 300], face: 0.6, lift: 0.1, r: 0.14, top: { ground: 'frost', tile: 4 }, wash: 'rgba(206,218,228,0.78)', rim: 0.07, edge: '#b9c6d2', light: 'rgba(255,255,255,0.95)' },
+    },
+    decor: { grass: [['dPetals', 0.55, true], ['dPetals', 0.42, true]], frost: [['dFrost', 0.5, true], ['dFrost', 0.38, true]] },
+    sprite: {
+      ...COMMON, box: [C + 'box.webp', 0.8, 0.86],
+      wallTile: [K + 'wallTile.webp', 1], wallFrost: [K + 'wallFrost.webp', 1], wallShelf: [K + 'wallShelf.webp', 1], wallHall: [K + 'wallHall.webp', 1], hedge: [K + 'hedge.webp', 1],
+      counter: [K + 'counter.webp', 1], counterFrost: [K + 'counter.webp', 1], g: [K + 'ledge.webp', 1.02, 0.94],
+      oven: [K + 'oven.webp'], bigFridge: [K + 'bigFridge.webp'], shelfTower: [K + 'shelfTower.webp'], cakeTable: [K + 'cakeTable.webp'], greenhouse: [K + 'greenhouse.webp'],
+      toaster: [K + 'toaster.webp', 0.74, 0.86], pot: [K + 'pot.webp', 0.8, 0.86], dishes: [K + 'dishes.webp', 0.66, 0.86], tomato: [K + 'tomato.webp', 0.84, 0.88],
+      iceBlock: [K + 'iceBlock.webp', 0.9, 0.9], beehive: [K + 'beehive.webp', 0.88, 0.92], flowerbed: [K + 'flowerbed.webp', 0.96, 0.92], flowerbedOn: [K + 'flowerbedOn.webp', 0.98, 0.92],
+      mouse: [K + 'mouse.webp', 0.42, 0.9], cat: [K + 'cat.webp', 0.78, 0.9], bee: [K + 'bee.webp', 0.36],   // 배경 생명(fx.js)
+      crate: [K + 'crate.webp', 0.88, 0.92], wind: [K + 'windVent.webp', 0.94, 0.88],
+      counterSink: [K + 'counterSink.webp', 1, 1], counterBread: [K + 'counterBread.webp', 1, 1], iceCream: [K + 'iceCream.webp', 1, 1], batter: [K + 'batter.webp', 0.98, 1],   // 조리대·벽 자리에 서는 장식(regions.js stands)
+      palm: [K + 'palm.webp', 1.1, 0.94], lamp: [K + 'lamp.webp', 0.62, 0.92], barrels: [K + 'barrels.webp', 1, 0.96], fountain: [K + 'fountain.webp', 1.9, 0.95], wheelbarrow: [K + 'wheelbarrow.webp', 1.05, 0.95],
+      dRug: [K + 'dRug.webp'], dFlour: [K + 'dFlour.webp'], dPaws: [K + 'dPaws.webp'], dMat: [K + 'dMat.webp'], dFrost: [K + 'dFrost.webp'], dPetals: [K + 'dPetals.webp'],   // 바닥 장식(decals)
     },
   },
 };

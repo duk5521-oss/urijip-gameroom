@@ -322,3 +322,40 @@ test('걸을 때 흔들기: 움직이는 조각이 없는 이동 파츠(다리·
   eq(sway('wheel'), 0, '바퀴는 굴러가니 몸을 흔들지 않음');
   eq(sway('tread'), 0, '무한궤도도');
 });
+
+// ── 로봇 식당 ──
+test('뒤집기 실패 연출은 칸 사이를 걷는 중에도 앞에 있는 팬에서 나온다', () => {
+  const R = REGIONS.kitchen, s = createPlay(R, { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' }, { boxes: [], dex: [] });
+  const pan = s.kitchen.pans[0], first = (x, y) => {
+    Object.assign(s, { x, y, facing: [0, 1] });
+    const fx = fresh(); fxEvent(fx, { type: 'funny', kind: 'flipfail' }, s);
+    return fx.list().find(p => p.x != null);
+  };
+  const a = first(pan.x + 0.5, pan.y - 0.5);
+  for (const d of [-0.3, 0.3]) { const b = first(pan.x + 0.5 + d, pan.y - 0.5); ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.01, `몸이 ${d}칸 비켜 있으면 팬을 못 찾음`); }
+});
+
+test('식당에서는 그림 글자를 띄우지 않는다. 바다·화성은 그대로', () => {
+  const texts = (id, spawn) => { const fx = fresh(); fx.setRegion(REGIONS[id]); spawn(fx); return fx.list().filter(p => p.ch || p.k === 'pop').length; };
+  const each = [
+    ...['box', 'deliver', 'found', 'tooHeavy', 'bat', 'complete', 'dig'].map(t => fx => fx.spawn(t, { x: 5, y: 5, dir: [1, 0] })),
+    ...REGIONS.kitchen.toys.map(o => fx => fx.spawn('toy', { x: o.x, y: o.y, id: o.id, kind: o.kind, by: 'lamp', state: 'bloom' })),
+  ];
+  each.forEach((f, i) => eq(texts('kitchen', f), 0, `식당 ${i}번째`));
+  for (const id of ['mars', 'sea']) ok(texts(id, each[0]) > 0, `${id} 상자 연출이 바뀜`);
+  for (const o of REGIONS.kitchen.toys) { const fx = fresh(); fx.setRegion(REGIONS.kitchen); fx.spawn('toy', { x: o.x, y: o.y, id: o.id, kind: o.kind, by: 'touch' }); ok(fx.count() > 0, `${o.kind} 반응이 사라짐`); }
+});
+
+test('식당 고양이는 제자리에서 자고, 쥐는 벽을 넘지 않는다', () => {
+  const R = REGIONS.kitchen, fx = fresh();
+  fx.setRegion(R);
+  const cs = fx.critters(), cat = cs.find(c => c.kind === 'cat'), mice = cs.filter(c => c.kind === 'mouse');
+  ok(cat && mice.length, '배경 생명이 없음');
+  const on = c => R.map[Math.floor(c.y)][Math.floor(c.x)];
+  for (let i = 0; i < 1800; i++) {
+    const m = mice[Math.floor(i / 200) % mice.length];
+    fx.update(1 / 30, i % 200 < 60 ? { x: m.x + 0.4, y: m.y, alt: 0 } : { x: cat.x, y: cat.y - 1, alt: 0 });
+    for (const c of mice) ok(!'#p'.includes(on(c)), `쥐가 벽 속 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
+  }
+  eq([cat.x, cat.y], R.naps.cat);
+});

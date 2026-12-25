@@ -73,7 +73,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     }
   }
   const ring = (x, y, o = {}) => add({ k: 'ring', x, y, z: o.z || 0, r0: o.r0 || 0.3, r1: o.r1 || 1.4, dur: o.dur || 0.55, w: o.w || 0.08, c: o.c || C.dust, a: o.a || 0.85, glow: !!o.glow, delay: o.delay || 0 });
-  const pop = (x, y, ch, o = {}) => add({ k: 'emoji', ch, x, y, z: o.z || 0, vx: o.vx || 0, vy: o.vy || 0, size: o.size || 0.6, rise: o.rise ?? 1, dur: o.dur || 1.1, delay: o.delay || 0 });
+  // 그림 글자는 식당에서는 띄우지 않는다(그림으로 그린 곳이라 튄다. 다른 연출은 그대로)
+  const pop = (x, y, ch, o = {}) => region && region.grid ? null : add({ k: 'emoji', ch, x, y, z: o.z || 0, vx: o.vx || 0, vy: o.vy || 0, size: o.size || 0.6, rise: o.rise ?? 1, dur: o.dur || 1.1, delay: o.delay || 0 });
   // 빛 줄(불꽃·속도선): 지나온 쪽으로 꼬리를 그린다
   const lines = (x, y, n, o = {}) => dots(x, y, n, { k: 'line', glow: true, life: [0.25, 0.5], spd: [3, 6], r: 0.04, ...o });
   const flash = (c, ms, a = 0.45) => { if (!reduced) flashes.push({ c, t: 0, dur: ms / 1000, a }); };
@@ -332,7 +333,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       if (o.id) toys[o.id] = 0;
       (TOY_FX[o.kind] || TOY_FX.generic)(o, api);
       // 도구마다 다른 반응: 조명은 놀람, 물대포는 물보라, 레이저는 지지직, 드릴은 먼지
-      if (o.by === 'lamp') pop(o.x, o.y - 0.3, '❗', { size: 0.5, rise: 0.8, dur: 0.8 });
+      if (o.by === 'lamp') { if (!pop(o.x, o.y - 0.3, '❗', { size: 0.5, rise: 0.8, dur: 0.8 })) sparkle(o.x, o.y - 0.3, 8, { c: [C.yellow, C.white] }); }
       else if (o.by === 'water') dots(o.x, o.y, 8, { c: [C.sky, C.white], spd: [1, 2], up: [2, 3.5], g: 10, r: 0.05, z: 0.3, glow: true, life: [0.4, 0.6] });
       else if (o.by === 'laser') lines(o.x, o.y, 6, { c: ['255,80,160', C.yellow], z: 0.4, spd: [1, 2.5], up: [1, 3], life: [0.2, 0.35] });
       else if (o.by === 'drill') dots(o.x, o.y + 0.2, 6, { spd: [0.8, 1.6], grow: 2, drag: 2 });
@@ -356,7 +357,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
   };
 
   // 놀거리·즐길거리 반응이 쓰는 도구 묶음
-  const api = { dots, ring, pop, lines, sparkle, confetti, bubbles, shake, poseSet, add, R, C, N, PARTY, dirOf };
+  const api = { dots, ring, pop, lines, sparkle, confetti, bubbles, shake, poseSet, add, R, C, N, PARTY, dirOf, pick };
 
   // 로켓 불꽃·잠수 거품·대시 흙먼지 꼬리
   function trail(dt, s) {
@@ -390,6 +391,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         let [x, y] = spot(spec, area), ox = R(-0.7, 0.7);
         if (spec.gap && lead) { ox = (i % 2 ? 1 : -1) * R(spec.gap, spec.gap + 0.3); x = lead.x + ox; y = lead.y; }
         const c = { kind: a.kind, area: a.area, spec, box: area, x, y, z: spec.hover ? spec.hover : spec.fly ? 0 : spec.swim ? 0.3 : 0, tx: x, ty: y, wait: R(0, 1.5), flee: 0, fvx: 0, fvy: 0, face: rand() < 0.5 ? -1 : 1, ph: R(0, TAU), lead: spec.school ? lead : null, ox, oy: R(-0.5, 0.5), k: spec.gap && lead ? 0.72 : 1 };   // k: 크기 배율
+        const nap = r.naps && r.naps[a.kind];   // 자리를 정해 잠든 것(식당 고양이)
+        if (nap) { [c.x, c.y] = nap; c.nap = true; }
         if (spec.school && !lead) lead = c;
         critters.push(c);
       }
@@ -409,6 +412,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
   }
   function moveCritter(c, dt, s) {
     const sp = c.spec;
+    if (c.nap) { c.ph += dt * 1.8; return; }   // 새근새근
     c.ph += dt * (2 + sp.speed * 3);
     if (s && c.flee <= 0 && Math.hypot(c.x - s.x, c.y - s.y) < 1.6 && s.alt < 2) {
       // 로봇이 다가오면 반대쪽으로 후다닥(새는 날아오른다)
@@ -434,7 +438,12 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         vx = dx / d * v; vy = dy / d * v;
       }
     }
+    const ox = c.x, oy = c.y, free = () => sp.tiles.includes((region.map[Math.floor(c.y)] || '')[Math.floor(c.x)]);
     c.x += vx * dt; c.y += vy * dt;
+    if (region.grid && sp.tiles && !free()) {   // 식당: 벽을 넘지 않는다. 벽을 따라 미끄러지거나, 막히면 다른 곳으로
+      c.x = ox; if (!free()) { c.x = ox + vx * dt; c.y = oy; if (!free()) c.x = ox; }
+      if (c.flee <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = 0; }
+    }
     if (Math.abs(vx) > 0.05) c.face = vx > 0 ? 1 : -1;
     const b = c.box, nx = c.x, ny = c.y;
     c.x = Math.max(b.x + 0.2, Math.min(b.x + b.w - 0.2, c.x));
@@ -651,6 +660,29 @@ function drawPart(ctx, p, sx, sy, Z, sh) {
       ctx.fillText(p.ch, x, y - Z * (0.4 + f * p.rise));
       break;
     }
+    case 'toast': {   // 튀어 오른 식빵 한 장
+      if (sh) break;
+      const r = Z * p.r;
+      ctx.globalAlpha = f < 0.8 ? 1 : (1 - f) / 0.2;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
+      for (const [c, k] of [['rgb(150,84,30)', 1], ['rgb(240,190,110)', 0.78]]) {
+        ctx.fillStyle = c;
+        ctx.beginPath(); ctx.arc(-r * 0.45 * k, -r * 0.5 * k, r * 0.55 * k, 0, TAU); ctx.arc(r * 0.45 * k, -r * 0.5 * k, r * 0.55 * k, 0, TAU); ctx.rect(-r * 0.85 * k, -r * 0.5 * k, r * 1.7 * k, r * 1.4 * k); ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'flower': {   // 꽃 한 송이: 꽃잎 다섯 장
+      if (sh) break;
+      const r = Z * p.r;
+      ctx.globalAlpha = f < 0.7 ? 1 : (1 - f) / 0.3;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
+      ctx.fillStyle = `rgb(${p.c})`;
+      ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = i * TAU / 5, u = Math.cos(a) * r * 0.62, w = Math.sin(a) * r * 0.62; ctx.moveTo(u + r * 0.45, w); ctx.arc(u, w, r * 0.45, 0, TAU); } ctx.fill();
+      ctx.fillStyle = 'rgb(255,205,50)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, TAU); ctx.fill();
+      ctx.restore();
+      break;
+    }
     case 'bee': {   // 꿀벌 한 마리: 노란 몸에 까만 줄, 파닥이는 날개
       if (sh) break;
       const r = Z * p.r, face = Math.cos(p.ang + Math.PI / 2) < 0 ? -1 : 1;
@@ -826,6 +858,7 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
       ctx.rotate(c.roll || 0);
       ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
     } else {
+      if (c.nap) { ctx.translate(0, s * 0.4); ctx.scale(1, 1 + 0.035 * Math.sin(c.ph)); ctx.translate(0, -s * 0.4); }   // 숨 쉴 때마다 배가 오르내린다
       if (c.face > 0) ctx.scale(-1, 1);
       const hop = c.moving ? -Math.abs(Math.sin(c.ph * 1.5)) * s * 0.05 : 0;
       ctx.drawImage(img, -iw / 2, s * 0.4 - ih + hop, iw, ih);
@@ -841,6 +874,14 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
     ctx.fillText(sp.ch, 0, c.moving && !sp.swim && !sp.fly ? -Math.abs(Math.sin(c.ph)) * s * 0.12 : 0);
   }
   ctx.restore();
+  if (c.nap) for (let i = 0; i < 2; i++) {   // 잠꼬대 z
+    const q = (c.ph * 0.16 + i * 0.5) % 1, k = Z * (0.13 + q * 0.12);
+    ctx.globalAlpha = Math.sin(q * Math.PI);
+    ctx.font = `${Math.round(k)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(2, k * 0.22); ctx.strokeStyle = 'rgba(40,16,24,0.8)'; ctx.fillStyle = 'rgb(255,255,255)';
+    const zx = x + Z * (0.18 + q * 0.2), zy = y - Z * (0.42 + q * 0.4);
+    ctx.strokeText('z', zx, zy); ctx.fillText('z', zx, zy);
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -864,14 +905,14 @@ export const TOY_FX = {
   },
   pot(o, f) {     // 김 나는 냄비: 김이 뭉게뭉게 + 뚜껑 덜컥
     f.dots(o.x, o.y, 12, { c: f.C.steam, spd: [0.1, 0.5], up: [1.2, 2.2], grow: 3, r: 0.1, z: 0.4, life: [0.8, 1.1], a: 0.6, stagger: 0.2 });
-    f.pop(o.x, o.y - 0.2, '♨️', { size: 0.45, rise: 1, dur: 0.9 });
+    f.dots(o.x, o.y, 6, { c: ['255,170,70', f.C.batter], spd: [0.4, 1], up: [2, 3], g: 9, r: 0.045, z: 0.6, life: [0.5, 0.7], floor: true });   // 국물이 톡
   },
   tomato(o, f) {  // 굴러가는 토마토: 빨간 즙이 톡톡
     f.dots(o.x, o.y, 10, { c: f.C.red, spd: [0.8, 2], up: [1.5, 3], g: 10, r: 0.06, z: 0.3, life: [0.4, 0.6], floor: true });
     f.dots(o.x - 0.3, o.y + 0.2, 6, { spd: [0.4, 1], grow: 1.8, r: 0.08, drag: 2 });
   },
   toaster(o, f) { // 튀어 오르는 토스터: 빵이 휙 + 부스러기
-    f.pop(o.x, o.y, '🍞', { size: 0.5, rise: 2.2, dur: 1.0 });
+    for (const i of [-1, 1]) f.add({ k: 'toast', x: o.x + i * 0.1, y: o.y, z: 0.55, vx: i * 0.35, vy: 0, vz: 4.6 + i * 0.3, g: 9, dur: 1, r: 0.17, c: f.C.gold, a: 1, rot: i * 0.1, spin: i * 1.6 });
     f.dots(o.x, o.y, 8, { c: '200,150,80', spd: [0.5, 1.5], up: [3, 4.5], g: 10, r: 0.05, z: 0.5, life: [0.5, 0.8], floor: true });
     f.ring(o.x, o.y, { r1: 0.8, dur: 0.3, c: f.C.white, glow: true, z: 0.5 });
   },
@@ -907,7 +948,10 @@ export const TOY_FX = {
   flowerbed(o, f) {     // 꽃밭: 꽃잎이 날리고, 물을 주면 활짝
     const bloom = o.state === 'bloom';
     f.dots(o.x, o.y, bloom ? 22 : 10, { k: 'chip', c: bloom ? [f.C.pink, f.C.gold, '255,170,220', f.C.white] : [f.C.green, f.C.leaf], spd: [0.5, 1.8], up: [2, 4], g: 4, drag: 1, r: 0.07, z: 0.3, life: [0.9, 1.2], glow: bloom });
-    if (bloom) { f.pop(o.x, o.y - 0.1, '🌸', { size: 0.7, rise: 1.2 }); f.sparkle(o.x, o.y, 10, { c: [f.C.pink, f.C.gold] }); }
+    if (bloom) {
+      for (let i = 0; i < f.N(7); i++) f.add({ k: 'flower', x: o.x + f.R(-0.3, 0.3), y: o.y, z: f.R(0.4, 0.7), vx: f.R(-0.9, 0.9), vy: f.R(-0.2, 0.2), vz: f.R(1.6, 2.8), g: 2.2, drag: 0.8, dur: f.R(1, 1.3), r: f.R(0.08, 0.14), c: f.pick(['255,150,200', '255,255,255', '255,190,80']), a: 1, rot: f.R(0, TAU), spin: f.R(-2, 2) });
+      f.sparkle(o.x, o.y, 10, { c: [f.C.pink, f.C.gold] });
+    }
   },
   pigeons(o, f) {       // 비둘기 떼: 푸드덕 날아오름 + 깃털
     for (let i = 0; i < 3; i++) f.pop(o.x, o.y, '🕊️', { size: 0.4, rise: 1.6, dur: 1.1, vx: (i - 1) * 1.3 + f.R(-0.3, 0.3), vy: -0.4, delay: i * 0.08 });
@@ -1018,7 +1062,7 @@ export function fxEvent(fx, e, s, pre) {
     // 식당: 팬·재료 통·식탁 자리에서
     case 'pan': return fx.spawn('pan', { ...mid(cook('pans', o => o.id === e.id) || item(e.id)), state: e.state });
     case 'plated': case 'top': return fx.spawn(e.type, mid(cook('pans', o => o.id === e.id)));
-    case 'funny': return fx.spawn('funny', e.kind === 'flipfail' ? mid(cook('pans', o => o.x === s.x - 0.5 + s.facing[0] && o.y === s.y - 0.5 + s.facing[1])) : at);
+    case 'funny': return fx.spawn('funny', e.kind === 'flipfail' ? mid(cook('pans', o => o.x === Math.floor(s.x) + s.facing[0] && o.y === Math.floor(s.y) + s.facing[1])) : at);
     case 'take': case 'swap': { const p = mid(cook('bins', o => o.food === e.food)); return fx.spawn(e.type, { ...at, from: [p.x, p.y] }); }
     case 'guest': return fx.spawn('guest', mid(cook('seats', o => o.id === e.seat)));
     case 'serve': return fx.spawn('serve', { ...mid(cook('seats', o => o.id === e.seat)), match: e.match });

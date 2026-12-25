@@ -2,7 +2,10 @@ import { test, ok, eq } from './harness.js';
 import { newChunkCache, chunkFrame, clearChunks } from '../groundcache.js';
 import { WORLD_ART, variantOf } from '../worldart.js';
 import { groundMap, pitShapes, inLoops, cornerRocks } from '../pitshape.js';
-import { decorPlan } from '../worlddraw.js';
+import { decorPlan, uiRects } from '../worlddraw.js';
+import { roomPlan, roomSkins } from '../roomdraw.js';
+import { drawFront } from '../kitchendraw.js';
+import { createPlay } from '../play.js';
 import { REGIONS } from '../regions.js';
 
 const PX = 8;   // 땅 무늬 지도의 칸당 점
@@ -266,12 +269,12 @@ test('화성 바닥 장식은 지도 안, 철판은 착륙선 둘레에만, 모�
 });
 
 test('작은 장식은 물건·상자·놀거리·즐길거리·생물·볼거리 자리와 막힌 칸을 피한다', () => {
-  for (const id of ['mars', 'sea']) {
+  for (const id of ['mars', 'sea', 'kitchen']) {
     const R = REGIONS[id], c = WORLD_ART[id], { w, at, names } = groundMap(R, c, PX);
     const keys = R.map.map((row, y) => [...row].map((_, x) => names[at[(y * PX + 4) * w + x * PX + 4]]));
     const plan = decorPlan(R, c, keys), has = (x, y) => plan.has(y * 4096 + x);
-    ok(plan.size > 60, `${id} 장식 ${plan.size}`);
-    for (const o of [...R.items, ...R.boxes, ...R.toys, ...R.fun, ...(R.life || [])]) if (o.x != null) ok(!has(o.x, o.y), `${id} ${o.id || o.species || o.kind} 위에 장식`);
+    ok(plan.size > (id === 'kitchen' ? 10 : 60), `${id} 장식 ${plan.size}`);
+    for (const o of [...R.items, ...R.boxes, ...R.toys, ...R.fun, ...(R.life || []), ...(R.stations || [])]) if (o.x != null) ok(!has(o.x, o.y), `${id} ${o.id || o.species || o.kind} 위에 장식`);
     for (const l of [...R.landmarks, ...Object.values(R.zones)]) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) ok(!has(x, y), `${id} ${l.id || '기지'} 위에 장식`);
     for (const k of plan.keys()) eq(R.map[k >> 12][k & 4095], '.', '빈 칸이 아닌 곳에 장식');
   }
@@ -319,4 +322,98 @@ test('지역 그림: 몇 장이 멈춰도 온 것만으로 열고, 늦게 다 �
     eq([late.sprite.b.img.url, late.sprite.b.w, late.sprite.c.foot], ['_b.webp', 1, 0.9]);
     ok(await loadRegionArt(id) === late, '다 있는데 새로 만듦');
   } finally { window.Image = Real; _setStall(); delete WORLD_ART[id]; }
+});
+
+// ── 로봇 식당 ──
+const areaAt = (R, x, y) => R.areas.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+test('식당에 나오는 것은 모두 그림이 있다(그림 글자로 그리는 물체가 없다)', () => {
+  const R = REGIONS.kitchen, c = WORLD_ART.kitchen, has = k => ok(c.sprite[k], `${k} 그림 없음`);
+  for (const l of [R.landmarks, R.toys, R.fun, R.ambient, R.decals]) for (const o of l) has(o.kind);
+  for (const o of R.stands) has(o.art);
+  for (const it of R.items) has(it.type);
+  for (const k of ['box', 'g', 'flowerbedOn']) has(k);
+  for (const l of Object.values(c.decor)) for (const [n] of l) has(n);
+  for (const a of R.areas) ok(c.ground[a.theme], `${a.theme} 바닥 없음`);
+});
+test('식당 벽은 다섯 구역이 서로 다르고, 벽·조리대 칸마다 입힐 그림이 있다', () => {
+  const R = REGIONS.kitchen, c = WORLD_ART.kitchen;
+  const src = R.areas.map(a => c.sprite[variantOf(c, '#', a.theme, 0, 0)][0]);
+  eq(new Set(src).size, 5, src.join());
+  R.map.forEach((row, y) => [...row].forEach((t, x) => { if (t === '#' || t === 'p') ok(c.skins[variantOf(c, t, areaAt(R, x, y).theme, x, y)], `${t} (${x},${y})`); }));
+  for (const [k, s] of Object.entries(c.skins)) { ok(c.sprite[k], k); ok(s.lift < 0.25, `${k} 윗면이 뒤에 선 로봇 발을 가림`); }
+});
+// 다각형 안인가(모서리 둥글기는 뺀 모양)
+const inPoly = (loops, x, y) => inLoops(loops.map(p => p.flatMap(([a, b]) => [a, b])), x, y);
+test('미끄러운 칸(~)에만 얼음판이 깔린다', () => {
+  const R = REGIONS.kitchen, c = WORLD_ART.kitchen, { ice } = roomPlan(R, c);
+  ok(c.ground[c.slick] && c.ground[c.slick][0].endsWith('slick.webp'), '얼음 무늬');
+  R.map.forEach((row, y) => [...row].forEach((t, x) => eq(ice.some(i => inPoly(i.loops, x + 0.5, y + 0.5)), t === '~', `(${x},${y}) ${t}`)));
+  ok(ice.every(i => i.loops.every(l => l.every(p => p[2] >= 0.3))), '각진 얼음 모서리');
+});
+test('이어진 벽은 한 덩어리다: 벽 칸은 덮이고, 걸을 수 있는 칸 가운데와 로봇 발은 안 덮인다', () => {
+  const R = REGIONS.kitchen, { walls, sills } = roomPlan(R, WORLD_ART.kitchen);
+  const away = new Set([...R.stations.filter(o => o.kind !== 'pan'), ...R.stands.filter(o => R.map[o.y][o.x] !== 'p')].flatMap(o => { const l = []; for (let j = 0; j < (o.h || 1); j++) for (let i = 0; i < (o.w || 1); i++) l.push(`${o.x + i},${o.y + j}`); return l; }));
+  for (const l of R.landmarks) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) away.add(`${x},${y}`);
+  const on = (x, y) => walls.some(w => inPoly(w.body, x, y));
+  R.map.forEach((row, y) => [...row].forEach((t, x) => {
+    if (away.has(`${x},${y}`)) return;
+    const wall = t === '#' || t === 'p';
+    eq(on(x + 0.5, y + 0.5), wall, `(${x},${y}) ${t}`);
+    if (!wall) ok(!on(x + 0.5, y + 0.75), `(${x},${y}) 로봇 발이 벽에 덮임`);
+  }));
+  ok(walls.length < 40, `벽 덩어리 ${walls.length}`);
+  // 긴 조리대는 앞면도 한 번에
+  ok(walls.some(w => w.skin === 'counter' && w.fronts.some(([a, b, y]) => a === 12 && b === 21 && y === 18)), '긴 조리대 앞면이 끊김');
+  // 문지방은 방과 방 사이 트인 자리에만
+  ok(sills.length >= 8, `문지방 ${sills.length}`);
+  for (const [x0, y0, x1, y1] of sills) for (const d of [-0.5, 0.5]) for (let k = 0.5; k < Math.max(x1 - x0, y1 - y0); k++) {
+    const [x, y] = y0 === y1 ? [x0 + k, y0 + d] : [x0 + d, y0 + k];
+    ok(!'#p'.includes(R.map[Math.floor(y)][Math.floor(x)]), `문지방 (${x},${y})가 벽 속`);
+  }
+});
+test('식당의 서 있는 장식은 막힌 칸에만, 놓인 것과 겹치지 않는다. 바닥 장식은 지도 안', () => {
+  const R = REGIONS.kitchen, used = new Set([...R.stations, ...R.items, ...R.boxes, ...R.toys, ...R.fun].map(o => `${o.x},${o.y}`));
+  for (const o of R.stands) for (let y = o.y; y < o.y + (o.h || 1); y++) for (let x = o.x; x < o.x + (o.w || 1); x++) {
+    ok('#p'.includes(R.map[y][x]), `${o.art} (${x},${y})가 걷는 칸`);
+    ok(!used.has(`${x},${y}`), `${o.art} (${x},${y}) 겹침`);
+    used.add(`${x},${y}`);
+  }
+  for (const d of R.decals) ok(d.x > 0 && d.y > 0 && d.x < 40 && d.y < 26, d.kind);
+  const [x, y] = R.naps.cat;
+  ok(R.map[Math.floor(y)][Math.floor(x)] === '#', '고양이가 걷는 칸에서 잠');
+});
+test('재료 통·팬 바로 위아래 칸에는 장식을 세우지 않는다(겹쳐서 집을 것이 안 보이지 않게)', () => {
+  const R = REGIONS.kitchen;
+  for (const o of R.stations) if (o.kind === 'bin') for (const d of R.stands) ok(!(o.x >= d.x && o.x < d.x + (d.w || 1) && Math.abs(o.y - d.y) <= 1), `${o.id} 앞뒤에 ${d.art}`);
+});
+test('바라보는 칸 빛: 바닥·재료 통·놀거리·상자에는 비치고, 벽과 조리대 장식에는 안 비친다', () => {
+  const s = createPlay(REGIONS.kitchen, { body: 'core', move: 'wheel', left: 'claw', right: null }, { boxes: [], dex: [] });
+  const c = document.createElement('canvas'); c.width = c.height = 120;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const lit = (x, y) => {   // 위 칸에 서서 (x, y)를 바라본다
+    Object.assign(s, { x: x + 0.5, y: y - 0.5, facing: [0, 1], go: null });
+    g.clearRect(0, 0, 120, 120);
+    drawFront(g, s, u => (u - x) * 60 + 30, v => (v - y) * 60 + 30, 60, 0);
+    return g.getImageData(60, 60, 1, 1).data[3] > 0;
+  };
+  ok(!lit(16, 14) && !lit(21, 14) && !lit(17, 17), '빵·개수대·긴 조리대');
+  ok(!lit(28, 20), '벽');
+  ok(lit(16, 13), '바닥'); ok(lit(7, 17), '초콜릿 통'); ok(lit(17, 11), '팬');
+  s.boxesLeft.push({ id: 't', x: 28, y: 20 }); ok(lit(28, 20), '막힌 칸 위 상자');
+});
+test('벽 그림이 몇 장 안 와도 방 그림을 만든다', () => {
+  const c = WORLD_ART.kitchen, tile = document.createElement('canvas');
+  const out = roomSkins({ ...c, sprite: {}, ground: { plank: { img: tile, tile: 3 } } });
+  for (const k of Object.keys(c.skins)) ok(out[k].front.img.width && out[k].flat.img, k);
+});
+test('단추 자리는 0.25초 동안 한 번만 재고, 화면 크기가 바뀌면 다시 잰다', () => {
+  const root = document.createElement('div'), canvas = document.createElement('canvas');
+  root.append(canvas); canvas.width = 100;
+  let n = 0;
+  const real = root.querySelectorAll.bind(root);
+  root.querySelectorAll = q => { n++; return real(q); };
+  const a = uiRects(canvas, 1000);
+  ok(uiRects(canvas, 1200) === a && n === 1, `잰 횟수 ${n}`);
+  uiRects(canvas, 1260); eq(n, 2);
+  canvas.width = 200; uiRects(canvas, 1270); eq(n, 3);
 });

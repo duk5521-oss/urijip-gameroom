@@ -206,12 +206,19 @@ function bubble(ctx, dish, cx, by, Z, art, a, k) {
   ctx.restore();
 }
 
+// 쓸 것도 집을 것도 없이 막힌 칸인가
+function plain(s, x, y) {
+  const at = o => o.x === x && o.y === y, r = s.region;
+  return '#p'.includes((r.map[y] || '')[x] || '#') && ![r.stations, r.toys, r.fun, s.boxesLeft].some(l => l && l.some(at));
+}
+
 // ── 바라보는 칸 빛: 땅 바로 위. 할 일이 있는 칸은 환하게, 없으면 바라보는 칸만 은은하게 ──
 export function drawFront(ctx, s, sx, sy, Z, now) {
   if (!s.kitchen || !s.kitchen.seats || s.air || s.alt > 0) return;
   const todo = ['left', 'right'].map(side => actionAt(s, side)).filter(a => a && a.act !== 'refuse').map(a => a.at);
   const [x, y] = todo[0] || frontCell(s), on = todo.length > 0;
   if (!on && s.go) return;   // 걷는 동안은 깜빡거리지 않게
+  if (!on && plain(s, x, y)) return;   // 벽·조리대 장식은 쓸 수 있는 것처럼 보이지 않게
   const g = on ? 0.1 + 0.03 * sin(now * 5) : -0.08, px = sx(x - g), py = sy(y - g), w = (1 + g * 2) * Z;
   ctx.save();
   box(ctx, px, py, w, w, Z * 0.2);
