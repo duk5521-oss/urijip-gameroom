@@ -608,8 +608,10 @@ function high(buf, from, to) {
   for (let i = Math.floor(from * SR) + 1; i < to * SR && i < d.length; i++) m = Math.max(m, Math.abs(d[i] - d[i - 1]));
   return m;
 }
-async function town(frames, talk = false) {
+// 새의 거리와 차례는 무작위라, 시험에서는 씨앗(seed)을 정한 난수로 늘 같은 새를 부른다
+async function town(frames, talk = false, seed = 7) {
   const off = new OfflineAudioContext(2, SR * 14, SR);
+  Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   _setContext(off);
   _duck(talk);
   ambient('town');
@@ -620,6 +622,7 @@ async function town(frames, talk = false) {
 }
 
 test('마을 배경: 잔잔한 강물에 새소리가 드문드문, 자리를 바꾸며. 노바가 말하는 동안에는 새로 울지 않음', async () => {
+  const rnd = Math.random;
   try {
     const river = await town(false), birds = await town(true);
     ok(level(river, 3, 14)[1] > 0.004, `강물이 안 들림 ${level(river, 3, 14)[1]}`);
@@ -632,7 +635,7 @@ test('마을 배경: 잔잔한 강물에 새소리가 드문드문, 자리를 �
     ok(diff > 0.005, `새 자리가 안 바뀜 ${diff}`);
     const quiet = await town(true, true);
     ok(high(quiet, 0, 14) < high(birds, 0, 14) * 0.3, `노바가 말하는데 새가 욺 ${high(quiet, 0, 14)}`);
-  } finally { _duck(false); done(); }
+  } finally { Math.random = rnd; _duck(false); done(); }
 });
 
 test('마을 겹침: 배경 + 프로펠러 + 우표 + 비둘기 + 띠링이 겹쳐도 꼭짓점 < 0.95', async () => {

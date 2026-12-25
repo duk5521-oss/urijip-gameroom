@@ -1272,7 +1272,7 @@ const AMB = {
       const air = filt(ac, 'lowpass', 7000 - 3000 * far, 0.5, pan(ac, x, L.amp));
       const echo = ac.createDelay(0.5); echo.delayTime.value = 0.11 + 0.1 * far; echo.connect(gainNode(ac, 0.12 + 0.16 * far, pan(ac, -x * 0.6, L.amp)));
       air.connect(echo);
-      BIRDS[last](ac, air, t + 0.03, 0.34 - 0.22 * far, 0.92 + Math.random() * 0.16);
+      BIRDS[last](ac, air, t + 0.03, 0.36 - 0.18 * far, 0.92 + Math.random() * 0.16);
     };
     return L;
   },
