@@ -2,7 +2,7 @@
 import { test, eq, ok, near } from './harness.js';
 import { REGIONS } from '../regions.js';
 import { createPlay, useTool, step } from '../play.js';
-import { mailAction, mailTarget } from '../mail.js';
+import { mailAction, mailTarget, mailWay } from '../mail.js';
 import { HOMES, HOSTS, STAMPS } from '../neighbors.js';
 import { initInput } from '../input.js';
 import { createTownUi } from '../townui.js';
@@ -240,6 +240,19 @@ test('그리기: 그림이 있어도 없어도 모든 상태를 오류 없이 �
   ok(['빵집', '우체국', '동물병원', '천문대'].every(n => words.includes(n)), '간판 글자가 없음');
 });
 
+test('화살표: 화면 밖이면 로봇 곁에서 먼저 갈 길목 쪽을, 보여도 돌아가야 하면 로봇 곁에 하나 더 가리킨다', () => {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 500;
+  const ctx = c.getContext('2d'), Z = 60, s = createPlay(R, HANDS, { boxes: [], dex: [] }), real = ctx.rotate.bind(ctx);
+  let turns = [];
+  ctx.rotate = a => { turns.push(Math.round(a * 180 / Math.PI)); real(a); };
+  const show = t => { turns = []; drawArrow(ctx, s, { w: 600, h: 500, pad: 0 }, t, x => (x - s.x) * Z + 300, y => (y - s.y) * Z + 250, Z, 0); return turns; };
+  at(s, 26, 8);
+  eq(show({ x: 26, y: 20 }), [90], '길목이 없으면 곧장');
+  eq(show({ x: 26, y: 20, ahead: [20, 8] }), [180], '화면 밖: 길목 쪽만');
+  eq(show({ x: 26, y: 11, ahead: [22, 8] }), [180, 90], '보이는데 돌아가야 함: 둘 다');
+  eq(show({ x: 26, y: 11, ahead: [26, 10] }), [90], '곧장 가면 됨');
+});
+
 test('큰 간판에는 그 집 지붕 그림이 함께 있다(우체국은 없다)', async () => {
   const c = document.createElement('canvas'); c.width = 900; c.height = 700;
   const ctx = c.getContext('2d'), Z = 100, s = createPlay(R, HANDS, { boxes: [], dex: [] }), art = await loadTownArt(), real = ctx.fill.bind(ctx);
@@ -267,9 +280,11 @@ test('아기 오리가 따라오는 동안 엄마 오리가 있는 쪽을 알려
   ctx.fill = (...a) => { if (ctx.fillStyle === '#ff5d86') hearts++; realFill(...a); };
   const show = (state, cx, cy) => { faces = []; hearts = 0; s.town.event = { id: 'duck', state, x: 10, y: 10, t: 0 }; drawMark(ctx, s, { w: 600, h: 500, pad: 0 }, x => (x - cx) * Z, y => (y - cy) * Z, Z, 0.4, { top: 0, rects: [] }, art); return [faces.length, hearts > 0]; };
   eq(show('new', 5, 5), [0, false]);
-  eq(show('follow', 5, 5), [1, false]);   // 엄마는 오른쪽 아래 멀리
-  const [[x, y]] = faces;
-  ok(x > 300 && x < 600 && y > 250 && y < 500, `가장자리가 아님 ${x},${y}`);
+  at(s, 5, 5);
+  eq(show('follow', 5, 5), [1, false]);   // 엄마는 멀리: 거기로 가는 길목 쪽 가장자리
+  const [[x, y]] = faces, [ax, ay] = mailWay(s, [mx, my]).ahead;
+  ok(Math.max(Math.abs(x - 300) / 300, Math.abs(y - 250) / 250) > 0.6 && x > 0 && x < 600 && y > 0 && y < 500, `가장자리가 아님 ${x},${y}`);
+  ok(Math.abs(Math.atan2(y - 250, x - 300) - Math.atan2(ay + 0.5 - s.y, ax + 0.5 - s.x)) < 0.2, `길목 쪽이 아님 ${x},${y}`);
   eq(show('follow', mx - 4, my - 4), [0, true]);
   eq(show('done', 5, 5), [0, false]);
 });

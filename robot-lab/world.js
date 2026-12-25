@@ -8,7 +8,7 @@ import { PARTS } from './parts.js';
 import { sfx, setLoop, stopLoop, stopLoops, ambient } from './sound.js';
 import { createFx, fxEvent, reducedMotion, HIT } from './fx.js';
 import { LID } from './towndraw.js';
-import { newMotion, stepMotion, startGrab } from './robotview.js';
+import { newMotion, stepMotion, startGrab, layoutRobot, robotBounds } from './robotview.js';
 import { createLife } from './sealife.js';
 import { DEX, SPECIES } from './creatures.js';
 import { drawCreature, creatureBox } from './creatureart.js';
@@ -175,6 +175,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const tops = v.port ? [input.el] : [...input.el.querySelectorAll('.stick, .btns')];
     v.pad = Math.max(0, v.h - Math.min(...tops.map(e => e.getBoundingClientRect().top)));
     if (!v.port) { const [l, r] = tops.map(e => e.getBoundingClientRect()); v.keys = [l.right, r ? r.left : v.w]; }
+    const board = root.querySelector('.addr');
+    cards = board ? board.offsetTop + board.offsetHeight : 0;
     snap = true;
     aimCamera(0);
     draw();
@@ -187,6 +189,15 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const x = (state.x - camX) * Z, room = Math.min(x - v.keys[0], v.keys[1] - x) / Z - 0.6, free = Math.max(0, Math.min(1, room));
     const above = Math.min(LOW, Math.max(0.4, (areaH - 0.4) / vh));
     return above + (LOW - above) * free;
+  }
+
+  // 마을: 로봇 머리가 주소 카드 바로 아래에 오는 카메라 높이(칸). 맨 윗줄에서는 모자란 만큼만 지도 위 끝을 넘어간다(그 자리는 worlddraw가 땅을 이어 그린다)
+  const tall = robotBounds(layoutRobot(state.robot)).h * 0.68;   // 로봇 키(칸). 배율은 worlddraw robot()과 같다
+  let cards = 0;   // 주소 카드 아래 끝(px)
+  function under(Z) {
+    if (!mails(state.region)) return Infinity;
+    const alt = state.air ? 0 : state.alt;   // 점프·로켓은 금방 내려오니 따라 오르내리지 않는다
+    return state.y + 0.1 - alt * 0.8 - tall * (1 + 0.12 * Math.min(1, alt)) * (1 + 0.08 * state.y / H) - cards / Z;
   }
 
   // 카메라: 로봇을 따라가고(세로 화면이면 아래 띠 위 가운데), 지도 밖은 안 보이게 막는다.
@@ -203,7 +214,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const ty = clampTo(state.y - (v.port ? areaH / 2 : vh * low(tx, Z, vh, areaH)), H, areaH);
     const k = snap ? 1 : Math.min(1, dt * 7);
     v.camX = clampTo(v.camX + (tx - v.camX) * k, W, vw);
-    v.camY = clampTo(v.camY + (ty - v.camY) * k, H, areaH);
+    v.camY = Math.min(clampTo(v.camY + (ty - v.camY) * k, H, areaH), under(Z));
     snap = false;
   }
 

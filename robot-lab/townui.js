@@ -1,6 +1,6 @@
 // 마을 화면 위 것들: 위쪽 주소 카드 세 장, 집은 카드가 가운데로 크게 떴다 돌아가기, 도구 버튼의 할 일 그림, 길 안내.
 // 규칙은 mail.js, 식당과 같이 쓰는 것은 guideui.js. 여기는 어디를 가리킬지만 정한다.
-import { mailAction, mailTarget } from './mail.js';
+import { mailAction, mailTarget, mailWay } from './mail.js';
 import { HOMES } from './neighbors.js';
 import { SHOW, svg, pic, fill, HEART, toolTodos, onPress, restGuide } from './guideui.js';
 import { ROOFS, sightImg } from './towndraw.js';
@@ -87,6 +87,11 @@ export function createTownUi(root, state, { onHint, reading } = {}) {
   const todos = toolTodos(root, side => { const a = mailAction(state, side); return a && { act: a.act, key: a.act, html: () => TODO[a.act] }; });
   const rest = restGuide(root, state);
 
+  // 가리킬 칸 { x, y }과, 그것이 화면 밖일 때 먼저 갈 길목(ahead)
+  const point = home => {
+    const g = mailTarget(state, home);
+    return g && { ...g, ahead: mailWay(state, [g.x, g.y]).ahead };
+  };
   return {
     // now: 탐험이 돈 시간(초), busy: 노바가 말하는 중인가
     update(now, busy) {
@@ -107,8 +112,8 @@ export function createTownUi(root, state, { onHint, reading } = {}) {
       if (big && now >= big.until) shrink();
       todos.draw();
     },
-    // 화살표가 가리킬 칸 { x, y } 또는 null
-    arrow: () => (tap ? mailTarget(state, tap.home) : rest.resting() ? mailTarget(state) : null),
+    // 화살표가 가리킬 칸 { x, y, ahead } 또는 null
+    arrow: () => (tap ? point(tap.home) : rest.resting() ? point() : null),
     bump() { board.classList.remove('bump'); void board.offsetWidth; board.classList.add('bump'); },
     pause: shrink,   // 도감을 열면 크게 뜬 카드는 바로 제자리로
     destroy() {

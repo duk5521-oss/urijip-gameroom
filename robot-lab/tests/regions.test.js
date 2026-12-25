@@ -6,7 +6,7 @@ import { emptyRobot } from '../assembly.js';
 import { createPlay, step, useTool, speedHere, RADIUS } from '../play.js';
 import { actionAt, newKitchen, nextTarget } from '../cook.js';
 import { FOODS } from '../dishes.js';
-import { mailAction, mailTarget } from '../mail.js';
+import { mailAction, mailTarget, mailWay } from '../mail.js';
 import { DEX } from '../creatures.js';
 
 const bot = (move, left = null, right = null) => ({ ...emptyRobot(), move, left, right });
@@ -208,12 +208,12 @@ test('상자 needs가 지도와 맞음', () => {
   }
 });
 
-test('화성·심해·식당이 열려 있고, 세 곳 상자 9개를 모두 열 수 있다', () => {
-  eq(OPEN_REGIONS, ['mars', 'sea', 'kitchen']);
+test('네 지역이 모두 열려 있고 상자를 모두 열 수 있다', () => {
+  eq(OPEN_REGIONS, ['mars', 'sea', 'kitchen', 'town']);
   for (const id of Object.keys(REGIONS)) eq(isOpen(id), OPEN_REGIONS.includes(id), id);
   const order = unlockOrder(Object.fromEntries(OPEN_REGIONS.map((id) => [id, REGIONS[id]])), START_PARTS);
   eq([...order].sort(), OPEN_REGIONS.flatMap((id) => REGIONS[id].boxes.map((b) => b.id)).sort());
-  eq(order.length, 9);
+  eq(order.length, 11);
 });
 
 test('모든 상자를 결국 열 수 있음', () => {
@@ -703,6 +703,78 @@ test('마을: 진짜로 몰아 봐도 바퀴 15초, 스크루 25초 안에 이�
   }
 });
 
+// 조이스틱과 버튼만으로 spots 가운데 가장 가까운 칸까지 간다(걸어서. 엘리베이터는 탄다). 돌려주는 값: 그동안의 이벤트
+function drive(s, robot, spots) {
+  const map = fastest(robot, { from: [[Math.floor(s.x), Math.floor(s.y)]] }), path = [], evs = [];
+  let k = spots.map((c) => key(...c)).filter((c) => map.has(c)).sort((a, b) => map.get(a).t - map.get(b).t)[0];
+  ok(k, `${robot.move}: (${spots.join(' / ')})로 가는 길이 없음`);
+  while (k) { path.unshift(k.split(',').map(Number)); k = map.get(k).prev; }
+  for (let i = 0, n = 0; i < path.length; n++) {
+    ok(n < 6000, `${robot.move}: (${path[i]})로 가다 (${s.x.toFixed(1)}, ${s.y.toFixed(1)})에서 막힘`);
+    const dx = path[i][0] + 0.5 - s.x, dy = path[i][1] + 0.5 - s.y, d = Math.hypot(dx, dy);
+    if (d < 0.12) { i++; continue; }
+    const got = step(s, { dx: dx / d, dy: dy / d }, Math.min(0.03, d / speedHere(s)));
+    evs.push(...got);
+    if (got.some((e) => e.type === 'link')) i += 2;
+  }
+  return evs;
+}
+test('이동 파츠 여섯 가지로 열두 우표를 모두 모을 수 있다', () => {
+  for (const m of MOVE_IDS) {
+    const robot = bot(m, 'claw', null), s = createPlay(town, robot, { boxes: [], dex: [] }), got = [], t = s.town;
+    const go = (spots) => { for (const e of drive(s, robot, spots)) if (e.type === 'stamp') got.push(e.stamp); };
+    const rest = (sec) => { for (let i = 0; i < sec / 0.05; i++) for (const e of step(s, { dx: 0, dy: 0 }, 0.05)) if (e.type === 'stamp') got.push(e.stamp); };
+    const spotOf = (name) => visits(town).find((v) => v.name === name).spots;
+    for (let round = 0; new Set(got).size < 12; round++) {
+      ok(round < 6, `${m}: ${round}바퀴를 돌아도 ${got.length}장 ${got}`);
+      for (let i = 0; i < 3; i++) {
+        go(spotOf('우체국')); useTool(s, 'left');
+        const p = t.parcels.find((q) => q.state === 'held');
+        ok(p, `${m}: 못 집음`);
+        go(spotOf(p.home)); useTool(s, 'left');
+        eq(p.state, 'done', `${m}: ${p.home}에 못 드림`);
+        rest(1.5);
+        // 깜짝 사건은 도구 없이 푼다: 엄마에게 데려가기, 트램펄린 톡, 종 울리기
+        const e = t.event;
+        if (!e || e.state === 'done') continue;
+        if (e.id === 'duck') { go(spotOf('오리')); go(spotOf('엄마 오리')); }
+        else if (e.id === 'cat') { const o = town.toys.find((q) => q.id === town.events.cat.tramp); go([[o.x, o.y]]); }
+        else { go(spotOf('종')); rest(3); }
+        rest(0.2);
+        eq(e.state, 'done', `${m}: ${e.id}을 못 풂`);
+      }
+      rest(3.5);
+    }
+    eq([...got].sort(), [...DEX.town].sort(), m);
+  }
+});
+
+test('마을: 화살표가 가리키는 쪽으로만 밀어도(8방향) 집·우체국·깜짝 사건에 닿는다. 강이나 담 앞에서 막히지 않는다', () => {
+  const stick = (dx, dy) => { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, x = Math.round(Math.cos(a)), y = Math.round(Math.sin(a)), n = Math.hypot(x, y); return { dx: x / n, dy: y / n }; };
+  for (const [move, max] of [['wheel', 15], ['screw', 40], ['tread', 30], ['legs', 25], ['rocket', 25]]) {
+    const robot = bot(move, 'claw');
+    const follow = (name, s, goal, there) => {
+      while (!there()) {
+        const [x, y] = goal(), [ax, ay] = mailWay(s, [x, y]).ahead;
+        step(s, stick(ax + 0.5 - s.x, ay + 0.5 - s.y), 0.03);
+        ok(s.t < max, `${move} ${name}: (${s.x.toFixed(1)}, ${s.y.toFixed(1)})에서 (${ax}, ${ay}) 쪽으로 못 감`);
+      }
+    };
+    const { duck, cat, smoke } = town.events, tramp = town.toys.find((o) => o.id === cat.tramp);
+    for (const h of town.homes) for (const back of [false, true]) {
+      const s = createPlay(town, robot, { boxes: [], dex: DEX.town }), act = back ? 'pick' : 'give';
+      if (back) { s.x = h.host[0] + 0.5; s.y = h.host[1] + 1.5; }
+      s.town.parcels = [{ home: h.id, state: back ? 'shelf' : 'held', slot: 1 }];
+      follow(back ? `${h.id}에서 우체국` : h.id, s, () => { const g = mailTarget(s, h.id); return [g.x, g.y]; }, () => { const a = mailAction(s, 'left'); return a && a.act === act; });
+    }
+    for (const [name, [x0, y0], [x, y]] of [['오리', town.homes[0].host, duck.at], ['엄마 오리', [duck.at[0], duck.at[1] - 1], duck.to], ['트램펄린', town.homes[8].host, [tramp.x, tramp.y]], ['종', town.homes[2].host, smoke.bell]]) {
+      const s = createPlay(town, robot, { boxes: [], dex: DEX.town });
+      s.x = x0 + 0.5; s.y = y0 + 1.5;
+      follow(name, s, () => { const { lift } = mailWay(s, [x, y]); return lift || [x, y]; }, () => Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < 0.8);
+    }
+  }
+});
+
 test('마을: 스크루는 물 밖 어디서든 물로 돌아간다', () => {
   const water = cells({ x: 0, y: 0, w: 44, h: 28 }).filter(([x, y]) => isWater(x, y));
   const back = fastest(bot('screw'), { from: water });   // 링크는 양쪽이라 거꾸로 재도 같다
@@ -833,19 +905,36 @@ test('마을: 옥상 발코니 상자는 다리로 못 열고 프로펠러와 �
   }
 });
 
-test('마을: 진짜 지도에서 길 안내가 어디서나 맞다(집 또는 먼저 탈 엘리베이터)', () => {
-  const ends = town.links.map((l) => ({ from: key(...l.from), to: key(...l.to) }));
-  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+test('마을: 진짜 지도에서 길 안내가 어디서나 맞다(집 또는 먼저 탈 엘리베이터, 가장 빠른 길)', () => {
+  const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], cells = [];
+  town.map.forEach((row, y) => [...row].forEach((c, x) => cells.push([x, y, c])));
   for (const m of MOVE_IDS) {
-    const s = createPlay(town, bot(m, 'claw'), { boxes: [] });
-    const flat = (start, extra = {}) => distances({ ...town, links: [], ...extra, start }, bot(m));   // 걸음은 거꾸로 가도 같다
-    const toLift = Object.fromEntries(ends.map((e) => [e.from, flat(e.from.split(',').map(Number))]));
-    const homes = town.homes.map((h) => {
-      const map = town.map.map((row, y) => (y === h.host[1] ? row.slice(0, h.host[0]) + '.' + row.slice(h.host[0] + 1) : row));
-      return { ...h, walk: flat(h.host, { map }), all: distances({ ...town, map, start: h.host }, bot(m)) };
-    });
+    const s = createPlay(town, bot(m, 'claw'), { boxes: [] }), same = (a, b) => Math.abs(a - b) < 1e-6;
+    const speed = (c) => speedOn(m, c, 'land'), pace = new Map(cells.map(([x, y, c]) => [c, 0.5 / speedHere(s, x + 0.5, y + 0.5)])), half = (c) => pace.get(c);   // 반 칸 가는 시간
+    const open = (c) => speed(c) > 0 || (m === 'propeller' && 'gpw'.includes(c)), at = (x, y) => (town.map[y] || '')[x] || '#';
+    // goal까지 걸리는 시간을 칸마다: 더 줄지 않을 때까지 거꾸로 되풀이한다(mail.js와 다른 방법)
+    const times = (goal, lifts) => {
+      const t = new Map([[key(...goal), 0]]);
+      for (let more = true; more;) {
+        more = false;
+        for (const [x, y, c] of cells) {
+          if (!open(c) || (x === goal[0] && y === goal[1])) continue;
+          let best = t.get(key(x, y)) ?? Infinity;
+          const was = best;
+          for (const [dx, dy] of D4) {
+            const nx = x + dx, ny = y + dy, end = nx === goal[0] && ny === goal[1];
+            if (end ? speed(c) > 0 || open(at(nx, ny)) : open(at(nx, ny))) best = Math.min(best, (t.get(key(nx, ny)) ?? Infinity) + half(c) + half(at(nx, ny)));
+          }
+          if (lifts) for (const l of town.links) if (l.from[0] === x && l.from[1] === y) best = Math.min(best, (t.get(key(...l.to)) ?? Infinity) + 2 * half(c));
+          if (best < was - 1e-9) { t.set(key(x, y), best); more = true; }
+        }
+      }
+      return t;
+    };
+    const toLift = town.links.map((l) => ({ l, t: times(l.from, false) }));
+    const homes = town.homes.map((h) => ({ ...h, walk: times(h.host, false), all: times(h.host, m !== 'propeller') }));   // 프로펠러는 날아서 다 가니 엘리베이터를 안 탄다
     s.town.parcels.length = 1;
-    // 길 찾기가 느려서(한 번 0.4ms) 바퀴와 스크루만 칸마다 아홉 집을 다 보고, 나머지는 칸마다 두 집씩 돌아가며 본다
+    // 바퀴와 스크루만 칸마다 아홉 집을 다 보고, 나머지는 칸마다 두 집씩 돌아가며 본다
     const full = m === 'wheel' || m === 'screw';
     let n = MOVE_IDS.indexOf(m) * 2;
     for (const k of reachable(town, bot(m))) {
@@ -854,11 +943,12 @@ test('마을: 진짜 지도에서 길 안내가 어디서나 맞다(집 또는 �
       s.x = x + 0.5; s.y = y + 0.5;
       for (const h of full ? homes : [homes[n % 9], homes[(n + 1) % 9]]) {
         Object.assign(s.town.parcels[0], { home: h.id, state: 'held' });
-        const at = mailTarget(s, h.id), best = h.all.get(k), q = key(at.x, at.y);
-        // 집을 가리키면 엘리베이터 없이 가장 빠르고, 엘리베이터를 가리키면 거기까지 걸어가서 타는 길이 가장 빠르다
-        const right = eq2([at.x, at.y], h.host) ? h.walk.get(k) === best
-          : ends.some((e) => e.from === q && toLift[q].get(k) + 1 + h.all.get(e.to) === best);
-        ok(right, `${m} (${k}) → ${h.id}: (${q}) 를 가리킴`);
+        const to = mailTarget(s, h.id), best = h.all.get(k);
+        // 뛰어 들어간 자리(걸어서는 못 나옴)에서는 길목만 있으면 된다
+        const right = best === undefined ? m === 'legs' || m === 'rocket' : eq2([to.x, to.y], h.host) ? same(h.walk.get(k), best)
+          : toLift.some(({ l, t }) => eq2([to.x, to.y], l.from) && same(t.get(k) + 2 * half(at(...l.from)) + h.all.get(key(...l.to)), best));
+        ok(right, `${m} (${k}) → ${h.id}: (${to.x},${to.y}) 를 가리킴`);
+        ok(mailWay(s, [to.x, to.y]).ahead || eq2([x, y], [to.x, to.y]), `${m} (${k}) → ${h.id}: 갈 길목이 없음`);
       }
     }
   }

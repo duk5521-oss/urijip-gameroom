@@ -1099,6 +1099,15 @@ export function drawWorld(ctx, s, v, images, now) {
     g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},1)`);
     ctx.fillStyle = g; ctx.fillRect(0, y - Z * 0.9, v.w, Z * 0.9 + 1);
   }
+  // 지도 위 끝(마을): 맨 윗줄에서 로봇이 주소 카드 뒤에 숨지 않게 카메라가 더 올라간 자리(world.js under). 땅을 거울처럼 이어 그리고 위로 갈수록 어둡게
+  if (s.town && sy(0) > 0) {
+    const e = Math.round(sy(0) * dpr), c = ctx.canvas, g = ctx.createLinearGradient(0, 0, 0, e);
+    g.addColorStop(0, 'rgba(18,12,10,0.75)'); g.addColorStop(1, 'rgba(18,12,10,0)');
+    ctx.save();
+    ctx.setTransform(1, 0, 0, -1, 0, 2 * e); ctx.drawImage(c, 0, e, c.width, e, 0, e, c.width, e);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = g; ctx.fillRect(0, 0, c.width, e);
+    ctx.restore();
+  }
   const town = !!s.town, S = A || (town && townProps());   // 마을: 땅 그림이 없어도 놀거리·상자는 그림으로
   const spr = k => S && S.sprite[k];
   // 놓는 자리 표시

@@ -1,6 +1,8 @@
 // 화면 테스트: 화면 흐름(인사, 출동, 웃긴 장면, 미션 완료, 카드, 새 파츠 소개)과 지역 잠금
 import { test, eq, ok } from './harness.js';
 import { START_PARTS } from '../parts.js';
+import { initLab } from '../lab.js';
+import { fresh } from '../storage.js';
 import { KEY, sleep, frame, open, reopen, waitFor, record, saved, cell, center, shown, progressNow, SEA_OK, SEA_NO_HAND, LINES } from './apphelp.js';
 
 test('흐름: 시작 화면 → [랩 불 켜기] 누르기 전엔 노바가 말하지 않음', async () => {
@@ -419,29 +421,37 @@ test('흐름: intro.3이 줄만 서 있을 때(파츠 설명 중) 지도를 누�
   ok(!progressNow().introSeen, '듣지 않은 intro.3을 본 것으로 저장');
 });
 
-// ── 공개: 화성·심해·식당을 연다(?lock=1이면 잠금이 걸린 채로 연다) ──
-test('잠금: 화성·심해·식당이 열려 있고 마을은 준비 중, 누르면 선택·출동이 안 된다', async () => {
+// ── 공개: 네 지역을 모두 연다(?lock=1이면 아이 화면처럼 잠금이 걸린 채로 연다) ──
+test('잠금: 네 지역이 모두 열려 있고, 마을을 골라 출동할 수 있다', async () => {
   const w = await open(null, { lock: true });
   w.__rl.skipSay(true);
   const d = w.document, said = record(w);
-  for (const id of ['mars', 'sea', 'kitchen']) ok(!d.querySelector(`.rg[data-region="${id}"]`).classList.contains('soon'), `${id}가 안 열림`);
-  d.querySelector('.rg[data-region="mars"]').click();
-  for (const id of ['town']) {
-    const b = d.querySelector(`.rg[data-region="${id}"]`);
-    ok(b.classList.contains('soon') && b.textContent.includes('준비 중') && b.querySelector('.lk'), `${id} 준비 중 표시`);
-    b.click();
-    ok(!b.classList.contains('sel') && b.getAttribute('aria-pressed') === null, `${id}가 선택됨`);
-    ok(b.classList.contains('wig'), `${id} 흔들림 없음`);
-  }
-  await sleep(200);
-  ok(!said.includes(LINES['brief.town']), '잠긴 지역 브리핑이 나옴');
-  w.__rl.lab.setRegion('town');
-  ok(!d.querySelector('.rg[data-region="town"]').classList.contains('sel'), 'setRegion으로 선택됨');
-  // 눌러도 화성이 계속 선택 상태이고, 출동하면 화성으로 간다
-  ok(d.querySelector('.rg[data-region="mars"]').classList.contains('sel'), '화성이 선택 안 됨');
+  eq([...d.querySelectorAll('.rg')].map(b => [b.dataset.region, b.classList.contains('soon')]), [['sea', false], ['kitchen', false], ['mars', false], ['town', false]]);
+  ok(!d.querySelector('#map').textContent.includes('준비 중'));
+  const b = d.querySelector('.rg[data-region="town"]');
+  b.click();
+  ok(b.classList.contains('sel') && b.getAttribute('aria-pressed') === 'true', '마을이 선택 안 됨');
+  await waitFor(() => said.includes(LINES['brief.town']), 2000, '마을 브리핑이 없음');
   d.querySelector('#go').click();
   await waitFor(() => w.__rl.launches.length > 0, 2000, '출동이 안 됨');
-  eq(w.__rl.launches.at(-1), 'mars');
+  eq(w.__rl.launches.at(-1), 'town');
+});
+
+// 지금은 닫힌 지역이 없지만, 새 지역을 만드는 동안 다시 쓴다
+test('준비 중인 지역: 표시가 있고, 눌러도 선택·출동이 안 된다', () => {
+  const root = document.createElement('div'), missions = [], launched = [];
+  root.style.cssText = 'position:fixed;left:-4000px;top:0;width:1366px;height:1024px';
+  document.body.append(root);
+  try {
+    const lab = initLab(root, { getProgress: () => ({ ...fresh(), robot: MARS_OK, missions: { sea: true, kitchen: true } }), setRobot() {}, isOpen: id => id !== 'town', onMission: id => missions.push(id), onLaunch: id => launched.push(id) });
+    const b = root.querySelector('.rg[data-region="town"]'), sel = () => [...root.querySelectorAll('.rg.sel')].map(e => e.dataset.region);
+    ok(b.classList.contains('soon') && b.textContent.includes('준비 중') && b.querySelector('.lk'), '준비 중 표시');
+    b.click(); lab.setRegion('town');
+    ok(b.classList.contains('wig'), '흔들림 없음');
+    eq([sel(), b.getAttribute('aria-pressed'), missions], [['mars'], null, []]);
+    root.querySelector('#go').click();
+    eq(launched, ['mars']);
+  } finally { root.remove(); }
 });
 
 test('잠금: 화성은 고를 수 있다(브리핑 + 선택)', async () => {
@@ -454,20 +464,11 @@ test('잠금: 화성은 고를 수 있다(브리핑 + 선택)', async () => {
   ok(b.classList.contains('sel') && b.getAttribute('aria-pressed') === 'true');
 });
 
-test('잠금: 처음 고른 곳은 열린 곳 가운데 아직 못 깬 곳, 다 깼어도 닫힌 곳은 아니다', async () => {
-  for (const [missions, want] of [[{ mars: true }, 'sea'], [{ sea: true }, 'kitchen'], [{ sea: true, mars: true }, 'kitchen'], [{ sea: true, kitchen: true }, 'mars'], [{ sea: true, kitchen: true, mars: true }, 'sea']]) {
+test('잠금: 처음 고른 곳은 아직 못 깬 곳, 다 깼으면 첫 곳', async () => {
+  for (const [missions, want] of [[{ mars: true }, 'sea'], [{ sea: true }, 'kitchen'], [{ sea: true, mars: true }, 'kitchen'], [{ sea: true, kitchen: true }, 'mars'], [{ sea: true, kitchen: true, mars: true }, 'town'], [{ sea: true, kitchen: true, mars: true, town: true }, 'sea']]) {
     const w = await open(null, { lock: true, patch: { missions } });
     eq([...w.document.querySelectorAll('.rg.sel')].map(b => b.dataset.region), [want], JSON.stringify(missions));
   }
-});
-
-test('잠금: ?test=1 바로가기는 잠긴 지역도 연다(잠금은 아이 화면에만)', async () => {
-  const w = await open(null);
-  const d = w.document;
-  ok(!d.querySelector('.rg[data-region="town"]').classList.contains('soon'));
-  const lw = await open(null, { lock: true });
-  const world = await lw.__rl.enterWorld('town');
-  ok(world && lw.__rl.entered.includes('town'), '잠긴 지역 탐험이 안 열림');
 });
 
 const MARS_OK = { body: 'core', move: 'wheel', left: null, right: 'claw' };
