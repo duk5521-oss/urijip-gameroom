@@ -407,6 +407,64 @@ test('nextTarget: 빈손이면 재료 통, 재료를 들었으면 팬, 음식을
   eq(next(), null, '기다리는 것밖에 없음');
 });
 
+test('nextTarget(주문): 음식으로 손이 꽉 찼으면 재료 통이나 못 담을 팬 대신 가까운 손님', () => {
+  const next = (s, d) => { const n = nextTarget(s, d); return n && [n.act, n.x, n.y]; };
+  const s = play(), k = s.kitchen; put(s, 9, 2, UP);   // 손 하나, 주문: 기본(t1), 딸기(t2), 바나나(t3)
+  k.hold = [dish('dish-choco')];
+  eq(['dish-strawberry', 'dish-plain', 'dish-banana'].map(d => next(s, d)), Array(3).fill(['serve', 9, 4]));
+  Object.assign(pan(s), { state: 'done', food: 'strawberry' });
+  eq(next(s, 'dish-strawberry'), ['serve', 9, 4], '못 담을 팬');
+  seat(s, 2).mood = 'eat';
+  eq(next(s, 'dish-strawberry'), ['serve', 6, 4], '먹는 손님은 빼고');
+  k.hold = [dish('dish-plain')];
+  eq(next(s, 'dish-plain'), ['serve', 3, 4], '고른 음식을 들었으면 그 손님');
+  // 손이 하나 남았거나 재료를 들고 있으면 전처럼
+  const h = play(arms(null, 'hook')); put(h, 9, 2, UP);
+  h.kitchen.hold = [dish('dish-choco')]; eq(next(h, 'dish-strawberry'), ['take', 8, 0]);
+  h.kitchen.hold = [dish('dish-choco'), food('banana')]; eq(next(h, 'dish-strawberry'), ['take', 8, 0]);
+});
+
+test('nextTarget(기본): 재료 없는 다 익은 팬, 노릇한 팬, 빈 팬 차례. act는 거기서 actionAt이 할 일과 같다', () => {
+  const s = play(arms(null, 'claw')); put(s, 5, 2, UP);   // pan2가 더 가깝다
+  const set = (a, b) => [a, b].forEach(([state, f], i) => Object.assign(pan(s, i), { state, food: f || null }));
+  for (const [a, b, x, act] of [
+    [['done'], ['empty'], 3, 'plate'], [['golden'], ['empty'], 3, 'flip'], [['done'], ['golden'], 3, 'plate'], [['raw'], ['empty'], 5, 'pour'],
+    [['empty'], ['done', 'banana'], 3, 'pour'], [['flipped'], ['golden', 'banana'], 3, null],
+  ]) for (const hold of [[], [food('strawberry')]]) {
+    set(a, b); s.kitchen.hold = hold; put(s, 5, 2, UP);
+    const n = nextTarget(s, 'dish-plain'), msg = JSON.stringify([a, b, hold]);
+    eq([n.x, n.y], [x, 0], msg);
+    if (!hold.length && act) eq(n.act, act, msg);
+    put(s, x, 1, UP);
+    const real = actionAt(s, 'right');
+    eq(n.act, real ? real.act : 'plate', msg);   // 뒤집어 둔 팬: 기다렸다가 담기
+  }
+});
+
+test('두 집게를 함께 눌러도 방금 꺼낸 재료를 도로 넣지 않는다(0.4초)', () => {
+  const s = play(arms('claw', 'claw')), k = s.kitchen; put(s, 8, 1, UP);
+  const press = () => { const a = actionAt(s, 'right'), e = useKitchen(s, 'right'); eq(!a, !e.length, 'actionAt과 다름'); return types(e); };
+  eq(types(useKitchen(s, 'left')), ['take']);
+  eq(press(), []);
+  wait(s, 0.35); eq(press(), []);
+  eq(k.hold, [food('strawberry')]);
+  wait(s, 0.05); eq(press(), ['putback']);
+  eq(k.hold, []);
+  // 바꿔 든 재료도 같다
+  k.hold = [food('banana'), food('blueberry')];
+  eq([press(), press()], [['swap'], []]);
+  eq(k.hold, [food('blueberry'), food('strawberry')]);
+  // 다른 통에는 바로 도로 넣을 수 있다
+  k.hold = [food('blueberry')]; put(s, 1, 2, LEFT);
+  eq(press(), ['putback']);
+  // 통 옆에 빈 팬이 있어도 두 번째 집게가 팬으로 돌아서지 않고, 뒤집개는 전처럼 쓴다
+  const stations = [st('p', 'pan', 1, 0), st('b', 'bin', 0, 1, 'banana')];
+  const c = play(arms('claw', 'claw'), [], { stations }); put(c, 1, 1, LEFT);
+  eq([types(useKitchen(c, 'left')), types(useKitchen(c, 'right')), c.facing], [['take'], [], LEFT]);
+  const f = play(arms('flipper', 'claw'), [], { stations }); put(f, 1, 1, LEFT); pan(f).state = 'golden';
+  eq([types(useKitchen(f, 'right')), types(useKitchen(f, 'left'))], [['take'], ['pan']]);
+});
+
 test('nextTarget만 따라가도 처음 파츠로 손님 여섯까지 막히지 않는다', () => {
   for (const robot of [START, arms('claw', 'claw'), arms('lamp', 'hook')]) {
     const s = play(robot), all = [];

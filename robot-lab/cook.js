@@ -10,6 +10,7 @@ export const COOK = { raw: ['golden', 3], flipped: ['done', 2] };
 const SEAT = { eat: ['leave', 2.5], leave: ['enter', 1], enter: ['wait', 1] };
 const FIRST = ['dish-plain', 'dish-strawberry', 'dish-banana'];   // 도감에 음식이 하나도 없을 때 첫 세 주문
 const LADLE = 2;          // 국자는 이만큼 떨어진 칸의 빈 팬까지 붓는다(대각선도 한 칸)
+const KEEP = 0.4;         // 꺼낸 재료를 이 시간(초) 안에는 같은 통에 도로 넣지 않는다(두 집게를 함께 눌러도 헛일이 되지 않게)
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 export const cooks = region => !!region.goal && region.goal.type === 'cook';   // 요리하는 지역인가
@@ -27,8 +28,9 @@ export function newKitchen(region, dex, rand = Math.random) {
     // dish: 주문한 음식, ate: 받아서 먹은 음식(아직이면 null)
     seats: of('seat').map(o => ({ ...o, guest: null, dish: null, mood: 'wait', t: 0, match: false, ate: null })),
     hold: [], served: 0, flipTried: false,
-    // 안에서만 쓰는 값: 아는 음식(도감 + 이번에 드린 것), 남은 첫 주문, 다음 tick에 알릴 드린 음식, 지난 complete 뒤로 먹은 손님 수
-    known, first: known.size ? [] : [...FIRST], news: [], round: 0, total: region.goal.count, rand,
+    // 안에서만 쓰는 값: 아는 음식(도감 + 이번에 드린 것), 남은 첫 주문, 다음 tick에 알릴 드린 음식, 지난 complete 뒤로 먹은 손님 수,
+    // 방금 재료를 꺼낸 통 { id, left: 도로 넣지 않을 남은 초 }
+    known, first: known.size ? [] : [...FIRST], news: [], round: 0, total: region.goal.count, rand, took: null,
   };
   for (const seat of k.seats) invite(k, seat);
   return k;
@@ -53,15 +55,16 @@ export function actionAt(s, side) {
   if (!s.kitchen || s.air || s.alt > 0) return null;
   if (part === 'ladle') return ladleAct(s);
   const front = actOn(s, part, ...frontCell(s));
-  if (front) return front;
+  if (front) return early(s, front) ? null : front;   // 방금 꺼낸 통 앞에서는 옆 칸으로도 돌아서지 않는다
   // 바라보는 칸에 할 일이 없으면 옆 칸 가운데 할 일이 있는 딱 한 곳(고개만 저을 곳은 빼고)
   const [x, y] = cellOf(s);
-  const near = DIRS.map(d => actOn(s, part, x + d[0], y + d[1])).filter(a => a && a.act !== 'refuse');
+  const near = DIRS.map(d => actOn(s, part, x + d[0], y + d[1])).filter(a => a && a.act !== 'refuse' && !early(s, a));
   return near.length === 1 ? near[0] : null;
 }
 
 const action = (act, o, i = -1) => ({ act, at: [o.x, o.y], target: o, i });
 const firstOf = (k, kind) => k.hold.findIndex(h => h.kind === kind);   // 먼저 든 것
+const early = (s, a) => a.act === 'putback' && !!s.kitchen.took && s.kitchen.took.id === a.target.id;
 const ordering = seat => seat.mood === 'wait' || seat.mood === 'enter';
 
 // 그 칸에서 이 도구가 할 일
@@ -116,6 +119,7 @@ export function useKitchen(s, side) {
   const k = s.kitchen, o = a.target, [x, y] = cellOf(s), dir = [o.x - x, o.y - y];
   if (Math.abs(dir[0]) + Math.abs(dir[1]) === 1) s.facing = dir;   // 쓰는 쪽을 본다(국자로 멀리 부을 때는 그대로)
   const drop = () => k.hold.splice(a.i, 1)[0].id;
+  if (a.act === 'take' || a.act === 'swap') k.took = { id: o.id, left: KEEP };
   if (a.act === 'take') { k.hold.push({ kind: 'food', id: o.food }); ev.push({ type: 'take', food: o.food }); }
   else if (a.act === 'putback') ev.push({ type: 'putback', food: drop() });
   else if (a.act === 'swap') {
@@ -154,6 +158,7 @@ function flip(s, pan, ev) {
 // world.js가 step의 dish 이벤트에 새 음식인지 적고, 세 번째 손님의 음식도 축하보다 먼저 도감에 들어간다
 export function tickKitchen(s, dt, ev) {
   const k = s.kitchen;
+  if (k.took && (k.took.left -= dt) <= 1e-9) k.took = null;
   for (const dish of k.news.splice(0)) {
     k.round++;
     ev.push({ type: 'dish', dish }, { type: 'goal', done: k.round, total: k.total });
@@ -189,16 +194,20 @@ export function nextTarget(s, dish) {
   const batter = p => p.state !== 'empty' && p.food === null;
   // 든 재료를 올릴 팬: 반죽이 있는 팬, 없으면 빈 팬에 붓기부터
   const toTop = () => go(pan(batter), 'top') || go(pan(p => p.state === 'empty'), 'pour');
-  const busy = () => { const p = pan(() => true); return p ? go(p, NEXT[p.state]) : null; };   // 모두 쓰는 중이면 가까운 팬
+  const waiting = k.seats.filter(o => o.mood === 'wait').sort(near(s));
   if (dish) {
     const { food } = DISHES[dish];
     if (holds('dish', dish)) return go(k.seats.find(o => ordering(o) && o.dish === dish), 'serve');
-    if (!food) { const p = pan(q => q.state === 'empty') || pan(batter); return p ? go(p, NEXT[p.state]) : busy(); }
+    // 음식으로 손이 꽉 찼으면 재료도 음식도 더 못 든다: 먼저 가까운 손님께
+    if (k.hold.length && k.hold.length >= capacity(s) && firstOf(k, 'food') < 0) return go(waiting[0], 'serve');
+    // 그 팬에서 할 일(굽는 중이면 기다렸다가 할 일)
+    const use = p => { const a = p && panAct(s, p); return p ? go(p, a && a.act !== 'refuse' ? a.act : NEXT[p.state]) : null; };
+    const bare = state => pan(p => p.state === state && p.food === null);
+    if (!food) return use(bare('done') || bare('golden') || bare('empty') || pan(batter) || pan(() => true));
     const on = pan(p => p.food === food);
-    if (on) return go(on, NEXT[on.state]);
-    return holds('food', food) ? toTop() || busy() : go(bin(food), 'take');
+    if (on) return use(on);
+    return holds('food', food) ? toTop() || use(pan(() => true)) : go(bin(food), 'take');
   }
-  const waiting = k.seats.filter(o => o.mood === 'wait').sort(near(s));
   if (firstOf(k, 'dish') >= 0 && waiting.length) return go(waiting.find(o => holds('dish', o.dish)) || waiting[0], 'serve');
   if (firstOf(k, 'food') >= 0 && k.pans.some(p => p.food === null)) return toTop();
   const golden = pan(p => p.state === 'golden');
