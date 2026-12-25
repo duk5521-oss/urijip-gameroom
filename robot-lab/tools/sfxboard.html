@@ -51,6 +51,9 @@ button small { display: block; font-size: 12px; color: #9fb3c8; font-family: ui-
 <h2>로봇 식당 — 한 번 나는 소리</h2>
 <div class="grid" id="kit"></div>
 
+<h2>드론 배달 마을 — 한 번 나는 소리</h2>
+<div class="grid" id="town"></div>
+
 <h2>계속 나는 소리(움직임에 따라)</h2>
 <p class="note">켜고 막대를 움직여 보세요. 게임에서는 로봇이 움직이는 빠르기로 이 막대가 정해집니다.</p>
 <div id="loops"></div>
@@ -72,7 +75,9 @@ const MARS = [['land', '착지 쿵'], ['bump', '벽에 콩'], ['claw', '집게 �
   ...['도', '레', '미', '솔', '라', '높은 도'].map((n, note) => ['chime', `수정 ${n}`, { note }])];
 const SEA = [['shutter', '사진 찰칵'], ['page', '도감 넘기기'], ['whale', '고래 울음'], ['splash', '첨벙']];
 const KITCHEN = [['pour', '반죽 붓기'], ['flip', '휙 뒤집기'], ['plate', '접시 달그락'], ['doorbell', '문에 달린 종'], ['yum', '손님이 기뻐함'], ['slide', '얼음에서 미끄러짐']];
-const used = new Set([...LAB, ...MARS, ...SEA, ...KITCHEN].map(r => r[0]));
+const TOWN = [['doorbell', '초인종'], ['unwrap', '택배 상자 뜯기'], ['stampHit', '우표 쾅!'], ['pigeon', '비둘기 푸드덕'], ['quack', '아기 오리 꽥'], ['elevator', '엘리베이터 땡'],
+  ['bell', '소방 종 땡땡땡'], ['douse', '연기에 물 치익']];
+const used = new Set([...LAB, ...MARS, ...SEA, ...KITCHEN, ...TOWN].map(r => r[0]));
 const ETC = S.SFX_NAMES.filter(n => !used.has(n)).map(n => [n, { clack: '철컥(작게)', pop: '뽁', chime: '띠링', funny: '뿌우웅', sizzle: '치이익' }[n] || n]);
 const pick = id => $(`#${id} .on`).dataset.v;
 function buttons(el, rows) {
@@ -83,7 +88,7 @@ function buttons(el, rows) {
     el.append(b);
   }
 }
-buttons($('#lab'), LAB); buttons($('#mars'), MARS); buttons($('#etc'), ETC); buttons($('#sea'), SEA); buttons($('#kit'), KITCHEN);
+buttons($('#lab'), LAB); buttons($('#mars'), MARS); buttons($('#etc'), ETC); buttons($('#sea'), SEA); buttons($('#kit'), KITCHEN); buttons($('#town'), TOWN);
 for (const id of ['slot', 'body']) {
   $(`#${id}`).addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -98,9 +103,9 @@ const LOOPS = [
   ['screw', '스크루(땅)', '빠르기(칸/초)', 0.75, 0.5], ['rocket', '로켓(땅)', '빠르기(칸/초)', 3, 2],
   ['hum', '끄는 홀로그램', '끄는 빠르기', 1, 0.5, 'hot'], ['devil', '먼지 회오리', '가까움', 1, 0.7], ['screwWater', '스크루(물속)', '빠르기(칸/초)', 4.8, 3],
   ['sizzle', '지글지글(식당)', '가까움', 1, 0.8],
-  ['mars', '화성 바람(배경)', '', 0, 0], ['sea', '바다 속(배경)', '', 0, 0], ['kitchen', '식당(배경)', '', 0, 0],
+  ['mars', '화성 바람(배경)', '', 0, 0], ['sea', '바다 속(배경)', '', 0, 0], ['kitchen', '식당(배경)', '', 0, 0], ['town', '마을 강물과 새(배경)', '', 0, 0],
 ];
-const BG = ['mars', 'sea', 'kitchen'];   // 배경 소리는 한 번에 하나만
+const BG = ['mars', 'sea', 'kitchen', 'town'];   // 배경 소리는 한 번에 하나만
 const on = {}, lp = { gain: 0, rate: 0, soft: false, hot: false };
 let bg = null;
 for (const [n, label, what, max, v0, extra] of LOOPS) {

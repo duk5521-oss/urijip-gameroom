@@ -3,7 +3,7 @@
 import { test, eq, ok } from './harness.js';
 import {
   sfx, SFX_NAMES, SAMPLE_FAMILIES, LOOP_NAMES, setLoop, stopLoops, ambient, setMuted, playVoice, stopVoice,
-  _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden,
+  _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden, _duck,
 } from '../sound.js';
 import { moveLoop, eventSound, sizzleLoop, startWorld } from '../world.js';
 import { createPlay } from '../play.js';
@@ -530,6 +530,125 @@ test('식당 겹침: 배경 + 바퀴 + 지글지글 + 종이 겹쳐도 꼭짓점
       const [pk] = level(await hold(off.startRendering()));
       peaks.push(pk);
       stopLoops(); ambient(null);
+    }
+    ok(Math.min(...peaks) > 0.1 && Math.max(...peaks) < 0.95, `겹친 꼭짓점 ${peaks.map(v => v.toFixed(3))}`);
+  } finally { _setSprite(null); done(); }
+});
+
+// ---------- 드론 배달 마을 ----------
+const TOWN_SFX = ['unwrap', 'stampHit', 'pigeon', 'quack', 'elevator', 'bell', 'douse'];   // elevator: lift는 랩에서 쓰는 이름이라
+// 주파수 두 곳(lo~hi)의 에너지 비율. 넓은 간격으로 훑어 어림한다
+function bandShare(buf, lo, hi, from, to) {
+  const d = buf.getChannelData(0), a = Math.floor(from * SR), n = Math.floor((to - from) * SR);
+  let inn = 0, all = 0;
+  for (let f = 50; f < 10000; f *= 1.06) {
+    const w = 2 * Math.PI * f / SR, c = 2 * Math.cos(w);
+    let p = 0, q = 0;
+    for (let i = 0; i < n; i++) { const x = d[a + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)) + c * p - q; q = p; p = x; }
+    const e = (p * p + q * q - c * p * q) * f;   // 간격이 f에 비례한다
+    all += e; if (f >= lo && f < hi) inn += e;
+  }
+  return inn / all;
+}
+
+test('마을 효과음: 이름마다 나고, 크기가 알맞고, 끝에 뚝 소리 없이 잦아듦(녹음이 있든 없든)', async () => {
+  const { seg, b } = await sprite();
+  try {
+    eq(TOWN_SFX.filter(n => !SFX_NAMES.includes(n)), [], '빠진 효과음');
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    ambient('town');
+    eq(_state().ambient, 'town');
+    const s0 = _state();
+    for (const n of TOWN_SFX) sfx(n);
+    eq(_state().played - s0.played, TOWN_SFX.length);
+    ambient(null);
+    eq(_state().ambient, null);
+    for (const withSprite of [true, false]) {
+      if (withSprite) _setSprite(seg, b); else _setSprite(null);
+      for (const n of TOWN_SFX) {
+        const out = await render(n, undefined, 3), l = loud(out), [pk] = level(out), who = `${n}(녹음 ${withSprite})`;
+        ok(l > 0.08 && l < 0.3, `${who}: 크기 ${l.toFixed(3)}`);
+        ok(pk < 0.85, `${who}: 꼭짓점 ${pk.toFixed(3)}`);
+        ok(level(out, 2.4, 3)[0] < 0.002, `${who}: 꼬리가 김 ${level(out, 2.4, 3)[0]}`);
+      }
+    }
+  } finally { _setSprite(null); done(); }
+});
+
+test('우표 쾅: 바로 부딪치고, 낮은 충격과 작은 스피커에서도 들리는 나무 울림이 함께', async () => {
+  try {
+    const out = await render('stampHit'), d = out.getChannelData(0);
+    let at = 0;
+    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > Math.abs(d[at])) at = i;
+    ok(at / SR < 0.06, `가장 큰 순간이 늦음 ${at / SR}`);
+    ok(bandShare(out, 40, 160, 0, 0.3) > 0.12, `낮은 쿵이 약함 ${bandShare(out, 40, 160, 0, 0.3)}`);
+    ok(bandShare(out, 160, 900, 0, 0.3) > 0.15, `나무 울림이 약함 ${bandShare(out, 160, 900, 0, 0.3)}`);
+  } finally { done(); }
+});
+
+test('비둘기는 멀어지고, 종은 세 번 땡, 엘리베이터는 올라간 뒤 땡, 연기는 치익', async () => {
+  try {
+    const pg = await render('pigeon');
+    ok(level(pg, 0, 0.35)[1] > level(pg, 0.8, 1.15)[1] * 2.5, '비둘기가 안 멀어짐');
+    ok(level(pg, 0.8, 1.15)[1] > 0.0015, '비둘기가 너무 일찍 사라짐');
+    // 종: 칠 때마다 바로 앞보다 커진다
+    const be = await render('bell');
+    for (const t of [0.29, 0.57]) ok(level(be, t, t + 0.04)[1] > level(be, t - 0.06, t - 0.02)[1] * 1.4, `${t}초 종이 안 들림`);
+    const el = await render('elevator');
+    ok(bandShare(el, 1000, 5000, 0.85, 1.3) > 0.8, '끝에 땡이 없음');
+    ok(bandShare(el, 60, 900, 0.15, 0.6) > 0.6, '올라가는 소리가 낮고 부드럽지 않음');
+    ok(bandShare(await render('douse'), 1500, 10000, 0.15, 0.6) > 0.6, '치익이 아님');
+  } finally { done(); }
+});
+
+// 높은 소리만(이웃 샘플 차이): 새소리를 강물과 가른다
+function high(buf, from, to) {
+  const d = buf.getChannelData(0);
+  let m = 0;
+  for (let i = Math.floor(from * SR) + 1; i < to * SR && i < d.length; i++) m = Math.max(m, Math.abs(d[i] - d[i - 1]));
+  return m;
+}
+async function town(frames, talk = false) {
+  const off = new OfflineAudioContext(2, SR * 14, SR);
+  _setContext(off);
+  _duck(talk);
+  ambient('town');
+  if (frames) for (let i = 1; i < 280; i++) off.suspend(i / 20).then(() => { ambient('town'); off.resume(); });
+  const out = await hold(off.startRendering());
+  ambient(null);
+  return out;
+}
+
+test('마을 배경: 잔잔한 강물에 새소리가 드문드문, 자리를 바꾸며. 노바가 말하는 동안에는 새로 울지 않음', async () => {
+  try {
+    const river = await town(false), birds = await town(true);
+    ok(level(river, 3, 14)[1] > 0.004, `강물이 안 들림 ${level(river, 3, 14)[1]}`);
+    ok(high(birds, 0, 14) > high(river, 0, 14) * 2, `새소리가 안 남 ${high(river, 0, 14)} → ${high(birds, 0, 14)}`);
+    ok(level(birds, 3, 14)[0] < 0.2, `배경이 너무 큼 ${level(birds, 3, 14)[0]}`);
+    // 왼쪽과 오른쪽이 다르다(가운데에만 있지 않음)
+    const l = birds.getChannelData(0), r = birds.getChannelData(1);
+    let diff = 0;
+    for (let i = 0; i < l.length; i++) diff = Math.max(diff, Math.abs(l[i] - r[i]));
+    ok(diff > 0.005, `새 자리가 안 바뀜 ${diff}`);
+    const quiet = await town(true, true);
+    ok(high(quiet, 0, 14) < high(birds, 0, 14) * 0.3, `노바가 말하는데 새가 욺 ${high(quiet, 0, 14)}`);
+  } finally { _duck(false); done(); }
+});
+
+test('마을 겹침: 배경 + 프로펠러 + 우표 + 비둘기 + 띠링이 겹쳐도 꼭짓점 < 0.95', async () => {
+  const { seg, b } = await sprite(), peaks = [];
+  try {
+    for (const withSprite of [true, false]) {
+      for (let k = 0; k < 3; k++) {
+        const off = new OfflineAudioContext(1, SR * 2, SR);
+        _setContext(off);
+        if (withSprite) _setSprite(seg, b); else _setSprite(null);
+        const p = { gain: 1, rate: 1 };
+        for (let i = 0; i < 55; i++) off.suspend(i / 30).then(() => { ambient('town'); setLoop('propeller', p); off.resume(); });
+        for (const [t, n] of [[0.45, 'unwrap'], [0.65, 'pigeon'], [0.75, 'stampHit'], [0.77, 'chime'], [0.85, 'bell']]) off.suspend(t).then(() => { sfx(n); off.resume(); });
+        peaks.push(level(await hold(off.startRendering()))[0]);
+        stopLoops(); ambient(null);
+      }
     }
     ok(Math.min(...peaks) > 0.1 && Math.max(...peaks) < 0.95, `겹친 꼭짓점 ${peaks.map(v => v.toFixed(3))}`);
   } finally { _setSprite(null); done(); }
