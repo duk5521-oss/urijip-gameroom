@@ -602,7 +602,7 @@ body.flowing #lab { pointer-events: none; }
   #card .like .ic img { height: 1.6em; }
 }
 
-/* ── 생물 도감: 목록 → 카드. 노바는 늘 오른쪽 위 ── */
+/* ── 도감(바다 생물·요리): 목록 → 카드. 노바는 늘 오른쪽 위 ── */
 #dex {
   --btn: 56px; --fs: clamp(17px, 2.3vmin, 26px); --nw: clamp(46px, 7vmin, 76px); --g: clamp(6px, 1.3vmin, 16px);
   --pt: max(var(--g), env(safe-area-inset-top)); --pr: max(var(--g), env(safe-area-inset-right));
@@ -627,6 +627,10 @@ body.flowing #lab { pointer-events: none; }
 #dex .all .head h1 { color: #ffe88a; text-shadow: 0 0 22px #ffb300cc; }
 #dex .all .count { color: #3a2400; background: linear-gradient(#fff0b0, #ffd23f 55%, #f0a51c); border-color: #fff6d2; box-shadow: 0 0 24px #ffd23faa; animation: allGlow 2s ease-in-out infinite; }
 @keyframes allGlow { 50% { box-shadow: 0 0 42px #ffe27aee; } }
+/* 위의 탭: 바다 생물 · 요리 */
+#dex .tabs { display: flex; flex: none; gap: 4px; padding: 3px; border-radius: 999px; background: #06182bcc; border: 2px solid var(--line); }
+#dex [role="tab"] { min-height: var(--btn); padding: 0 .8em; border-radius: 999px; white-space: nowrap; font-size: clamp(17px, 2.9vmin, 32px); color: var(--dim); touch-action: manipulation; }
+#dex [role="tab"][aria-selected="true"] { color: #032131; background: linear-gradient(#8ff7ff, #1fb7e0 60%, #0f8fbf); box-shadow: 0 0 16px #36e6ff88; }
 /* 5 + 5 + 4칸. 한 칸이 두 줄기를 쓰게 해서 마지막 줄을 가운데로 */
 #dex .cells { display: grid; gap: var(--g); grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
 #dex .cell {
@@ -697,11 +701,40 @@ body.flowing #lab { pointer-events: none; }
 #dex.waiting .wave b:nth-child(2) { animation-delay: .15s; } #dex.waiting .wave b:nth-child(3) { animation-delay: .3s; }
 @keyframes dots { 0%, 60%, 100% { transform: scale(1.6); } 30% { transform: translateY(-.34em) scale(1.6); } }
 
+/* 요리 탭: 따뜻한 나무빛. 9칸은 5 + 4(마지막 줄 가운데) */
+#dex.food { background: radial-gradient(ellipse 90% 70% at 50% 0%, #9a5f2c 0%, #5a3015 45%, #1e0f06 90%); }
+#dex.food .head h1 { text-shadow: 0 0 18px #ffb347aa; }
+#dex.food .count { color: #ffe2b0; background: #2a1406cc; border-color: #ffb34766; }
+#dex.food .tabs { background: #2a1406cc; border-color: #ffb34766; }
+#dex.food [role="tab"] { color: #e8c394; }
+#dex.food [role="tab"][aria-selected="true"] { color: #3a2000; background: linear-gradient(#ffe9a8, #ffc043 60%, #ee9a1c); box-shadow: 0 0 16px #ffb34788; }
+#dex.food .cell { --a: #ffe0a8; --b: #cf8a45; --c: #8a5024; border-color: #ffdc9acc; box-shadow: 0 0 18px #ffb34755, inset 0 0 22px #ffffff2a; }
+#dex.food .cell:nth-child(6) { grid-column: 2 / span 2; }
+#dex.food .cells { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+#dex.food .cell .nm { background: #2a1406d9; white-space: normal; word-break: keep-all; text-wrap: balance; }   /* 긴 음식 이름은 두 줄 */
+#dex.food .cell.unknown { --a: #d9a86c; --b: #9c6432; --c: #5c3315; border: 3px dashed #ffdc9a88; box-shadow: none; }
+#dex.food .cell.unknown .nm { color: #ffe2b0; background: #2a1406b0; }
+#dex.food .ask { color: #fff6e0; text-shadow: 0 0 10px #ffb347, 0 0 26px #ffb347; }
+#dex.food .all .count { color: #3a2400; background: linear-gradient(#fff0b0, #ffd23f 55%, #f0a51c); border-color: #fff6d2; }
+#dex.food .tank { background: #8a5024; border-color: #ffdc9a; box-shadow: 0 0 44px #ffb34766; }
+#dex.food .frame { display: none; }
+#dex.food .area { color: #ffe2b0; }
+#dex.food .info h1 { text-shadow: 0 0 22px #ffb347cc; }
+#dex.food .fact { background: #2a1406c4; border-color: #ffb34766; }
+#dex.food.telling .fact { border-color: #ffd98a; box-shadow: 0 0 30px #ffb34799, inset 0 0 18px #ffb34733; }
+#dex.food .again { color: #3a2000; background: linear-gradient(#ffe9a8, #ffc043 60%, #ee9a1c); box-shadow: 0 0 26px #ffb34788, inset 0 3px 0 #ffffffaa; }
+
 /* 세로: 목록 3열(마지막 줄 두 칸은 가운데), 카드는 수조가 위 */
 @media (max-aspect-ratio: 11/10) {
   #dex .cells { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
   #dex .cell:nth-child(11) { grid-column: span 2; }
   #dex .cell:nth-child(13) { grid-column: 2 / span 2; }
+  /* 요리 9칸은 3 × 3 */
+  #dex.food .cells { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+  #dex.food .cell:nth-child(6) { grid-column: span 2; }
+  /* 제목은 탭 아랫줄에 */
+  #dex .head { flex-wrap: wrap; row-gap: var(--g); }
+  #dex .head h1 { flex-basis: 100%; margin-right: calc(-1 * (var(--nw) + var(--g))); }
   #dex .dcard { grid-template-columns: minmax(0, 1fr); grid-template-rows: max(var(--nw), var(--btn)) minmax(0, 1fr) auto; grid-template-areas: "exit" "tank" "info"; gap: var(--g); }
   #dex .info { align-items: center; text-align: center; padding: var(--g) 0; }
   #dex .tags { justify-content: center; }
@@ -713,6 +746,9 @@ body.flowing #lab { pointer-events: none; }
 @media (max-height: 520px) and (min-aspect-ratio: 11/10) {
   #dex .cells { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
   #dex .cell, #dex .cell:nth-child(11) { grid-column: auto; }
+  #dex.food .cells { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  #dex.food .cell { grid-column: span 2; }
+  #dex.food .cell:nth-child(6) { grid-column: 2 / span 2; }
   #dex .dcard { grid-template-rows: minmax(0, 1fr); grid-template-areas: "tank info"; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   #dex .dcard .exit { grid-area: tank; z-index: 2; align-self: start; margin: 8px; }
   #dex .info { padding-top: calc(var(--nw) * .6); }

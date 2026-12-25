@@ -172,7 +172,8 @@ export async function check(stage) {
   if (want('dex')) {
   const had = [...RL.getProgress().dex];
   const fill = ids => RL.getProgress().dex.splice(0, 99, ...ids);   // 화면만 보려고 잠깐 바꾼다(저장하지 않는다)
-  const press = b => { b.click(); return wait(450); };              // 화면이 바뀐 직후의 톡은 무시된다
+  // 목록 칸이 나오는 동안(cellIn)은 아래에서 올라온다. 다 나온 자리를 잰다
+  const press = async b => { b.click(); await wait(450); for (const c of document.querySelectorAll('#dex .cell')) for (const a of c.getAnimations()) if (a.animationName === 'cellIn') a.finish(); };
   const tidy = (scr, sels) => {
     base(scr);
     for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
@@ -189,7 +190,7 @@ export async function check(stage) {
     fill(ids);
     await press($('#world .dexbtn'));
     const scr = `도감 목록 ${ids.length}`;
-    tidy(scr, ['#dex .exit', '#dex .head h1', '#dex .cell', '#nova .orb']);
+    tidy(scr, ['#dex .exit', '#dex .tabs', '#dex .head h1', '#dex .cell', '#nova .orb']);
     for (const c of clipped(['#dex .cell .nm', '#dex .head h1'])) bad(scr, `글자가 잘림 ${c}`);
     if ([...document.querySelectorAll('#dex .cell .nm')].filter(vis).length !== 14) bad(scr, '이름·구역이 안 보임');
     if (document.querySelectorAll('#dex .cell').length !== 14) bad(scr, '14칸이 아님');
@@ -199,6 +200,25 @@ export async function check(stage) {
     await press($(`#dex .cell[data-id="${id}"]`));
     const scr = `도감 카드 ${id}`;
     tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);   // 휴대폰 가로는 [목록]이 수조 구석에 있다
+    for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
+    await press($('#dex .exit'));
+  }
+  // 요리 탭: 목록(0·9가지)과 카드 9장
+  const food = () => $('#dex [role="tab"][data-tab="kitchen"]');
+  for (const ids of [[], DEX.kitchen]) {
+    fill(ids);
+    await press($('#dex .exit'));
+    await press($('#world .dexbtn'));
+    await press(food());
+    const scr = `요리 목록 ${ids.length}`;
+    tidy(scr, ['#dex .exit', '#dex .tabs', '#dex .head h1', '#dex .cell', '#nova .orb']);
+    for (const c of clipped(['#dex .cell .nm', '#dex .head h1'])) bad(scr, `글자가 잘림 ${c}`);
+    if (document.querySelectorAll('#dex .cell').length !== 9) bad(scr, '9칸이 아님');
+  }
+  for (const id of DEX.kitchen) {
+    await press($(`#dex .cell[data-id="${id}"]`));
+    const scr = `요리 카드 ${id}`;
+    tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);
     for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
     await press($('#dex .exit'));
   }

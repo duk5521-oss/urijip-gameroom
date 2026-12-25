@@ -99,7 +99,9 @@ async function openDex() {
   if (introStep) { ui.clearHints(); hush(); }
   const w = world;
   if (w) w.pause(true);
-  try { await (dexShut = dex.open(w ? w.state.region.id : 'sea')); }
+  // 탐험에서는 그 지역 탭, 랩에서는 마지막으로 도감에 넣은 쪽
+  const last = progress.dex[progress.dex.length - 1] || '';
+  try { await (dexShut = dex.open(w ? w.state.region.id : DEX.kitchen.includes(last) ? 'kitchen' : 'sea')); }
   finally { if (w) w.pause(false); }   // 도감이 고장 나도 탐험은 다시 돈다
 }
 
@@ -236,7 +238,7 @@ function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
   if (e.type === 'complete') { missionDone(regionId); return; }
   if (e.type === 'photo') { photo(e.species, regionId); return; }
-  if (e.type === 'dish') { discover(e.dish); return; }
+  if (e.type === 'dish') { discover(e.dish); praise(regionId); return; }
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
   else if (busy()) return;
@@ -262,11 +264,14 @@ function discover(id) {
 // 생물이 찍혔다(처음이면 저장하고 설명. 설명은 줄을 서서 하나씩. 미션이 끝나면 하던 설명만 마저 하고 나머지는 건너뛴다. 도감에서 다시 들을 수 있다)
 function photo(id, regionId) {
   discover(id);
-  // 이 지역 생물을 다 찾았으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 볼 때 다시
+  praise(regionId);
+}
+// 이 지역 도감(생물·음식)을 다 채웠으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 보거나 음식을 드릴 때 다시
+function praise(regionId) {
   const key = `dex.all.${regionId}`, all = DEX[regionId] || [];
   if (finale || praising || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
   praising = true;
-  say('dex.all').then(done => { praising = false; if (done) progress = markSeen(progress, key); });
+  say(LINES[key] ? key : 'dex.all').then(done => { praising = false; if (done) progress = markSeen(progress, key); });
 }
 
 // 도감에 있는 생물을 또 만났다: 세 번(AGAIN)에 한 번 설명을 다시 들려준다(true면 사진틀·이름도 나온다).

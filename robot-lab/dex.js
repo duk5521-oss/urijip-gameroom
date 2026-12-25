@@ -1,12 +1,13 @@
-// 생물 도감 창: 목록(찾은 생물, 못 찾은 것은 검은 그림자) → 카드(움직이는 그림, 신기한 점, 다시 듣기).
+// 도감 창: 위의 탭(바다 생물·요리) → 목록(찾은 것, 못 찾은 것은 검은 그림자) → 카드(움직이는 그림, 신기한 점, 다시 듣기).
+// 요리 탭의 칸·카드 그림은 dexdish.js.
 // 랩과 탐험이 같은 창을 쓴다. 게임을 멈추고 다시 돌리는 일은 여는 쪽(app.js)이 한다.
 import { DEX, SPECIES } from './creatures.js';
 import { drawSpecies, loadCreatureArt } from './creatureart.js';
 import { say, hush, drain, coming } from './nova.js';
 import { sfx } from './sound.js';
 import { reducedMotion } from './fx.js';
+import { DISH_KIND } from './dexdish.js';
 
-const TITLE = { sea: '바다 생물 도감' };
 const TWICE = 400;               // 화면이 바뀐 직후(ms)의 톡은 두 번 누른 것으로 보고 무시한다
 const REACT_EVERY = 6, REACT = 1.8;   // 카드 속 생물이 재주를 보여 주는 간격과 길이(초)
 const TAU = Math.PI * 2, sin = Math.sin;
@@ -27,10 +28,35 @@ function widthIn(art, id, w, h) {
   return Math.min(w, h / (img ? img.height / img.width : 0.8));
 }
 
-// root: 빈 칸(#dex). getProgress().dex: 찾은 생물 id. nextFrame(cb): 없으면 requestAnimationFrame(테스트용)
+// ── 바다 생물 탭 ──
+const SEA_KIND = {
+  title: '바다 생물 도감', tab: '바다 생물', load: () => loadCreatureArt(),
+  cell(id) {
+    const s = SPECIES[id];
+    return { name: s.name, place: s.area, cls: shallow(s) ? ' shallow' : '', unknown: `아직 못 찾은 생물, ${s.area}` };
+  },
+  paint(ctx, w, h, id, on, art) {
+    drawSpecies(ctx, id, w / 2, h / 2, widthIn(art, id, w * 0.86, h * 0.84), 1.1, { art, glow: on });
+    if (on) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#02060d'; ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  },
+  card(id) {
+    const s = SPECIES[id];
+    return { name: s.name, fact: s.fact, cls: shallow(s) ? 'shallow' : '', tags: `<span class="depth"><i></i>${s.depth}</span><span class="area">📍 ${s.area}</span>` };
+  },
+  scene: startTank,
+};
+// 탭 순서. 키는 DEX의 지역 id
+const KINDS = { sea: SEA_KIND, kitchen: DISH_KIND };
+
+// root: 빈 칸(#dex). getProgress().dex: 찾은 생물·만든 음식 id. nextFrame(cb): 없으면 requestAnimationFrame(테스트용)
 export function createDex(root, { getProgress, nextFrame = cb => requestAnimationFrame(cb) }) {
   let finish = null, shut = null;   // 닫힐 때 부를 함수, open이 돌려준 약속
-  let ids = [], art = null, tank = null, watch = null, still = 0, home = null;
+  let kind = 'sea', ids = [], tank = null, watch = null, still = 0, home = null;
+  const arts = {};   // 탭마다 불러 둔 그림
 
   // ── 카드 읽어 주기 ──
   // 노바가 하던 말이 있으면 끝까지 듣고 나서 읽는다. 하던 말(줄 선 말)이 바로 이 카드의 대사면(방금 찍은 생물)
@@ -87,11 +113,12 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     v.className = `view list${all ? ' all' : ''}`;
     v.innerHTML = `
 <div class="head"><button class="btn exit" aria-label="닫기"><span class="ic">✕</span><span class="t">닫기</span></button>
-  <h1><span>${root.getAttribute('aria-label')}</span><b class="count">${all ? '<i>★</i> 완성! ' : ''}${found}/${ids.length}</b></h1></div>
+  <div class="tabs" role="tablist">${Object.entries(KINDS).map(([k, o]) => `<button role="tab" data-tab="${k}" aria-selected="${k === kind}">${o.tab}</button>`).join('')}</div>
+  <h1><span>${KINDS[kind].title}</span><b class="count">${all ? '<i>★</i> 완성! ' : ''}${found}/${ids.length}</b></h1></div>
 <div class="cells">${ids.map((id, i) => {
-    const s = SPECIES[id], on = has.has(id);
-    return `<button class="cell ${on ? 'found' : 'unknown'}${shallow(s) ? ' shallow' : ''}" data-id="${id}" style="--i:${i}" aria-label="${on ? s.name : `아직 못 찾은 생물, ${s.area}`}">
-  <span class="pic"><canvas aria-hidden="true"></canvas>${on ? '' : '<i class="ask">?</i>'}</span><span class="nm">${on ? s.name : `<i>📍</i>${s.area}`}</span></button>`;
+    const c = KINDS[kind].cell(id), on = has.has(id);
+    return `<button class="cell ${on ? 'found' : 'unknown'}${c.cls}" data-id="${id}" style="--i:${i}" aria-label="${on ? c.name : c.unknown}">
+  <span class="pic"><canvas aria-hidden="true"></canvas>${on ? '' : '<i class="ask">?</i>'}</span><span class="nm">${on ? c.name : `<i>📍</i>${c.place}`}</span></button>`;
   }).join('')}</div>`;
     swap(v);
     for (const c of v.querySelectorAll('.cell')) c.addEventListener('click', () => {
@@ -100,41 +127,52 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
       sfx('bump');   // 아직 못 찾음: 물음표가 통통 튄다
       c.classList.remove('nope'); void c.offsetWidth; c.classList.add('nope');
     });
+    for (const b of v.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => {
+      if (early() || b.dataset.tab === kind) return;
+      sfx('page');
+      quiet();
+      show(b.dataset.tab);
+    });
     paintCells();
+  }
+  // 탭 하나를 펼친다. 그 탭의 그림이 오면 칸을 칠한다
+  function show(k) {
+    kind = k;
+    ids = DEX[k];
+    root.setAttribute('aria-label', KINDS[k].title);
+    root.classList.toggle('food', k === 'kitchen');
+    list();
+    KINDS[k].load().then(a => { arts[k] = a; if (finish) paintCells(); });
   }
   // 칸 그림은 한 번만 그린다(크기가 바뀌면 다시). 그림을 다 불러오기 전에는 비워 둔다
   function paintCells() {
+    const art = arts[kind];
     if (!art) return;
     for (const c of root.querySelectorAll('.cell')) {
       const f = fit(c.querySelector('canvas')), id = c.dataset.id;
       if (!f) continue;
       const { ctx, w, h } = f, on = c.classList.contains('found');
       ctx.clearRect(0, 0, w, h);
-      drawSpecies(ctx, id, w / 2, h / 2, widthIn(art, id, w * 0.86, h * 0.84), 1.1, { art, glow: on });
-      if (on) continue;
-      ctx.save();
-      ctx.globalCompositeOperation = 'source-in';
-      ctx.fillStyle = '#02060d'; ctx.fillRect(0, 0, w, h);
-      ctx.restore();
+      KINDS[kind].paint(ctx, w, h, id, on, art);
     }
   }
 
   // ── 카드 ──
   function card(id) {
-    const s = SPECIES[id], v = document.createElement('div');
-    v.className = `view dcard${shallow(s) ? ' shallow' : ''}`;
+    const s = KINDS[kind].card(id), v = document.createElement('div');
+    v.className = `view dcard ${s.cls}`;
     v.innerHTML = `
 <button class="btn exit" aria-label="목록으로"><i class="arrow"></i><span class="t">목록</span></button>
 <button class="tank" aria-label="${s.name} 만져 보기"><canvas aria-hidden="true"></canvas><i class="frame"></i></button>
 <div class="info">
-  <p class="tags"><span class="depth"><i></i>${s.depth}</span><span class="area">📍 ${s.area}</span></p>
+  <p class="tags">${s.tags}</p>
   <h1>${s.name}</h1>
   <p class="fact">${s.fact}</p>
   <button class="again"><i class="wave" aria-hidden="true"><b></b><b></b><b></b></i>다시 듣기</button>
 </div>`;
     sfx('page');
     swap(v);
-    tank = startTank(v.querySelector('canvas'), id, () => art, nextFrame);
+    tank = KINDS[kind].scene(v.querySelector('canvas'), id, () => arts[kind], nextFrame, fit);
     v.querySelector('.tank').addEventListener('click', () => tank && tank.poke());
     v.querySelector('.again').addEventListener('click', () => { if (!early()) tell(id, true); });
     tell(id);
@@ -164,19 +202,15 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     setTimeout(() => window.removeEventListener('click', eat, true), TWICE);
   }
 
-  // 도감을 연다. 닫힐 때 끝나는 약속을 돌려준다(이미 열려 있으면 그 약속)
+  // 도감을 연다(그 지역 탭부터. 도감이 없는 곳이면 바다 생물). 닫힐 때 끝나는 약속을 돌려준다(이미 열려 있으면 그 약속)
   function open(regionId = 'sea') {
     if (finish) return shut;
-    ids = DEX[regionId] || [];
-    if (!ids.length) return Promise.resolve();
     shut = new Promise(res => { finish = res; });
-    root.setAttribute('aria-label', TITLE[regionId] || '도감');
     root.hidden = false;
     sfx('page');
     takeNova();
-    list();
+    show(KINDS[regionId] ? regionId : 'sea');
     if (window.ResizeObserver) { watch = new ResizeObserver(paintCells); watch.observe(root); }
-    loadCreatureArt().then(a => { art = a; if (finish) paintCells(); });
     return shut;
   }
   function close() {
