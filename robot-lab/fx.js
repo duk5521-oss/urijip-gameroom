@@ -25,7 +25,7 @@ const PARTY = [C.red, C.gold, C.sky, C.violet, C.green, C.pink];
 
 // ── 배경 생명: 지역 ambient 종류마다 [그림, 마릿수, 속도(칸/초), 크기, 갈 수 있는 땅(없으면 아무 데나), 무리, 날기] ──
 export const AMBIENT = {
-  fish: { ch: '🐠', n: 2, speed: 1.1, size: 0.34, school: true, swim: true },   // 그림 한 장에 다섯 마리
+  fish: { ch: '🐠', n: 2, speed: 1.1, size: 0.34, school: true, swim: true, gap: 1.4 },   // 그림 한 장에 다섯 마리. gap: 두 장이 뭉치지 않게 가로로 벌리는 칸
   mouse: { ch: '🐁', n: 2, speed: 1.6, size: 0.3, tiles: '.s' },
   cat: { ch: '🐈', n: 1, speed: 0.7, size: 0.45, tiles: '.s' },
   tumbleweed: { draw: 'weed', n: 2, speed: 1.2, size: 0.42, tiles: '.sr', roll: true },
@@ -352,8 +352,9 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       if (!spec || !area) continue;
       let lead = null;
       for (let i = 0; i < spec.n; i++) {
-        const [x, y] = spot(spec, area);
-        const c = { kind: a.kind, area: a.area, spec, box: area, x, y, z: spec.fly ? 0 : spec.swim ? 0.3 : 0, tx: x, ty: y, wait: R(0, 1.5), flee: 0, fvx: 0, fvy: 0, face: rand() < 0.5 ? -1 : 1, ph: R(0, TAU), lead: spec.school ? lead : null, ox: R(-0.7, 0.7), oy: R(-0.5, 0.5) };
+        let [x, y] = spot(spec, area), ox = R(-0.7, 0.7);
+        if (spec.gap && lead) { ox = (i % 2 ? 1 : -1) * R(spec.gap, spec.gap + 0.3); x = lead.x + ox; y = lead.y; }
+        const c = { kind: a.kind, area: a.area, spec, box: area, x, y, z: spec.fly ? 0 : spec.swim ? 0.3 : 0, tx: x, ty: y, wait: R(0, 1.5), flee: 0, fvx: 0, fvy: 0, face: rand() < 0.5 ? -1 : 1, ph: R(0, TAU), lead: spec.school ? lead : null, ox, oy: R(-0.5, 0.5), k: spec.gap && lead ? 0.72 : 1 };   // k: 크기 배율
         if (spec.school && !lead) lead = c;
         critters.push(c);
       }
@@ -362,7 +363,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
   // 구역 안에서 그 생물이 설 수 있는 자리
   function spot(spec, a) {
     for (let k = 0; k < 12; k++) {
-      const x = a.x + R(0.5, a.w - 0.5), y = a.y + R(0.5, a.h - 0.5);
+      const m = 0.5 + (spec.gap || 0) * 1.3, x = a.x + R(m, a.w - m), y = a.y + R(0.5, a.h - 0.5);
       if (!spec.tiles) return [x, y];
       const t = region.map[Math.floor(y)] && region.map[Math.floor(y)][Math.floor(x)];
       if (t && spec.tiles.includes(t)) return [x, y];
@@ -479,7 +480,9 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         ctx.globalCompositeOperation = 'lighter';   // 빛은 더해서 어두운 화면에서 환하게
         for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
         ctx.globalCompositeOperation = 'source-over';
-        for (const p of parts) if (p.k === 'frame' && p.t >= 0) drawFrame(ctx, p, sx, sy, cam, reduced);
+        const frames = parts.filter(p => p.k === 'frame' && p.t >= 0), tags = [];
+        for (const p of frames) drawFrame(ctx, p, sx, sy, cam, reduced);
+        for (const p of frames) if (p.name && p.t >= SNAP) drawTag(ctx, p, sx, sy, cam, tags);   // 이름표는 틀 위에, 먼저 놓인 이름표를 피해
         for (const f of flashes) {
           ctx.globalAlpha = f.a * (1 - f.t / f.dur);
           ctx.fillStyle = `rgb(${f.c})`;
@@ -631,20 +634,23 @@ function drawPart(ctx, p, sx, sy, Z, sh) {
 }
 
 // 생물 사진틀: SNAP초 동안 좁아지다가 번쩍, 조금 머물다 사라진다. 이름표는 틀 곁에 크게.
-// 화면 밖으로 나가지 않게 틀은 자르고 이름표는 안쪽으로 당긴다(cam.bottom: 세로 화면은 조종 띠 위까지)
+// 화면 밖으로 나가지 않게 틀은 자르고(cam.bottom: 세로 화면은 조종 띠 위까지) 이름표는 tagSpot이 자리를 고른다
 const SNAP = 0.24;
+// 틀의 가운데와 반쪽 크기. 생물이 화면에 걸쳐 있으면 보이는 부분만 감싼다
+function frameBox(p, sx, sy, { Z, w, h, bottom }) {
+  const at = p.follow || p, span = (c, half, end) => { const a = Math.max(6, Math.min(end - 70, c - half)), b = Math.min(end - 6, Math.max(70, c + half)); return [(a + b) / 2, (b - a) / 2]; };
+  const [cx, hw] = span(sx(at.x), (p.w / 2 + 0.16) * Z, w), [cy, hh] = span(sy(at.y - p.up), (p.h / 2 + 0.16) * Z, bottom || h);
+  return { cx, cy, hw, hh };
+}
+const frameFade = p => { const gone = p.name ? 1.5 : 0.7; return p.t < gone ? 1 : Math.max(0, 1 - (p.t - gone) / (p.dur - gone)); };
 function drawFrame(ctx, p, sx, sy, cam, reduced) {
-  const { Z, w, h } = cam, bottom = cam.bottom || h, top = Math.min(84, h * 0.2), t = p.t, at = p.follow || p;
-  const e = Math.min(1, t / SNAP), open = 1 + (1 - e) * (1 - e) * 1.1, gone = p.name ? 1.5 : 0.7;
-  // 생물이 화면에 걸쳐 있으면 보이는 부분만 감싼다
-  const span = (c, half, end) => { const a = Math.max(6, Math.min(end - 70, c - half)), b = Math.min(end - 6, Math.max(70, c + half)); return [(a + b) / 2, (b - a) / 2]; };
-  const [cx, hw] = span(sx(at.x), (p.w / 2 + 0.16) * Z, w), [cy, hh] = span(sy(at.y - p.up), (p.h / 2 + 0.16) * Z, bottom);
-  const a = t < gone ? 1 : Math.max(0, 1 - (t - gone) / (p.dur - gone));
-  if (t >= SNAP) {   // 섬광: 틀 안은 환하게, 화면은 살짝
+  const { Z, w, h } = cam, t = p.t, { cx, cy, hw, hh } = frameBox(p, sx, sy, cam);
+  const e = Math.min(1, t / SNAP), open = 1 + (1 - e) * (1 - e) * 1.1, a = frameFade(p);
+  if (t >= SNAP) {   // 섬광: 틀 안은 환하게, 화면은 살짝(동작 줄이기면 틀 안만 아주 약하게)
     const f = 1 - (t - SNAP) / 0.26;
     if (f > 0) {
       ctx.fillStyle = 'rgb(255,255,255)';
-      ctx.globalAlpha = f * f * 0.75; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      ctx.globalAlpha = f * f * (reduced ? 0.2 : 0.75); ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
       if (!reduced) { ctx.globalAlpha = f * f * 0.22; ctx.fillRect(0, 0, w, h); }
     }
   }
@@ -656,18 +662,46 @@ function drawFrame(ctx, p, sx, sy, cam, reduced) {
     for (const i of [-1, 1]) for (const j of [-1, 1]) { ctx.moveTo(cx + i * (X - L), cy + j * Y); ctx.lineTo(cx + i * X, cy + j * Y); ctx.lineTo(cx + i * X, cy + j * (Y - L)); }
     ctx.stroke();
   }
-  if (!p.name || t < SNAP) return;
-  const q = Math.min(1, (t - SNAP) / 0.22), pop = q < 1 ? 1 + 0.35 * Math.sin(q * Math.PI) * (1 - q) - (1 - q) ** 3 : 1;   // 통통 튀며 나온다
+}
+
+// 이름표 자리(가운데 x, y) 고르기. box: 사진틀 {cx, cy, hw, hh}, tw·th: 이름표 반쪽 크기, area: { w, top, bottom } 놓을 수 있는 범위,
+// avoid: 피할 네모 [[x0, y0, x1, y1, 무게]](단추·조이스틱, 로봇, 먼저 놓인 이름표), above: 위쪽을 먼저 볼까(로봇 반대쪽), last: 지난 프레임 자리.
+// 틀 위·아래(안 되면 틀 안쪽 끝)와, 거기서 피할 네모의 왼쪽·오른쪽으로 비킨 자리 가운데 가장 덜 가리는 곳
+export function tagSpot({ cx, cy, hw, hh }, tw, th, { w, top, bottom }, avoid, above, last) {
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), X = x => clamp(x, tw + 6, w - tw - 6), Y = y => clamp(y, top + th, bottom - 6 - th);
+  const over = (x, y, [x0, y0, x1, y1]) => Math.max(0, Math.min(x + tw, x1) - Math.max(x - tw, x0)) * Math.max(0, Math.min(y + th, y1) - Math.max(y - th, y0)) / (4 * tw * th);
+  const cost = (x, y) => {
+    let c = 0;
+    for (const r of avoid) { const o = over(x, y, r); if (o > 0) c += (0.5 + o) * r[4]; }
+    c += over(x, y, [cx - hw, cy - hh, cx + hw, cy + hh]);   // 생물도 되도록 안 가린다
+    const far = Math.max(0, Math.abs(x - cx) - hw * 0.5) / tw, off = Math.max(0, Math.abs(y - cy) - hh - th * 1.4) / th;
+    return c + far * 0.4 + (far > 1 ? 1 : 0) + off * 0.4;   // 틀에서 멀어지지 않게
+  };
+  const up = cy - hh - th * 1.35, down = cy + hh + th * 1.35, gap = 5;
+  const ys = [up, down, cy + hh - th * 1.2, cy - hh + th * 1.2].map(Y);
+  const xs = [cx, ...avoid.flatMap(r => [r[0] - tw - gap, r[2] + tw + gap])].map(X);
+  let best = null;
+  ys.forEach((y, i) => { for (const x of xs) { const c = cost(x, y) + (i > 1 ? 0.1 : (i === 0) === !!above ? 0 : 0.05); if (!best || c < best.c) best = { x, y, c, dx: x - cx, row: i }; } });
+  if (last) {   // 거의 비슷하면 지난 자리를 지켜 이름이 튀지 않게
+    const x = X(cx + last.dx), y = ys[last.row], c = cost(x, y);
+    if (c <= best.c + 0.35) return { ...last, x, y };
+  }
+  return best;
+}
+function drawTag(ctx, p, sx, sy, cam, tags) {
+  const { Z, w, h } = cam, box = frameBox(p, sx, sy, cam);
+  const q = Math.min(1, (p.t - SNAP) / 0.22), pop = q < 1 ? 1 + 0.35 * Math.sin(q * Math.PI) * (1 - q) - (1 - q) ** 3 : 1;   // 통통 튀며 나온다
   const size = Math.max(26, Math.min(64, Z * 0.36));
   ctx.font = `${Math.round(size)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tw = ctx.measureText(p.name).width / 2 + size * 0.6, th = size * 0.82;
-  // 이름표는 로봇 반대쪽(above면 틀 위), 자리가 없으면 다른 쪽, 둘 다 없으면 틀 안 아래쪽
-  const up = cy - hh - th * 1.35, down = cy + hh + th * 1.35, fits = y => y - th >= top - 14 && y + th <= bottom - 6;
-  if (p.side == null || !fits([up, down][p.side])) p.side = (p.above ? [0, 1] : [1, 0]).find(i => fits([up, down][i]));   // 한 번 정한 쪽을 지켜 이름이 튀지 않게
-  const ty = [up, down][p.side] ?? Math.min(bottom - 6 - th, cy + hh - th * 1.2);
+  const ui = p.ui || (p.ui = cam.ui ? cam.ui() : { top: Math.min(70, h * 0.2), rects: [] });   // 단추·목표 알약 자리(사진 한 장에 한 번만 잰다)
+  const avoid = [...ui.rects.map(r => [...r, 6]), ...tags.map(r => [...r, 4])];
+  if (cam.robot) avoid.push([...cam.robot, 3]);
+  const s = p.spot = tagSpot(box, tw, th, { w, top: ui.top, bottom: cam.bottom || h }, avoid, p.above, p.spot);
+  tags.push([s.x - tw, s.y - th, s.x + tw, s.y + th]);
   ctx.save();
-  ctx.translate(Math.max(tw + 6, Math.min(w - tw - 6, cx)), ty); ctx.scale(pop, pop);
-  ctx.globalAlpha = a;
+  ctx.translate(s.x, s.y); ctx.scale(pop, pop);
+  ctx.globalAlpha = frameFade(p);
   ctx.fillStyle = 'rgba(6,18,38,0.86)'; ctx.strokeStyle = 'rgb(120,235,255)'; ctx.lineWidth = Math.max(2.5, size * 0.07);
   ctx.beginPath(); ctx.moveTo(-tw + th, -th); ctx.arcTo(tw, -th, tw, th, th); ctx.arcTo(tw, th, -tw, th, th); ctx.arcTo(-tw, th, -tw, -th, th); ctx.arcTo(-tw, -th, tw, -th, th); ctx.closePath();
   ctx.fill(); ctx.stroke();
@@ -679,7 +713,7 @@ function drawFrame(ctx, p, sx, sy, cam, reduced) {
 // cam.art: 지역 그림이 있으면 kind 이름의 그림({img, w: 폭(칸)})으로 그린다(cam.sized로 알맞게 줄인 사본)
 function drawCritter(ctx, c, x, y, Z, w, h, cam) {
   if (x < -Z || y < -Z || x > w + Z || y > h + Z) return;
-  const sp = c.spec, s = Z * sp.size, bob = Math.sin(c.ph) * Z * (sp.swim ? 0.06 : sp.fly && c.z > 0 ? 0.08 : 0.02);
+  const sp = c.spec, s = Z * sp.size * c.k, bob = Math.sin(c.ph) * Z * (sp.swim ? 0.06 : sp.fly && c.z > 0 ? 0.08 : 0.02);
   const yy = y - c.z * Z * 0.8 - (sp.swim ? Z * 0.25 : 0) + bob;
   const art = cam && cam.art && cam.art[c.kind];
   if (!sp.swim) {
@@ -692,7 +726,7 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
   ctx.translate(x, yy);
   if (art) {
     // 그림: 바닥(y + s×0.4)에 맞춰 세운다. 구르는 것(roll)은 가운데를 축으로 돌고, 나머지는 가는 쪽을 본다(그림은 왼쪽을 봄)
-    const iw = art.w * Z, ih = iw * art.img.height / art.img.width, img = cam.sized ? cam.sized(art.img, iw * 2) : art.img;
+    const iw = art.w * Z * c.k, ih = iw * art.img.height / art.img.width, img = cam.sized ? cam.sized(art.img, iw * 2) : art.img;
     if (sp.roll) {
       ctx.translate(0, s * 0.4 - ih / 2);
       ctx.rotate(c.roll || 0);
@@ -792,8 +826,10 @@ export const TOY_FX = {
   },
   crystal(o, f) {       // 수정: 자기 빛깔 고리가 퍼지고 반짝이가 솟는다
     const c = o.art === 'crystalAmber' ? f.C.gold : o.art === 'crystalBlue' ? f.C.sky : f.C.violet;
-    f.ring(o.x, o.y + 0.2, { r1: 1.3, dur: 0.6, c, glow: true });
-    f.ring(o.x, o.y + 0.2, { r1: 1.9, dur: 0.7, c, glow: true, w: 0.05, delay: 0.15 });
+    const k = o.big ? 2 : 1;   // 큰 수정은 두 배 크게, 반짝이도 더 많이
+    f.ring(o.x, o.y + 0.2, { r1: 1.3 * k, dur: 0.6, c, glow: true });
+    f.ring(o.x, o.y + 0.2, { r1: 1.9 * k, dur: 0.7, c, glow: true, w: 0.05, delay: 0.15 });
+    if (o.big) f.sparkle(o.x, o.y, 30, { c: [c, f.C.white, f.C.pink], spd: [1, 3], up: [2.5, 5], z: 0.6, zj: 1.2, r: 0.1, stagger: 0.4 });
     f.sparkle(o.x, o.y, 16, { c: [c, f.C.white], spd: [0.6, 1.6], up: [1.6, 3.4], z: 0.4, zj: 0.7, r: 0.07, stagger: 0.35 });
   },
   drone(o, f) {         // 드론: 날개 바람에 흙먼지가 둥글게 밀려나고, 내려앉을 때 한 번 더
@@ -865,8 +901,8 @@ export function fxEvent(fx, e, s, pre) {
     case 'firework': return fx.spawn('firework', { x: e.x, y: e.y });
     case 'lamp': return fx.spawn('lamp', { ...at, on: e.on });
     case 'toy': {
-      const o = (s.region.toys || []).find(t => t.id === e.id);
-      return fx.spawn('toy', { ...(o ? { x: o.x + 0.5, y: o.y + 0.5 } : at), dir: s.facing, id: e.id, kind: e.kind, by: e.by, state: e.state, bot: [s.x, s.y], art: o && o.art });
+      const o = [...(s.region.toys || []), ...(s.region.landmarks || [])].find(t => t.id === e.id);   // 큰 수정은 볼거리(여러 칸)
+      return fx.spawn('toy', { ...(o ? { x: o.x + (o.w || 1) / 2, y: o.y + (o.h || 1) / 2 } : at), dir: s.facing, id: e.id, kind: e.kind, by: e.by, state: e.state, bot: [s.x, s.y], art: o && o.art, big: !!(o && o.w) });
     }
     case 'fun': return fx.spawn('fun', { ...at, kind: e.kind });
     case 'grab': return fx.spawn('grab', { ...at, from: (pre && pre.get(e.id)) || [s.x, s.y] });

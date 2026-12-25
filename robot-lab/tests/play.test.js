@@ -481,6 +481,27 @@ test('놀거리: 수정은 음 번호(note)를 이벤트에 싣고, 충전소·�
   eq(pick(e, 'toy'), [{ type: 'toy', id: 'c', kind: 'crystal', by: 'touch', note: 3 }, { type: 'toy', id: 'h', kind: 'charger', by: 'touch' }]);
   ok(!s.air, '공중에 뜸');
 });
+test('큰 수정(여러 칸 볼거리): 앞·옆에서 닿거나 도구가 닿으면 낮은 음, 1.5초에 한 번', () => {
+  const big = REGIONS.mars.landmarks.find(l => l.id === 'bigCrystal'), ev = { type: 'toy', id: 'bigCrystal', kind: 'crystal', note: -1 };
+  const at = (x, y, move = 'wheel', right = null) => { const s = createPlay(REGIONS.mars, arms(move, 'claw', right), { boxes: [] }); put(s, x, y); return s; };
+  const mine = evs => evs.filter(e => e.id === 'bigCrystal');
+  // 앞(아래)에서 위로, 왼쪽에서 오른쪽으로 걸어가 부딪친다
+  for (const [x, y, dx, dy] of [[big.x + 1.5, big.y + big.h + 1.4, 0, -1], [big.x - 1.4, big.y + 1.5, 1, 0]]) {
+    const s = at(x, y);
+    eq(mine(run(s, { dx: 0, dy: 0 }, 1, 0.05)), [], '멀리서 울림');
+    eq(mine(run(s, { dx, dy }, 60, 0.05)), [{ ...ev, by: 'touch' }], `(${x},${y})에서`);
+  }
+  // 도구: 앞 1.5칸 안이면 울리고, 바로 다시 쓰면 안 울리고, 등지면 안 울린다
+  const s = at(big.x + 1.5, big.y + big.h + 1.2);
+  s.facing = [0, 1];
+  eq(mine(useTool(s, 'left')), []);
+  s.facing = [0, -1];
+  eq(mine(useTool(s, 'left')), [{ ...ev, by: 'claw' }]);
+  eq(mine(useTool(s, 'left')), []);
+  // 음이 없는 볼거리는 그대로 조용하다
+  const m = REGIONS.mars.landmarks.find(l => l.id === 'meteorite'), q = at(m.x + 1.5, m.y + m.h + 0.4);
+  eq(run(q, { dx: 0, dy: -1 }, 5, 0.05).filter(e => e.type === 'toy' && e.id === 'meteorite'), []);
+});
 test('놀거리: 닿으면 toy 이벤트, 1.5초 안 재발생 없음, 물대포로 꽃밭 bloom', () => {
   const r = row3('..........', { toys: [{ id: 'j', kind: 'jelly', x: 2, y: 1 }, { id: 'f', kind: 'flowerbed', x: 8, y: 1 }] });
   const s = createPlay(r, arms('wheel', null, 'water'));

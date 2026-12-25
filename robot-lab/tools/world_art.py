@@ -12,7 +12,7 @@
 import os
 import sys
 import numpy as np
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageEnhance, ImageFilter
 
 sys.path.insert(0, os.path.dirname(__file__))
 from key import key  # noqa: E402
@@ -123,6 +123,33 @@ def deolive(img):
     a[..., 0] = np.where(warm, np.maximum(r, g * 0.95), r)
     a[..., 1] = np.where(warm, np.minimum(g, a[..., 0] * 0.74), g)
     return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
+# 바닥 장식 가장자리를 안쪽으로 스러지게 하는 폭(px, 원본 크기에서). 없는 것(자갈·철판)은 그대로
+FEATHER = {"dPad": 7, "dTracks": 16, "dSalt": 16, "dBlueSand": 24}
+
+
+def smooth(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def feather(img, name):
+    """테두리(초록이 비친 자리)를 지우며 안쪽으로 부드럽게 스러지게 한다. 크기는 그대로.
+    바퀴 자국은 양 끝을 길게(이어 붙이는 자리), 위아래 흙도 넓게 흐려서 자국만 땅에 남긴다"""
+    r = FEATHER.get(name)
+    if not r:
+        return img
+    a = np.array(img).astype(float)
+    pad = np.pad(a[..., 3], r * 3)
+    soft = np.asarray(Image.fromarray(pad.astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(float)[r * 3:-r * 3, r * 3:-r * 3] / 255
+    k = smooth((soft - 0.6) / 0.38)
+    if name == "dTracks":
+        h, w = k.shape
+        x, y = np.arange(w) / w, np.arange(h) / h
+        k = k * smooth(np.minimum(x, 1 - x) / 0.3)[None, :] * smooth(np.minimum((y - 0.06) / 0.2, (0.96 - y) / 0.2))[:, None]
+    a[..., 3] *= k
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def seamless(img, m):
@@ -251,7 +278,7 @@ def main(region, raw):
             c, r = i % cols, i // cols
             box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
             piece = cut(img, box, SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green")
-            sprite(deolive(piece) if sheet == "decals" else piece, name, region)
+            sprite(feather(deolive(piece), name) if sheet == "decals" else piece, name, region)
     for name, file in cfg.get("singles", {}).items():
         sprite(key(os.path.join(raw, file)), name, region)
     if cfg.get("vine"):

@@ -305,6 +305,7 @@ test('수정 음(chime의 note): 음 번호마다 높이가 다르고 0.9초 안
       ok(pk < 0.6 && loud(out) > 0.05, `${note}번 크기 ${pk}`);
       ok(level(out, 1.2, 2.2)[0] < 0.01, `${note}번 꼬리가 김`);
     }
+    ok(zc(await render('chime', { note: -1 })) < zc(await render('chime', { note: 0 })) * 0.7, '큰 수정이 안 낮음');
     eq(eventSound({ type: 'toy', kind: 'crystal' }), 'chime');
     eq(eventSound({ type: 'toy', kind: 'drone' }), 'drone');
     eq(eventSound({ type: 'toy', kind: 'charger' }), 'charge');
@@ -326,7 +327,6 @@ test('심해 배경 소리와 새 효과음', async () => {
 });
 
 test('심해 배경: 매 프레임 불러 주면 4~9초마다 보글거리고, 꼭짓점은 작게', async () => {
-  const rnd = Math.random;
   try {
     const peak = async frames => {
       const off = new OfflineAudioContext(1, SR * 12, SR);
@@ -340,5 +340,40 @@ test('심해 배경: 매 프레임 불러 주면 4~9초마다 보글거리고, �
     const quiet = await peak(false), bubbly = await peak(true);
     ok(bubbly > quiet * 1.3, `보글거림이 안 남 ${quiet} → ${bubbly}`);
     ok(bubbly < 0.3, `배경이 너무 큼 ${bubbly}`);
+  } finally { done(); }
+});
+
+test('심해 겹침: 배경 + 스크루 + 고래 + 찰칵이 겹쳐도 꼭짓점 < 1', async () => {
+  const { seg, b } = await sprite(), p = { gain: 1, rate: 1.25, soft: false }, peaks = [];
+  try {
+    for (const withSprite of [true, false]) {
+      const off = new OfflineAudioContext(1, SR * 5, SR);
+      _setContext(off);
+      if (withSprite) _setSprite(seg, b); else _setSprite(null);
+      for (let i = 0; i < 48; i++) off.suspend(i / 10).then(() => { ambient('sea'); setLoop('screwWater', p); off.resume(); });
+      for (const [t, n] of [[1.05, 'whale'], [1.75, 'shutter'], [2.15, 'shutter'], [2.45, 'shutter']]) off.suspend(t).then(() => { sfx(n); off.resume(); });
+      const [pk] = level(await hold(off.startRendering()));
+      peaks.push(pk);
+      stopLoops(); ambient(null);
+    }
+    ok(Math.min(...peaks) > 0.1 && Math.max(...peaks) < 1, `겹친 꼭짓점 ${peaks.map(v => v.toFixed(3))}`);
+  } finally { _setSprite(null); done(); }
+});
+
+test('ambient(null) 뒤에는 막 시작한 거품까지 멈춘다', async () => {
+  const rnd = Math.random;
+  Math.random = () => 0;   // 첫 거품은 꼭 4초 뒤
+  try {
+    const tail = async stop => {
+      const off = new OfflineAudioContext(1, SR * 10, SR);
+      _setContext(off);
+      ambient('sea');
+      for (let i = 1; i < 98; i++) off.suspend(i / 10).then(() => { ambient(stop && i > 41 ? null : 'sea'); off.resume(); });   // 4.1초: 거품 시작 직후
+      const out = await hold(off.startRendering());
+      ambient(null);
+      return level(out, 4.5, 10)[0];
+    };
+    const on = await tail(false), quiet = await tail(true);
+    ok(on > 0.02 && quiet < 0.002, `켜 둠 ${on}, 끔 ${quiet}`);
   } finally { Math.random = rnd; done(); }
 });

@@ -3,16 +3,16 @@
 //
 // ground: 구역 theme → [그림, 무늬 한 장이 덮는 칸 수]. base: 구역 밖 칸 무늬.
 // sand: 모래(s) 칸 무늬. firm: 이 무늬 구역 안에서 모래가 아닌 칸(단단한 땅)에 쓸 무늬.
-// thinSand: 이 무늬 구역의 모래 칸은 얇게(바닥이 비치게) 깐다.
 // sprite: 이름 → [그림, 폭(칸), 바닥 위치(칸 위 끝에서 칸 단위)]. 칸 글자(r # b i I g p v x),
 //   물건(sample buried crate), 숨은 상자(box), 큰 볼거리(landmark kind, 폭은 차지하는 칸에 맞춤),
 //   놀거리(toy kind, geyserOn은 솟는 중), 즐길거리(fun kind), 배경 생명(ambient kind, fx.js가 그린다)
 // variants: '칸 글자@구역 theme' → 그림 이름들. 그 구역에서는 이 가운데 하나를 칸마다 정해 쓴다(variantOf). 없으면 칸 글자 그림
-// wander: 구역 땅 무늬의 경계를 이만큼(칸)까지 구불구불하게 옮긴다(곧은 경계가 안 보이게. 규칙은 그대로)
+// wander: 구역 땅 무늬의 경계를 이만큼(칸)까지 매끈하게 구불구불 옮긴다(곧은 경계가 안 보이게. 규칙은 그대로. pitshape.js groundMap)
 // decor: 땅 무늬마다 빈 칸에 드문드문 놓는 작은 장식 [그림, 폭(칸), 납작한가](지나갈 수 있다). decorRate: 놓는 칸의 비율(없으면 0.3)
-// layered: 세 무늬가 만나는 경계도 매끈하게 섞는다. ownSand: 이 무늬 구역의 모래 칸은 모래 무늬로 덮지 않는다(그 자리에 다른 색 모래 장식 decals를 깐다). blockShade: 바위 밑 그늘 진하기
+// ownSand: 이 무늬 구역의 모래 칸은 모래 무늬로 덮지 않는다(그 자리에 다른 색 모래 장식 decals를 깐다). blockShade: 바위 밑 그늘 진하기
 // shine: 은은하게 반짝이는 그림 이름 → 빛 색('r,g,b')
 // glow: 어둠 속에서도 빛나는 그림 이름(용암 틈). pit: 이어진 구덩이 바위·그늘 색('r,g,b'). 있으면 층층이 깊은 골짜기로 그린다(없으면 화성 크레이터 분지).
+// pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge)
 //   wall: 골짜기 안 바위 무늬(ground 이름), rocks: 절벽 가장자리에 늘어놓을 바위 그림(sprite 이름)
 const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/';
 // 지역마다 같이 쓰는 물체(숨은 상자, 덩굴, 기름때)
@@ -24,7 +24,7 @@ const COMMON = {
 
 export const WORLD_ART = {
   mars: {
-    base: 'redsoil', sand: 'dune', firm: { dune: 'redsoil' }, thinSand: ['metal'], ownSand: ['crystal', 'crater'], wander: 3.6, layered: true, blockShade: 0.24, decorRate: 0.14,
+    base: 'redsoil', sand: 'dune', firm: { dune: 'redsoil' }, ownSand: ['crystal', 'crater'], wander: 2.2, pitRound: [4, 0.2], blockShade: 0.24, decorRate: 0.14,
     ground: {
       redsoil: [M + 'redsoil.webp', 2], basesoil: [M + 'basesoil.webp', 2.5], dune: [M + 'dune.webp', 2.5], crater: [M + 'crater.webp', 2],
       metal: [M + 'metal.webp', 3], ice: [M + 'ice.webp', 2.5], crystal: [M + 'crystal.webp', 2.5],
@@ -32,7 +32,7 @@ export const WORLD_ART = {
     variants: {
       'r@basesoil': ['r', 'rockPebble'], 'r@dune': ['rockStripe', 'mushroom'], 'r@crater': ['rockDark', 'r'], 'r@redsoil': ['r', 'rockStripe', 'rockPebble'],
       'r@crystal': ['rockCrystal', 'rockDark'], 'r@ice': ['rockPebble', 'rockDark'],
-      '#@basesoil': ['#', 'cliffStripe'], '#@dune': ['#', 'cliffStripe'], '#@ice': ['#', 'cliffStripe'],
+      '#@basesoil': ['#', 'cliffStripe'], '#@dune': ['#', 'cliffStripe'],   // 얼음 상자 둘레는 높은 절벽만(줄무늬 절벽은 낮아서 틈으로 지나갈 수 있어 보인다)
     },
     decor: {
       redsoil: [['dPebbles', 0.8, true], ['rockPebble', 0.3], ['dPebbles', 0.6, true]], basesoil: [['dPebbles', 0.8, true], ['rockPebble', 0.28]],
@@ -67,7 +67,7 @@ export const WORLD_ART = {
       kelp: [S + 'kelp.webp', 2.5], coral: [S + 'coral.webp', 3],
     },
     pit: { rock: '70,104,158', shade: '1,4,14', wall: 'vent', rocks: ['trenchrock', 'basalt'] },
-    glow: ['lavarock', 'chimney'], wander: 2.4,
+    glow: ['lavarock', 'chimney'], wander: 1.9, pitRound: [2, 0],
     decor: {
       coral: [['coral2', 0.34], ['coral1', 0.36], ['coral3', 0.32]], kelp: [['seagrass', 0.5], ['seagrass', 0.38], ['kelp3', 0.34]], wreck: [['trenchrock', 0.34], ['seagrass', 0.32], ['coral1', 0.3]],
       vent: [['basalt', 0.4], ['lavarock', 0.32], ['basalt', 0.28]], trench: [['trenchrock', 0.36], ['basalt', 0.3]],

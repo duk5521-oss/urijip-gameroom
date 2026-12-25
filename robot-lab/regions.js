@@ -2,7 +2,7 @@
 // map[y][x] 글자는 rules.js의 TILE과 같다(. 평지·바닷바닥 s 모래 r 돌밭·높은 바위 w 물 g 틈·턱·낮은 바위
 // p 구덩이·강·높은 단·해구 # 벽 i 얼음 I 두꺼운 얼음 b 바위벽 v 덩굴 x 기름때). 좌표는 [x, y].
 // zones: 놓는 자리(home = 시작 기지). items: 집는 물건(crate는 튼튼한 몸통·무한궤도로 미는 나무 상자. 놀거리라 길을 막지 않는 곳에 둔다). boxes: 숨은 상자(needs = 닿는 데 필요한 파츠 대안).
-// areas: 바닥 무늬가 다른 구역. landmarks: 멀리서도 보이는 큰 볼거리(지도에서 #). toys: 건드리면 반응하는 놀거리.
+// areas: 바닥 무늬가 다른 구역. landmarks: 멀리서도 보이는 큰 볼거리(지도에서 #. note가 있으면 건드릴 때 toy 놀거리처럼 반응). toys: 건드리면 반응하는 놀거리.
 // floors: 구역 안에서 바닥 무늬만 다른 자리(기지 철판. 둘레는 저절로 울퉁불퉁). decals: 바닥에 납작하게 깔리는 장식(가운데 x·y, 폭 w 칸, 기울기 rot, 진하기 a). 둘 다 걷는 데 영향이 없다.
 // fun: 이동 파츠별 즐길거리(바퀴 점프대, 프로펠러 바람, 다리 징검다리, 스크루 물살, 로켓 바위 꼭대기). ambient: 배경 생명.
 
@@ -299,7 +299,7 @@ const mars = {
     { kind: 'dTracks', x: 9.3, y: 6.9, w: 2.6, rot: 0.08 }, { kind: 'dTracks', x: 11.3, y: 7.2, w: 2.6, rot: 0.2 }, { kind: 'dTracks', x: 13.2, y: 7.8, w: 2.6, rot: 0.32 },
     { kind: 'dBlueSand', x: 17.4, y: 9.2, w: 3.4 }, { kind: 'dBlueSand', x: 26.6, y: 7.6, w: 3.8, rot: 0.3 }, { kind: 'dBlueSand', x: 19.5, y: 1.2, w: 2.8, rot: -0.2 },
     { kind: 'dSalt', x: 12, y: 14.8, w: 3.4 }, { kind: 'dSalt', x: 6.6, y: 25.2, w: 3.8, rot: 0.4 }, { kind: 'dSalt', x: 13, y: 23.4, w: 2.4, rot: 1.2 },
-    { kind: 'dBlueSand', x: 39.5, y: 26, w: 2.6 }, { kind: 'dBlueSand', x: 16.5, y: 25, w: 2.6, rot: 1.4 }, { kind: 'dBlueSand', x: 27, y: 25.4, w: 2.8, rot: 1 },
+    { kind: 'dBlueSand', x: 16.5, y: 25, w: 2.6, rot: 1.4 }, { kind: 'dBlueSand', x: 27, y: 25.4, w: 2.8, rot: 1 },
     { kind: 'dPebbles', x: 1.2, y: 8.6, w: 1.2 }, { kind: 'dPebbles', x: 7.6, y: 1.6, w: 1.2, rot: 0.7 },
     { kind: 'shards', x: 36.4, y: 25.4, w: 2.6 }, { kind: 'shards', x: 33.4, y: 15.6, w: 1.8 }, { kind: 'shards', x: 42.4, y: 23, w: 1.6, rot: 0.5 },
   ],
@@ -316,7 +316,7 @@ const mars = {
     { id: 'flag', kind: 'flag', x: 0, y: 4, w: 1, h: 1 },
     { id: 'meteorite', kind: 'meteorite', x: 27, y: 19, w: 3, h: 2 },
     { id: 'lavaTube', kind: 'lavaTube', x: 0, y: 18, w: 3, h: 2 },
-    { id: 'bigCrystal', kind: 'crystalBig', x: 35, y: 23, w: 3, h: 2 },
+    { id: 'bigCrystal', kind: 'crystalBig', toy: 'crystal', note: -1, x: 35, y: 23, w: 3, h: 2 },   // 둘레를 건드리면 낮은 음
   ],
   toys: [
     { id: 'roll1', kind: 'rollingRock', x: 12, y: 3 },

@@ -317,8 +317,8 @@ function bubble(ac, to, t, vol) {
   dst = to; slide(ac, f, f * 1.9, t, 0.05 + Math.random() * 0.04, 'sine', vol);
 }
 
-// 수정 음: 다섯 음 음계라 어떤 순서로 울려도 어울린다(C5 D5 E5 G5 A5 C6)
-const BELL = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+// 수정 음(-1은 큰 수정의 낮은 도): 다섯 음 음계라 어떤 순서로 울려도 어울린다(C5 D5 E5 G5 A5 C6)
+const BELL = [523.25, 587.33, 659.25, 783.99, 880, 1046.5], BELL_LOW = 261.63;
 // 부드러운 작은 종: 바탕음 + 한 옥타브 위 + 아주 작은 높은 울림. 높을수록 빨리 잦아든다
 function bell(ac, t, f) {
   tone(ac, f, t, 0.8, 'sine', 0.2);
@@ -391,9 +391,9 @@ const SFX = {
     else sparkle(ac, t + 0.15, 6, 0.05);
     return 0.7;
   },
-  // 띠링: 생물 발견 등. o.note(0~5)가 있으면 수정 하나의 맑은 종소리(도레미솔라도)
+  // 띠링: 생물 발견 등. o.note(-1~5)가 있으면 수정 하나의 맑은 종소리(낮은 도, 도레미솔라도)
   chime(ac, t, o) {
-    if (o && o.note != null) return bell(ac, t, BELL[Math.max(0, o.note) % BELL.length]);
+    if (o && o.note != null) return bell(ac, t, o.note < 0 ? BELL_LOW : BELL[o.note % BELL.length]);
     [1047, 1319, 1568].forEach((f, i) => tone(ac, f, t + i * 0.09, 0.35, 'sine', 0.13));
     return 0.6;
   },

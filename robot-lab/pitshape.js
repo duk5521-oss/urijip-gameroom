@@ -4,10 +4,12 @@
 // 홀로 있는 구덩이(위아래좌우에 구덩이가 없음)는 lone으로 따로 준다(구덩이 그림을 쓴다).
 // 지도 끝에 닿은 구덩이는 밖으로 2칸 더 이어진 것으로 본다(지도 끝에 턱이 생기지 않게). cells에는 지도 안 칸만 넣는다.
 // round: 둘레를 더 둥글게(앞뒤 round점, 1/3칸씩의 평균을 두 번). 계단 모양 칸이 물결처럼 이어진다
+// bulge: 네 칸 넘게 곧은 변의 가운데를 이만큼(칸) 볼록하게(화성 크레이터가 네모가 아니라 둥글게)
+// 파일 끝의 groundMap은 구덩이가 아니라 땅 무늬 구역의 매끈한 경계를 셈한다.
 
 const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 
-export function pitShapes(map, isPit = t => t === 'p', round = 0) {
+export function pitShapes(map, isPit = t => t === 'p', round = 0, bulge = 0) {
   const H = map.length, W = map[0].length;
   const P = pitAt(map, isPit), id = (x, y) => (y + 2) * (W + 4) + x + 2;
   const lone = [], seen = new Set(), groups = [];
@@ -24,7 +26,7 @@ export function pitShapes(map, isPit = t => t === 'p', round = 0) {
         if (P(nx, ny) && !seen.has(id(nx, ny))) { seen.add(id(nx, ny)); st.push([nx, ny]); }
       }
     }
-    groups.push({ ...shape(cells, P, round), cells: cells.filter(([cx, cy]) => cx >= 0 && cy >= 0 && cx < W && cy < H) });
+    groups.push({ ...shape(cells, P, round, bulge), cells: cells.filter(([cx, cy]) => cx >= 0 && cy >= 0 && cx < W && cy < H) });
   }
   return { holes: groups, lone };
 }
@@ -34,7 +36,7 @@ function pitAt(map, isPit) {
   const H = map.length, W = map[0].length, cl = (v, n) => Math.max(0, Math.min(n - 1, v));
   return (x, y) => x >= -2 && y >= -2 && x < W + 2 && y < H + 2 && isPit(map[cl(y, H)][cl(x, W)]);
 }
-function shape(cells, P, round) {
+function shape(cells, P, round, bulge) {
   // 둘레 변(구덩이 안쪽이 오른쪽): 시작점 → 변들
   const out = new Map(), K = (x, y) => x + ',' + y;
   const edge = (x0, y0, x1, y1) => { const k = K(x0, y0); if (!out.has(k)) out.set(k, []); out.get(k).push([x0, y0, x1, y1]); };
@@ -66,7 +68,7 @@ function shape(cells, P, round) {
         }
         e = next.splice(pick, 1)[0];
       }
-      loops.push(smooth(corners(pts), round));
+      loops.push(smooth(corners(pts), round, bulge));
     }
   }
   const M = 0.3;   // 울퉁불퉁·바깥 그늘 여유
@@ -84,8 +86,8 @@ function corners(pts) {
 }
 
 // 1/3칸마다 점 → 바깥쪽(땅 쪽)으로 살짝 들쭉날쭉 → 모서리 둥글게(Chaikin 3번). 결과: [x0, y0, x1, y1, ...]
-function smooth(cs, round) {
-  const n = cs.length;
+function smooth(cs, round, bulge) {
+  const n = cs.length, turn = Math.sign(cs.reduce((v, a, i) => { const b = cs[(i + 1) % n]; return v + a[0] * b[1] - b[0] * a[1]; }, 0));   // 1 바깥 둘레, -1 가운데 섬 둘레
   let pts = [];
   for (let i = 0; i < n; i++) {
     const a = cs[i], b = cs[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(len * 3));
@@ -94,7 +96,7 @@ function smooth(cs, round) {
       const t = j / k, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
       // 모서리 점은 그대로, 변 가운데 점은 -0.05 ~ +0.25칸 밀어낸다(구덩이가 칸보다 살짝 크고 테두리가 자연스럽게)
       // (round면 곧은 벽이 느릿하게 구불거리게)
-      const off = round ? 0.14 + 0.16 * Math.sin(x * 1.9 + y * 1.35) + 0.1 * Math.sin(x * 0.8 - y * 2.6)
+      const off = round ? (0.14 + 0.16 * Math.sin(x * 1.9 + y * 1.35) + 0.1 * Math.sin(x * 0.8 - y * 2.6)) * (bulge ? 0.4 : 1) + (len >= 4 ? turn * bulge * Math.sin(Math.PI * t) : 0)
         : j === 0 ? 0.06 : -0.05 + 0.3 * hash(x * 3.1, y * 2.7);
       pts.push([x + nx * off, y + ny * off]);
     }
@@ -201,7 +203,7 @@ export function chasmRocks(hole, { w, h, px, dist }) {
       left = ring ? 0.5 + 2.2 * a * a : 0.24 + 0.75 * a * a;
       const k = inset + 0.22 * (b - 0.5), x = ax - (by - ay) / len * k, y = ay + (bx - ax) / len * k, at = dist[Math.floor((y - y0) * px) * w + Math.floor((x - x0) * px)] || 0;
       if (ring && at < inset * 0.8) continue;   // 좁은 곳에서 건너편 벽에 붙는 바위는 뺀다
-      out.push([x, y + 0.12, (0.28 + 0.46 * b * b) * (1 - ring * 0.1), ring, Math.floor(a * 97), b > 0.5]);
+      out.push([x, y + 0.12, (0.28 + 0.32 * b * b) * (1 - ring * 0.1), ring, Math.floor(a * 97), b > 0.5]);
     }
   }
   return out.sort((p, q) => p[1] - q[1]);
@@ -210,4 +212,80 @@ export function chasmRocks(hole, { w, h, px, dist }) {
 export function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
   return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b;
+}
+
+// 상자 흐림(가로·세로, 반지름 r px). 끝은 가장자리 값을 늘려 쓴다
+export function boxBlur(a, w, h, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), n = 2 * r + 1;
+  const line = (src, dst, len, at) => {
+    let sum = 0;
+    for (let i = -r; i <= r; i++) sum += src[at(Math.min(len - 1, Math.max(0, i)))];
+    for (let i = 0; i < len; i++) {
+      dst[at(i)] = sum / n;
+      sum += src[at(Math.min(len - 1, i + r + 1))] - src[at(Math.max(0, i - r))];
+    }
+  };
+  for (let y = 0; y < h; y++) line(a, t, w, i => y * w + i);
+  for (let x = 0; x < w; x++) line(t, o, h, i => i * w + x);
+  return o;
+}
+
+// 땅 무늬 지도: 칸이 아니라 칸당 px점마다 어느 땅 무늬인지 정한다(cfg는 worldart.js의 지역 설정).
+//  - 구역(areas) 경계는 느릿한 잡음만큼 밀어(wander칸 안쪽) 매끈하게 구불거린다. 세 칸보다 작은 외딴 얼룩은 둘레 무늬로 메운다
+//  - 안쪽 바닥(floors, 기지 철판)과 모래 칸은 모서리를 둥글린다. 모래는 칸 자리를 지킨다(바퀴가 느려지는 곳이 보이게)
+// 결과 { w, h, names, at }: at[j * w + i] = names 번호
+export function groundMap(region, cfg, px) {
+  const { map, areas = [], floors = [] } = region, H = map.length, W = map[0].length, w = W * px, h = H * px, n = w * h;
+  const names = Object.keys(cfg.ground), idx = k => names.indexOf(cfg.ground[k] ? k : cfg.base), wander = cfg.wander || 0;
+  // 0~1 자국을 r만큼 두 번 흐린다: 모서리가 둥글어진다
+  const soft = (inside, r) => {
+    const a = new Float32Array(n);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[j * w + i] = inside((i + 0.5) / px, (j + 0.5) / px, j * w + i) ? 1 : 0;
+    return boxBlur(boxBlur(a, w, h, r), w, h, r);
+  };
+  const wave = (x, y, f, k) => 2 * k * (noise(x * f, y * f) - 0.5), F = 0.28 / (wander || 1);
+  const push = (x, y) => wave(x, y, F, wander) + (wander ? wave(x + 13, y + 3, 0.35, 0.6) + wave(x + 5, y + 31, 0.8, 0.2) : 0);   // 크게 + 중간 + 잔물결
+  // 1) 점마다 가장 가까운 구역(살짝 민 자리에서). 구역 사이 벽 줄도 가까운 쪽을 따른다
+  const own = new Uint8Array(n), far = (r, x, y) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = (i + 0.5) / px, y = (j + 0.5) / px;
+    const u = Math.max(0, Math.min(W, x + push(x + 7, y + 50))), v = Math.max(0, Math.min(H, y + push(x + 50, y + 7)));
+    let d = Infinity;
+    areas.forEach((r, k) => { const q = far(r, u, v); if (q < d) { d = q; own[j * w + i] = k; } });
+  }
+  const best = new Float32Array(n), at = new Uint8Array(n).fill(idx(cfg.base)), theme = new Array(n).fill(cfg.base);
+  areas.forEach((r, k) => {
+    const a = soft((x, y, p) => own[p] === k, Math.round(px * 0.75));
+    for (let p = 0; p < n; p++) if (a[p] > best[p]) { best[p] = a[p]; theme[p] = r.theme; }
+  });
+  // 2) 안쪽 바닥. 지도 끝에 닿은 변은 밖으로 이어진 것으로 본다
+  for (const r of floors) {
+    const x0 = r.x > 0 ? r.x : -9, y0 = r.y > 0 ? r.y : -9, x1 = r.x + r.w < W ? r.x + r.w : W + 9, y1 = r.y + r.h < H ? r.y + r.h : H + 9;
+    const a = soft((x, y) => { const u = x + wave(x + 20, y, 0.45, 0.65), v = y + wave(x, y + 20, 0.45, 0.65); return u >= x0 && u < x1 && v >= y0 && v < y1; }, Math.round(px * 0.75));
+    for (let p = 0; p < n; p++) if (a[p] > 0.5) theme[p] = r.theme;
+  }
+  // 3) 모래 칸, 단단한 땅
+  const sand = cfg.sand && cfg.ground[cfg.sand] ? soft((x, y) => map[Math.floor(y)][Math.floor(x)] === 's', Math.round(px / 4)) : null;
+  for (let p = 0; p < n; p++) {
+    const th = theme[p], bare = cfg.ownSand && cfg.ownSand.includes(th);
+    const s = sand && !bare && sand[p] > 0.42 + 0.34 * (noise((p % w) / px * 1.3, Math.floor(p / w) / px * 1.3) - 0.5);
+    at[p] = idx(s ? cfg.sand : (cfg.firm && cfg.firm[th]) || th);
+  }
+  // 4) 외딴 얼룩 메우기(모래 칸은 그대로 둔다)
+  const seen = new Uint8Array(n), skip = idx(cfg.sand);
+  for (let p = 0; p < n; p++) {
+    if (seen[p]) continue;
+    const k = at[p], list = [p];
+    let side = -1;   // 둘레 무늬
+    seen[p] = 1;
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i], x = q % w;
+      for (const r of [x ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w < n ? q + w : -1]) {
+        if (r < 0) continue;
+        if (at[r] !== k) side = at[r]; else if (!seen[r]) { seen[r] = 1; list.push(r); }
+      }
+    }
+    if (list.length < 3 * px * px && side >= 0 && !(cfg.ground[cfg.sand] && k === skip)) for (const q of list) at[q] = side;
+  }
+  return { w, h, names, at };
 }

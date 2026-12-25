@@ -4,6 +4,7 @@
 
 const REACH = 1.2;        // 집게·택배 걸이·뒤집개·국자가 닿는 반경
 const TOUCH = 0.8;        // 놀거리에 닿는 반경
+const TOUCH_BIG = 0.55;   // 막힌 칸인 큰 볼거리의 가장자리에 닿는 거리(로봇은 0.35칸까지 다가간다)
 const TOY_GAP = 1.5;      // 같은 놀거리(이동 즐길거리)는 1.5초에 한 번
 const TOY_REACH = 1.5;    // 도구를 쓰면 앞 1.5칸 안 놀거리가 반응
 const BOX_R = 1;          // 상자에 닿는 반경
@@ -24,6 +25,10 @@ const BOUNCE = { geyser: [1.0, 1.8], trampoline: [0.8, 1.5], ramp: [0.7, 1.1] };
 const tileAt = (s, x, y) => (y >= 0 && y < s.tiles.length && x >= 0 && x < s.tiles[y].length ? s.tiles[y][x] : '#');
 const setTile = (s, x, y, t) => { const r = s.tiles[y]; s.tiles[y] = r.slice(0, x) + t + r.slice(x + 1); };
 const cx = o => o.x + 0.5, cy = o => o.y + 0.5;
+// 로봇에서 놀거리까지 가장 가까운 점 [dx, dy]. 여러 칸짜리(큰 수정)는 차지하는 칸의 가장자리까지
+const toPoke = (s, o) => (o.w ? [Math.max(o.x - s.x, 0) || Math.min(o.x + o.w - s.x, 0), Math.max(o.y - s.y, 0) || Math.min(o.y + o.h - s.y, 0)] : [cx(o) - s.x, cy(o) - s.y]);
+// 건드리면 반응하는 것: 놀거리 + 음이 있는 큰 볼거리(landmarks의 note, 반응은 toy 종류를 따른다)
+const pokable = r => [...(r.toys || []), ...(r.landmarks || []).filter(l => l.note != null)];
 const dist = (s, o) => Math.hypot(cx(o) - s.x, cy(o) - s.y);
 const count = (s, id) => s.ab.tools[id] || 0;
 const inRect = (z, x, y) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h;
@@ -250,7 +255,7 @@ function poke(s, o, by, ev) {
   if (s.t - (s.toyLast[o.id] ?? -Infinity) < TOY_GAP - 1e-9) return;
   s.toyLast[o.id] = s.t;
   if (o.kind === 'flowerbed' && by === 'water') s.toyState[o.id] = 'bloom';   // 핀 꽃은 계속 남는다
-  const e = { type: 'toy', id: o.id, kind: o.kind, by };
+  const e = { type: 'toy', id: o.id, kind: o.toy || o.kind, by };
   if (s.toyState[o.id]) e.state = s.toyState[o.id];
   if (o.note != null) e.note = o.note;   // 수정마다 다른 음
   ev.push(e);
@@ -259,8 +264,8 @@ function poke(s, o, by, ev) {
 
 // 도구를 쓰면 앞 1.5칸 안(바로 곁은 방향 상관없이) 놀거리가 반응한다
 function pokeToys(s, part, ev) {
-  for (const o of s.region.toys || []) {
-    const vx = cx(o) - s.x, vy = cy(o) - s.y, d = Math.hypot(vx, vy);
+  for (const o of pokable(s.region)) {
+    const [vx, vy] = toPoke(s, o), d = Math.hypot(vx, vy);
     if (d <= TOY_REACH && (d < 0.6 || vx * s.facing[0] + vy * s.facing[1] >= 0)) poke(s, o, part, ev);
   }
 }
@@ -300,8 +305,8 @@ function sense(s, ev) {
     return false;   // 한 번 열면 다시 나오지 않는다
   });
   // 놀거리: 반경 안에 들어서는 순간(땅 가까이 있을 때) 반응
-  for (const o of s.region.toys || []) {
-    const inside = dist(s, o) <= TOUCH;
+  for (const o of pokable(s.region)) {
+    const inside = Math.hypot(...toPoke(s, o)) <= (o.w ? TOUCH_BIG : TOUCH);
     if (inside && !s.toyIn.has(o.id) && s.alt < 0.5) poke(s, o, 'touch', ev);
     if (inside) s.toyIn.add(o.id); else s.toyIn.delete(o.id);
   }
