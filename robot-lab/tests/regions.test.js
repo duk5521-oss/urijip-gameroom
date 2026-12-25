@@ -477,3 +477,43 @@ test('식당: 처음 로봇이 진짜 지도를 걸어 다니며 세 손님의 �
     ok(evs.some((e) => e.type === 'complete'), `${who} 안 끝남`);
   }
 });
+
+test('식당: 나무 상자를 밀 수 있는 어느 자리로 밀어도 막혀 버리는 바닥이 없다', () => {
+  const r = dry(kitchen);
+  const robots = ['wheel', 'screw', 'propeller', 'legs', 'rocket', 'tread'].map((m) => ({ ...bot(m), body: 'tough' })).concat(bot('tread'));
+  const put = (x, y) => ({ ...r, map: r.map.map((row, yy) => (yy === y ? row.slice(0, x) + '#' + row.slice(x + 1) : row)) });
+  for (const c of kitchen.items.filter((i) => i.type === 'crate')) for (const robot of robots) {
+    const free = reachable(r, robot), seen = new Set([key(c.x, c.y)]), queue = [[c.x, c.y]];
+    for (const [x, y] of queue) {
+      const now = reachable(put(x, y), robot);
+      eq([...free].filter((k) => k !== key(x, y) && !now.has(k)), [], `${robot.body}+${robot.move}: ${c.id}가 (${x},${y})에 있으면 갇히는 칸`);
+      // 뒤에 설 수 있고 앞이 빈 바닥이면 한 칸 밀린다(처음 자리에서 1칸까지, gridmove.js)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (!now.has(key(x - dx, y - dy)) || Math.abs(nx - c.x) > 1 || Math.abs(ny - c.y) > 1 || r.map[ny][nx] !== '.' || seen.has(key(nx, ny))) continue;
+        seen.add(key(nx, ny)); queue.push([nx, ny]);
+      }
+    }
+    ok(queue.length >= 2, `${c.id}가 ${robot.move}로 안 밀림`);
+  }
+});
+
+test('식당: 냉장고 옆 높은 선반 상자는 다리·로켓으로 못 열고 프로펠러로 연다', () => {
+  const box = kitchen.boxes.find((b) => b.id === 'kitchen-ladle');
+  const opened = (evs) => evs.some((e) => e.type === 'box' && e.boxId === box.id);
+  for (const move of ['legs', 'rocket']) for (const body of ['core', 'light']) {
+    const robot = { ...bot(move), body };
+    const near = [...reachable(kitchen, robot)].map((k) => k.split(',').map(Number)).filter(([x, y]) => Math.abs(x - box.x) + Math.abs(y - box.y) <= 8);
+    ok(near.length >= 10, `${move} 설 칸 ${near.length}`);
+    for (const [x, y] of near) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const s = createPlay({ ...kitchen, start: [x, y] }, robot, { boxes: [] }), evs = [];
+      evs.push(...step(s, { dx, dy, special: true }, 0.02));
+      for (let i = 0; i < 100; i++) evs.push(...step(s, { dx, dy, special: false }, 0.02));
+      ok(!opened(evs), `${body}+${move}가 (${x},${y})에서 (${dx},${dy})로 뛰어 상자를 엶`);
+    }
+  }
+  const shelf = kitchen.map.findIndex((row, y) => y > box.y && row[box.x] !== 'p');
+  const s = createPlay({ ...kitchen, start: [box.x, shelf] }, bot('propeller'), { boxes: [] }), evs = [];
+  for (let i = 0; i < 200 && !opened(evs); i++) evs.push(...step(s, { dx: 0, dy: -1, special: true }, 0.05));
+  ok(opened(evs), '프로펠러로 못 엶');
+});
