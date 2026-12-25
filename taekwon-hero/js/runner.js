@@ -1,6 +1,7 @@
 // 달리기 구간 물리. 월드 단위: 무대 높이 = 1, 기본 땅 높이 = 0, 위가 +.
 // 코스: ground(땅 구간, 높이 h) 사이의 빈 곳은 구덩이, platforms는 떠 있는 발판(위에서만 올라섬),
 //       hazards(가시, 굴러오는 통), bolts(번개 조각), gateX(관문).
+import { stationCourse, stationState, stepStation } from './station-run.js';
 export const SPEED = 0.6;
 export const JUMP_V = 2.0;
 export const G = 4.6;
@@ -197,6 +198,7 @@ export function normalize(course) {
   const raw = course.hazards || (course.traps || []).filter(t => t.kind !== 'pit');
   c.ceils = c.ceils || []; c.pads = (c.pads || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 })); c.portcullis = (c.portcullis || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 }));
   c.hazards = raw.map(h => ({ ...h, home: h.x, base: groundHAt(c, h.x) ?? floatBase(c, h.x) }));
+  if (c.theme === 'station') stationCourse(c);
   return c;
 }
 
@@ -221,6 +223,7 @@ export function createRun(course) {
     tramp: null, tramps: c.tramps.map(() => ({ n: 0, t: 9, amp: 0 })), sling: null, slings: c.slings.map(() => ({ done: false, fails: 0, t: 9 })), fly: null, bandT: c.bands.map(() => 9),
     plates: c.plates.map(() => ({ on: false, t: 0, k: 0, n: 0 })), car: null, cars: c.cars.map(b => ({ done: false, t: 0, x: b.x0 + 0.17, y: b.h0 })),
     jetUsed: false, jetQ: false, jetT: 0, jetFail: 0, wallN: 0, rcart: null, rcarts: c.rcarts.map(b => ({ done: false, t: 0, x: b.x0 + 0.17, y: b.h0, rocks: {} })),
+    sta: c.theme === 'station' ? stationState(c) : null,
     balloon: null, balloons: c.balloons.map(b => ({ done: false, t: 0, x: b.x0 + 0.17, y: b.h0 })),
   };
 }
@@ -284,6 +287,7 @@ export function stepRun(state, dt, input) {
   if (st.bumpT > 0) st.bumpT = Math.max(0, st.bumpT - dt);
 
   const tap = input.jump;
+  if (st.sta) { stepStation(c, st, dt, tap, events); return { state: st, events }; }      // 11번: 둥둥 떠 있는 곳은 따로 계산
   if (c.tramps.length) st.tramps = st.tramps.map(p => ({ ...p, t: p.t + dt }));
   if (c.slings.length) st.slings = st.slings.map(p => ({ ...p, t: p.t + dt }));
   if (c.bands.length) st.bandT = st.bandT.map(v => v + dt);

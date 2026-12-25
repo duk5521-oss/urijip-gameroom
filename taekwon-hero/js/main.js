@@ -17,10 +17,11 @@ import * as sling from './gates/sling.js';
 import * as balloon from './gates/balloon.js';
 import * as circuit from './gates/circuit.js';
 import * as launch from './gates/launch.js';
+import * as dock from './gates/dock.js';
 import { mountWorld } from './world.js';
 import { loadImages } from './assets.js';
 
-const GATES = { lever, float, pulley, light, magnet, sail, sling, balloon, circuit, launch };
+const GATES = { lever, float, pulley, light, magnet, sail, sling, balloon, circuit, launch, dock };
 const $ = s => document.querySelector(s);
 const IMG = n => `assets/img/${n}.webp`;
 
@@ -31,7 +32,7 @@ const sprite = {}, sfxSprite = {};   // 목소리와 효과음 묶음 파일의 
 const audio = createAudio({ storage, loops, sprite, sfxSprite });
 fetch('assets/bgm/loops.json').then(r => r.json()).then(j => Object.assign(loops, j)).catch(() => {});
 const table = (n, t, file) => fetch(`assets/${n}.json`).then(r => r.json()).then(j => { for (const k in j) t[k] = file ? [...j[k], file] : j[k]; }).catch(() => {});
-const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3'), table('voice8', sprite, 'voice8.mp3'), table('sfx8', sfxSprite, 'voice8.mp3'), table('voice9', sprite, 'voice9.mp3'), table('sfx9', sfxSprite, 'voice9.mp3'), table('voice10', sprite, 'voice10.mp3'), table('sfx10', sfxSprite, 'voice10.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
+const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3'), table('voice8', sprite, 'voice8.mp3'), table('sfx8', sfxSprite, 'voice8.mp3'), table('voice9', sprite, 'voice9.mp3'), table('sfx9', sfxSprite, 'voice9.mp3'), table('voice10', sprite, 'voice10.mp3'), table('sfx10', sfxSprite, 'voice10.mp3'), table('voice11', sprite, 'voice11.mp3'), table('sfx11', sfxSprite, 'voice11.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
 
 const imgCache = {};
 const COMMON = ['hero-anim', 'hero-stand', 'hero-bump', 'hero-kick', 'hero-cheer',
@@ -75,7 +76,7 @@ $('#go').addEventListener('click', async () => {
 });
 
 // 지도: 장마다 그림이 다르고, 가장자리 화살표로 오감
-function openMap(ch = chapterOf(mapAt), sailTo = null) {   // sailTo: 섬을 깨고 돌아왔을 때 배를 타고 건너갈 다음 섬
+function openMap(ch = chapterOf(mapAt), sailTo = null, lit = null) {   // sailTo: 섬을 깨고 돌아왔을 때 배를 타고 건너갈 다음 섬
   show('map');
   audio.bgm('title');
   const C = CHAPTERS[ch];
@@ -84,12 +85,12 @@ function openMap(ch = chapterOf(mapAt), sailTo = null) {   // sailTo: 섬을 깨
   const heroOf = STAGES[mapAt]?.hero || [...STAGES.slice(C.from, C.to + 1)].map(s => s.hero).find(Boolean);   // 서 있는 섬의 옷차림으로
   const world = mountWorld($('#world-area'), {
     stages: STAGES, progress, at: mapAt, chapter: ch, chapters: CHAPTERS, openAll: location.hash === '#all', img: imgOf({ hero: heroOf }), sfx: n => audio.sfx(n), onMove: i => (mapAt = i),
-    onChapter: n => { audio.sfx('open'); if (n > 0) audio.preload(['voice2.mp3']); mapAt = -1; openMap(n); if (n === 1) audio.say('ch2'); },
-    sailOn: sailTo, onEnter: i => { if (!STAGES[i].gate) { toast('이 섬은 지금 만들고 있어요!'); return; } mapAt = i; startStage(i); },
+    onChapter: n => { audio.sfx('open'); if (n > 0) audio.preload([n === 2 ? 'voice11.mp3' : 'voice2.mp3']); mapAt = -1; openMap(n); if (n > 0) audio.say('ch' + (n + 1)); },
+    sailOn: sailTo, lit, onEnter: i => { if (!STAGES[i].gate) { toast('여기는 지금 만들고 있어요!'); return; } mapAt = i; startStage(i); },
   });
   current = () => world.destroy();
   $('#to-ending').hidden = !allCleared(progress, C.from, Math.min(C.to, STAGES.length - 1));
-  if (!(ch === 1)) audio.say('map');
+  if (ch === 0) audio.say('map');
 }
 
 // 스테이지
@@ -149,21 +150,21 @@ function clear(i) {
   audio.sayQueue([clearCount++ % 2 ? 'clear2' : 'clear1', 'star']);
   // 한 장을 다 깬 순간에는 "○ 번째 모험 끝!", 그 밖에는 지도로
   const ch = chapterOf(i), C = CHAPTERS[ch];
-  $('#clear-next').onclick = () => (allCleared(progress, C.from, C.to) && !(progress.seen || []).includes('end' + (ch + 1)) ? ending(ch) : openMap(ch, ch === 1 && i < C.to ? i + 1 : null));
+  $('#clear-next').onclick = () => (allCleared(progress, C.from, C.to) && !(progress.seen || []).includes('end' + (ch + 1)) ? ending(ch) : openMap(ch, ch > 0 && i < C.to && STAGES[i + 1].gate ? i + 1 : null, i));
 }
 
 const ENDS = [{ hero: 'hero-cheer', title: '첫 번째 모험 끝!<br>번개 히어로 최고!', says: ['ending', 'ch1-end'] }, { hero: 'h10-cheer', title: '두 번째 모험 끝!<br>완전한 번개 최고!', says: ['ch2-end'] }];
 let endAt = 0;
 function ending(ch = 0) {
   endAt = ch; const E = ENDS[ch], seen = 'end' + (ch + 1);
-  show('ending'); $('#ending').classList.toggle('two', ch === 1); $('#ending .end-hero').src = IMG(E.hero); $('#ending h2').innerHTML = E.title; $('#end-sea').hidden = ch !== 0;
+  show('ending'); $('#ending').classList.toggle('two', ch === 1); $('#ending .end-hero').src = IMG(E.hero); $('#ending h2').innerHTML = E.title; $('#end-sea').hidden = ch > 1; $('#end-sea').textContent = ch ? '우주로 가자!' : '바다로 가자!';
   audio.bgm(null); audio.bgm('win');
   audio.sayQueue(E.says);
   if (!(progress.seen || []).includes(seen)) { progress = { ...progress, seen: [...(progress.seen || []), seen] }; saveProgress(storage, progress); }
 }
 $('#to-ending').addEventListener('click', () => ending(chapterOf(mapAt)));
 $('#end-map').addEventListener('click', () => openMap(endAt));
-$('#end-sea').addEventListener('click', () => { mapAt = 5; openMap(1); audio.say('ch2'); });
+$('#end-sea').addEventListener('click', () => { const n = endAt + 1; mapAt = CHAPTERS[n].from; openMap(n); audio.say('ch' + (n + 1)); });
 
 // 소리 버튼
 const muteBtn = $('#mute');

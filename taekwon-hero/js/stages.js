@@ -1,3 +1,4 @@
+import { STATION_SCENES } from './learn/station.js';
 import { ROCKET_SCENES } from './learn/rocket.js';
 import { LEVER_SCENES } from './learn/lever.js';
 import { FLOAT_SCENES } from './learn/float.js';
@@ -207,7 +208,26 @@ export const STAGES = [
       bolts: [B(2.0, 0.45), B(4.85, 1.05), B(8.96, 0.95), B(12.5, 1.15), B(18.0, 0.42), B(20.5, 1.1), B(26.3, 2.05), B(30.37, 1.75), B(39.25, 1.25), B(45.8, 1.45)],
       prompts: [{ x: 4.2, voice: 'jet' }, { x: 8.2, voice: 'jet-pit' }, { x: 10.0, voice: 'meteor' }, { x: 14.9, voice: 'wcart' }, { x: 23.3, voice: 'starball' }, { x: 24.9, voice: 'tower10' }, { x: 35.7, voice: 'rock10' }],
     } },
+  { id: 11, name: '우주 정거장', principle: '계속 가는 힘', gate: 'dock', bgm: 'run11', voice: 'voice11.mp3', gateSprite: 'none', bg: 'k-space', hero: 'h11', formVoice: 's11-form',
+    learn: { title: '둥둥 떠 있는 비밀', scenes: STATION_SCENES },
+    sprites: ['h11-stand', 'h11-bump', 'h11-kick', 'h11-cheer', 'h11-fly', 'h11-hang', 'h11-push', 'h11-seat', 'h11-anim', 'k-space', 'k-wall', 'k-floor', 'k-water', 'k-bowl', 'k-pot', 'k-book', 'k-box', 'k-zap', 'k-bot', 'k-ring',
+      'k-wrench', 'k-star', 'k-fan', 'k-ship', 'k-port'],
+    course: {
+      gateX: 49.4, theme: 'station', ceil: 0.95, ground: [G(-3, 54)],
+      gaps: [{ x0: 11.4, x1: 13.8, side: 0 }, { x0: 30.2, x1: 32.0, side: 0 }, { x0: 30.2, x1: 32.0, side: 1 }],                              // 유리 자리
+      blocks: [{ x0: 9.2, x1: 9.8, h: 0.3, side: 0 }, { x0: 34.2, x1: 34.8, h: 0.3, side: 1 }],                                             // 묶어 둔 짐
+      pushes: [{ x: 18.6, to: 22.3 }, { x: 36.6, to: 40.0 }],
+      rooms: [{ x0: 24.0, x1: 27.8, y0: -0.16, y1: 1.11, rings: [{ x: 24.7, y: 0.42 }, { x: 25.75, y: 0.8 }, { x: 26.85, y: 0.3 }] },
+        { x0: 41.6, x1: 46.4, y0: -0.16, y1: 1.11, rings: [{ x: 42.3, y: 0.5 }, { x: 43.3, y: 0.2 }, { x: 44.35, y: 0.78 }, { x: 45.45, y: 0.36 }] }],
+      hazards: [{ x: 5.9, kind: 'zap', side: 0 }, { x: 7.7, kind: 'zap', side: 1 }, { x: 15.2, kind: 'bot', y: 0.475, amp: 0.27, T: 3.2, phase: 0 }, { x: 16.5, kind: 'zap', side: 1 },
+        { x: 20.3, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.2 }, { x: 21.5, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.6 }, { x: 29.2, kind: 'zap', side: 0 }, { x: 33.2, kind: 'bot', y: 0.475, amp: 0.27, T: 3.2, phase: 0.4 },
+        { x: 37.9, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.1 }, { x: 39.0, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.5 }, { x: 47.7, kind: 'zap', side: 0 }],
+      bolts: [B(3.0, 0.78), B(5.9, 0.62), B(9.5, 0.76), B(12.6, 0.17), B(16.5, 0.17), B(21.0, 0.78), B(25.22, 0.61), B(31.1, 0.17), B(34.5, 0.17), B(43.85, 0.5)],
+      prompts: [{ x: 1.0, voice: 'magboot' }, { x: 5.0, voice: 'zap11' }, { x: 10.9, voice: 'glassgap' }, { x: 14.6, voice: 'bot11' }, { x: 18.6, voice: 'push11' }, { x: 24.0, voice: 'ring11' }],
+    } },
+  // 12~15번은 지금 만드는 중(지도 자리만)
+  ...[[12, '달'], [13, '햇빛 돛길'], [14, '고리 행성'], [15, '지구로!']].map(([id, name]) => ({ id, name, principle: '곧 만나요', hero: 'h11' })),
 ];
-// 지도를 장으로 나눔. 나중에 3장(우주)은 여기에 한 줄 더하면 됨
-export const CHAPTERS = [{ from: 0, to: 4, map: 'bg-map', path: 0 }, { from: 5, to: 9, map: 'bg-map2', path: 1 }];
+// 지도를 장으로 나눔(산길, 바다, 우주)
+export const CHAPTERS = [{ from: 0, to: 4, map: 'bg-map', path: 0 }, { from: 5, to: 9, map: 'bg-map2', path: 1 }, { from: 10, to: 14, map: 'bg-map3', path: 2 }];
 export const chapterOf = i => Math.max(0, CHAPTERS.findIndex(c => i >= c.from && i <= c.to));

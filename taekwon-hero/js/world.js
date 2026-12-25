@@ -2,19 +2,23 @@
 import { MAP_W, MAP_H, PATHS, route, pointAt, routeLength, voyage } from './map-path.js';
 import { isUnlocked as unlocked } from './progress.js';
 import { heroActor } from './hero-svg.js';
-import { mapBoat, ABOARD, LIFT } from './map-boat.js';
+import { mapBoat, ABOARD as DECK, LIFT } from './map-boat.js';
+import { mapShip, constellation } from './map-ship.js';
+const PREV = ['', '첫 번째 모험', '두 번째 모험'], NEXT = ['바다로!', '우주로!'];
 
 const SPEED = 420;        // 지도 좌표(px)/초
 
-export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${n}.webp`, sfx = () => {}, onEnter, onMove = () => {}, chapter = 0, chapters = [{ from: 0, to: stages.length - 1, map: 'bg-map', path: 0 }], onChapter = () => {}, openAll = false, sailOn = null }) {
+export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${n}.webp`, sfx = () => {}, onEnter, onMove = () => {}, chapter = 0, chapters = [{ from: 0, to: stages.length - 1, map: 'bg-map', path: 0 }], onChapter = () => {}, openAll = false, sailOn = null, lit = null }) {
   const isUnlocked = (p, i) => openAll || unlocked(p, i);
   const C = chapters[chapter], MAP_PATH = PATHS[C.path].path, nodeOf = i => PATHS[C.path].nodes[i - C.from], sea = PATHS[C.path].sea;
   const firstNew = stages.findIndex((s, i) => i >= C.from && i <= C.to && s.gate && !progress.stars[i]);   // 아직 별이 없는 첫 스테이지만 반짝
   const pct = ([x, y]) => `left:${x / MAP_W * 100}%;top:${y / MAP_H * 100}%`;
-  el.innerHTML = `<div class="world">
+  const five = MAP_PATH.length === 5 ? stages.slice(C.from, C.to + 1).map((s, k) => progress.stars[C.from + k]) : [];
+  el.innerHTML = `<div class="world c${chapter + 1}">
     <div class="world-box">
       ${['dl', 'dr', 'u', 'd', 'l', 'r'].map(k => `<div class="world-edge ${k}" style="background-image:url(${img(C.map)})"></div>`).join('')}
       <img class="world-map" src="${img(C.map)}" alt="">
+      ${PATHS[C.path].stars ? constellation(MAP_PATH, five, lit === null ? -1 : lit - C.from) : ''}
       ${stages.map((s, i) => {
         if (i < C.from || i > C.to) return '';
         const open = isUnlocked(progress, i), star = progress.stars[i], b = progress.bolts?.[i] || 0;
@@ -27,8 +31,8 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
         </button>`;
       }).join('')}
       <svg class="world-hero" viewBox="0 0 480 480" role="img" aria-label="태권 번개"><image class="hero-img" href="${img('hero-stand')}" x="80" y="25" width="320" height="420"/></svg>
-      ${chapter > 0 ? `<button class="ch-go prev" type="button" aria-label="앞 지도로"><i></i><span>첫 번째 모험</span></button>` : ''}
-      ${chapter < chapters.length - 1 ? `<button class="ch-go nxt" type="button" aria-label="다음 지도로"><span>바다로!</span><i></i></button>` : ''}
+      ${chapter > 0 ? `<button class="ch-go prev" type="button" aria-label="앞 지도로"><i></i><span>${PREV[chapter]}</span></button>` : ''}
+      ${chapter < chapters.length - 1 ? `<button class="ch-go nxt" type="button" aria-label="다음 지도로"><span>${NEXT[chapter]}</span><i></i></button>` : ''}
     </div>
     <div class="world-card" hidden>
       <span class="wc-num"></span>
@@ -39,7 +43,7 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
   const hero = el.querySelector('.world-hero'), card = el.querySelector('.world-card');
   const actor = heroActor(hero.querySelector('.hero-img'), img);
   let walking = false, raf = 0, alive = true;
-  const boat = sea && mapBoat(el.querySelector('.world-box'), hero, img);
+  const boat = sea && (sea.ship ? mapShip : mapBoat)(el.querySelector('.world-box'), hero, img), ABOARD = boat?.aboard ?? DECK;
 
   function place(p, dx = 0, pose = 'hero-stand') {
     hero.style.left = `${p[0] / MAP_W * 100}%`; hero.style.top = `${p[1] / MAP_H * 100}%`;
@@ -78,11 +82,11 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
     walking = true; card.hidden = true; hero.classList.remove('idle');
     await stroll([stand(at), ...sea.shores[from]]);
     boat.turn(dir); await leap(foot, () => boat.seat(), 1, ABOARD);
-    face = dir; actor.pose('hero-stand'); boat.board(true); sfx('flap');
+    face = dir; actor.pose('hero-stand'); boat.board(true); sfx(sea.ship ? 'mag' : 'flap');
     const ride = () => { const b = boat.pose(); face = b.dir; put(b.seat, { s: ABOARD, rot: b.rot }); };
-    await tween(420, k => { boat.sail(k); ride(); }); sfx('whoosh');
+    await tween(420, k => { boat.sail(k); ride(); }); sfx(sea.ship ? 'puffgo' : 'whoosh');
     await tween(Math.max(1500, L / (230 * (1 + 0.4 * (legs - 1))) * 1000), (k, now) => { const e = k * k * (3 - 2 * k), { p } = pointAt(r, L * e), q = pointAt(r, Math.min(L, L * e + 14)).p; boat.move(p, q[0] - p[0], q[1] - p[1], Math.sin(Math.PI * k), now); ride(); });
-    sfx(to < 3 ? 'splash' : 'whoosh'); await tween(300, k => { boat.sail(1 - k); ride(); });
+    sfx(sea.ship ? 'puffgo' : to < 3 ? 'splash' : 'whoosh'); await tween(300, k => { boat.sail(1 - k); ride(); });
     const shore = sea.shores[to]; boat.board(false); await leap(foot, () => shore[shore.length - 1], ABOARD, 1);
     await stroll([...shore].reverse().concat([stand(i)]));
     at = i; walking = false; settle(); onMove(i); showCard(i);
@@ -110,6 +114,7 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
   }));
   el.querySelector('.ch-go.prev')?.addEventListener('click', () => { if (!walking) onChapter(chapter - 1); });
   el.querySelector('.ch-go.nxt')?.addEventListener('click', () => { if (!walking) onChapter(chapter + 1); });
+  if (lit !== null && PATHS[C.path].stars) setTimeout(() => { if (alive) sfx('starlit'); }, 350);
   settle(); boat?.moor(sea.docks[at - C.from]);
   if (sea && sailOn !== null && isUnlocked(progress, sailOn)) { walking = true; setTimeout(() => { if (alive) sailTo(sailOn); }, 700); } else showCard(at);
   return { destroy() { alive = false; boat?.destroy(); actor.stop(); cancelAnimationFrame(raf); el.innerHTML = ''; } };
