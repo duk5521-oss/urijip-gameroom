@@ -22,6 +22,7 @@ const PAN_SOUND = { raw: 'splash', golden: 'chime', flipped: 'whoosh', done: 'ch
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
   rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'whoosh', trampoline: 'pop',
+  crystal: 'chime', drone: 'drone', charger: 'charge',
 };
 
 // 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에 따로 낸다
@@ -157,7 +158,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 이벤트마다 효과음 + 연출(fx.js)
   function effect(e) {
     const name = eventSound(e);
-    if (name) sfx(name);
+    if (name) sfx(name, e.note != null ? { note: e.note } : undefined);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;

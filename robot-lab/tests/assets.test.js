@@ -89,7 +89,7 @@ test('움직이는 조각 그림이 모두 로드되고 모서리가 투명함',
 test('지역 그림 모두 로드', async () => {
   const { artFiles, WORLD_ART } = await import('../worldart.js');
   const files = artFiles();
-  ok(WORLD_ART.mars && WORLD_ART.sea && files.length >= 55, `그림 수 ${files.length}`);
+  ok(WORLD_ART.mars && WORLD_ART.sea && files.length >= 81, `그림 수 ${files.length}`);
   ok(files.some(([src]) => src.startsWith('img/world/common/')), '공통 그림이 없음');
   for (const k of ['miniRover', 'tumbleweed']) ok(files.some(([src]) => src === `img/world/mars/${k}.webp`), k + ' 배경 생명 그림이 없음');
   for (const [src, tile] of files) {

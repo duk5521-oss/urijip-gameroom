@@ -63,9 +63,41 @@ test('심해 물체 그림은 구역마다 다르고 같은 칸은 늘 같다', 
   eq([...set('kelp')].sort(), ['kelp1', 'kelp2', 'kelp3']);
   eq([...set('vent')], ['lavarock']); eq([...set('trench')], ['trenchrock']); eq([...set('wreck')].sort(), ['debris', 'trenchrock']);
   eq(variantOf(c, 'r', 'coral', 3, 4), variantOf(c, 'r', 'coral', 3, 4));
-  eq(variantOf(WORLD_ART.mars, 'r', 'dune', 1, 1), null);
+  eq(variantOf(c, 'r', '없는 구역', 1, 1), null);
+});
+test('화성 바위·절벽은 구역마다 두 가지 넘게, 같은 칸은 늘 같다', async () => {
+  const { REGIONS } = await import('../regions.js');
+  const c = WORLD_ART.mars, R = REGIONS.mars;
+  const want = { basesoil: ['r', 'rockPebble'], dune: ['mushroom', 'rockStripe'], crater: ['r', 'rockDark'], redsoil: ['r', 'rockPebble', 'rockStripe'], crystal: ['rockCrystal', 'rockDark'] };
+  for (const [th, l] of Object.entries(want)) eq([...c.variants['r@' + th]].sort(), l, th);
+  // 실제 지도에 놓인 바위만 세어도 구역마다 두 가지 이상
+  for (const a of R.areas) {
+    const seen = new Set();
+    R.map.forEach((row, y) => [...row].forEach((t, x) => {
+      if (t !== 'r' || x < a.x || x >= a.x + a.w || y < a.y || y >= a.y + a.h) return;
+      const n = variantOf(c, t, a.theme, x, y);
+      eq(n, variantOf(c, t, a.theme, x, y));
+      seen.add(n);
+    }));
+    ok(seen.size >= 2, `${a.name} 바위 ${[...seen]}`);
+  }
+  const cliffs = new Set([...Array(12).keys()].map(x => variantOf(c, '#', 'basesoil', x, 12)));
+  eq([...cliffs].sort(), ['#', 'cliffStripe']);
 });
 test('variants에 적힌 그림은 모두 sprite에 있다', () => { for (const a of Object.values(WORLD_ART)) for (const l of Object.values(a.variants || {})) for (const n of l) ok(a.sprite[n], n); });
+
+test('화성에 나오는 것은 모두 그림이 있다. 붉은 바닥 장식은 샘플 곁에 없다', async () => {
+  const { REGIONS } = await import('../regions.js');
+  const R = REGIONS.mars, c = WORLD_ART.mars;
+  const has = k => ok(c.sprite[k], `${k} 그림 없음`);
+  for (const l of [R.landmarks, R.toys, R.fun, R.ambient, R.decals]) for (const o of l) has(o.art || o.kind);
+  for (const it of R.items) has(it.type);
+  for (const a of [...R.areas, ...R.floors]) ok(c.ground[a.theme], `${a.theme} 땅 무늬 없음`);
+  for (const l of Object.values(c.decor)) for (const [n] of l) has(n);
+  for (const k of Object.keys(c.shine)) has(k);
+  const samples = R.items.filter(i => i.type === 'sample');
+  for (const d of R.decals) for (const i of samples) ok(Math.hypot(d.x - i.x - 0.5, d.y - i.y - 0.5) > d.w / 2 + 1, `${d.kind} (${d.x},${d.y})가 ${i.id} 옆`);
+});
 
 // 심해의 막힘 칸·물건·볼거리·놀거리·배경 생명은 빠짐없이 그림이 있다(그림 글자나 네모가 섞이지 않게). 생물은 따로 그린다
 test('심해에 나오는 것은 모두 그림이 있다', async () => {

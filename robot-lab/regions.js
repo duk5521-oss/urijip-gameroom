@@ -3,6 +3,7 @@
 // p 구덩이·강·높은 단·해구 # 벽 i 얼음 I 두꺼운 얼음 b 바위벽 v 덩굴 x 기름때). 좌표는 [x, y].
 // zones: 놓는 자리(home = 시작 기지). items: 집는 물건(crate는 튼튼한 몸통·무한궤도로 미는 나무 상자. 놀거리라 길을 막지 않는 곳에 둔다). boxes: 숨은 상자(needs = 닿는 데 필요한 파츠 대안).
 // areas: 바닥 무늬가 다른 구역. landmarks: 멀리서도 보이는 큰 볼거리(지도에서 #). toys: 건드리면 반응하는 놀거리.
+// floors: 구역 안에서 바닥 무늬만 다른 자리(기지 철판. 둘레는 저절로 울퉁불퉁). decals: 바닥에 납작하게 깔리는 장식(가운데 x·y, 폭 w 칸, 기울기 rot, 진하기 a). 둘 다 걷는 데 영향이 없다.
 // fun: 이동 파츠별 즐길거리(바퀴 점프대, 프로펠러 바람, 다리 징검다리, 스크루 물살, 로켓 바위 꼭대기). ambient: 배경 생명.
 
 // 🌊 심해 탐사 (물속, 깜깜함). 바퀴·프로펠러는 웃긴 실패.
@@ -209,10 +210,11 @@ const kitchen = {
 };
 
 // 🪐 화성 탐사. 붉은 돌 샘플 3개를 착륙선(home)으로.
-// - 왼쪽 위 착륙 기지: 착륙선, 안테나, 태양 전지판. 아래쪽은 무너진 바위벽(#, 왼쪽 b: 드릴·로켓포 지름길).
+// - 왼쪽 위 착륙 기지: 철판 위 착륙선, 온실, 화물 상자, 충전소, 드론, 안테나, 태양 전지판. 아래쪽은 무너진 바위벽(#, 왼쪽 b: 드릴·로켓포 지름길).
 // - 가운데 위 모래 언덕(s): 바퀴는 헛돌아 느림. 큰 바위산(메사). 샘플 1.
-// - 오른쪽 얼음 언덕: 얼음 언덕 속 상자(i: 레이저), 두꺼운 얼음 호수(I), 얼음 덩어리 사이 샘플 3.
-// - 왼쪽 아래 붉은 평원: 바위벽 바로 아래 샘플 2, 돌밭(r) 한가운데 상자(바퀴·프로펠러), 묻힌 돌, 옛 탐사 로버.
+// - 오른쪽 위 얼음 언덕: 얼음 언덕 속 상자(i: 레이저), 두꺼운 얼음 호수(I).
+// - 오른쪽 아래 수정 골짜기: 큰 보라 수정, 건드리면 음이 다른 수정 6개, 얼음 덩어리 사이 샘플 3.
+// - 왼쪽 아래 붉은 평원: 용암 동굴, 소금 땅. 바위벽 바로 아래 샘플 2, 돌밭(r) 한가운데 상자(바퀴·프로펠러), 묻힌 돌, 옛 탐사 로버.
 // - 가운데 아래 크레이터: 둘레 구덩이(p 2칸) 안 봉우리에 상자(프로펠러·로켓).
 const mars = {
   id: 'mars', name: '화성 탐사', emoji: '🪐', medium: 'land', dark: false,
@@ -222,13 +224,13 @@ const mars = {
     '..............ssssss....ssssss..............', // 0
     '..........##..ssss..ssssss..ss....rr........', // 1
     '..###.....##..ss..ssssss.ssss.......iii.....', // 2
-    '..###.........s.sssrr.ssss..s......i###i....', // 3
-    '..###...r.....ssss.rr.ss.s.ss.....i#####i...', // 4
-    '..............ss.sssssss..ssss....i##.##i...', // 5
+    '..###..###....s.sssrr.ssss..s......i###i....', // 3
+    '#.###.####....ssss.rr.ss.s.ss.....i#####i...', // 4
+    '...........##.ss.sssssss..ssss....i##.##i...', // 5
     '..............ssssss..ssssss.s....i##i##i...', // 6
     '.....r....ss....ssss###ss.sss......##i##....', // 7
     '..r.###...s.......ss####s..ss.......iii.....', // 8
-    '........ss..r.s...s.####..ss................', // 9
+    '........ss..r#s...s.####..ss................', // 9
     '...r..ss......ss....####...s....r...........', // 10
     '.rr........r..sss....##.............IIII....', // 11
     '##bb########..ss...................IIIIII...', // 12
@@ -237,13 +239,13 @@ const mars = {
     '......rr...s......r.........................', // 15
     '..s..rrrr.........pppppppp......r.......r...', // 16
     '....rrrrrr.......rpppppppp........ii........', // 17
-    '....rrr.rrr.......pp....pp.r.....iiii...ii..', // 18
-    '....rrrrrr........pp....pp........ii....ii..', // 19
-    '.....rrrr..s......pp....pp..................', // 20
+    '###.rrr.rrr.......pp....pp.r.....iiii...ii..', // 18
+    '###.rrrrrr........pp....pp.###....ii....ii..', // 19
+    '.....rrrr..s......pp....pp.###..............', // 20
     '......rr........r.pp....pp.........r........', // 21
     '..s.......r.......pppppppp.r....ii.....ii...', // 22
-    '..................pppppppp......ii.....ii...', // 23
-    '.........r......s...r.....s.................', // 24
+    '..................pppppppp......ii.###.ii...', // 23
+    '.........r......s...r.....s........###......', // 24
     '.###......g.g...s.....rr..........r....s....', // 25
     '.###.............r....r....s...........sr...', // 26
     '............................................', // 27
@@ -269,11 +271,23 @@ const mars = {
   ],
   goal: { type: 'collect', item: 'sample', count: 3, to: 'home', needsAny: ['claw', 'hook'] },
   areas: [
-    { id: 'base', name: '착륙 기지', theme: 'metal', x: 0, y: 0, w: 14, h: 13 },
+    { id: 'base', name: '착륙 기지', theme: 'basesoil', x: 0, y: 0, w: 14, h: 13 },
     { id: 'dunes', name: '모래 언덕', theme: 'dune', x: 14, y: 0, w: 16, h: 13 },
-    { id: 'ice', name: '얼음 언덕', theme: 'ice', x: 30, y: 0, w: 14, h: 28 },
+    { id: 'ice', name: '얼음 언덕', theme: 'ice', x: 30, y: 0, w: 14, h: 14 },
+    { id: 'crystal', name: '수정 골짜기', theme: 'crystal', x: 30, y: 14, w: 14, h: 14 },
     { id: 'plain', name: '붉은 평원', theme: 'redsoil', x: 0, y: 13, w: 15, h: 15 },
     { id: 'crater', name: '크레이터', theme: 'crater', x: 15, y: 14, w: 14, h: 13 },
+  ],
+  floors: [{ theme: 'metal', x: 0, y: 1, w: 8, h: 7 }],
+  decals: [
+    { kind: 'dPad', x: 3.5, y: 4.1, w: 4.3 },
+    { kind: 'dHazard', x: 6.6, y: 5.5, w: 0.7 }, { kind: 'dHazard', x: 6.6, y: 6.5, w: 0.7 },
+    { kind: 'dTracks', x: 9.3, y: 6.9, w: 2.6, rot: 0.08 }, { kind: 'dTracks', x: 11.3, y: 7.2, w: 2.6, rot: 0.2 }, { kind: 'dTracks', x: 13.2, y: 7.8, w: 2.6, rot: 0.32 },
+    { kind: 'dBlueSand', x: 17.4, y: 9.2, w: 3.4 }, { kind: 'dBlueSand', x: 26.6, y: 7.6, w: 3.8, rot: 0.3 }, { kind: 'dBlueSand', x: 19.5, y: 1.2, w: 2.8, rot: -0.2 },
+    { kind: 'dSalt', x: 12, y: 14.8, w: 3.4 }, { kind: 'dSalt', x: 6.6, y: 25.2, w: 3.8, rot: 0.4 }, { kind: 'dSalt', x: 13, y: 23.4, w: 2.4, rot: 1.2 },
+    { kind: 'dBlueSand', x: 39.5, y: 26, w: 2.6 }, { kind: 'dBlueSand', x: 16.5, y: 25, w: 2.6, rot: 1.4 }, { kind: 'dBlueSand', x: 27, y: 25.4, w: 2.8, rot: 1 },
+    { kind: 'dPebbles', x: 1.2, y: 8.6, w: 1.2 }, { kind: 'dPebbles', x: 7.6, y: 1.6, w: 1.2, rot: 0.7 },
+    { kind: 'shards', x: 36.4, y: 25.4, w: 2.6 }, { kind: 'shards', x: 33.4, y: 15.6, w: 1.8 }, { kind: 'shards', x: 42.4, y: 23, w: 1.6, rot: 0.5 },
   ],
   landmarks: [
     { id: 'lander', kind: 'lander', x: 2, y: 2, w: 3, h: 3 },
@@ -281,15 +295,23 @@ const mars = {
     { id: 'solar', kind: 'solarPanel', x: 4, y: 8, w: 3, h: 1 },
     { id: 'mesa', kind: 'mesa', x: 20, y: 8, w: 4, h: 3 },
     { id: 'rover', kind: 'oldRover', x: 1, y: 25, w: 3, h: 2 },
+    { id: 'greenhouse', kind: 'greenhouse', x: 7, y: 3, w: 3, h: 2 },
+    { id: 'containers', kind: 'containers', x: 11, y: 5, w: 2, h: 1 },
+    { id: 'lamp1', kind: 'lampPost', x: 6, y: 4, w: 1, h: 1 },
+    { id: 'lamp2', kind: 'lampPost', x: 13, y: 9, w: 1, h: 1 },
+    { id: 'flag', kind: 'flag', x: 0, y: 4, w: 1, h: 1 },
+    { id: 'meteorite', kind: 'meteorite', x: 27, y: 19, w: 3, h: 2 },
+    { id: 'lavaTube', kind: 'lavaTube', x: 0, y: 18, w: 3, h: 2 },
+    { id: 'bigCrystal', kind: 'crystalBig', x: 35, y: 23, w: 3, h: 2 },
   ],
   toys: [
     { id: 'roll1', kind: 'rollingRock', x: 12, y: 3 },
-    { id: 'devil1', kind: 'dustDevil', x: 8, y: 6 },
+    { id: 'devil1', kind: 'dustDevil', x: 9, y: 9 },
     { id: 'devil2', kind: 'dustDevil', x: 18, y: 5 },
     { id: 'probe1', kind: 'oldProbe', x: 27, y: 10 },
     { id: 'roll2', kind: 'rollingRock', x: 16, y: 2 },
     { id: 'geyser1', kind: 'geyser', x: 36, y: 10 },
-    { id: 'geyser2', kind: 'geyser', x: 41, y: 16 },
+    { id: 'geyser2', kind: 'geyser', x: 42, y: 9 },
     { id: 'devil3', kind: 'dustDevil', x: 33, y: 24 },
     { id: 'roll3', kind: 'rollingRock', x: 37, y: 27 },
     { id: 'devil4', kind: 'dustDevil', x: 8, y: 22 },
@@ -298,6 +320,16 @@ const mars = {
     { id: 'probe3', kind: 'oldProbe', x: 28, y: 15 },
     { id: 'roll5', kind: 'rollingRock', x: 16, y: 26 },
     { id: 'geyser3', kind: 'geyser', x: 21, y: 25 },
+    { id: 'charger1', kind: 'charger', x: 7, y: 7 },
+    { id: 'drone1', kind: 'drone', x: 11, y: 7 },
+    { id: 'drone2', kind: 'drone', x: 25, y: 2 },
+    // 수정: note는 음 번호(도레미솔라도), art는 그림
+    { id: 'crystal1', kind: 'crystal', art: 'crystalBlue', note: 0, x: 31, y: 17 },
+    { id: 'crystal2', kind: 'crystal', art: 'crystalAmber', note: 1, x: 38, y: 17 },
+    { id: 'crystal3', kind: 'crystal', art: 'crystalAmber', note: 2, x: 34, y: 23 },
+    { id: 'crystal4', kind: 'crystal', art: 'crystalBlue', note: 3, x: 38, y: 24 },
+    { id: 'crystal5', kind: 'crystal', art: 'crystalBig', note: 4, x: 42, y: 24 },
+    { id: 'crystal6', kind: 'crystal', art: 'crystalBig', note: 5, x: 31, y: 25 },
   ],
   fun: [
     { move: 'wheel', kind: 'ramp', x: 17, y: 12 },

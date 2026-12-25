@@ -416,7 +416,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     parts = parts.filter(p => p.t < p.dur);
     for (const f of flashes) f.t += dt;
     flashes = flashes.filter(f => f.t < f.dur);
-    for (const id in toys) if ((toys[id] += dt) > 1) delete toys[id];
+    for (const id in toys) if ((toys[id] += dt) > 1.5) delete toys[id];
     for (const k in pz) if ((pz[k].t += dt) >= pz[k].dur) delete pz[k];
     if (shk.left > 0) {
       shk.left = Math.max(0, shk.left - dt);
@@ -733,6 +733,29 @@ export const TOY_FX = {
     f.ring(o.x, o.y + 0.1, { r1: 1.2, dur: 0.45, c: f.C.gold, glow: true, w: 0.06, delay: 0.15 });
     f.sparkle(o.x, o.y, 8, { c: [f.C.gold, f.C.white], spd: [1, 2] });
   },
+  crystal(o, f) {       // 수정: 자기 빛깔 고리가 퍼지고 반짝이가 솟는다
+    const c = o.art === 'crystalAmber' ? f.C.gold : o.art === 'crystalBlue' ? f.C.sky : f.C.violet;
+    f.ring(o.x, o.y + 0.2, { r1: 1.3, dur: 0.6, c, glow: true });
+    f.ring(o.x, o.y + 0.2, { r1: 1.9, dur: 0.7, c, glow: true, w: 0.05, delay: 0.15 });
+    f.sparkle(o.x, o.y, 16, { c: [c, f.C.white], spd: [0.6, 1.6], up: [1.6, 3.4], z: 0.4, zj: 0.7, r: 0.07, stagger: 0.35 });
+  },
+  drone(o, f) {         // 드론: 날개 바람에 흙먼지가 둥글게 밀려나고, 내려앉을 때 한 번 더
+    f.ring(o.x, o.y + 0.3, { r1: 1.5, dur: 0.6, c: f.C.dust });
+    f.dots(o.x, o.y + 0.3, 12, { spd: [1.4, 2.4], grow: 2.4, r: 0.1, drag: 2, stagger: 0.4, life: [0.4, 0.7] });
+    f.dots(o.x, o.y + 0.3, 6, { spd: [0.8, 1.4], grow: 2, r: 0.09, drag: 2, delay: 1.0, life: [0.3, 0.4] });
+  },
+  charger(o, f) {       // 충전소: 번개가 로봇(도구로 건드리면 충전소)에 번쩍, 빛이 몸을 타고 오르고 폴짝
+    const [x, y] = o.by === 'touch' && o.bot ? o.bot : [o.x, o.y];
+    for (const [k, d] of [[1, 0], [-1, 0.22]]) {   // 꺾인 번개 두 번
+      const p = [[x + 0.3 * k, y - 2.2], [x - 0.22 * k, y - 1.5], [x + 0.2 * k, y - 0.9], [x, y - 0.15]];
+      for (let i = 0; i < 3; i++) f.add({ k: 'beam', x1: p[i][0], y1: p[i][1], x2: p[i + 1][0], y2: p[i + 1][1], dur: 0.3, c: '120,235,255', w: 0.07, delay: d });
+    }
+    f.lines(x, y, 14, { c: [f.C.yellow, f.C.cyan, f.C.white], z: 0.5, spd: [2, 4], up: [-1, 3], life: [0.2, 0.4], stagger: 0.25 });
+    for (let i = 0; i < 3; i++) f.ring(x, y + 0.25, { z: i * 0.35, r0: 0.5, r1: 0.95, dur: 0.45, c: f.C.cyan, glow: true, w: 0.07, delay: 0.25 + i * 0.14 });
+    f.sparkle(x, y, 12, { c: [f.C.cyan, f.C.yellow], up: [2, 4], delay: 0.35 });
+    f.pop(x, y - 0.5, '⚡', { size: 0.7, rise: 1, dur: 1, delay: 0.2 });
+    if (o.by === 'touch') f.poseSet('hop', { dur: 0.7 });
+  },
   generic(o, f) { f.sparkle(o.x, o.y, 8, { c: f.C.white }); f.ring(o.x, o.y, { r1: 1, c: f.C.white, glow: true }); },
 };
 
@@ -786,7 +809,7 @@ export function fxEvent(fx, e, s, pre) {
     case 'lamp': return fx.spawn('lamp', { ...at, on: e.on });
     case 'toy': {
       const o = (s.region.toys || []).find(t => t.id === e.id);
-      return fx.spawn('toy', { ...(o ? { x: o.x + 0.5, y: o.y + 0.5 } : at), dir: s.facing, id: e.id, kind: e.kind, by: e.by, state: e.state });
+      return fx.spawn('toy', { ...(o ? { x: o.x + 0.5, y: o.y + 0.5 } : at), dir: s.facing, id: e.id, kind: e.kind, by: e.by, state: e.state, bot: [s.x, s.y], art: o && o.art });
     }
     case 'fun': return fx.spawn('fun', { ...at, kind: e.kind });
     case 'grab': return fx.spawn('grab', { ...at, from: (pre && pre.get(e.id)) || [s.x, s.y] });

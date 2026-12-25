@@ -65,16 +65,17 @@ const LAB = [['power', '랩 불 켜기'], ['lift', '파츠 들어 올리기'], [
 const MARS = [['land', '착지 쿵'], ['bump', '벽에 콩'], ['claw', '집게 위잉 짤깍'], ['pickup', '붉은 돌 줍기'], ['goal', '기지에 내려놓기'],
   ['boxopen', '상자 열기'], ['fanfare', '미션 성공'], ['laser', '레이저'], ['melt', '얼음 녹아 깨짐'], ['drill', '드릴'], ['crumble', '바위벽 무너짐'],
   ['rocketgun', '로켓포 발사'], ['firework', '로켓포 펑'], ['rocket', '로켓 뛰기'], ['geyser', '간헐천'], ['switch', '조명 딸깍'],
-  ['whoosh', '이륙·대시'], ['step', '다리 한 걸음']];
+  ['whoosh', '이륙·대시'], ['step', '다리 한 걸음'], ['drone', '드론 떴다 앉기'], ['charge', '충전소 번쩍'], ['chime', '띠링'],
+  ...['도', '레', '미', '솔', '라', '높은 도'].map((n, note) => ['chime', `수정 ${n}`, { note }])];
 const SEA = [['shutter', '사진 찰칵'], ['page', '도감 넘기기'], ['whale', '고래 울음'], ['splash', '첨벙']];
 const used = new Set([...LAB, ...MARS, ...SEA].map(r => r[0]));
 const ETC = S.SFX_NAMES.filter(n => !used.has(n)).map(n => [n, { clack: '철컥(작게)', pop: '뽁', chime: '띠링', funny: '뿌우웅', sizzle: '치이익' }[n] || n]);
 const pick = id => $(`#${id} .on`).dataset.v;
 function buttons(el, rows) {
-  for (const [n, label] of rows) {
+  for (const [n, label, more] of rows) {
     const b = document.createElement('button');
     b.innerHTML = `${label}<small>${n}</small>`;
-    b.addEventListener('click', () => S.sfx(n, { slot: pick('slot'), body: pick('body') }));
+    b.addEventListener('click', () => S.sfx(n, { slot: pick('slot'), body: pick('body'), ...more }));
     el.append(b);
   }
 }

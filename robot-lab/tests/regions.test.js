@@ -41,7 +41,7 @@ const GOAL_ITEMS = { sea: ['creature', 'clam'], kitchen: ['batter', 'pan', 'plat
 const TOY_KINDS = {
   sea: ['jelly', 'crab', 'bubbler', 'fishes'],
   kitchen: ['toaster', 'tomato', 'pot', 'dishes'],
-  mars: ['dustDevil', 'geyser', 'rollingRock', 'oldProbe'],
+  mars: ['dustDevil', 'geyser', 'rollingRock', 'oldProbe', 'crystal', 'drone', 'charger'],
   town: ['pigeons', 'fountain', 'trampoline', 'flowerbed'],
 };
 // 이동 파츠별 즐길거리
@@ -198,7 +198,7 @@ test('모든 상자를 결국 열 수 있음', () => {
 
 test('구역 4곳 이상, theme이 모두 다름, 넓이 합이 지도의 70% 이상', () => {
   for (const r of all()) {
-    ok(r.areas.length >= 4 && r.areas.length <= 5, `${r.id} 구역 수`);
+    ok(r.areas.length >= 4 && r.areas.length <= 6, `${r.id} 구역 수`);
     eq(new Set(r.areas.map((a) => a.theme)).size, r.areas.length, `${r.id} theme 겹침`);
     const seen = new Set();
     for (const a of r.areas) {
@@ -241,6 +241,15 @@ test('볼거리 2개 이상(남쪽 절반에도 1개), 놀거리 12개 이상(�
     ok(new Set(r.ambient.map((a) => a.kind)).size >= (r.id === 'sea' ? 1 : 2), `${r.id} 배경 생명`);
     for (const a of r.ambient) ok(r.areas.some((ar) => ar.id === a.area), `${r.id} ${a.kind} 구역 ${a.area}`);
   }
+});
+
+test('화성 새 놀거리: 수정은 음이 모두 다르고, 수정 골짜기에 모여 있음', () => {
+  const r = REGIONS.mars, cr = r.toys.filter((t) => t.kind === 'crystal'), a = r.areas.find((z) => z.id === 'crystal');
+  eq(a.name, '수정 골짜기');
+  ok(cr.length >= 5, `수정 ${cr.length}개`);
+  eq(cr.map((t) => t.note).sort(), cr.map((_, i) => i), '수정 음');
+  for (const t of cr) ok(t.x >= a.x && t.x < a.x + a.w && t.y >= a.y && t.y < a.y + a.h, `${t.id} 골짜기 밖`);
+  for (const k of ['drone', 'charger']) ok(r.toys.some((t) => t.kind === k), `${k} 없음`);
 });
 
 test('갈림길: 길 위 한 칸을 막아도 목표에 닿음 (모든 정답 로봇)', () => {

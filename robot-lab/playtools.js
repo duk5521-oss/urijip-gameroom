@@ -252,6 +252,7 @@ function poke(s, o, by, ev) {
   if (o.kind === 'flowerbed' && by === 'water') s.toyState[o.id] = 'bloom';   // 핀 꽃은 계속 남는다
   const e = { type: 'toy', id: o.id, kind: o.kind, by };
   if (s.toyState[o.id]) e.state = s.toyState[o.id];
+  if (o.note != null) e.note = o.note;   // 수정마다 다른 음
   ev.push(e);
   if (by === 'touch' && BOUNCE[o.kind]) bounce(s, o.kind);
 }
