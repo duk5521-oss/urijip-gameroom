@@ -20,4 +20,8 @@ export const SKINS = {
   storm: { p: 'n', ground: { w: 768 / PX, h: 1285 / PX, lip: 55 / PX, band: 225 / PX, stoneY: 620 }, tower: true, night: true, skyHi: '#0a0e36', sky: ['#121a56', '#26388c', '#4a68b8', '#9fbde4'], seaBack: ['#a9bfec', '#6078c8', '#222e74'],
     far: ['#7f96dc', '#4357ae', 'rgba(255,240,190,.5)'], near: ['#7a91e0', '#3d50ac', 'rgba(255,234,165,.9)'], deep: '#3d50ac', shade: '10,12,50',
     deco: { tree: ['tree', 'tree2'], h: 0.44 }, wheels: [] },
+  // 로켓섬: 하늘 끝. 보랏빛 새벽, 은하수와 고리 달린 별, 분홍 구름 바다
+  rocket: { p: 'r', ground: { w: 768 / PX, h: 1378 / PX, lip: 60 / PX, band: 212 / PX, stoneY: 620 }, tower: true, night: true, space: true, mist: '244,190,206', skyHi: '#0b0726', sky: ['#1a1046', '#40257e', '#8a57a8', '#f3b7bd'], seaBack: ['#f7c6c6', '#ad80c6', '#3c2a72'],
+    far: ['#cf9fd2', '#7f5aaa', 'rgba(255,236,190,.6)'], near: ['#bf95dc', '#6f4dab', 'rgba(255,228,170,.9)'], deep: '#6f4dab', shade: '26,12,58',
+    deco: { tree: ['tree', 'tree2'], h: 0.44 }, wheels: [] },
 };

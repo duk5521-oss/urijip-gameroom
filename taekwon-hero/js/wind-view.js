@@ -47,13 +47,24 @@ export function createWind(g, img, course, S = SKINS.wind) {
   function night(v, st) {
     const { W, unit0, horizon } = v, up = v.camY * 0.05 * unit0;
     for (let i = 0; i < 90; i++) { const x = mod(hash(i) * (W + 60) - st.x * unit0 * 0.012, W + 60) - 30, y = hash(i + 200) * horizon * 0.86, a = 0.45 + 0.4 * Math.sin(t * (0.8 + hash(i + 9) * 2) + i); g.globalAlpha = Math.max(0.12, a) * (1 - 0.5 * y / horizon); g.fillStyle = i % 7 ? '#ffffff' : '#ffe9a8'; g.beginPath(); g.arc(x, y, unit0 * (0.0022 + 0.0034 * hash(i + 77)), 0, 7); g.fill(); }
-    g.globalAlpha = 1;
+    g.globalAlpha = 1; if (S.space) return space(v, st, up);
     if (!ribbons) ribbons = [['120,255,214', '80,190,255'], ['190,150,255', '110,230,255'], ['110,245,190', '170,130,255']].map(([a, b]) => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const q = cv.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, `rgba(${b},0)`); gr.addColorStop(0.45, `rgba(${b},.28)`); gr.addColorStop(0.86, `rgba(${a},.85)`); gr.addColorStop(1, `rgba(${a},0)`); q.fillStyle = gr; q.fillRect(0, 0, 4, 128); return cv; });
     const s = Math.max(5, W / 170);
     ribbons.forEach((cv, k) => { for (let x = -s; x < W + s; x += s) { const u = x / unit0 + st.x * 0.03 + k * 3.7, wv = Math.sin(u * 1.7 + t * 0.22 + k) + 0.55 * Math.sin(u * 3.9 - t * 0.31) + 0.25 * Math.sin(u * 9 + t * 0.6), h = unit0 * (0.3 + 0.1 * Math.sin(u * 2.3 + t * 0.4) + 0.05 * Math.sin(u * 21 + t * 1.1)), y = horizon * (0.3 + k * 0.14) + wv * unit0 * 0.065 + up; g.globalAlpha = (0.42 + 0.28 * Math.sin(u * 0.9 + t * 0.27 + k * 2)) * 0.85; g.drawImage(cv, x, y - h, s + 0.7, h); } });
     g.globalAlpha = 1;
     const x = W * 0.78, y = horizon - unit0 * 0.72 + up, r = unit0 * 0.085, h = g.createRadialGradient(x, y, r * 0.7, x, y, r * 4); h.addColorStop(0, 'rgba(255,246,205,.7)'); h.addColorStop(0.3, 'rgba(210,225,255,.25)'); h.addColorStop(1, 'rgba(190,210,255,0)');
     g.fillStyle = h; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); g.fillStyle = '#fff6d2'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = 'rgba(226,205,150,.55)'; for (const [a, b, q] of [[-0.35, -0.2, 0.2], [0.3, 0.32, 0.26], [0.25, -0.45, 0.13]]) { g.beginPath(); g.arc(x + a * r, y + b * r, q * r, 0, 7); g.fill(); }
+  }
+  // 하늘 끝: 은하수, 고리 달린 큰 별, 가끔 지나가는 별똥별
+  let milky = null;
+  function space(v, st, up) {
+    const { W, unit0: u, horizon } = v;
+    if (!milky) { milky = document.createElement('canvas'); milky.width = 512; milky.height = 128; const q = milky.getContext('2d'); for (let i = 0; i < 90; i++) { const x = hash(i) * 512, y = 64 + (hash(i + 40) + hash(i + 80) - 1) * 46, r = 14 + 26 * hash(i + 120), gr = q.createRadialGradient(x, y, 0, x, y, r), a = 0.1 * (1 - Math.abs(y - 64) / 60) * Math.min(1, Math.min(x, 512 - x) / 90); gr.addColorStop(0, `rgba(${['190,150,255', '255,190,230', '150,200,255'][i % 3]},${a * 2.1})`); gr.addColorStop(1, 'rgba(190,150,255,0)'); q.fillStyle = gr; q.fillRect(x - r, y - r, r * 2, r * 2); } for (let i = 0; i < 150; i++) { q.fillStyle = `rgba(255,246,225,${0.3 + 0.6 * hash(i + 7)})`; q.beginPath(); q.arc(hash(i + 300) * 512, 64 + (hash(i + 500) + hash(i + 700) - 1) * 50, 0.35 + 0.7 * hash(i), 0, 7); q.fill(); } }
+    g.save(); g.translate(W * 0.42 - st.x * u * 0.01, horizon * 0.34 + up); g.rotate(-0.3); const mw = Math.max(W * 1.25, u * 2.4); g.globalAlpha = 0.9; g.drawImage(milky, -mw / 2, -mw * 0.17, mw, mw * 0.34); g.restore(); g.globalAlpha = 1;
+    const x = W * 0.8 - st.x * u * 0.008, y = horizon - u * 0.74 + up, r = u * 0.1, h = g.createRadialGradient(x, y, r * 0.8, x, y, r * 3.6); h.addColorStop(0, 'rgba(255,214,170,.5)'); h.addColorStop(1, 'rgba(255,190,200,0)'); g.fillStyle = h; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+    const ring = (a, b) => { g.save(); g.translate(x, y); g.rotate(-0.36); for (const [k, w, col] of [[1.9, 0.2, '#ffe2a6'], [1.58, 0.13, '#e8a25e']]) { g.strokeStyle = col; g.lineWidth = r * w; g.beginPath(); g.ellipse(0, 0, r * k, r * k * 0.27, 0, a, b); g.stroke(); } g.restore(); };
+    ring(Math.PI, Math.PI * 2); const b = g.createLinearGradient(x - r, y - r, x + r, y + r); b.addColorStop(0, '#ffe7b8'); b.addColorStop(0.5, '#f2a873'); b.addColorStop(1, '#a45a86'); g.fillStyle = b; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.save(); g.clip(); g.strokeStyle = 'rgba(255,240,205,.45)'; g.lineWidth = r * 0.13; for (const k of [-0.5, -0.05, 0.42]) { g.beginPath(); g.ellipse(x, y + k * r, r * 1.2, r * 0.24, -0.36, 0, Math.PI); g.stroke(); } g.restore(); ring(0, Math.PI);
+    const c0 = Math.floor(t / 4.2), q = (t / 4.2 - c0) * 4.2 / 0.9; if (q < 1) { const sx = W * (0.15 + 0.6 * hash(c0 + 3)) + q * u * 0.7, sy = horizon * (0.08 + 0.25 * hash(c0 + 8)) + q * u * 0.26 + up, gr = g.createLinearGradient(sx, sy, sx - u * 0.34, sy - u * 0.13); gr.addColorStop(0, `rgba(255,250,220,${Math.sin(Math.PI * q)})`); gr.addColorStop(1, 'rgba(255,250,220,0)'); g.strokeStyle = gr; g.lineWidth = u * 0.008; g.lineCap = 'round'; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx - u * 0.34, sy - u * 0.13); g.stroke(); }
   }
   // 구름: 가로로도 위로도 끝없이 이어지는 칸마다 하나씩. 카메라가 올라가면 위쪽 구름이 내려와 보임
   function clouds(v, st, par, size, seed, alpha) {
@@ -118,7 +129,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     const { W, H, unit, horizon } = v; if (horizon > H) return;
     const gr = g.createLinearGradient(0, horizon, 0, Math.max(horizon + 1, H)); S.seaBack.forEach((q, i) => gr.addColorStop([0, 0.12, 1][i], q));
     g.fillStyle = gr; g.fillRect(0, horizon, W, H - horizon + 1);
-    if (S.night) { const m = g.createLinearGradient(0, horizon - unit * 0.16, 0, horizon + unit * 0.02); m.addColorStop(0, 'rgba(169,191,236,0)'); m.addColorStop(1, 'rgba(169,191,236,.85)'); g.fillStyle = m; g.fillRect(0, horizon - unit * 0.16, W, unit * 0.18); }   // 구름 바다의 뽀얀 안개
+    if (S.night) { const m = g.createLinearGradient(0, horizon - unit * 0.16, 0, horizon + unit * 0.02); m.addColorStop(0, `rgba(${S.mist || '169,191,236'},0)`); m.addColorStop(1, `rgba(${S.mist || '169,191,236'},.85)`); g.fillStyle = m; g.fillRect(0, horizon - unit * 0.16, W, unit * 0.18); }   // 구름 바다의 뽀얀 안개
     g.save(); g.beginPath(); g.rect(0, horizon + unit * 0.012, W, H); g.clip(); g.globalAlpha = 0.75;
     scales(seaTile(v.unit0).far, W, horizon + unit * 0.012, H, unit * 0.055, st.x * unit * 0.45, 0.05);
     g.restore(); g.globalAlpha = 1;
@@ -171,7 +182,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
   }
   // 섬 하나의 장식: 풀, 꽃, 바위, 소나무. 자리는 늘 같음
   const deco = isl.map((is, ii) => {
-    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x), ...(c.balloons || []).map(b => b.x0 + 0.05), ...(c.plates || []).flatMap(p => [p.x0 - 0.42, p.x0, p.x1, p.fence ?? p.x1 + 0.1]), ...(c.cars || []).flatMap(b => [b.x0 - 0.1, b.x1 + 0.12])];
+    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x), ...(c.balloons || []).map(b => b.x0 + 0.05), ...(c.plates || []).flatMap(p => [p.x0 - 0.42, p.x0, p.x1, p.fence ?? p.x1 + 0.1]), ...(c.cars || []).flatMap(b => [b.x0 - 0.1, b.x1 + 0.12]), ...(c.jet ? c.ground.flatMap(s => [s.x1 - 0.28]) : []), ...(c.rcarts || []).flatMap(b => [b.x0 - 0.28, b.x0 + 0.1, b.x0 + 0.45, b.x1 + 0.12, ...b.rocks.map(k => k.x), ...b.ramps.flatMap(r => [r.x0 - 0.1, r.x0 + 0.2, r.x0 + 0.5, r.to + 0.42])])];
     for (let k = 0, x = is.x0 + 0.12; x < is.x1 - 0.1; k++, x += 0.17 + hash(k + ii * 31) * 0.3) {
       const r = hash(k * 5 + ii * 77), near = busy.some(b => Math.abs(b - x) < 0.24); if (near) continue;
       const wide = is.x1 - is.x0 > 2 && x > is.x0 + 0.4 && x < is.x1 - 0.4;
@@ -204,7 +215,9 @@ export function createWind(g, img, course, S = SKINS.wind) {
       // 높은 턱: 네모난 벽 대신 이끼 낀 바위 절벽이 아래 땅과 이어 줌
       if (is.tuck !== null) {
         const lo = groundAtLow(is.tuck), hi = islandH(is, is.tuck), hgt = hi - lo;
-        if (S.tower) stand(P + 'tower', is.tuck + (hi - SEA) * 0.15, SEA - 0.06, hi - SEA + 0.1, v); else stand(P + 'cliff', is.tuck + 0.2, SEA - 0.06, hi - SEA + 0.02, v);
+        const th = S.space ? Math.min(0.85, hi - SEA + 0.1) : hi - SEA + 0.1;                         // 계단 탑처럼 높은 턱에서는 바위 기둥이 너무 커지지 않게
+        if (th < hi - SEA + 0.09) { const t2 = lo - SEA + 0.08; stand(P + 'tower', is.tuck + t2 * 0.12, SEA - 0.06, t2, v); }                     // 아래쪽 틈은 바위 기둥을 하나 더 받쳐서 메움
+        if (S.tower) stand(P + 'tower', is.tuck + (th - 0.1) * 0.15, hi + 0.04 - th, th, v); else stand(P + 'cliff', is.tuck + 0.2, SEA - 0.06, hi - SEA + 0.02, v);
         stand(P + 'grass', is.tuck + 0.02, hi - 0.02, 0.09, v, 0.1 * Math.sin(t * 4));
       }
     }

@@ -22,7 +22,11 @@ export function play(course, { seed = 1, kid = false, noTap = false, limit = 400
         want = plate || !pad && !tr && (ball || bolt || draw || iron || hz || edge || mirror || st.blockedT > 0.2);
       } else if (st.swing !== null && st.swing !== undefined) want = swingAngle(st.swings[st.swing], st.t) > 0.35 && st.swings[st.swing].p > 0.6;
       else if (st.tramp) want = !st.tramp.hi && st.tramp.t > 0.15 && t > next && (c.ground.some(q => q.h > st.y + 0.9 && q.x0 > st.x && q.x0 - st.x < 0.4) || (!kid && c.tramps[st.tramp.i].to === 32.6));
-      else if (st.car) want = false;
+      else if (st.car || st.rcart) want = false;
+      else if (c.jet && !st.jetUsed && !(st.bumpT > 0.4)) {                                   // 물로켓 신발: 벽에 막혔거나 아래가 빈 채로 내려가면 한 번 더 톡
+        const land = c.ground.concat(c.platforms).some(p => st.x + 0.16 >= p.x0 && st.x - 0.02 <= p.x1 && (p.h1 ?? p.h) <= st.y + 0.02), up = !kid && c.bolts.some((b, i) => !st.got[i] && Math.abs(b.x - st.x - 0.25) < 0.2 && b.y > st.y + 0.45);
+        want = t > next && (st.blocked ? st.vy < 0.6 : (!land && st.vy < -0.2) || (up && st.vy < 0.2 && st.vy > -0.5));
+      }
       else if (upWind(c, st.x) >= 0) want = st.vy < 0.2 && st.glideT <= 0 && t > next;
     }
     // 케이블카: 앞의 먹구름이 곧 칠 것 같으면 끄고, 지나갈 틈이 있으면 켬. 6살 봇은 가끔 그냥 지나감
@@ -40,8 +44,11 @@ export function play(course, { seed = 1, kid = false, noTap = false, limit = 400
       let goal = nxt.x - st.x < 2.2 ? nxt.y : 0.6; if (bolt) goal = bolt.y - 0.15; if (cold && !kid) goal = cold.y > 1.5 ? cold.y - 1.25 : cold.y + 0.35;
       const w = st.y + st.vy * 0.45 < goal; if (w !== burn) { slow += dt; if (slow > (kid ? 0.35 + r() * 0.3 : 0.05)) { burn = w; slow = 0; } } else slow = 0;
     } else burn = false;
+    // 물로켓 수레: 비탈이나 별돌이 가까우면 꾹. 6살 봇은 늦게 누르고 가끔 안 누름
+    let water = false;
+    if (st.rcart && !noTap) { const b = c.rcarts[st.rcart.i], q = [...b.ramps.map(z => z.x0), ...b.rocks.filter((z, j) => !st.rcart.rocks[j]).map(z => z.x)].some(x => x > st.x - 0.05 && x - st.x < (kid ? 0.7 : 1.4)); water = kid ? q && Math.floor(st.t * 0.8 + seed) % 3 !== 0 : q || st.rcart.wait > 0; }
     const jump = tapAt >= 0 && t >= tapAt; if (jump) { tapAt = -1; next = t + (kid ? 0.35 : 0.1); }
-    const out = stepRun(st, dt, { jump, hold: burn || (!!st.sling && st.sling.t > (kid ? 0.6 : 0.1) && st.sling.k < holdK) }); st = out.state; t += dt;
+    const out = stepRun(st, dt, { jump, hold: burn || water || (!!st.sling && st.sling.t > (kid ? 0.6 : 0.1) && st.sling.k < holdK) }); st = out.state; t += dt;
     for (const e of out.events) ev[e] = (ev[e] || 0) + 1;
     if (out.events.includes('fall')) (ev.at ||= []).push(+falls.x.toFixed(1)); if (st.onGround && !st.bumpT) falls.x = st.x;
     onStep?.(st, t, out.events);

@@ -8,6 +8,7 @@ import { createWind } from './wind-view.js';
 import { createBand } from './band-view.js';
 import { createFire } from './fire-view.js';
 import { createStorm } from './storm-view.js';
+import { createRocket } from './rocket-view.js';
 import { SKINS } from './wind-art.js';
 import { createLand } from './land-view.js';
 import { createHeroAnim, slopeAt } from './hero-anim.js';
@@ -38,11 +39,11 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   const wind = SKINS[c.theme] ? createWind(g, img, c, SKINS[c.theme]) : null;
   const band = c.theme === 'band' ? createBand(g, img, c) : null;
   const fire = c.theme === 'fire' ? createFire(g, img, c, SKINS.fire) : null;
-  const storm = c.theme === 'storm' ? createStorm(g, img, c) : null, dev = fire || storm;
+  const storm = c.theme === 'storm' ? createStorm(g, img, c) : null, rocket = c.theme === 'rocket' ? createRocket(g, img, c) : null, dev = fire || storm || rocket;
   const land = wind ? null : createLand(g, img, c, c.land || 'trail');
   let held = false, windSaid = {}, landed = 0;
   const hero = createHeroAnim({ glideK: fire ? 1.4 : 1 });
-  let burnT = 0, humT = 0; const stormWas = {};
+  let burnT = 0, humT = 0, sprayT = 0; const stormWas = {};
   let zk = 1, zv = 0;            // 화면 멀어지기(바람섬)
   let stompT = 0, saidWood = false, portPrev = [];
   let rumbleT = 0, lookedUp = false, heroOff = null, liftSaid = false;
@@ -77,7 +78,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'launch') { audio?.sfx('jump'); audio?.say('neol-ok'); }
       if (ev === 'boxbreak') { audio?.sfx('smash'); chips(c.seesaw.box); }
       if (ev === 'lever') { audio?.sfx('open'); audio?.say('bridge-ok'); }
-      if (ev === 'splash') { audio?.sfx(fire ? 'sizzle' : storm ? 'whoosh' : 'splash'); river?.splash(st.x); wind?.splash(st.x); }
+      if (ev === 'splash') { audio?.sfx(fire ? 'sizzle' : storm || rocket ? 'whoosh' : 'splash'); river?.splash(st.x); wind?.splash(st.x); }
       if (ev === 'lily') { audio?.sfx('drip'); river?.ring(st.x, 0.5); river?.splash(st.x, 4, 0.35); }
       if (ev === 'raft') { audio?.sfx('drip'); river?.ring(st.x, 0.7); }
       if (ev === 'buoy') { audio?.sfx('pop'); river?.splash(st.x, 10, 0.8); }
@@ -96,7 +97,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'boulder') { audio?.sfx('rumble'); setTimeout(() => audio?.say('boulder'), 500); rumbleT = 0.9; }
       if (ev === 'cartend') { audio?.sfx('smash'); audio?.say('cart-end'); }
       if (ev === 'boulderstop') { audio?.sfx('crash'); cave?.puff(c.cart.x1 - 0.2, 0.3, 30); }
-      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; if (!storm) audio?.say(fire ? 'bomb' : wind ? 'cone' : 'look-up'); } }
+      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; if (!storm && !rocket) audio?.say(fire ? 'bomb' : wind ? 'cone' : 'look-up'); } }
       if (ev === 'glide') { audio?.sfx('flap'); wind?.whoosh(st.x, st.y); }
       if (ev === 'windin') audio?.sfx(fire ? 'steam' : 'whoosh');
       if (ev === 'mill') { audio?.sfx('millcreak'); wind?.whoosh(st.x, st.y); }
@@ -133,6 +134,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
         if (ev === 'carout') { audio?.sfx('jump'); if (st.cars.every(b => b.done)) audio?.say('car-ok'); }
         if (ev === 'lift' && !windSaid.lift) { windSaid.lift = true; audio?.say('elift'); }
       }
+      if (rocket) {
+        if (ev === 'jet') { audio?.sfx('jetgo'); windSaid.jet = (windSaid.jet || 0) + 1; }
+        if (ev === 'rcartin') audio?.sfx('jump');
+        if (ev === 'rcartwait' && !windSaid.up) { windSaid.up = true; audio?.say('wcart-up'); }
+        if (ev === 'rcartgo') audio?.sfx('dragon');
+        if (ev === 'rcartfly') { audio?.sfx('whoosh'); if (!windSaid.fly) { windSaid.fly = true; audio?.say('wcart-fly'); } }
+        if (ev === 'rcartland') { audio?.sfx('drop'); puffs(st.x, st.y, 8); }
+        if (ev === 'rockbreak') audio?.sfx('smash');
+        if (ev === 'rockbonk') audio?.sfx('bump');
+        if (ev === 'rcartout') { audio?.sfx('jump'); if (st.rcarts[0].done && !windSaid.ride) { windSaid.ride = true; audio?.say('wcart-ok'); } }
+      }
       castle?.event(ev, st);
       if (ev === 'cling') audio?.sfx('cling');
       if (ev === 'pad') audio?.sfx('boing');
@@ -155,18 +167,22 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (st.car?.on && st.car.zap <= 0) { humT -= dt; if (humT <= 0) { humT = 1.05; audio?.sfx('hum'); } } else humT = 0;
       c.cars.forEach((b, i) => b.storms.forEach((s, k) => { const z = stormAt(s, st.t).state, key = i * 9 + k; if (z === 'hit' && stormWas[key] === 'warn' && Math.abs(s.x - st.x) < 1.6) audio?.sfx('thunder'); stormWas[key] = z; }));
     }
+    if (rocket) {                                                                  // 물줄기 소리, 처음 뿜어서 벽을 넘었을 때 한마디
+      if (st.rcart?.push) { sprayT -= dt; if (sprayT <= 0) { sprayT = 0.6; audio?.sfx(st.rcart.wait > 0 ? 'charge' : 'spray'); if (st.rcart.wait > 0) audio?.sfx('spray'); } } else sprayT = 0;
+      if (windSaid.jet && !windSaid.jetOk && st.onGround && st.y > 0.5) { windSaid.jetOk = true; audio?.say('jet-ok'); }
+    }
     const wasAir = hero.state.wasAir; hero.step(dt, st, slopeAt(c, st));
     if (wasAir && st.onGround && hero.state.landT > 0 && !st.cart?.on) puffs(st.x, st.y, hero.state.big ? 8 : 5);
     hudBump = Math.max(0, hudBump - dt * 3);
-    if (st.onGround) footY = st.y; else if (st.balloon) footY = Math.max(0, st.y - 0.2); else if (st.car) footY = Math.max(0, st.y - 0.12);
+    if (st.onGround) footY = st.y; else if (st.balloon) footY = Math.max(0, st.y - 0.2); else if (st.car) footY = Math.max(0, st.y - 0.12); else if (st.rcart) footY = Math.max(0, st.y - 0.04);
     const ahead = wind || !st.onGround ? undefined : groundHAt(c, st.x + 0.55);     // 내리막에서는 화면이 조금 먼저 내려가 앞길이 보임
     if (ahead !== undefined && ahead < footY) footY += (ahead - footY) * 0.6;
     let camT = Math.max(0, footY - 0.05);                                   // 딛은 땅이 화면 아래쪽에 오게
-    const head = wind ? 0.14 : 0.04, tall = st.balloon ? 1.08 : st.car ? 1.05 : 0.34, over = st.y + tall > camT + visTop - head;
+    const head = wind ? 0.14 : 0.04, tall = st.balloon ? 1.08 : st.car ? 1.05 : st.rcart ? 0.95 : 0.34, over = st.y + tall > camT + visTop - head;
     if (over) camT = st.y + tall - visTop + head;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
-    if (wind) { const zt = st.car ? (fit.portrait ? 0.74 : 0.7) : st.fly?.dash || lightK(c, st) > 1 ? (fit.portrait ? 0.76 : 0.8) : st.balloon ? (fit.portrait ? 0.7 : 0.62) : st.sling || st.fly?.sling !== undefined ? (fit.portrait ? 0.7 : 0.78) : st.mill ? (fit.portrait ? 0.75 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
+    if (wind) { const zt = st.rcart ? (st.rcart.t < 0.3 ? 0.85 : fit.portrait ? 0.66 : 0.68) : st.jetT > 0 || (st.jetUsed && !st.onGround) ? 0.86 : st.car ? (fit.portrait ? 0.74 : 0.7) : st.fly?.dash || lightK(c, st) > 1 ? (fit.portrait ? 0.76 : 0.8) : st.balloon ? (fit.portrait ? 0.7 : 0.62) : st.sling || st.fly?.sling !== undefined ? (fit.portrait ? 0.7 : 0.78) : st.mill ? (fit.portrait ? 0.75 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
     camY += (camT - camY) * Math.min(1, dt * (wind ? (over ? 6 : 3.2) : 4));
-    wind?.step(dt, st); band?.step(dt, st); dev?.step(dt); river?.step(dt); cave?.step(dt); castle?.step(dt);
+    wind?.step(dt, st); band?.step(dt, st); dev?.step(dt, st); river?.step(dt); cave?.step(dt); castle?.step(dt);
     if (st.knight && !st.knight.stop) { stompT -= dt; if (stompT <= 0) { audio?.sfx('stomp'); stompT = 0.32; } }
     (c.portcullis || []).forEach((p, i) => { const b = portBottom(p, st.t); if (Math.abs(p.x - st.x) < 1.6 && portPrev[i] > 0.1 && b <= 0.1) audio?.sfx('clang'); portPrev[i] = b; });
     if (st.boulder && !st.boulder.stop && st.cart?.on) { rumbleT -= dt; if (rumbleT <= 0) { audio?.sfx('rumble'); rumbleT = 0.9; } }
@@ -286,6 +302,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
 
   // 바람섬 영웅: 풍차에서는 손이 날개 끝을 잡고 매달려 흔들림
   function drawWindHero(sx, yOf, unit) {
+    if (st.rcart) { rocket.rider({ toX: x => sx + (x - st.x) * unit, yOf, unit }, st, dx => hero.draw(g, img, sx + dx, yOf(st.y + rocket.boardLift(st)), unit, { rot: 0 })); return; }
     if (st.balloon || st.car) { hero.draw(g, img, sx, yOf(st.y + (dev?.boardLift(st) || 0)), unit); return; }
     const im = img['hero-hang'];
     if (!st.mill || !im?.naturalWidth) { const p = st.tramp && c.tramps[st.tramp.i], top = p && trampTop(p); hero.draw(g, img, sx, yOf(p ? top - (top - st.y) * 0.62 : st.y), unit); return; }   // 북 속에 눌렸을 때 발이 북 밖으로 안 나오게
@@ -296,7 +313,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   function heroShadow(toX, yOf, unit) {
     let top = null; for (const s of c.ground) if (st.x >= s.x0 && st.x <= s.x1) { const h = groundH(s, st.x); if (h <= st.y + 0.03 && (top === null || h > top)) top = h; }
     for (const s of c.platforms) if (st.x >= s.x0 && st.x <= s.x1 && s.h <= st.y + 0.03 && (top === null || s.h > top)) top = s.h;
-    if (top === null || st.mill || st.balloon || st.car || st.cart?.on) return;
+    if (top === null || st.mill || st.balloon || st.car || st.rcart || st.cart?.on) return;
     const d = Math.min(1, Math.max(0, st.y - top) / 0.9), r = unit * 0.085 * (1 - 0.55 * d);
     g.globalAlpha = 0.28 * (1 - 0.7 * d); g.fillStyle = '#10204a'; g.beginPath(); g.ellipse(toX(st.x), yOf(top) + unit * 0.004, r, r * 0.22, 0, 0, 7); g.fill(); g.globalAlpha = 1;
   }
@@ -415,6 +432,9 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     } else if (st.car) {                                                                   // 케이블카: 처음 켤 때, 앞 먹구름이 번쩍일 때, 다시 가도 될 때
       const m = st.car, z = c.cars[m.i].storms.find(s => s.x > st.x - CAR.hw), q = z && stormAt(z, st.t), near = z && z.x - st.x < 0.62 && z.x - st.x > CAR.hw, bad = near && (q.state !== 'calm' || q.left < 1.2);
       if (m.zap <= 0 && m.t > 0.5) { if (m.on && near && q.state === 'warn') tip('멈춰!', heroSX, yOf(st.y - 0.2) + Math.sin(st.t * 14) * unit * 0.02, unit); else if (!m.on && !bad && m.v < 0.1) tip('톡!', heroSX, yOf(st.y - 0.2) + Math.sin(st.t * 8) * unit * 0.02, unit); }
+    } else if (st.rcart) {                                                                 // 물로켓 수레: 처음 탔을 때, 비탈 앞에서 멈췄을 때 꾹
+      const m = st.rcart; if (!m.push && !m.fly && m.t > 0.6 && (m.wait > 0 || (m.t < 5 && m.i === 0 && m.v < 0.9))) tip('꾹~', heroSX, yOf(st.y - 0.16) + Math.sin(st.t * 8) * unit * 0.02, unit);
+    } else if (rocket && !st.onGround && !st.jetUsed && !st.jetQ && st.vy < 0.7 && st.vy > -1 && st.bumpT <= 0 && (st.blocked || (st.jetFail > 0 && groundHAt(c, st.x) === undefined))) { tip('또 톡!', heroSX, yOf(st.y + 0.45), unit);      // 공중에서 한 번 더
     } else if (openNow || (storm && st.blockedT > 0.5) || (wind && st.upI >= 0 && st.blockedT > 0.6) || st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
       tip('톡!', heroSX, yOf(st.y + 0.45) + Math.sin(st.t * 8) * unit * 0.02, unit);
     }

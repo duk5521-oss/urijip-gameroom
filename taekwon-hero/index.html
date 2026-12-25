@@ -248,11 +248,16 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .lp-len .icons{opacity:0;animation:show .4s 4.2s forwards}
 .lp-len .flag{animation:flagup 1.4s 4.4s ease-out both}
 @keyframes flagup{from{transform:translateY(190px)}to{transform:none}}
+.launch .cnt{font-size:150px;font-weight:900;fill:#ffd84a;paint-order:stroke;stroke:#1f1638;stroke-width:20px;stroke-linejoin:round;pointer-events:none;transform-box:fill-box;transform-origin:center}.launch .cnt.go2{font-size:104px}.launch .cnt.go{animation:cntpop .32s cubic-bezier(.2,1.6,.4,1)}@keyframes cntpop{from{transform:scale(2.1);opacity:0}to{transform:none;opacity:1}}
+.launch .t1,.launch .t2{font-size:30px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f1638;stroke-width:8px}.launch .rk{cursor:pointer}.launch .item-btn svg{width:70px;height:54px}.launch .shelf.three .item-btn span{white-space:nowrap}.launch .blow{word-break:keep-all;width:min(200px,60vw);line-height:1.2;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (orientation:landscape) and (max-height:520px){.launch .shelf.three .item-btn svg{width:32px;height:28px}.launch .shelf.three .item-btn span{font-size:14px}.launch .shelf.three .item-btn{padding:0 5px;gap:4px}.launch .blow{font-size:23px;width:150px}}
+@media (orientation:portrait){.launch .blow{width:min(86vw,340px)}}
 /* 클리어, 엔딩 */
 #clear,#ending{background:radial-gradient(circle,#5e7cf0 0,#1f2a5c 75%);gap:16px;text-align:center}
 .star-big{font-size:min(30vh,30vw);line-height:1;color:#ffd267;animation:pop .8s cubic-bezier(.2,1.6,.4,1);text-shadow:0 8px 0 #c48a1c}
 @keyframes pop{0%{transform:scale(.2) rotate(-30deg);opacity:0}100%{transform:none;opacity:1}}
 .star-big.five{font-size:min(13vh,17vw)}.end-hero{height:min(34vh,60vw);animation:pop .8s cubic-bezier(.2,1.6,.4,1);filter:drop-shadow(0 10px 0 #0003)}#ending{background:linear-gradient(#1f2a5c55,#1f2a5cdd),url(assets/img/bg-map.webp) center/cover}#ending h2{text-shadow:0 3px 0 #1f2a5c,0 0 14px #1f2a5c}
+#ending.two{background:radial-gradient(circle at 50% 38%,#ffcf7a66,#0000 46%),linear-gradient(#0b0726cc,#40257e99 55%,#1f1638e6),url(assets/img/bg-map2.webp) center/cover}
 #clear h2,#ending h2{margin:0;font-size:clamp(28px,5vw,46px)}
 .bolt-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:92vw}
 .bolt-row i{display:inline-block;width:30px;height:38px;background:#4a548a;clip-path:polygon(60% 0,10% 55%,45% 55%,30% 100%,90% 40%,55% 40%);opacity:.6}

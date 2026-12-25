@@ -4,7 +4,8 @@
 <body><h1>태권 번개 테스트</h1><ul id="out"></ul><pre id="result"></pre>
 <script type="module">
 import { run } from './tests/harness.js';
-try { for (const n of ['wind', 'band', 'fire', 'storm', 'progress', 'sail', 'sling', 'balloon', 'circuit', 'hero', 'run15']) await import(`./tests/${n}.test.js?v=${Date.now()}`); }
+const only = new URLSearchParams(location.search).get('only');      // ?only=rocket,hero 처럼 몇 개만 돌릴 수 있음
+try { for (const n of ['wind', 'band', 'fire', 'storm', 'rocket', 'progress', 'sail', 'sling', 'balloon', 'circuit', 'launch', 'hero', 'run15'].filter(n => !only || only.split(',').includes(n))) await import(`./tests/${n}.test.js?v=${Date.now()}`); }
 catch (e) { document.getElementById('result').textContent = 'RESULT ' + JSON.stringify({ pass: 0, fail: 1, failures: [{ name: 'import', msg: String(e) }] }); document.title = 'FAIL import'; throw e; }
 await run();
 </script></body></html>

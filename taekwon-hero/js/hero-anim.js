@@ -43,10 +43,10 @@ export function createHeroAnim({ glideK = 1 } = {}) {      // glideK: 망토를 
       if (glide) want = 0.07 * Math.sin(st.t * 5);
       const shot = st.fly && (st.fly.sling !== undefined || st.fly.dash) && st.bumpT <= 0.4;                  // 새총으로 날아가는 중: 나는 방향으로 몸이 기움
       if (shot) want = clamp(-Math.atan2(st.vy, st.fly.vx) * 0.62, -0.75, 0.6);
-      if (st.sling || st.tramp || st.balloon || st.car) want = 0;
+      if (st.sling || st.tramp || st.balloon || st.car || st.rcart) want = 0;
       a.rot += (want - a.rot) * Math.min(1, dt * 11);
       // 그림 고르기
-      a.pose = st.car ? (st.car.t < 0.42 ? null : st.car.on && st.car.zap <= 0 ? 'hero-ride' : 'hero-stand') : st.balloon ? (st.balloon.t < 0.42 ? null : st.balloon.fire ? 'hero-ride' : 'hero-stand') : st.sling ? (st.sling.k > 0.03 ? 'hero-pull' : 'hero-stand') : shot ? 'hero-fly' : st.mill ? 'hero-hang' : glide ? 'hero-glide' : st.bumpT > 0.4 ? 'hero-bump' : null;
+      a.pose = st.rcart ? (st.rcart.t < 0.36 ? null : 'hero-cart') : st.jetT > 0 && air && st.bumpT <= 0.4 ? 'hero-jet' : st.car ? (st.car.t < 0.42 ? null : st.car.on && st.car.zap <= 0 ? 'hero-ride' : 'hero-stand') : st.balloon ? (st.balloon.t < 0.42 ? null : st.balloon.fire ? 'hero-ride' : 'hero-stand') : st.sling ? (st.sling.k > 0.03 ? 'hero-pull' : 'hero-stand') : shot ? 'hero-fly' : st.mill ? 'hero-hang' : glide ? 'hero-glide' : st.bumpT > 0.4 ? 'hero-bump' : null;
       a.frame = st.tramp ? F.crouch : air ? airFrame(st.vy, a.airT) : a.landT > 0 ? (a.big && a.landT > a.landLen * 0.5 ? F.land : F.up) : F.run[Math.floor(a.phase * 8) % 8];
       return a;
     },

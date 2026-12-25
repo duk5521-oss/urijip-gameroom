@@ -1,3 +1,4 @@
+import { ROCKET_SCENES } from './learn/rocket.js';
 import { LEVER_SCENES } from './learn/lever.js';
 import { FLOAT_SCENES } from './learn/float.js';
 import { PULLEY_SCENES } from './learn/pulley.js';
@@ -187,7 +188,25 @@ export const STAGES = [
       bolts: [B(2.0, 0.45), B(8.2, 0.22), B(11.95, 0.95), B(15.6, 1.1), B(23.6, 0.78), B(26.35, 1.25), B(30.45, 0.86), B(36.7, 1.1), B(38.3, 1.35), B(47.0, 2.05)],
       prompts: [{ x: 5.7, voice: 'switch' }, { x: 9.6, voice: 'strike' }, { x: 14.0, voice: 'car' }, { x: 18.9, voice: 'sparkball' }, { x: 29.2, voice: 'clouds' }, { x: 31.9, voice: 'fence' }],
     } },
-  { id: 10, name: '로켓섬', principle: '로켓의 힘' },
+  { id: 10, name: '로켓섬', principle: '로켓의 힘', gate: 'launch', bgm: 'run10', voice: 'voice10.mp3', gateSprite: 'none', bg: 'r-isles', hero: 'h10', formVoice: 's10-form',
+    learn: { title: '로켓의 비밀', scenes: ROCKET_SCENES },
+    sprites: ['h10-stand', 'h10-bump', 'h10-kick', 'h10-cheer', 'h10-cart', 'h10-jet', 'h10-anim',
+      'r-isles', 'r-ground', 'r-cloud1', 'r-cloud2', 'r-cloud3', 'r-cloud4', 'r-tree', 'r-tree2', 'r-rock1', 'r-rock2', 'r-tower', 'r-flower1', 'r-flower2', 'r-grass', 'r-star', 'r-wave', 'r-spike',
+      'r-meteor', 'r-ball', 'r-cart', 'r-wheel', 'r-tank', 'r-sign', 'r-step', 'r-pad', 'r-banner', 'r-obs', 'r-drop', 'r-puff', 'r-arch', 'r-trophy', 'r-rocket', 'r-dragon'],
+    course: {
+      gateX: 50.2, theme: 'rocket', sea: -0.1, jet: true,
+      ground: [G(-1, 4.6), G(4.6, 6.4, 0.62), R(6.4, 7.3, 0.62, 0.25), G(7.3, 8.6, 0.25), G(9.32, 11.0, 0.25),                        // 도착, 높은 벽(공중 톡), 넓은 구덩이
+        G(13.95, 16.2, 0.6), R(16.2, 17.4, 0.6, 0.2), G(17.4, 18.8, 0.2), R(18.8, 19.5, 0.2, 0.6),                                      // 뜬 돌판 뒤 첫 물로켓 수레
+        G(21.2, 24.8, 0.5), G(24.8, 25.7, 1.1), G(25.7, 27.0, 1.7), R(27.0, 28.6, 1.7, 1.0), G(28.6, 30.0, 1.0),                         // 계단 탑
+        G(30.75, 31.6, 1.0), G(32.35, 34.6, 0.9), R(34.6, 36.0, 0.9, 0.35), G(36.0, 37.4, 0.35), R(37.4, 38.2, 0.35, 0.8),              // 구덩이 둘, 두 번째 수레
+        G(40.0, 41.6, 0.6), R(41.6, 42.6, 0.6, 0.25), G(42.6, 43.6, 0.25), R(43.6, 44.5, 0.25, 0.85), G(46.8, 52.2, 0.7)],               // 크게 두 번 날아서 로켓 앞
+      platforms: [G(11.7, 12.15, 0.45), G(12.85, 13.3, 0.7)],
+      rcarts: [{ x0: 15.0, x1: 22.4, ramps: [{ x0: 18.8, x1: 19.5, to: 21.5, arc: 0.4 }], rocks: [{ x: 18.0 }] },
+        { x0: 33.6, x1: 47.9, ramps: [{ x0: 37.4, x1: 38.2, to: 40.3, arc: 0.42 }, { x0: 43.6, x1: 44.5, to: 47.1, arc: 0.55 }], rocks: [{ x: 36.7 }, { x: 41.3 }, { x: 42.9 }] }],
+      hazards: [H(2.0, 'spike'), { ...H(10.2, 'stalactite'), look: 'meteor' }, { ...H(24.0, 'tumble'), look: 'starball' }, { ...H(29.4, 'stalactite'), look: 'meteor' }, H(49.0, 'spike')],
+      bolts: [B(2.0, 0.45), B(4.85, 1.05), B(8.96, 0.95), B(12.5, 1.15), B(18.0, 0.42), B(20.5, 1.1), B(26.3, 2.05), B(30.37, 1.75), B(39.25, 1.25), B(45.8, 1.45)],
+      prompts: [{ x: 4.2, voice: 'jet' }, { x: 8.2, voice: 'jet-pit' }, { x: 10.0, voice: 'meteor' }, { x: 14.9, voice: 'wcart' }, { x: 23.3, voice: 'starball' }, { x: 24.9, voice: 'tower10' }, { x: 35.7, voice: 'rock10' }],
+    } },
 ];
 // 지도를 장으로 나눔. 나중에 3장(우주)은 여기에 한 줄 더하면 됨
 export const CHAPTERS = [{ from: 0, to: 4, map: 'bg-map', path: 0 }, { from: 5, to: 9, map: 'bg-map2', path: 1 }];
