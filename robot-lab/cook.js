@@ -59,12 +59,26 @@ function invite(k, seat) {
 }
 
 // 천 걷기: 손님 수에 맞는 데까지 연다. 새로 열린 것이 없으면 []
+// 다시 들어와서 아직 아무것도 시작하지 않았으면 기다리던 손님도 새 음식을 주문한다
 export function openStage(s) {
   const k = s.kitchen, was = openAt(k.stage), to = STAGES.filter(o => o.at <= k.served).reduce((_, o) => o.at, 0);
   if (to <= k.stage) return [];
   k.stage = to;
-  const now = openAt(to), added = key => now[key].filter(id => !was[key].includes(id));
-  return [{ type: 'open', foods: added('foods'), tools: added('tools'), dishes: added('dishes') }];
+  const now = openAt(to), added = key => now[key].filter(id => !was[key].includes(id)), dishes = added('dishes');
+  if (k.last === null && !k.hold.length && k.devices.every(d => d.state === 'idle' && !d.foods.length)) reorder(k, dishes);
+  return [{ type: 'open', foods: added('foods'), tools: added('tools'), dishes }];
+}
+
+// 이미 만들어 본 음식을 기다리던 자리(없으면 끝자리)의 주문을 새로 열린 음식으로 바꾼다. 손님은 그대로
+function reorder(k, dishes) {
+  const again = k.seats.filter(o => k.known.has(o.dish)), left = [...dishes];
+  for (const seat of again.length ? again : k.seats.slice(-1)) {
+    const fresh = left.filter(id => !k.known.has(id)), from = fresh.length ? fresh : left;
+    if (!from.length) break;
+    if (k.tap === seat.dish) k.tap = null;
+    seat.dish = from[Math.floor(k.rand() * from.length)];
+    left.splice(left.indexOf(seat.dish), 1);
+  }
 }
 
 // ── 주문과 견주기 ──
@@ -126,7 +140,7 @@ export function actionAt(s, side) {
 
 const action = (act, o, i = -1) => ({ act, at: [o.x, o.y], target: o, i });
 const isShort = (s, a) => a.act === 'cook' && !!judge(s.kitchen, a.target).short;
-const early = (s, a) => !!s.kitchen.took && s.kitchen.took.id === a.target.id && (a.act === 'putback' || a.act === 'gulp' || isShort(s, a));
+const early = (s, a) => !!s.kitchen.took && s.kitchen.took.id === a.target.id && (['take', 'putback', 'gulp'].includes(a.act) || isShort(s, a));
 
 // 그 칸에서 이 도구가 할 일. 천에 덮인 곳은 없는 것과 같다
 function actOn(s, part, x, y) {
@@ -211,7 +225,7 @@ export function useKitchen(s, side) {
   const k = s.kitchen, o = a.target, [x, y] = cellOf(s);
   s.facing = [o.x - x, o.y - y];   // 쓰는 쪽을 본다
   const drop = () => k.hold.splice(a.i, 1)[0];
-  if (['take', 'swap', 'put', 'plate', 'gulp'].includes(a.act)) k.took = { id: o.id, left: KEEP };
+  if (['take', 'putback', 'swap', 'put', 'plate', 'gulp'].includes(a.act)) k.took = { id: o.id, left: KEEP };
   if (a.act === 'take') { k.hold.push({ kind: 'food', id: o.food }); ev.push({ type: 'take', food: o.food }); }
   else if (a.act === 'putback') ev.push({ type: 'putback', food: drop().id });
   else if (a.act === 'swap') {

@@ -106,6 +106,23 @@ test('단계마다 열리는 것이 설계서 표와 같다', () => {
     [[0, 0], [0, 0], [0, 3], [3, 3], [3, 7], [7, 7], [7, 12], [12, 12], [12, 12]]);
 });
 
+test('다시 들어와 천이 걷히면 새 음식을 바로 주문한다. 요리를 시작했으면 주문은 그대로', () => {
+  for (const [served, n] of [[3, 7], [7, 10], [12, 12]]) for (let seed = 1; seed <= 40; seed++) for (const dex of [DISH_IDS.slice(0, n - 3), [], DISH_IDS]) {
+    const back = () => play(ONE, { served, dex, seed: seed * 13 }), menu = k => k.seats.map(o => o.dish);
+    const s = back(), k = s.kitchen, was = menu(k), guests = k.seats.map(o => o.guest);
+    k.tap = was[2];
+    const [{ dishes }] = openStage(s), now = menu(k);
+    ok(now.some(d => dishes.includes(d)), `${served}명: ${now}`);
+    ok(now.every((d, i) => d === was[i] || dishes.includes(d)), '옛 음식으로 바뀜');
+    eq([new Set(now).size, k.seats.map(o => o.guest)], [3, guests]);
+    eq(k.tap, now.includes(was[2]) ? was[2] : null, '사라진 주문을 기억함');
+    // 하나라도 들었거나 넣었거나 익히는 중이거나, 이번에 한 명이라도 드렸으면 그대로
+    for (const start of [
+      q => { q.kitchen.hold = [food('dough')]; }, q => load(q, 'pan2', 'dough'), q => { dev(q, 'mixer').state = 'cook'; }, q => { q.kitchen.last = 'dish-kimchi'; },
+    ]) { const q = back(); start(q); const old = menu(q.kitchen); eq([openStage(q).length, menu(q.kitchen)], [1, old]); }
+  }
+});
+
 // ── 넣기와 조리 ──
 test('한 번에 하나씩, 주문에 맞는 재료부터 넣는다', () => {
   const s = play(HOOK, { orders: ['kimchi', 'berrymilk', 'strawberry'] }), k = s.kitchen;
@@ -195,6 +212,13 @@ test('다른 재료나 기구면 수수께끼 요리와 까닭', () => {
   eq(types(use(s, 'pan1')), ['flip']);
   eq(wait(s, 1.1), [{ type: 'mystery', id: 'pan1', why: 'food', wrong: ['milk'], seat: 'seat1' }]);
   eq(use(s, 'pan1'), [{ type: 'plated', id: 'pan1', dish: MYSTERY }]);
+  // 까닭은 다 된 때의 주문으로 본다: 기구가 다름, 익는 동안 손님이 바뀜
+  k.hold = []; load(s, 'mixer', 'kimchi', 'dough'); use(s, 'mixer');
+  eq(wait(s, 1.6), [{ type: 'mystery', id: 'mixer', why: 'tool', wrong: [], seat: 'seat1' }]);
+  load(s, 'mixer', 'banana', 'strawberry'); use(s, 'mixer');
+  Object.assign(seat(s, 1), { dish: 'dish-pajeon' }); Object.assign(seat(s, 2), { dish: 'dish-bananamilk' });
+  eq(wait(s, 1.6), [{ type: 'mystery', id: 'mixer', why: 'food', wrong: ['strawberry'], seat: 'seat3' }]);
+  Object.assign(seat(s, 1), { dish: 'dish-berrymilk' }); Object.assign(seat(s, 2), { dish: 'dish-strawberry' });
   // 주문에 없어도 차림표에 있으면 그 음식이 된다. 아직 안 열린 음식은 안 된다
   load(s, 'mixer', 'milk', 'banana'); eq(judge(k, dev(s, 'mixer')), { dish: 'dish-bananamilk' });
   load(s, 'pan1', 'pajeon', 'dough'); ok(judge(k, dev(s, 'pan1')).mystery);
@@ -213,11 +237,21 @@ test('주문과 다르면 받지 않고 세지 않는다', () => {
     eq(use(s, 'seat1'), [{ type: 'no', seat: 'seat1', dish: `dish-${id}` }]);
     eq([k.hold, k.served, seat(s, 0).mood, wait(s, 0.1)], [[dish(id)], 0, 'wait', []]);
   }
+  // 틀린 것을 둘 들어도, 재료와 함께 들어도 마찬가지
+  for (const hold of [[dish('strawberry'), dish('mystery')], [dish('bananamilk'), dish('strawberry')], [food('dough'), dish('strawberry')], [dish('mystery'), food('kimchi')]]) {
+    k.hold = [...hold];
+    eq(use(s, 'seat1'), [{ type: 'no', seat: 'seat1', dish: hold.find(h => h.kind === 'dish').id }]);
+    eq([k.hold, k.served, seat(s, 0).mood], [hold, 0, 'wait']);
+  }
   // 여럿 들었으면 맞는 것을 드린다
   k.hold = [dish('strawberry'), dish('kimchi')];
   eq(use(s, 'seat1'), [{ type: 'serve', seat: 'seat1', dish: 'dish-kimchi' }]);
   eq([k.hold, k.served, seat(s, 0).mood, seat(s, 0).ate], [[dish('strawberry')], 1, 'eat', 'dish-kimchi']);
   eq(use(s, 'seat1'), [], '먹는 손님에게 또 드림');
+  // 누른 주문은 그 음식을 드리면 잊는다. 다른 음식을 드리면 그대로
+  k.tap = 'dish-strawberry'; k.hold = [dish('berrymilk')]; use(s, 'seat2'); eq(k.tap, 'dish-strawberry');
+  k.hold = [dish('strawberry')]; use(s, 'seat3'); eq(k.tap, null);
+  Object.assign(seat(s, 2), { mood: 'wait', dish: 'dish-strawberry' });
   k.hold = [food('kimchi')]; eq(use(s, 'seat3'), [], '재료를 드림');
   // 다른 손님 쪽으로 저절로 돌아서지 않는다
   k.hold = [dish('kimchi')]; put(s, 9, 3, UP); eq(actionAt(s, 'right'), null);
@@ -363,16 +397,25 @@ test('아무 버튼이나 눌러도(무작위 3000번) 할 일이 없는 상태�
     const rnd = seeded(97 * (n + 1)), s = play(robot, { served: [0, 4, 8, 13, 13, 20][n], seed: n + 3 }), k = s.kitchen, cap = capacity(s);
     const own = robot.right === 'ladle' ? 'left' : 'right', key = l => l.map(h => h.kind + h.id).sort().join();
     let held = [], gave = k.served;   // 이벤트만 보고 따로 센 것
+    const filled = {}, made = {}, want = {}, seen = { serve: 0, no: 0, mystery: 0 };   // 기구마다 넣은 재료와 그것으로 될 음식, 자리마다 주문
+    const board = () => k.seats.forEach(o => { want[o.id] = o.dish; });
+    const recipe = id => { const got = [...(filled[id] || [])].sort().join(); return openAt(k.stage).dishes.find(d => DISHES[d].tool === at(s, id).tool && [...DISHES[d].foods].sort().join() === got) || MYSTERY; };
+    board();
     const lose = (kind, id) => { const i = held.findIndex(h => h.kind === kind && h.id === id); ok(i >= 0, `없는 ${id}가 나감`); held.splice(i, 1); };
     const count = evs => {
       for (const e of evs) {
         if (e.type === 'take' || e.type === 'swap') held.push(food(e.food));
         if (e.type === 'swap') lose('food', e.old);
         if (e.type === 'put' || e.type === 'putback') lose('food', e.food);
-        if (e.type === 'plated') held.push({ kind: 'dish', id: e.dish });
-        if (e.type === 'serve') { lose('dish', e.dish); gave++; }
+        if (e.type === 'put') (filled[e.id] = filled[e.id] || []).push(e.food);
+        if (e.type === 'cook') { made[e.id] = recipe(e.id); eq(e.dish, made[e.id], '넣은 재료와 다른 음식'); }
+        if (e.type === 'plated') { eq(e.dish, made[e.id], '만든 것과 다른 음식'); filled[e.id] = []; held.push({ kind: 'dish', id: e.dish }); }
+        if (e.type === 'serve') { eq(e.dish, want[e.seat], '주문과 다른 음식을 받음'); want[e.seat] = null; lose('dish', e.dish); gave++; }
+        if (e.type === 'no') ok(e.dish !== want[e.seat], '맞는 음식을 거절');
+        if (e.type === 'guest') want[e.seat] = e.dish;
+        if (e.type in seen) seen[e.type]++;
         if (e.type === 'gulp') lose(e.kind, e.id);
-        if (e.type === 'reward') openStage(s);
+        if (e.type === 'reward') { openStage(s); board(); }
       }
       eq([key(k.hold), k.served], [key(held), gave], '든 것이 다름');
       ok(held.length <= cap && k.devices.every(d => d.foods.length <= 3 && new Set(d.foods).size === d.foods.length), '너무 많이 들어감');
@@ -395,6 +438,7 @@ test('아무 버튼이나 눌러도(무작위 3000번) 할 일이 없는 상태�
       }
       ok(k.served >= goal, `${n}번 로봇 ${i}번째: 화살표를 따라가도 못 채움 ${JSON.stringify([k.hold, k.devices, k.seats])}`);
     }
+    ok(seen.serve > 300 && seen.no > 10 && seen.mystery > 10, `너무 적게 봄 ${JSON.stringify(seen)}`);
   });
 });
 
@@ -445,6 +489,7 @@ test('두 집게를 함께 눌러도 방금 한 일을 되돌리지 않는다(0.
   eq(both('bin-dough'), ['take']);
   wait(s, 0.35); eq(types(useKitchen(s, 'right')), []);
   wait(s, 0.05); eq(types(useKitchen(s, 'right')), ['putback']);
+  k.took = null; k.hold = [food('dough')]; eq([both('bin-dough'), k.hold], [['putback'], []], '도로 넣자마자 또 집음');
   k.took = null; k.hold = [dish('mystery'), food('dough')]; eq([both('trash'), k.hold], [['gulp'], [food('dough')]], '재료까지 먹음');
   k.took = null; k.hold = [food('dough')]; eq(both('pan1'), ['put'], '넣자마자 모자란다고 함');
   k.took = null; k.hold = [food('kimchi'), food('strawberry')]; eq(both('pan1'), ['put', 'cook'], '초록이면 바로 조리');
