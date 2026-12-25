@@ -546,10 +546,10 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     }
   }
 
-  // 식당(grid)의 땅에 있는 배경 생명은 물건·로봇과 함께 발 자리 순서로 그린다: [발 y(칸), 그리기]
+  // 식당(grid)의 땅에 있는 배경 생명은 물건·로봇과 함께 발 자리 순서로 그린다: [발 y(칸) + 0.3, 그리기]. 0.3은 로봇 줄 세우기(s.y + 0.55 = 발 + 0.3)와 같은 기준
   const onFloor = c => !!(region && region.grid) && !c.spec.fly && !c.spec.swim;
   function grounded(ctx, cam) {
-    return critters.filter(onFloor).map(c => [c.y + c.spec.size * 0.4, () => {
+    return critters.filter(onFloor).map(c => [c.y + c.spec.size * 0.4 + 0.3, () => {
       try { drawCritter(ctx, c, c.x * cam.Z + cam.ox, c.y * cam.Z + cam.oy, cam.Z, cam.w, cam.h, cam); } catch (err) { console.error(err); }
     }]);
   }

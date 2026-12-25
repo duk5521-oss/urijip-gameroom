@@ -16,7 +16,7 @@
 // pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge). 크게 하면 보이는 가장자리가 막힌 칸과 어긋난다(0.35칸까지, tests/worldart). rimRocks: 그 바깥 모서리에 놓는 바위 부스러기 그림(장식. 규칙이 있는 r·b 칸의 기본 그림은 쓰지 않는다)
 // skins: 이어진 벽(#)·조리대(p)를 한 덩어리로 그리는 지역(식당. roomdraw.js). 어떤 벽인지는 variants로 고르고 이름은 sprite와 같다
 //   quad: 벽 그림에서 앞면의 네 귀 [왼쪽 x, 위 y, 아래 y, 오른쪽 x, 위 y, 아래 y](px). face: 앞면 높이(칸), lift: 윗면이 뒤로 올라간 만큼(0.25 아래: 뒤에 선 로봇 발을 안 가린다)
-//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop } 또는 도톰한 블록 { studs: 색 } = 바닥과 헷갈리지 않게), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
+//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop } 또는 도톰한 블록 { studs: 색 }, 긴 널빤지 { boards: 색 } = 바닥과 헷갈리지 않게), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
 // slick: 미끄러운 바닥(~) 무늬. 이런 지역의 구역 경계는 곧은 문지방이다(wander 0)
 import { loadImages } from './loadimg.js';
 const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/', K = 'img/world/kitchen/';
@@ -108,7 +108,7 @@ export const WORLD_ART = {
     skins: {
       wallTile: { quad: [57, 43, 349, 320, 62, 372], face: 0.72, lift: 0.2, r: 0.17, top: { crop: [70, 125, 230, 190], tile: 1.4 }, wash: 'rgba(248,238,216,0.72)', rim: 0.085, edge: '#c9922f', light: 'rgba(255,240,180,0.95)' },
       wallFrost: { quad: [62, 45, 346, 325, 63, 367], face: 0.72, lift: 0.2, r: 0.2, top: { studs: '#4f86b3' }, rim: 0.085, edge: '#a9cbe2', light: 'rgba(240,250,255,0.95)' },
-      wallShelf: { quad: [40, 52, 346, 346, 74, 370], face: 0.8, lift: 0.2, r: 0.12, top: { studs: '#7a4a28' }, rim: 0.08, edge: '#a8693a', light: 'rgba(255,206,140,0.85)' },
+      wallShelf: { quad: [40, 52, 346, 346, 74, 370], face: 0.8, lift: 0.2, r: 0.12, top: { boards: '#565f6b' }, rim: 0.08, edge: '#8b8478', light: 'rgba(236,230,214,0.8)' },
       wallHall: { quad: [36, 55, 319, 360, 72, 346], face: 0.72, lift: 0.2, r: 0.17, top: { studs: '#5e2422' }, rim: 0.095, edge: '#cf9a30', light: 'rgba(255,240,170,0.95)' },
       hedge: { quad: [20, 42, 345, 398, 48, 372], face: 0.66, lift: 0.2, r: 0.2, top: { crop: [182, 176, 128, 112], tile: 0.8 }, wash: 'rgba(190,240,90,0.2)', leafy: true, flower: [88, 76, 25] },
       counter: { quad: [14, 62, 270, 378, 92, 300], face: 0.52, lift: 0.06, r: 0.14, top: { ground: 'plank', tile: 3 }, wash: 'rgba(246,190,112,0.62)', rim: 0.05, edge: '#d99a4c', light: 'rgba(255,232,180,0.9)' },

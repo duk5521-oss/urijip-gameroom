@@ -149,6 +149,29 @@ function studs(color) {
   face('rgba(0,0,0,0.2)', B, C, r, q); face('rgba(0,0,0,0.36)', D, s, r, C);
   return { img: c, tile: 0.5 };
 }
+// 긴 널빤지(두 칸 길이, 한 칸에 두 줄, 나뭇결과 못). 가로로 이은 것과 세로로 이은 것 한 벌
+function boards(color) {
+  const n = 256, make = up => {
+    const [c, g] = canvas(up ? n : n * 2, up ? n * 2 : n);
+    if (up) { g.translate(n, 0); g.rotate(Math.PI / 2); }
+    g.fillStyle = color; g.fillRect(0, 0, n * 2, n);
+    for (let b = 0; b < 2; b++) {
+      const y = b * n / 2, h = n / 2, end = b ? 360 : 120;
+      g.fillStyle = b ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.05)'; g.fillRect(0, y, n * 2, h);
+      for (let i = 0; i < 9; i++) {   // 나뭇결: 좌우가 이어지게 한 바퀴 도는 물결
+        const v = y + 14 + i * 12 + 5 * hash(i, b), k = 1 + Math.floor(3 * hash(b, i));
+        g.beginPath();
+        for (let x = 0; x <= n * 2; x += 16) g.lineTo(x, v + 3 * Math.sin(x / (n * 2) * TAU * k + i * 2));
+        g.strokeStyle = i % 3 ? 'rgba(12,14,20,0.26)' : 'rgba(225,232,240,0.16)'; g.lineWidth = 1.5 + 2 * hash(i, b + 4); g.stroke();
+      }
+      g.fillStyle = 'rgba(235,242,250,0.2)'; g.fillRect(0, y + 5, n * 2, 4);
+      g.fillStyle = 'rgba(6,8,12,0.7)'; g.fillRect(0, y, n * 2, 5); g.fillRect(end, y, 5, h);   // 널 사이 틈, 이은 자리
+      for (const u of [end - 16, end + 21]) for (const v of [y + 32, y + h - 26]) { g.beginPath(); g.arc(u, v, 5, 0, TAU); g.fill(); }
+    }
+    return { img: c, tile: up ? 1 : 2 };
+  };
+  return [make(false), make(true)];
+}
 // 벽들이 바닥에 드리우는 그림자(빛은 왼쪽 위): 번지는 그림자는 비싸서 지도 전체를 작게 한 번만 그려 두고, 땅 조각에는 늘여 붙인다
 const SK = 24;   // 칸당 점
 export function roomShadow(room, W, H) {
@@ -164,7 +187,8 @@ export function roomSkins(cfg) {
   const out = {};
   for (const [name, S] of Object.entries(cfg.skins)) {
     const img = (cfg.sprite[name] || {}).img, t = S.top, base = S.edge || '#3f8f26', flat = t.ground && cfg.ground[t.ground];
-    out[name] = { ...S, img, front: img ? frontTexture(img, S.quad, S.face) : plain(base), flat: t.studs ? studs(t.studs) : flat ? { ...flat, tile: t.tile } : t.crop && img ? mirrored(img, t.crop, t.tile) : plain(base) };
+    const [lie, stand] = t.boards ? boards(t.boards) : [];
+    out[name] = { ...S, img, stand, front: img ? frontTexture(img, S.quad, S.face) : plain(base), flat: lie || (t.studs ? studs(t.studs) : flat ? { ...flat, tile: t.tile } : t.crop && img ? mirrored(img, t.crop, t.tile) : plain(base)) };
   }
   return out;
 }
@@ -265,6 +289,12 @@ export function roomFloor(ctx, room, region, A, r, sx, sy, Z, ox, oy, dpr) {
   ctx.restore();
 }
 
+// 세로로 뻗은 벽 칸(널빤지를 세로로 놓을 자리): 위아래로 이어진 길이가 좌우보다 긴 칸
+const upright = w => {
+  if (w.up) return w.up;
+  const own = new Set(w.cells.map(String)), run = (x, y, dx, dy) => { let n = 0; while (own.has([x + dx * (n + 1), y + dy * (n + 1)].join())) n++; return n; };
+  return (w.up = w.cells.filter(([x, y]) => run(x, y, 0, -1) + run(x, y, 0, 1) > run(x, y, -1, 0) + run(x, y, 1, 0)));
+};
 // 벽·조리대 덩어리들: 그림자 → 앞면 → 윗면
 export function roomWalls(ctx, room, skins, shade, r, sx, sy, Z, ox, oy, dpr) {
   // 둘레 네모가 아니라 칸으로 고른다: 지도 둘레를 두르는 벽은 네모가 방 전체라 먼 조각에서도 그리게 된다
@@ -310,7 +340,8 @@ export function roomWalls(ctx, room, skins, shade, r, sx, sy, Z, ox, oy, dpr) {
     ctx.clip();
     const X = sx(Math.max(r.x0, w.box[0]) - 0.5), Y = sy(Math.max(r.y0, w.box[1]) - 0.5), Wd = sx(Math.min(r.x1 + 1, w.box[2]) + 0.5) - X, Hd = sy(Math.min(r.y1 + 1, w.box[3]) + 0.5) - Y;
     if (Wd > 0 && Hd > 0) {
-      texRect(ctx, S.flat, ox, S.top.studs ? oy - S.lift * Z : oy, Z, dpr, X, Y, Wd, Hd);
+      texRect(ctx, S.flat, ox, S.top.studs || S.stand ? oy - S.lift * Z : oy, Z, dpr, X, Y, Wd, Hd);
+      if (S.stand) for (const [x, y] of upright(w)) if (x >= r.x0 - 1 && x <= r.x1 + 1 && y >= r.y0 - 1 && y <= r.y1 + 1) texRect(ctx, S.stand, ox, oy - S.lift * Z, Z, dpr, sx(x), sy(y - S.lift), Z, Z);
       if (S.wash) { ctx.fillStyle = S.wash; ctx.fillRect(X, Y, Wd, Hd); }
     }
     const line = (dx, dy, lw, c) => { path(dx, dy); ctx.strokeStyle = c; ctx.lineWidth = lw * 2 * Z; ctx.stroke(); };

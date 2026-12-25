@@ -365,6 +365,6 @@ test('식당의 고양이·쥐는 발 자리로 줄을 서고(grounded), 벌과 
   const fx = fresh(); fx.setRegion(REGIONS.kitchen);
   const floor = fx.critters().filter(c => c.kind !== 'bee'), list = fx.grounded(ctx, cam);
   eq(list.length, floor.length);
-  list.forEach(([y, draw], i) => { ok(Math.abs(y - floor[i].y) < 0.4, `발 자리 ${y} / ${floor[i].y}`); draw(); });
+  list.forEach(([y, draw], i) => { const foot = floor[i].y + floor[i].spec.size * 0.4; ok(Math.abs(y - foot - 0.3) < 1e-9, `로봇(발 + 0.3)과 다른 기준 ${y} / ${foot}`); draw(); });
   for (const id of ['mars', 'sea']) { fx.setRegion(REGIONS[id]); eq(fx.grounded(ctx, cam).length, 0, id); }
 });
