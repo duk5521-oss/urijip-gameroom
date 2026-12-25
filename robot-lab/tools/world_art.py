@@ -116,12 +116,12 @@ def seam(a):
 
 
 def deolive(img):
-    """바닥 장식의 흙 테두리에 비친 초록 빼기: 붉은 기가 있는 픽셀은 초록이 붉은색의 0.78배를 못 넘게"""
+    """바닥 장식의 흙 테두리에 비친 초록 빼기: 붉은 기가 있는 픽셀은 초록이 붉은색의 0.74배를 못 넘게"""
     a = np.array(img).astype(float)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    warm = np.maximum(r, g) > b * 1.18
+    warm = np.maximum(r, g) > b * 1.55
     a[..., 0] = np.where(warm, np.maximum(r, g * 0.95), r)
-    a[..., 1] = np.where(warm, np.minimum(g, a[..., 0] * 0.78), g)
+    a[..., 1] = np.where(warm, np.minimum(g, a[..., 0] * 0.74), g)
     return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
