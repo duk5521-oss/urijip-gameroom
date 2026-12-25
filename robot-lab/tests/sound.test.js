@@ -287,7 +287,7 @@ test('물속 스크루는 물속 소리, 땅 위는 부르르륵', () => {
   const lp = {};
   eq(moveLoop('screw', 1, 0, '.', lp, 'water'), 'screwWater');
   ok(lp.gain > 0.3 && lp.rate <= 1.25);
-  moveLoop('screw', 4.8, 0, '.', lp, 'water');   // 물속 최고 빠르기(3칸/초 × 1.6)
+  moveLoop('screw', 3.2, 0, '.', lp, 'water');   // 물속 최고 빠르기(2칸/초 × 1.6)
   eq([lp.gain, lp.rate], [1, 1]);
   eq(moveLoop('screw', 0.5, 0, '.', lp, 'land'), 'screw');
   eq(moveLoop('screw', 0.5, 0, '.', lp), 'screw');

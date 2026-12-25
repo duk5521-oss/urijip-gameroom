@@ -43,7 +43,7 @@ export function eventSound(e) {
 // 이동 파츠의 계속 나는 소리: 땅에서 간 빠르기(칸/초)로 크기·음높이를 정해 lp에 적는다(매 프레임 같은 lp를 다시 쓴다).
 // top: 그 파츠가 가장 빨리 가는 빠르기. 프로펠러는 날개 도는 정도(fly 0~1, 떠 있기만 하면 0.6)를 그대로 쓴다.
 // 돌려주는 값: 고리 이름(없으면 null)
-const TOP = { wheel: 4.8, tread: 3, legs: 3, rocket: 3, screw: 0.75, screwWater: 4.8 };
+const TOP = { wheel: 3.2, tread: 2, legs: 2, rocket: 2, screw: 0.75, screwWater: 3.2 };
 export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
   if (move === 'propeller') { lp.gain = fly; lp.rate = fly; lp.soft = false; return 'propeller'; }
   if (!TOP[move]) return null;
@@ -257,7 +257,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     hud();
     // 기울기: 가로로 움직이는 쪽으로
     const mx = dt ? (state.x - px) / dt : 0;
-    const tt = Math.max(-1, Math.min(1, mx / 3)) * TILT;
+    const tt = Math.max(-1, Math.min(1, mx / 2)) * TILT;
     v.tilt += (tt - v.tilt) * Math.min(1, dt * 10);
     // 움직이는 조각: 땅에서 간 만큼 바퀴·무한궤도가 구르고, 프로펠러는 떠 있는 내내 돈다(날거나 움직이면 더 빨리)
     const ground = !state.air && state.alt === 0, dx = state.x - px, dy = state.y - py;
