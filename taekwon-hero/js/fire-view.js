@@ -1,6 +1,7 @@
 // 화산섬 장치 그리기: 타는 열기구(풍선, 줄, 불꽃, 온도계), 돌기둥, 찬 구름, 용암 분수, 징검돌. 불꽃과 풍선 빛은 물리(runner.js)의 heat와 딱 맞음
 import { BALLOON, groundHAt } from './runner.js';
 import { SEA } from './wind-view.js';
+import { stoneCut } from './stone-edge.js';
 const mod = (a, n) => ((a % n) + n) % n;
 const EN = { w: 0.6, y: 0.4 }, BK = { w: 0.42, h: 0.2 };        // 풍선 폭과 아래 끝 높이(발 기준), 바구니 크기(월드)
 export const BOARD = 0.42;                                       // 바구니에 올라타는 시간(초)
@@ -77,17 +78,29 @@ export function createFire(g, img, c, S) {
     for (let k = 0; k < 13; k++) { const p = (q - mod(k * 0.37, 1) * 0.55) / (0.62 + 0.3 * mod(k * 0.618, 1)); if (p < 0 || p > 1) continue; const d = (mod(k * 0.7549, 1) - 0.5) * 0.44, r = unit * (0.011 + 0.017 * mod(k * 0.43, 1)) * (1 - 0.35 * p); g.fillStyle = k % 3 ? '#ff8a1e' : '#ffd84a'; g.strokeStyle = '#a5240c'; g.lineWidth = unit * 0.006; g.beginPath(); g.arc(sx + d * p * unit, yOf(y0 + 4 * H * (0.45 + 0.65 * mod(k * 0.618, 1)) * p * (1 - p)), r, 0, 7); g.fill(); g.stroke(); }
   }
 
+  // 징검돌 하나를 미리 그려 둠: 단청 꽃은 꽃과 꽃 사이에서, 돌은 돌 틈에서 끝나 반 토막이 없음
+  const stones = new Map();
+  function stoneOf(s, w, unit) {
+    const im = img['v-ground']; if (!ready(im)) return null; const px = unit * Math.min(2, window.devicePixelRatio || 1), old = stones.get(s); if (old && Math.abs(old.px - px) < 1) return old;
+    const A = S.ground, pad = 0.03, dep = s.h - SEA + 0.1, k = im.naturalWidth / A.w, tile = A.w / 4, u = tile * (c.platforms.indexOf(s) % 2), cv = document.createElement('canvas'); cv.width = Math.ceil((w + pad * 2) * px); cv.height = Math.ceil((dep + A.lip) * px);
+    const q = cv.getContext('2d'), X = x => (x - u + pad) * px, Y = y => (A.lip - y) * px, put = (y0, y1) => { const a = u - pad, n = w + pad * 2, l = Math.max(0, -a); if (l) q.drawImage(im, (A.w - l) * k, (A.lip - y0) * k, l * k, (y0 - y1) * k, 0, Y(y0), l * px, (y0 - y1) * px); q.drawImage(im, (a + l) * k, (A.lip - y0) * k, (n - l) * k, (y0 - y1) * k, l * px, Y(y0), (n - l) * px, (y0 - y1) * px); };
+    const L = stoneCut(im, A, u, 1, () => 0, -A.band * 0.7, -dep), R = stoneCut(im, A, u + w, -1, () => 0, -A.band * 0.7, -dep), line = (p, go) => p.forEach(([x, y], i) => q[i || go ? 'lineTo' : 'moveTo'](X(x), Y(y)));
+    q.imageSmoothingQuality = 'high'; q.save(); q.beginPath(); line(L); line(R.slice().reverse(), true); q.closePath(); q.clip(); put(-A.band * 0.7, -dep);
+    const gr = q.createLinearGradient(X(u), 0, X(u + w), 0); gr.addColorStop(0, 'rgba(20,5,20,.5)'); gr.addColorStop(0.25, 'rgba(20,5,20,0)'); gr.addColorStop(0.75, 'rgba(20,5,20,0)'); gr.addColorStop(1, 'rgba(20,5,20,.5)'); q.fillStyle = gr; q.fillRect(0, 0, cv.width, cv.height); q.restore();
+    q.lineJoin = q.lineCap = 'round'; q.lineWidth = 0.013 * px; q.strokeStyle = '#1f0610'; for (const p of [L, R]) { q.beginPath(); line(p); q.stroke(); }
+    q.save(); q.beginPath(); if (q.roundRect) q.roundRect(X(u), Y(A.lip), w * px, (A.lip + A.band) * px, 0.045 * px); else q.rect(X(u), Y(A.lip), w * px, (A.lip + A.band) * px); q.clip(); put(A.lip, -A.band); q.restore();
+    const o = { cv, pad, px }; stones.set(s, o); return o;
+  }
+
   return {
     step(dt) { t += dt; },
     boardLift: st => st.balloon && st.balloon.t < BOARD ? 0.16 * Math.sin(Math.PI * st.balloon.t / BOARD) : 0,       // 바구니로 폴짝 뛰는 높이
     // 징검돌: 섬과 같은 풀길과 단청을 두른 돌기둥
     platform(v, s) {
-      const im = img['v-ground']; if (!ready(im)) return true; const { toX, yOf, unit } = v, A = S.ground, ppu = im.naturalWidth / A.w, x0 = s.x0 - 0.03, w = s.x1 - s.x0 + 0.06, dep = s.h - SEA + 0.1, X = toX(x0), W = w * unit, u = mod(x0, A.w - w) * ppu;
-      if (X + W < -40 || X > v.W + 40) return true;
+      const { toX, yOf, unit } = v, A = S.ground, x0 = s.x0 - 0.03, w = s.x1 - s.x0 + 0.06, X = toX(x0), W = w * unit; if (X + W < -40 || X > v.W + 40) return true;
+      const st = stoneOf(s, w, unit); if (!st) return true;
       pic('v-rock2', X - W * 0.16, yOf(SEA + 0.1), W * 1.32, W * 1.32 * 0.38);
-      g.save(); g.beginPath(); g.moveTo(X, yOf(s.h + A.lip + 0.03)); g.lineTo(X + W, yOf(s.h + A.lip + 0.03)); g.lineTo(X + W, yOf(s.h - A.band)); g.lineTo(X + W * 0.94, yOf(SEA - 0.1)); g.lineTo(X + W * 0.06, yOf(SEA - 0.1)); g.lineTo(X, yOf(s.h - A.band)); g.closePath(); g.clip();
-      g.drawImage(im, u, 0, w * ppu, (dep + A.lip) * ppu, X, yOf(s.h + A.lip), W, (dep + A.lip) * unit);
-      const gr = g.createLinearGradient(X, 0, X + W, 0); gr.addColorStop(0, 'rgba(20,5,20,.5)'); gr.addColorStop(0.2, 'rgba(20,5,20,0)'); gr.addColorStop(0.8, 'rgba(20,5,20,0)'); gr.addColorStop(1, 'rgba(20,5,20,.5)'); g.fillStyle = gr; g.fillRect(X, yOf(s.h - 0.02), W, dep * unit); g.restore();
+      g.drawImage(st.cv, X - st.pad * unit, yOf(s.h + A.lip), st.cv.width / st.px * unit, st.cv.height / st.px * unit);
       return true;
     },
     back(v, st) {

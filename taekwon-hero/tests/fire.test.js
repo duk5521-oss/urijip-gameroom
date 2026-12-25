@@ -24,3 +24,9 @@ test('8번 찬 구름: 닿으면 식어서 불이 잠깐 안 붙고 내려간다
 test('8번 용암 징검돌: 뛰어서 건널 수 있다', () => { const r = run(at(18.6, 0.3), 5.5, (t, s) => { const on = C.ground.concat(C.platforms).find(g => s.x >= g.x0 && s.x <= g.x1 && Math.abs(s.y - g.h) < 0.02); return { jump: s.onGround && on && on.x1 - s.x < 0.12 && s.x < 21.3 }; }, s => s.x > 21.6); ok(!r.ev.includes('fall') && r.s.x > 21.5, `${r.s.x}`); });
 test('8번 잘하는 봇: 끝까지, 부딪힘 1번 이하, 번개 8개 이상', () => { const r = play(c8); window.__p8 = r; ok(r.done && r.bumps <= 1 && r.bolts >= 8, JSON.stringify(r)); });
 test('8번 6살 봇 10번: 모두 끝까지, 평균 부딪힘 6번 이하', () => { const rs = Array.from({ length: 10 }, (_, i) => play(c8, { kid: true, seed: 11 + i * 7 })); window.__kid8 = rs; ok(rs.every(r => r.done), JSON.stringify(rs.find(r => !r.done))); const m = rs.reduce((a, r) => a + r.bumps, 0) / 10; ok(m <= 6, '평균 ' + m); });
+test('8번 열기구: 번개가 바구니나 버너 가까이만 와도 먹는다. 걸을 때는 그대로', () => {
+  const near1 = (dx, dy, fly) => { const i = c8.bolts.findIndex(b => b.x === 14.1), b = c8.bolts[i], s = fly ? run(dock(0), 0.3).s : at(0, 0); s.x = b.x + dx; s.y = b.y + dy; return stepRun(s, 1 / 60, {}).state.got[i]; };
+  for (const [dx, dy] of [[-0.15, 0], [0.13, -0.3], [0, 0.17], [0, -0.47]]) ok(near1(dx, dy, true), `타고 ${dx} ${dy}`);
+  for (const [dx, dy] of [[-0.24, 0], [0, 0.3], [0, -0.65]]) ok(!near1(dx, dy, true), `너무 멂 ${dx} ${dy}`);
+  ok(!near1(-0.15, 0, false) && !near1(0, -0.47, false), '걸을 때');
+});

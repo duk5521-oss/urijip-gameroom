@@ -818,10 +818,12 @@ function moveBall(c, st, h, dt, events) {
   const b = groundHAt(c, h.x); if (b === undefined) { h.fallV = (h.fallV || 0) - G * dt; h.y += h.fallV * dt; if (h.y < (c.sea ?? FALL_Y)) h.gone = true; return; }
   h.base = b; h.y = b + ballY(h.bt); if (hit && h.active && Math.abs(h.x - st.x) < 1.2) events.push('ballhit'); h.sq = hit ? 1 : Math.max(0, (h.sq || 0) - dt * 7);
 }
-// 번개 조각: 몸(발-머리)에 닿으면 먹음
+// 번개 조각: 몸(발-머리)에 닿으면 먹음. 열기구를 타면 방향을 바로 못 바꾸므로 바구니와 버너까지 넉넉하게
+const REACH = { x: 0.08, down: 0.1, up: 0.36 }, REACH_FLY = { x: 0.17, down: 0.2, up: 0.5 };
 function collectBolts(c, st, events) {
+  const r = st.balloon ? REACH_FLY : REACH;
   c.bolts.forEach((b, i) => {
     const by = boltY(b, st.t);
-    if (!b.box && !st.got[i] && Math.abs(st.x - b.x) < 0.08 && by >= st.y - 0.1 && by <= st.y + 0.36) { st.got[i] = true; events.push('bolt'); if (b.bottle) events.push('bottle'); if (b.basket) events.push('basket'); }
+    if (!b.box && !st.got[i] && Math.abs(st.x - b.x) < r.x && by >= st.y - r.down && by <= st.y + r.up) { st.got[i] = true; events.push('bolt'); if (b.bottle) events.push('bottle'); if (b.basket) events.push('basket'); }
   });
 }

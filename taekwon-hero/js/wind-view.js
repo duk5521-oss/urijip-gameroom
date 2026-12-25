@@ -1,5 +1,6 @@
 // 바람섬 그리기: 하늘과 바다는 화면 어디에서든 끝이 없게(빈 공간 없음), 땅은 높이 함수를 그대로 따라 휘어지게 한 덩어리로 그린다.
 import { groundH, flowK } from './runner.js';
+import { stoneCut } from './stone-edge.js';
 import { ART, SKINS } from './wind-art.js';
 
 const hash = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
@@ -147,6 +148,11 @@ export function createWind(g, img, course, S = SKINS.wind) {
     for (let k = 0; k < N; k++) { if (k % 2) q.drawImage(im, 0, y0, W, sh, 0, H + sh * k - 1, W, sh + 1); else { q.save(); q.translate(0, H + sh * (k + 1)); q.scale(1, -1); q.drawImage(im, 0, y0, W, sh, 0, 0, W, sh + 1); q.restore(); } }
     return tall;
   }
+  // 섬 양쪽 끝에서 돌벽이 끝나는 선. 다른 땅과 맞붙은 끝(높은 턱)은 바위가 가려 주므로 곧게 둠
+  function cutsOf(is, im) {
+    const cut = (x, side) => isl.some(o => o !== is && Math.abs((side > 0 ? o.x1 : o.x0) - x) < 0.011) ? null : stoneCut(im, S.ground, x, side, a => islandH(is, a), islandH(is, x) - S.ground.band * 0.7, SEA - 0.12);
+    return is.cuts || (is.cuts = [[is.x0, 1, cut(is.x0, 1)], [is.x1, -1, cut(is.x1, -1)]]);
+  }
   function chunkOf(is, ii, n, unit, dpr) {
     const key = `${ii}:${n}:${Math.round(unit * dpr)}`; let ch = chunks.get(key);
     if (ch) { chunks.delete(key); chunks.set(key, ch); return ch; }
@@ -157,13 +163,24 @@ export function createWind(g, img, course, S = SKINS.wind) {
     const cv = document.createElement('canvas'); cv.width = Math.ceil(CHUNK * px) + 2; cv.height = Math.ceil((top - bot) * px);
     const q = cv.getContext('2d'); q.imageSmoothingQuality = 'high';
     const toY = h => (top - h) * px, step = 2;
+    const strip = (p, wx, y, from, len) => { const u = mod(wx, A.w) * ppu; q.drawImage(im, u, from * ppu, Math.min(step / px * ppu, im.width - u), len * ppu, p, toY(y), step + 0.5, len * px); };
+    // 돌벽: 섬 끝에서는 돌과 돌 사이 틈을 따라 잘라서 온전한 돌로 끝남
+    const cuts = cutsOf(is, im), line = pts => pts.forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo']((x - x0) * px, toY(y)));
+    q.save();
+    for (const [ex, side, pts] of cuts) if (ex > x0 - 0.2 && ex < x1 + 0.2) {
+      const far = ((side > 0 ? x1 : x0) + side - x0) * px, e = pts || [[ex + side * 0.035, 9], [ex + side * 0.035, -9]];
+      q.beginPath(); line(e); q.lineTo((e[e.length - 1][0] - x0) * px, cv.height + 9); q.lineTo(far, cv.height + 9); q.lineTo(far, -9); q.lineTo((e[0][0] - x0) * px, -9); q.closePath(); q.clip();
+    }
+    for (let p = 0; p < cv.width; p += step) { const wx = x0 + (p + step / 2) / px; if (wx < is.x0 - 0.03 || wx > is.x1 + 0.03) continue; const h = islandH(is, wx), f = A.lip + A.band * 0.7; strip(p, wx, h - A.band * 0.7, f, h + A.lip - bot - f); }
+    q.restore();
+    q.lineJoin = q.lineCap = 'round'; q.lineWidth = 0.013 * px; q.strokeStyle = `rgb(${S.shade.split(',').map(n => n * 0.55 | 0)})`;
+    for (const [ex, , pts] of cuts) if (pts && ex > x0 - 0.2 && ex < x1 + 0.2) { q.beginPath(); line(pts); q.stroke(); }
+    // 풀길과 단청: 모서리는 둥글게
     for (let p = 0; p < cv.width; p += step) {
       const wx = x0 + (p + step / 2) / px; if (wx < is.x0 || wx > is.x1) continue;
-      const d = Math.min(wx - is.x0, is.x1 - wx), e = d < CAP ? CAP - Math.sqrt(CAP * CAP - (CAP - d) ** 2) : 0;   // 섬 끝은 둥글게
-      const h = islandH(is, wx) - e * 0.8, u = mod(wx, A.w) * ppu, uw = Math.min(step / px * ppu, im.width - u);
-      const inset = d < 0.035 ? 1 - Math.sqrt(1 - (1 - d / 0.035) ** 2) : 0;                                       // 돌벽은 단청보다 살짝 안쪽
-      const len = d < 0.035 ? A.lip + A.band * (1 - inset * 0.6) : h + A.lip - bot;
-      q.drawImage(im, u, 0, uw, len * ppu, p, toY(h + A.lip), step + 0.5, len * px);
+      const d = Math.min(wx - is.x0, is.x1 - wx), e = d < CAP ? CAP - Math.sqrt(CAP * CAP - (CAP - d) ** 2) : 0;
+      const inset = d < 0.035 ? 1 - Math.sqrt(1 - (1 - d / 0.035) ** 2) : 0;                                       // 단청 아래 모서리도 둥글게
+      strip(p, wx, islandH(is, wx) - e * 0.8 + A.lip, 0, A.lip + A.band * (1 - inset * 0.6));
     }
     // 그늘: 아래로 갈수록 바다빛으로 짙게, 섬 끝은 둥글게 보이도록 어둡게
     q.globalCompositeOperation = 'source-atop';
@@ -173,7 +190,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     }
     for (const [ex, dir] of [[is.x0, 1], [is.x1, -1]]) if (ex > x0 - 0.2 && ex < x1 + 0.2) {
       const a = (ex - x0) * px, b = a + dir * 0.13 * px, gr = q.createLinearGradient(a, 0, b, 0); gr.addColorStop(0, 'rgba(15,20,45,.5)'); gr.addColorStop(1, 'rgba(15,20,45,0)');
-      q.fillStyle = gr; q.fillRect(Math.min(a, b), 0, Math.abs(b - a), cv.height);
+      const o = a - dir * 0.03 * px; q.fillStyle = gr; q.fillRect(Math.min(o, b), 0, Math.abs(b - o), cv.height);
     }
     q.globalCompositeOperation = 'source-over';
     ch = { cv, top, x0 }; chunks.set(key, ch);
@@ -206,7 +223,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
         const push = flowK(c, d.x), wind = push > 1 ? -0.35 : push < 1 ? 0.4 : -0.05;                  // 바람 부는 쪽으로 눕는 풀
         stand(d.n, d.x, islandH(is, d.x) - 0.006, d.s, v, d.sway ? wind + 0.12 * Math.sin(t * 4 + d.x * 5) : 0);
       }
-      for (let n = Math.floor(Math.max(is.x0, wx0 - 0.02) / CHUNK); n * CHUNK < Math.min(is.x1, wx1 + 0.02); n++) {
+      for (let n = Math.floor(Math.max(is.x0 - 0.03, wx0 - 0.02) / CHUNK); n * CHUNK < Math.min(is.x1 + 0.03, wx1 + 0.02); n++) {
         const ch = chunkOf(is, ii, n, v.unit0, dpr); if (!ch) continue; const z = unit / v.unit0 / dpr;
         g.drawImage(ch.cv, toX(ch.x0), yOf(ch.top), ch.cv.width * z, ch.cv.height * z);
       }
