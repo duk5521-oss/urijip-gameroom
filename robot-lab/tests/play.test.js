@@ -474,6 +474,13 @@ test('숨은 상자는 조명 켤 때만 box 이벤트, 한 번만', () => {
   eq(again.boxesLeft.map(b => b.id), ['vb']);
 });
 
+test('놀거리: 수정은 음 번호(note)를 이벤트에 싣고, 충전소·드론은 로봇을 띄우지 않음', () => {
+  const r = row3('..........', { toys: [{ id: 'c', kind: 'crystal', note: 3, x: 2, y: 1 }, { id: 'h', kind: 'charger', x: 5, y: 1 }] });
+  const s = createPlay(r, arms('wheel', null, 'claw'));
+  const e = run(s, { dx: 1, dy: 0 }, 40, 0.05);
+  eq(pick(e, 'toy'), [{ type: 'toy', id: 'c', kind: 'crystal', by: 'touch', note: 3 }, { type: 'toy', id: 'h', kind: 'charger', by: 'touch' }]);
+  ok(!s.air, '공중에 뜸');
+});
 test('놀거리: 닿으면 toy 이벤트, 1.5초 안 재발생 없음, 물대포로 꽃밭 bloom', () => {
   const r = row3('..........', { toys: [{ id: 'j', kind: 'jelly', x: 2, y: 1 }, { id: 'f', kind: 'flowerbed', x: 8, y: 1 }] });
   const s = createPlay(r, arms('wheel', null, 'water'));

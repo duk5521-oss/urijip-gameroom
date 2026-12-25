@@ -9,7 +9,9 @@
 //   놀거리(toy kind, geyserOn은 솟는 중), 즐길거리(fun kind), 배경 생명(ambient kind, fx.js가 그린다)
 // variants: '칸 글자@구역 theme' → 그림 이름들. 그 구역에서는 이 가운데 하나를 칸마다 정해 쓴다(variantOf). 없으면 칸 글자 그림
 // wander: 구역 땅 무늬의 경계를 이만큼(칸)까지 구불구불하게 옮긴다(곧은 경계가 안 보이게. 규칙은 그대로)
-// decor: 땅 무늬마다 빈 칸에 드문드문 놓는 작은 장식 [그림, 폭(칸)](지나갈 수 있다)
+// decor: 땅 무늬마다 빈 칸에 드문드문 놓는 작은 장식 [그림, 폭(칸), 납작한가](지나갈 수 있다). decorRate: 놓는 칸의 비율(없으면 0.3)
+// layered: 세 무늬가 만나는 경계도 매끈하게 섞는다. ownSand: 이 무늬 구역의 모래 칸은 모래 무늬로 덮지 않는다(그 자리에 다른 색 모래 장식 decals를 깐다). blockShade: 바위 밑 그늘 진하기
+// shine: 은은하게 반짝이는 그림 이름 → 빛 색('r,g,b')
 // glow: 어둠 속에서도 빛나는 그림 이름(용암 틈). pit: 이어진 구덩이 바위·그늘 색('r,g,b'). 있으면 층층이 깊은 골짜기로 그린다(없으면 화성 크레이터 분지).
 //   wall: 골짜기 안 바위 무늬(ground 이름), rocks: 절벽 가장자리에 늘어놓을 바위 그림(sprite 이름)
 const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/';
@@ -22,11 +24,22 @@ const COMMON = {
 
 export const WORLD_ART = {
   mars: {
-    base: 'redsoil', sand: 'dune', firm: { dune: 'redsoil' }, thinSand: ['metal'],
+    base: 'redsoil', sand: 'dune', firm: { dune: 'redsoil' }, thinSand: ['metal'], ownSand: ['crystal', 'crater'], wander: 3.6, layered: true, blockShade: 0.24, decorRate: 0.14,
     ground: {
-      redsoil: [M + 'redsoil.webp', 2], dune: [M + 'dune.webp', 2.5], crater: [M + 'crater.webp', 2],
-      metal: [M + 'metal.webp', 3], ice: [M + 'ice.webp', 2.5],
+      redsoil: [M + 'redsoil.webp', 2], basesoil: [M + 'basesoil.webp', 2.5], dune: [M + 'dune.webp', 2.5], crater: [M + 'crater.webp', 2],
+      metal: [M + 'metal.webp', 3], ice: [M + 'ice.webp', 2.5], crystal: [M + 'crystal.webp', 2.5],
     },
+    variants: {
+      'r@basesoil': ['r', 'rockPebble'], 'r@dune': ['rockStripe', 'mushroom'], 'r@crater': ['rockDark', 'r'], 'r@redsoil': ['r', 'rockStripe', 'rockPebble'],
+      'r@crystal': ['rockCrystal', 'rockDark'], 'r@ice': ['rockPebble', 'rockDark'],
+      '#@basesoil': ['#', 'cliffStripe'], '#@dune': ['#', 'cliffStripe'], '#@ice': ['#', 'cliffStripe'],
+    },
+    decor: {
+      redsoil: [['dPebbles', 0.8, true], ['rockPebble', 0.3], ['dPebbles', 0.6, true]], basesoil: [['dPebbles', 0.8, true], ['rockPebble', 0.28]],
+      dune: [['dPebbles', 0.6, true], ['mushroom', 0.34]], crater: [['rockDark', 0.32], ['dPebbles', 0.7, true]],
+      ice: [['ice1', 0.34], ['dPebbles', 0.6, true]], crystal: [['shards', 0.8, true], ['rockCrystal', 0.34], ['shards', 0.6, true]],
+    },
+    shine: { crystalBig: '200,130,255', crystalAmber: '255,205,90', crystalBlue: '110,220,255' },
     sprite: {
       ...COMMON,
       r: [M + 'rock.webp', 0.98, 0.94], '#': [M + 'cliff.webp', 1.26, 1.04], b: [M + 'boulder.webp', 1.08, 1.0],
@@ -37,6 +50,13 @@ export const WORLD_ART = {
       rollingRock: [M + 'rollingRock.webp', 0.72, 0.86], dustDevil: [M + 'dustDevil.webp', 1.0, 0.9], oldProbe: [M + 'oldProbe.webp', 0.9, 0.92],
       geyser: [M + 'geyser.webp', 0.95, 0.88], geyserOn: [M + 'geyserOn.webp', 0.95, 0.88],
       miniRover: [M + 'miniRover.webp', 0.62, 0.9], tumbleweed: [M + 'tumbleweed.webp', 0.56, 0.9],   // 배경 생명(fx.js)
+      rockPebble: [M + 'rockPebble.webp', 1.02, 0.95], rockStripe: [M + 'rockStripe.webp', 1.06, 0.96], rockDark: [M + 'rockDark.webp', 1.04, 0.95],
+      rockCrystal: [M + 'rockCrystal.webp', 1.06, 0.95], mushroom: [M + 'mushroom.webp', 1.02, 0.98], cliffStripe: [M + 'cliffStripe.webp', 1.34, 1.04], ice1: [M + 'ice1.webp', 1.1, 0.98],
+      greenhouse: [M + 'greenhouse.webp'], containers: [M + 'containers.webp'], lampPost: [M + 'lampPost.webp'], flag: [M + 'flag.webp'],
+      meteorite: [M + 'meteorite.webp'], lavaTube: [M + 'lavaTube.webp'],
+      crystalBig: [M + 'crystalBig.webp', 1.2, 0.96], crystalAmber: [M + 'crystalAmber.webp', 1.15, 0.96], crystalBlue: [M + 'crystalBlue.webp', 1.2, 0.96],
+      drone: [M + 'drone.webp', 1.15, 0.86], charger: [M + 'charger.webp', 1.7, 0.94], shards: [M + 'shards.webp', 0.9, 0.9],
+      dPad: [M + 'dPad.webp'], dTracks: [M + 'dTracks.webp'], dSalt: [M + 'dSalt.webp'], dPebbles: [M + 'dPebbles.webp'], dBlueSand: [M + 'dBlueSand.webp'], dHazard: [M + 'dHazard.webp'],   // 바닥 장식(regions.js decals)
       ramp: [M + 'ramp.webp', 0.95, 0.95], wind: [M + 'windVent.webp', 0.8, 0.9], peak: [M + 'peak.webp', 0.9, 0.92], stones: [M + 'stones.webp', 1.0, 0.95],
     },
   },

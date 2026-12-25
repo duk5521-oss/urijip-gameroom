@@ -79,6 +79,19 @@ test('지역의 놀거리·즐길거리마다 서로 다른 반응이 있다', (
   }
 });
 
+test('드론은 떠올랐다가 1.5초 안에 내려앉고, 충전소는 로봇에게 번개를 친다', async () => {
+  const { droneLift } = await import('../worlddraw.js');
+  eq(droneLift(null), 0); eq(droneLift(0), 0); eq(droneLift(1.5), 0);
+  ok(droneLift(0.7) > 0.8, `높이 ${droneLift(0.7)}`);
+  const s = createPlay(REGIONS.mars, bot, { boxes: [] }), t = REGIONS.mars.toys.find(o => o.kind === 'charger');
+  const fire = by => { const fx = fresh(); fxEvent(fx, { type: 'toy', id: t.id, kind: t.kind, by }, s); return fx; };
+  const at = fire('touch').list().filter(p => p.k === 'beam').at(-1);
+  ok(at && Math.hypot(at.x2 - s.x, at.y2 - s.y) < 0.5, '번개가 로봇에게 안 감');
+  // 멀리서 도구로 건드리면 번개는 충전소에서
+  const far = fire('laser').list().filter(p => p.k === 'beam').at(-1);
+  ok(Math.hypot(far.x2 - t.x - 0.5, far.y2 - t.y - 0.5) < 0.5, '번개가 충전소에 안 침');
+});
+
 test('이벤트 → 연출: 상자는 빛 기둥, 미션 완료는 목표 한 칸보다 훨씬 크다', () => {
   const s = createPlay(REGIONS.town, bot, { boxes: [] });
   const fire = e => { const fx = fresh(); fxEvent(fx, e, s); return fx; };

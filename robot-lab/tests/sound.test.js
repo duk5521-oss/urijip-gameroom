@@ -5,7 +5,7 @@ import {
   sfx, SFX_NAMES, SAMPLE_FAMILIES, LOOP_NAMES, setLoop, stopLoops, ambient, setMuted, playVoice, stopVoice,
   _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden,
 } from '../sound.js';
-import { moveLoop } from '../world.js';
+import { moveLoop, eventSound } from '../world.js';
 
 const SR = 44100;
 // 헤드리스 테스트는 가상 시간이라, 다른 스레드 일(디코딩·렌더)을 기다리는 동안 아무 할 일이 없으면 시간이 끝까지 건너뛴다.
@@ -292,6 +292,23 @@ test('물속 스크루는 물속 소리, 땅 위는 부르르륵', () => {
   eq(moveLoop('screw', 0.5, 0, '.', lp, 'land'), 'screw');
   eq(moveLoop('screw', 0.5, 0, '.', lp), 'screw');
   eq(moveLoop('tread', 1, 0, '.', lp, 'water'), 'tread');
+});
+
+test('수정 음(chime의 note): 음 번호마다 높이가 다르고 0.9초 안에 잦아듦. note가 없으면 예전 띠링', async () => {
+  const zc = buf => { const d = buf.getChannelData(0); let n = 0; for (let i = Math.floor(0.05 * SR) + 1; i < 0.3 * SR; i++) if ((d[i - 1] < 0) !== (d[i] < 0)) n++; return n; };
+  try {
+    let last = 0;
+    for (let note = 0; note < 6; note++) {
+      const out = await render('chime', { note }), z = zc(out), [pk] = level(out);
+      ok(z > last * 1.05, `${note}번 음이 안 높아짐 ${last} → ${z}`);
+      last = z;
+      ok(pk < 0.6 && loud(out) > 0.05, `${note}번 크기 ${pk}`);
+      ok(level(out, 1.2, 2.2)[0] < 0.01, `${note}번 꼬리가 김`);
+    }
+    eq(eventSound({ type: 'toy', kind: 'crystal' }), 'chime');
+    eq(eventSound({ type: 'toy', kind: 'drone' }), 'drone');
+    eq(eventSound({ type: 'toy', kind: 'charger' }), 'charge');
+  } finally { done(); }
 });
 
 test('심해 배경 소리와 새 효과음', async () => {
