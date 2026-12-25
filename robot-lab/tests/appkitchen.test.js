@@ -82,7 +82,11 @@ test('7·12명째: 음식 설명 → 은쟁반(그동안 식당은 멈춤) → �
     const p = progressNow();
     eq([p.served, p.boxes.includes(box), p.owned.includes(part)], [n, true, true], `${n}명째 저장`);
     touch(w, stick, 'pointerdown', 1, c); touch(w, stick, 'pointermove', 1, { x: c.x, y: c.y - 90 });   // 조이스틱을 쥔 채
+    const heard = () => w.__rl.sound().played + w.__rl.sound().dropped;
     await waitFor(() => tray(w), 9000, '은쟁반이 안 나옴');
+    const before = heard();
+    await waitFor(() => said.includes(LINES['reward.more']), 3000, '선물 말이 없음');
+    eq(heard() - before, 2, '뚜껑과 새 파츠 소리가 말보다 먼저 나야 함');
     inOrder(said, [`dex.${dish}`, 'reward.more']);
     ok(tray(w).textContent.includes(name), tray(w).textContent);
     eq(tray(w).querySelectorAll('.menu span').length, DISH_IDS.filter(id => DISHES[id].open === n).length, '새 음식');

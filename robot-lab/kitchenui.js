@@ -47,6 +47,9 @@ function todoArt(s, a) {
 
 const replay = (el, name) => { el.classList.remove(name); void el.offsetWidth; el.classList.add(name); };   // 움직임을 처음부터
 const TRAY = 4200;   // 은쟁반이 나와서 들어가기까지(ms). style.css .tray와 같은 시간
+// 은쟁반과 천 걷기의 소리와 말(ms, app.js가 쓴다). lid: 뚜껑이 덜컹거리기 시작(0.4초 뒤 열림, style.css lidWait), gift: 파츠가 떠오름(giftUp),
+// talk: 뚜껑 소리가 지나가고 이름이 뜰 때 노바가 말한다. cloth: 마지막 천까지 걷힌 다음 새 메뉴 이야기
+export const CUES = { lid: 550, gift: 1050, talk: 1500, cloth: 1100 };
 const HOLD = 12000;  // 말(hold)이 안 끝나도 은쟁반은 이 시간(ms)이면 들어간다
 
 // root: 탐험 화면(#world. 도구 버튼 .tool이 이미 있다), onHint(음식 id): 주문을 눌렀다

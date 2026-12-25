@@ -383,7 +383,7 @@ test('ambient(null) 뒤에는 막 시작한 거품까지 멈춘다', async () =>
 });
 
 // ---------- 로봇 식당 ----------
-const KITCHEN_SFX = ['pour', 'flip', 'plate', 'doorbell', 'yum', 'slide'];
+const KITCHEN_SFX = ['flip', 'plate', 'doorbell', 'yum'];   // 기구 소리는 kitchensound.test.js
 
 test('식당 배경 소리와 새 효과음', async () => {
   try {
@@ -424,23 +424,26 @@ test('식당 배경: 환풍기가 들리고 4~10초마다 달그락, 꼭짓점�
 });
 
 test('식당 효과음 연결: 이벤트 → 소리 이름', () => {
-  const pan = st => eventSound({ type: 'pan', id: 'p', state: st });
-  eq(['raw', 'golden', 'flipped', 'done', 'empty'].map(pan), ['pour', 'chime', 'flip', 'chime', null]);
-  eq(['plated', 'guest', 'dish', 'take', 'putback', 'swap', 'top', 'refuse', 'serve'].map(type => eventSound({ type })),
-    ['plate', 'doorbell', 'yum', 'pickup', 'clack', 'clack', 'clack', 'bump', null]);
+  eq(['put', 'flip', 'stir', 'mystery', 'short', 'no', 'gulp', 'plated', 'guest', 'dish', 'take', 'putback', 'swap', 'refuse', 'serve'].map(type => eventSound({ type })),
+    ['put', 'flip', 'bubble', 'poof', 'short', 'no', 'gulp', 'plate', 'doorbell', 'yum', 'pickup', 'clack', 'clack', 'bump', null]);
+  // 조리 시작은 기구마다 다르고, 다 되면 오븐만 땡
+  eq(['pan', 'mixer', 'pot', 'oven'].map(tool => eventSound({ type: 'cook', tool })), ['sizzle', 'mixer', 'bubble', 'clack']);
+  eq(['dish-strawberry', 'dish-berrymilk', 'dish-ramen', 'dish-pizza'].map(dish => eventSound({ type: 'ready', dish })), ['chime', 'chime', 'chime', 'ding']);
+  eq(eventSound({ type: 'open', foods: ['egg'], tools: [], dishes: [] }), null, '천은 한 장씩 따로 낸다');
+  for (const o of REGIONS.kitchen.toys) ok(SFX_NAMES.includes(eventSound({ type: 'toy', kind: o.kind })), o.kind);
 });
 
-test('지글지글: 굽는 팬(raw·flipped)만, 가까울수록 크게. 식당이 아니면 없음', () => {
-  const lp = {}, pan = (state, x = 5) => ({ x, y: 5, state });
+test('지글지글: 익는 팬만, 가까울수록 크게. 식당이 아니면 없음', () => {
+  const lp = {}, at = (state, x = 5, tool = 'pan') => ({ tool, x, y: 5, state });
   eq(sizzleLoop(undefined, 5, 5, lp), null);
-  eq(sizzleLoop([pan('empty'), pan('golden'), pan('done')], 5.5, 6.5, lp), null);
-  eq(sizzleLoop([pan('raw')], 5.5, 6.5, lp), 'sizzle');
+  eq(sizzleLoop([at('idle'), at('flip'), at('done'), at('cook', 5, 'oven'), at('cook', 5, 'mixer')], 5.5, 6.5, lp), null);
+  eq(sizzleLoop([at('cook')], 5.5, 6.5, lp), 'sizzle');
   const near = lp.gain;
   ok(near > 0.9 && near <= 1, `옆 칸 ${near}`);
-  eq(sizzleLoop([pan('flipped')], 5.5, 9.5, lp), 'sizzle');
+  eq(sizzleLoop([at('cook')], 5.5, 9.5, lp), 'sizzle');
   ok(lp.gain > 0 && lp.gain < near * 0.6, `4칸 ${lp.gain}`);
-  eq(sizzleLoop([pan('raw')], 5.5, 25.5, lp), null, '아주 멀면 끔');
-  sizzleLoop([pan('raw', 20), pan('raw', 5)], 5.5, 6.5, lp);
+  eq(sizzleLoop([at('cook')], 5.5, 25.5, lp), null, '아주 멀면 끔');
+  sizzleLoop([at('cook', 20), at('cook', 5)], 5.5, 6.5, lp);
   eq(lp.gain, near, '가장 가까운 팬');
 });
 
@@ -473,12 +476,11 @@ async function miniWorld(hooks = {}, region = REGIONS.mars) {
   };
 }
 
-test('식당 화면: 지글지글은 굽는 동안만, 도감을 열면 멈춤. 미끄러지면 slide 한 번', async () => {
+test('식당 화면: 지글지글은 굽는 동안만, 도감을 열면 멈춤', async () => {
   let w = null;
   try {
     _setContext(new OfflineAudioContext(1, SR, SR));
     w = await miniWorld();
-    const calls = () => _state().played + _state().dropped;
     w.step(3);
     ok(!_state().loops.includes('sizzle'), '식당이 아닌데 지글지글');
     w.state.kitchen = { devices: [{ tool: 'pan', x: Math.floor(w.state.x), y: Math.floor(w.state.y) - 1, state: 'cook' }] };
@@ -491,14 +493,6 @@ test('식당 화면: 지글지글은 굽는 동안만, 도감을 열면 멈춤. 
     w.state.kitchen.devices[0].state = 'flip';
     w.step(2);
     ok(!_state().loops.includes('sizzle'), '다 구웠는데 지글지글');
-    let c = calls();
-    w.state.go = { slide: true }; w.step(5);
-    eq(calls() - c, 1, '한 번 미끄러짐');
-    w.state.go = null; w.step(2);
-    w.state.go = { slide: false }; w.step(2);
-    eq(calls() - c, 1, '그냥 걷기는 조용');
-    w.state.go = { slide: true }; w.step(3);
-    eq(calls() - c, 2, '다음 미끄러짐');
   } finally { if (w) w.end(); done(); }
 });
 
@@ -515,6 +509,36 @@ test('식당 화면: 새 음식·다시 들려주는 음식은 yum에 chime을 �
     };
     eq([played({}), played({ first: true }), played({ again: true })], [1, 2, 2]);
   } finally { if (w) w.end(); done(); }
+});
+
+test('천 걷기: 천 한 장마다 휙 한 번씩 왼쪽부터 차례로, 떠나면 남은 소리는 나지 않음', async () => {
+  const out = [], w = await miniWorld({ sfx: n => out.push(n) }, REGIONS.kitchen);
+  try {
+    w.step(3); out.length = 0;
+    const open = { type: 'open', foods: ['tomato', 'pajeon', 'noodle', 'egg'], tools: ['pot'], dishes: [] };
+    w.h.fire([open]);
+    const at = [];
+    for (let i = 1; i <= 90; i++) { const n = out.length; w.step(); for (let k = out.length - n; k > 0; k--) at.push(i / 60); }
+    eq(out, Array(5).fill('whisk'));
+    at.forEach((t, i) => ok(Math.abs(t - i * 0.16) < 0.04, `천 소리 ${at}`));
+    w.h.fire([open]); w.step(3);
+    const n = out.length;
+    w.h.stop(); w.step(60);
+    eq(out.length, n, '떠났는데 소리');
+  } finally { w.end(); done(); }
+});
+
+test('믹서를 돌리다 도감을 열거나 떠나면 윙 소리도 멈춤', async () => {
+  for (const how of ['pause', 'stop']) {
+    const off = new OfflineAudioContext(1, SR * 1.6, SR), w = await miniWorld({}, REGIONS.kitchen);
+    try {
+      _setContext(off);
+      off.suspend(0).then(() => { w.h.fire([{ type: 'cook', id: 'mixer', tool: 'mixer', dish: 'dish-berrymilk' }]); off.resume(); });
+      off.suspend(0.5).then(() => { w.h[how](true); ambient(null); off.resume(); });
+      const buf = await hold(off.startRendering()), [, on] = level(buf, 0.3, 0.5), [, after] = level(buf, 0.8, 1.4);
+      ok(on > 0.05 && after < on * 0.02, `${how}: ${on} → ${after}`);
+    } finally { w.end(); done(); }
+  }
 });
 
 test('식당 겹침: 배경 + 바퀴 + 지글지글 + 종이 겹쳐도 꼭짓점 < 0.95', async () => {

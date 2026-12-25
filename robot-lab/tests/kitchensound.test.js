@@ -2,6 +2,10 @@
 // OfflineAudioContext로 렌더해서 크기, 시작과 끝, 소리의 생김새, 겹쳤을 때, 노바가 말할 때를 잰다.
 import { test, eq, ok } from './harness.js';
 import { sfx, SFX_NAMES, setLoop, stopLoop, stopLoops, ambient, setMuted, _setContext, _setSprite, _state, _pageHidden, _duck } from '../sound.js';
+import { CUES } from '../kitchenui.js';
+import { unveil } from '../fx.js';
+import { REGIONS } from '../regions.js';
+import { STAGES, openAt } from '../dishes.js';
 
 const SR = 44100;
 const NEW = ['mixer', 'bubble', 'ding', 'poof', 'gulp', 'whisk', 'lid', 'put', 'short', 'no'];
@@ -22,15 +26,17 @@ const sprite = () => spriteP || (spriteP = hold((async () => {
 })()));
 function done() { stopLoops(); ambient(null); _duck(false); _setSprite(null); _setContext(null); setMuted(false); _pageHidden(false); }
 
-// events: [[시각, 함수]], frame: 1/30초마다 부르는 함수. 렌더한 소리 값을 돌려준다
+// events: [[시각, 함수]], frame: 1/30초마다 부르는 함수. 렌더한 소리 값을 돌려준다.
+// 게임에서는 소리 길(버스)이 늘 켜져 있다. 막 만든 압축기는 짧은 소리의 앞을 6dB 넘게 줄여 실제보다 작게 재므로, 0.3초 먼저 켜 두고 그 뒤부터 잰다
+const LEAD = 104 * 128;
 async function scene(sec, events, frame) {
-  const off = new OfflineAudioContext(1, Math.round(SR * sec), SR), at = new Map();
-  const add = (t, f) => { const k = Math.round(t * SR / 128) * 128 / SR; at.set(k, [...(at.get(k) || []), f]); };   // 128개 묶음마다만 멈출 수 있다
-  _setContext(off);
+  const off = new OfflineAudioContext(1, Math.round(SR * sec) + LEAD, SR), at = new Map([[0, [() => { setLoop('hum', { gain: 0 }); stopLoop('hum'); }]]]);
+  const add = (t, f) => { const k = (Math.round(t * SR / 128) * 128 + LEAD) / SR; at.set(k, [...(at.get(k) || []), f]); };   // 128개 묶음마다만 멈출 수 있다
+  _duck(false); _setContext(off);
   if (frame) for (let i = 0; i < sec * 30 - 1; i++) add(i / 30, frame);
   for (const [t, f] of events) add(t, f);
   for (const [t, list] of at) off.suspend(t).then(() => { for (const f of list) f(); off.resume(); });
-  return (await hold(off.startRendering())).getChannelData(0);
+  return (await hold(off.startRendering())).getChannelData(0).subarray(LEAD);
 }
 const one = (name, sec = 3) => scene(sec, [[0, () => sfx(name)]]);
 
@@ -72,8 +78,8 @@ async function both(fn) {
 test('주방 소리: 이름이 모두 있음', () => eq(NEW.filter(n => !SFX_NAMES.includes(n)), []));
 
 test('주방 소리: 크기가 알맞고(노바보다 작게), 시작과 끝에 뚝 소리가 없음', () => both(async how => {
-  // 갸웃과 재료 넣기는 작게. 믹서는 길게 나므로 한가운데로
-  const range = { put: [0.06, 0.15], short: [0.06, 0.15], no: [0.06, 0.15], bubble: [0.08, 0.2], mixer: [0.09, 0.2], whisk: [0.08, 0.2] };
+  // 갸웃은 작게. 믹서는 길게 나므로 한가운데로
+  const range = { put: [0.09, 0.22], short: [0.08, 0.18], no: [0.08, 0.18], bubble: [0.08, 0.2], mixer: [0.09, 0.2], whisk: [0.08, 0.2] };
   for (const n of NEW) {
     const d = await one(n), l = loud(d), pk = peak(d), who = `${n}(${how})`, [lo, hi] = range[n] || [0.1, 0.25];
     ok(l > lo && l < hi, `${who}: 크기 ${l.toFixed(3)}, 알맞은 크기 ${lo}~${hi}`);
@@ -81,7 +87,7 @@ test('주방 소리: 크기가 알맞고(노바보다 작게), 시작과 끝에 
     let a = 0, z = d.length - 1;
     while (a < z && Math.abs(d[a]) < 1e-4) a++;
     while (z > a && Math.abs(d[z]) < 1e-4) z--;
-    ok(peak(d, a / SR, a / SR + 0.0003) < 0.06, `${who}: 시작이 뚝 ${peak(d, a / SR, a / SR + 0.0003).toFixed(3)}`);
+    ok(peak(d, a / SR, (a + 4) / SR) < 0.03, `${who}: 시작이 뚝 ${peak(d, a / SR, (a + 4) / SR).toFixed(3)}`);   // 고요에서 네 샘플 만에 튀어 오르면 뚝
     ok(peak(d, z / SR - 0.004, z / SR) < 0.006, `${who}: 끝이 뚝 ${peak(d, z / SR - 0.004, z / SR).toFixed(4)}`);
     ok(z / SR < 2.6, `${who}: 꼬리가 김 ${(z / SR).toFixed(2)}초`);
   }
@@ -180,5 +186,28 @@ test('노바가 말하는 동안에는 주방 소리가 모두 뚜렷이 작아�
     };
     const free = await run(false), under = await run(true);
     ok(under < free * 0.65 && dB(under) < -18, `${how} ${n}: ${dB(free).toFixed(1)} → ${dB(under).toFixed(1)}dB`);
+  }
+}));
+
+// 3·7·12명째: 노바가 말하기 전에 큰 소리가 지나가고, 말하는 동안에는 모두 말보다 12dB 넘게 작다
+test('은쟁반: 뚜껑은 노바가 말하기 전에 크게 울리고, 말이 시작되면 남은 울림이 말을 덮지 않음', () => both(async how => {
+  const [lid, gift, talk] = [CUES.lid, CUES.gift, CUES.talk].map(v => v / 1000);
+  const d = await scene(4, [[lid, () => sfx('lid')], [gift, () => sfx('newpart')], [talk, () => _duck(true)]], () => ambient('kitchen'));
+  ok(dB(loud(cut(d, lid + 0.38, talk))) > -16, `${how}: 뚜껑이 작음 ${dB(loud(cut(d, lid + 0.38, talk))).toFixed(1)}dB`);
+  ok(dB(loud(cut(d, talk + 0.15, 4))) < -22, `${how}: 말하는 동안 ${dB(loud(cut(d, talk + 0.15, 4))).toFixed(1)}dB`);
+}));
+
+test('천 걷기: 새 메뉴 말은 마지막 천이 걷힌 다음이고, 그 뒤에 요리를 시작해도 말을 덮지 않음', () => both(async how => {
+  const of = kind => REGIONS.kitchen.stations.filter(o => o.kind === kind), k = { bins: of('bin'), devices: of('device') };
+  let was = 0;
+  for (const { at } of STAGES) {
+    const a = openAt(was), b = openAt(at), list = unveil({ kitchen: k }, { foods: b.foods.filter(f => !a.foods.includes(f)), tools: b.tools.filter(f => !a.tools.includes(f)) });
+    was = at;
+    ok(list.at(-1).delay + 0.4 <= CUES.cloth / 1000, `${at}명째 마지막 천 ${list.at(-1).delay}초`);
+    const talk = CUES.cloth / 1000;
+    const d = await scene(3.4, [...list.map(o => [o.delay, () => sfx('whisk')]), [talk, () => _duck(true)], [talk + 0.3, () => sfx('mixer')], [talk + 0.6, () => sfx('put')], [talk + 0.9, () => sfx('ding')]],
+      () => { ambient('kitchen'); setLoop('sizzle', { gain: 1 }); });
+    ok(dB(loud(cut(d, 0, talk))) > -18, `${how} ${at}명째: 천이 작음`);
+    ok(dB(loud(cut(d, talk + 0.15, 3.4))) < -18, `${how} ${at}명째: 말하는 동안 ${dB(loud(cut(d, talk + 0.15, 3.4))).toFixed(1)}dB`);
   }
 }));

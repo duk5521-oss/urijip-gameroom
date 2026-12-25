@@ -15,6 +15,7 @@ import { _setStall } from './loadimg.js';
 import { loadRegionArt } from './worldart.js';
 import { loadCreatureArt } from './creatureart.js';
 import { loadKitchenArt } from './kitchendraw.js';
+import { CUES } from './kitchenui.js';
 import { loadTownArt } from './towndraw.js';
 import { loadStampArt, forgetStamps } from './stampart.js';
 import { capacity, cooks, nextTarget, openStage } from './cook.js';
@@ -257,14 +258,14 @@ function worldEvent(e, regionId) {
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'pick') say(`clue.${e.home}`, { wait: false, when: () => carrying(e.home) });   // 막 집은 택배의 단서. 하던 말이 있으면 그다음에(그때까지 들고 있으면)
   else if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
-  else if (e.type === 'mystery') { const k = e.why === 'tool' ? 'cook.wrongTool' : 'cook.wrongFood'; if (!coming(k)) say(k, { wait: false }); }
+  else if (e.type === 'mystery') { const k = e.why === 'tool' ? 'cook.wrongTool' : 'cook.wrongFood'; if (!coming(k)) say(k, { wait: false, after: 700 }); }   // 펑 하고 터진 다음에
   else if (e.type === 'plated' || e.type === 'refuse') trashHint();
   else if (e.type === 'goal' && regionId === 'kitchen' && e.done === e.total) { if (e.done > STAGES.at(-1).at) say('again.kitchen', { wait: false }); }   // 파츠를 다 받은 뒤로 다섯 명마다
   else if (busy()) return;
   else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${(e.tile === 'p' && LOW[regionId]) || BLOCKED[e.tile]}`, { wait: false });
   else if (e.type === 'wrong') { if (wrongs++ % 3 === 0) say('wrong.home', { wait: false }); }   // 세 번에 한 번만. 나머지는 이웃의 몸짓으로
-  else if (e.type === 'short') { if (shorts++ % 3 === 0) say('cook.short', { wait: false }); }   // 모자란 재료는 카드에서 튄다
-  else if (e.type === 'no') { if (nos++ % 3 === 0) say('serve.no', { wait: false }); }
+  else if (e.type === 'short') { if (shorts++ % 3 === 0) say('cook.short', { wait: false, after: 450 }); }   // 모자란 재료는 카드에서 튄다
+  else if (e.type === 'no') { if (nos++ % 3 === 0) say('serve.no', { wait: false, after: 550 }); }   // 손님이 "으음" 하고 난 다음에
   else if (e.type === 'goal' && e.done < e.total) say('goal.one', { wait: false });
 }
 
@@ -296,8 +297,8 @@ async function showGift(line) {
   gift = null;
   if (!g || !w || !g.first) return false;
   w.pause(true);
-  sfx('newpart');
-  await w.ui.reward({ part: g.part, dishes: Object.keys(DISHES).filter(id => DISHES[id].open === g.at), hold: say(line) });
+  for (const [name, at] of [['lid', CUES.lid], ['newpart', CUES.gift]]) setTimeout(() => { if (world === w) sfx(name); }, at * pace);
+  await w.ui.reward({ part: g.part, dishes: Object.keys(DISHES).filter(id => DISHES[id].open === g.at), hold: say(line, { after: CUES.talk }) });
   return true;
 }
 // 7·12명째: 음식 설명 → 은쟁반(이미 가진 파츠면 칭찬만) → 천 걷기. 흐름이 도는 중이면 그 흐름이 끝난 뒤에(run)
@@ -330,7 +331,7 @@ function uncover() {
   const evs = world && cooks(world.state.region) ? openStage(world.state) : [];
   if (!evs.length) return;
   world.fire(evs);
-  say('menu.open', { wait: false });
+  say('menu.open', { wait: false, after: CUES.cloth });   // 바로 말하면 천 걷히는 소리가 작아진다
 }
 // 드릴 데 없는 음식으로 손이 꽉 찼다: 먹보 통을 처음 한 번만 말로 알려 준다(그 뒤로는 화살표와 벌린 입만)
 function trashHint() {

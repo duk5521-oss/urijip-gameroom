@@ -5,14 +5,15 @@ import { calm, frontCell } from './gridmove.js';
 import { initInput } from './input.js';
 import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
-import { sfx, setLoop, stopLoop, stopLoops, ambient } from './sound.js';
-import { createFx, fxEvent, reducedMotion, HIT } from './fx.js';
+import { sfx, stopSfx, setLoop, stopLoop, stopLoops, ambient } from './sound.js';
+import { createFx, fxEvent, reducedMotion, unveil, HIT } from './fx.js';
 import { LID } from './towndraw.js';
 import { newMotion, stepMotion, startGrab } from './robotview.js';
 import { createLife } from './sealife.js';
 import { DEX, SPECIES } from './creatures.js';
 import { drawCreature, creatureBox } from './creatureart.js';
 import { cooks } from './cook.js';
+import { DISHES } from './dishes.js';
 import { createKitchenUi } from './kitchenui.js';
 import { mails } from './mail.js';
 import { createTownUi } from './townui.js';
@@ -25,7 +26,8 @@ const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
   grab: 'pickup', drop: 'clack', deliver: 'goal', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
-  funny: 'funny', plated: 'plate', guest: 'doorbell', dish: 'yum', take: 'pickup', putback: 'clack', swap: 'clack', top: 'clack', refuse: 'bump', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
+  funny: 'funny', plated: 'plate', guest: 'doorbell', dish: 'yum', take: 'pickup', putback: 'clack', swap: 'clack', refuse: 'bump', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
+  put: 'put', flip: 'flip', stir: 'bubble', mystery: 'poof', short: 'short', no: 'no', gulp: 'gulp',   // 주방(조리 시작과 다 됨은 아래 eventSound)
   pick: 'pickup', give: 'doorbell', wrong: 'pop', parcels: 'newpart', stamp: 'stampHit',   // 다른 집은 "뽁?" 하고 가볍게(혼내는 소리가 아니다)
 };
 // 마을의 깜짝 사건: 사건 id + 상태. 새로 생길 때는 노바가 말하므로 소리가 없다
@@ -36,21 +38,23 @@ const UNWRAP = LID - 0.25, GLAD = 0.6, SLAM = HIT - 0.03, SHINE = 0.2, CHEER = 0
 const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'rocketgun', claw: 'claw', hook: 'claw' };
 // 도구로 연 땅: 얼음은 녹아 깨지고, 바위벽은 무너지고, 덩굴은 타고, 기름때는 씻긴다
 const OPEN_SOUND = { i: 'melt', I: 'melt', b: 'crumble', v: 'sizzle', x: 'splash' };
-const PAN_SOUND = { raw: 'pour', golden: 'chime', flipped: 'flip', done: 'chime' };
+// 조리 시작: 팬은 치이익, 믹서는 윙(1.5초), 냄비는 보글, 오븐은 문이 철컥
+const COOK_SOUND = { pan: 'sizzle', mixer: 'mixer', pot: 'bubble', oven: 'clack' };
 // 놀거리 효과음(꽃이 피면 chime)
 const TOY_SOUND = {
-  jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
+  jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', toaster: 'pop', dishes: 'clack',
   rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'pigeon', trampoline: 'pop',
-  crystal: 'chime', drone: 'drone', charger: 'charge', iceBlock: 'melt', beehive: 'drone', cat: 'yum',
+  crystal: 'chime', drone: 'drone', charger: 'charge', cat: 'yum',
 };
 
-// 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에, 우표(stamp)는 찍히는 때에 따로 낸다
+// 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에, 우표(stamp)는 찍히는 때에, 식당의 천(open의 foods)은 한 장씩 따로 낸다
 export function eventSound(e, region) {
   if (e.type === 'link' && region && mails(region)) return 'elevator';
   if (e.type === 'event') return EVENT_SOUND[`${e.id}.${e.state}`] || null;
   if (SOUND[e.type]) return SOUND[e.type];
   if (e.type === 'tool') return TOOL_SOUND[e.part] || null;
-  if (e.type === 'pan') return PAN_SOUND[e.state] || null;
+  if (e.type === 'cook') return COOK_SOUND[e.tool] || null;
+  if (e.type === 'ready') return DISHES[e.dish] && DISHES[e.dish].tool === 'oven' ? 'ding' : 'chime';
   if (e.type === 'toy') return e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop';
   if (e.type === 'open') return OPEN_SOUND[e.tile] || null;
   if (e.type === 'photo') return e.first || e.again ? 'shutter' : null;   // 처음 보거나 다시 설명할 때만 찰칵(그 밖에는 반응만 한다)
@@ -72,11 +76,11 @@ export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
   lp.soft = tile === 's';
   return name;
 }
-// 지글지글: 굽는 팬(raw·flipped) 가운데 가장 가까운 것까지의 거리(칸)로 크기를 lp에 적는다. 1칸 안은 가장 크게, 7칸부터는 없음.
-// pans: state.kitchen.pans({x, y, state}, x·y는 칸 번호). 식당이 아니면 pans가 없다. 돌려주는 값: 고리 이름(없으면 null)
-export function sizzleLoop(pans, x, y, lp) {
+// 지글지글: 익는 팬 가운데 가장 가까운 것까지의 거리(칸)로 크기를 lp에 적는다. 1칸 안은 가장 크게, 7칸부터는 없음.
+// devices: state.kitchen.devices({tool, x, y, state}, x·y는 칸 번호). 식당이 아니면 없다. 돌려주는 값: 고리 이름(없으면 null)
+export function sizzleLoop(devices, x, y, lp) {
   let d = Infinity;
-  for (const p of pans || []) if (p.state === 'raw' || p.state === 'flipped') d = Math.min(d, Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y));
+  for (const p of devices || []) if (p.tool === 'pan' && p.state === 'cook') d = Math.min(d, Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y));
   const k = Math.min(1, (7 - d) / 6);
   if (!(k > 0)) return null;
   lp.gain = k * k;
@@ -327,6 +331,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   function effect(e) {
     const name = eventSound(e, state.region);
     if (e.type === 'stamp') { safe('연출 stamp', fxEvent, fx, e, state, pre); stampCue(name, e.first); return; }
+    if (e.type === 'open' && e.foods) for (const o of unveil(state, e)) cue(o.delay, 'whisk');   // 천이 걷히는 차례대로
     if (e.type === 'give') { cue(UNWRAP, 'unwrap'); cue(GLAD, 'yum'); }
     if (e.type === 'complete' && mails(state.region)) cue(slamIn() + CHEER, name);
     else if (name) play(name, e.note != null ? { note: e.note } : undefined);
@@ -356,8 +361,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
 
   // 계속 나는 소리: 이동 파츠(빠르기에 따라), 지역 바람, 가까운 먼지 회오리. lp·dp는 매 프레임 다시 쓴다(새로 만들지 않음)
   const lp = { gain: 0, rate: 0, soft: false }, dp = { gain: 0 }, zp = { gain: 0 };
-  let sliding = false;   // 얼음에서 미끄러지는 중(시작할 때 한 번만 소리)
   const devils = (state.region.toys || []).filter(o => o.kind === 'dustDevil');
+  const quiet = () => { stopLoops(); stopSfx('mixer'); };   // 멈추거나 떠날 때. 믹서는 한 번 소리지만 1.5초라 그림과 함께 멈춘다
   function sounds(dt, dist, fly) {
     playCues();
     ambient(state.region.id);
@@ -371,12 +376,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
       dp.gain = k * k;
       setLoop('devil', dp);
     }
-    const frying = state.kitchen && (state.kitchen.devices || []).filter(d => d.tool === 'pan' && d.state === 'cook').map(d => ({ x: d.x, y: d.y, state: 'raw' }));
-    if (sizzleLoop(frying, state.x, state.y, zp)) setLoop('sizzle', zp);
+    if (sizzleLoop(state.kitchen && state.kitchen.devices, state.x, state.y, zp)) setLoop('sizzle', zp);
     else stopLoop('sizzle');
-    const slid = !!(state.go && state.go.slide);
-    if (slid && !sliding) sfx('slide');
-    sliding = slid;
   }
 
   // 식당의 팬·재료 통·식탁 앞에서 막힌 것은 쓰려고 다가선 것이다: 말도 소리도 없다(막히면 그쪽을 바라본다)
@@ -448,11 +449,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
       paused = !!on;
       input.pause(paused);
       if (paused && ui && ui.pause) ui.pause();
-      if (paused) { stopLoops(); calm(state); }   // 식당에서 기억해 둔 톡 밀기도 놓은 것으로
+      if (paused) { quiet(); calm(state); }   // 식당에서 기억해 둔 톡 밀기도 놓은 것으로
     },
     stop() {
       alive = false;
-      stopLoops();     // 바퀴·날개·회오리 소리를 0.12초 동안 줄이고 멈춘다
+      quiet();         // 바퀴·날개·회오리·믹서 소리를 0.12초 동안 줄이고 멈춘다
       ambient(null);
       releaseWorldArt();   // 땅 조각 캔버스 메모리를 돌려준다(아이패드)
       window.removeEventListener('resize', resize);

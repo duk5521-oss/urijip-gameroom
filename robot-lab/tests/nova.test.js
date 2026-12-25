@@ -415,12 +415,12 @@ test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async (
   } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
-test('효과음 이름 49개(처음 14개 + 랩·화성 17개 + 심해 3개 + 화성 놀거리 2개 + 식당 6개 + 마을 7개), 소리가 잠겨 있어도 멈추지 않음', async () => {
+test('효과음 이름 57개(처음 14개 + 랩·화성 17개 + 심해 3개 + 화성 놀거리 2개 + 식당 4개 + 주방 10개 + 마을 7개), 소리가 잠겨 있어도 멈추지 않음', async () => {
   eq(SFX_NAMES, ['clack', 'eject', 'whoosh', 'land', 'bump', 'laser', 'pop', 'firework', 'chime', 'fanfare', 'splash', 'drill', 'boxopen', 'funny',
     'power', 'lift', 'snap', 'ui', 'newpart', 'beam',
     'claw', 'pickup', 'goal', 'switch', 'rocket', 'rocketgun', 'melt', 'sizzle', 'crumble', 'geyser', 'step',
     'shutter', 'page', 'whale', 'drone', 'charge',
-    'pour', 'flip', 'plate', 'doorbell', 'yum', 'slide',
+    'flip', 'plate', 'doorbell', 'yum', 'mixer', 'bubble', 'ding', 'poof', 'gulp', 'whisk', 'lid', 'put', 'short', 'no',
     'unwrap', 'stampHit', 'pigeon', 'quack', 'elevator', 'bell', 'douse']);
   for (const n of SFX_NAMES) sfx(n);
   sfx('없는소리');
