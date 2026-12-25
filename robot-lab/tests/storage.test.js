@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { fresh, load, save, openBox, finishMission, setRobot, markSeen, _setBackend } from '../storage.js';
+import { fresh, load, save, openBox, finishMission, setRobot, markSeen, addDex, _setBackend } from '../storage.js';
 import { START_PARTS } from '../parts.js';
 import { REGIONS } from '../regions.js';
 
@@ -101,4 +101,27 @@ test('finishMission, setRobot, markSeen은 새 값을 저장', () => {
   eq(load().robot.move, 'screw');
   eq(p2.robot.move, 'wheel');
   ok(p3.missions.sea);
+});
+
+test('옛 기록에 dex가 없어도 이어진다', () => {
+  const b = mem(), { dex, ...old } = { ...fresh(), owned: [...START_PARTS, 'laser'], boxes: ['sea-laser'], missions: { mars: true } };
+  eq(dex, []);
+  b.m[KEY] = JSON.stringify(old);
+  _setBackend(b);
+  const p = load();
+  ok(p.owned.includes('laser'));
+  eq([p.boxes, p.missions, p.dex], [['sea-laser'], { mars: true }, []]);
+});
+
+test('dex의 모르는 id는 버리고 addDex는 겹치지 않는다', () => {
+  const b = mem(); b.m[KEY] = JSON.stringify({ ...fresh(), boxes: ['sea-laser'], dex: ['banana', 'turtle', 3, 'turtle', null, 'manta'] });
+  _setBackend(b);
+  let p = load();
+  eq(p.dex, ['turtle', 'manta']); eq(p.boxes, ['sea-laser']);
+  eq(addDex(p, 'manta'), p);
+  p = addDex(p, 'octopus');
+  eq(p.dex, ['turtle', 'manta', 'octopus']);
+  eq(load().dex, p.dex, '바로 저장 안 됨');
+  b.m[KEY] = JSON.stringify({ ...fresh(), dex: 'turtle' });
+  eq(load().dex, []);
 });

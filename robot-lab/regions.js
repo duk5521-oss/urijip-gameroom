@@ -52,9 +52,9 @@ const sea = {
     home: { x: 1, y: 3, w: 4, h: 2 },
   },
   items: [
-    { id: 'glow1', type: 'creature', x: 10, y: 25 },
-    { id: 'glow2', type: 'creature', x: 21, y: 17 },
-    { id: 'glow3', type: 'creature', x: 40, y: 12 },
+    { id: 'glow1', type: 'creature', species: 'atolla', x: 10, y: 25 },
+    { id: 'glow2', type: 'creature', species: 'vampire', x: 21, y: 17 },
+    { id: 'glow3', type: 'creature', species: 'anglerfish', x: 40, y: 12 },
     { id: 'clam', type: 'clam', x: 17, y: 4, to: 'home' },
     { id: 'crate1', type: 'crate', x: 30, y: 3 },
     { id: 'crate2', type: 'crate', x: 22, y: 11 },
@@ -103,6 +103,20 @@ const sea = {
   ambient: [
     { kind: 'fish', area: 'coral' },
     { kind: 'fish', area: 'wreck' },
+  ],
+  // 도감 생물(creatures.js). 빛나는 생물 셋은 위 items에 있다. still: 제자리, roam: 구역 안을 돌아다님, pass: 가끔 지나감. prop: 함께 서 있는 물체 그림
+  life: [
+    { species: 'turtle', mode: 'roam', area: 'coral' },
+    { species: 'clownfish', mode: 'still', x: 7, y: 9, prop: 'anemone' },
+    { species: 'manta', mode: 'roam', area: 'coral' },
+    { species: 'seahorse', mode: 'still', x: 6, y: 17, prop: 'seagrass' },
+    { species: 'octopus', mode: 'still', x: 3, y: 23 },
+    { species: 'spidercrab', mode: 'still', x: 28, y: 7 },
+    { species: 'nautilus', mode: 'still', x: 19, y: 10 },
+    { species: 'tubeworm', mode: 'still', x: 18, y: 19 },
+    { species: 'dumbo', mode: 'roam', area: 'vents' },
+    { species: 'giantsquid', mode: 'roam', area: 'trench' },
+    { species: 'spermwhale', mode: 'pass', area: 'trench' },
   ],
 };
 

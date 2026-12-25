@@ -1,0 +1,175 @@
+// 바다 생물: 데이터, 움직임(sealife.js), 그리기(creatureart.js)
+import { test, eq, ok } from './harness.js';
+import { SPECIES, DEX } from '../creatures.js';
+import { createLife } from '../sealife.js';
+import { loadCreatureArt, drawCreature, drawSpecies, creatureBox } from '../creatureart.js';
+import { REGIONS } from '../regions.js';
+import { LINES } from '../nova.js';
+import { reachable } from '../rules.js';
+import { emptyRobot } from '../assembly.js';
+
+const SEA = REGIONS.sea;
+const seeded = (n = 1) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+const bot = (x, y) => ({ x, y, alt: 0 });
+const FAR = () => bot(-50, -50);
+const life = n => createLife(SEA, { rand: seeded(n) });
+const get = (l, id) => l.list.find(c => c.species === id);
+const photos = evs => evs.filter(e => e.type === 'photo');
+const run = (l, s, sec, dt = 0.1, r = 1.2) => { const out = []; for (let i = 0; i < Math.round(sec / dt); i++) out.push(...l.update(dt, s, r)); return out; };
+
+test('생물 14종: 순서, 글자, 그림, 대사', async () => {
+  eq(DEX.sea, 'turtle clownfish manta seahorse octopus atolla spidercrab nautilus tubeworm dumbo vampire anglerfish giantsquid spermwhale'.split(' '));
+  const art = await loadCreatureArt();
+  for (const id of DEX.sea) {
+    const s = SPECIES[id];
+    ok(s.id === id && s.name && s.fact && s.fact.length <= 24 && ['얕은 바다', '깊은 바다'].includes(s.depth) && `dex.${id}` in LINES, id);
+    ok(LINES[`dex.${id}`].startsWith(s.name), `${id} 이름이 대사와 다름`);
+    ok(SEA.areas.some(a => a.name === s.area), `${id} 구역 ${s.area}`);
+    ok(s.w > 0 && s.emoji && ['tentacle', 'swim', 'flap', 'legs', 'none'].includes(s.sway) && typeof s.side === 'boolean', `${id} 모양`);
+    for (const k of ['img', 'glow', 'hide']) if (s[k]) {
+      const im = art.get(s[k]);
+      ok(im && im.naturalWidth >= 250, `${s[k]} 그림을 못 불러옴`);
+      eq([im.naturalWidth, im.naturalHeight], [art.get(s.img).naturalWidth, art.get(s.img).naturalHeight], `${s[k]} 크기`);
+    }
+  }
+  eq(new Set([...SEA.life, ...SEA.items].map(l => l.species).filter(Boolean)).size, 14);
+  eq(createLife(SEA).list.map(c => c.species).sort(), [...DEX.sea].sort());
+});
+
+test('생물이 저마다 말한 구역에 산다', () => {
+  for (const c of life().list) {
+    if (c.mode === 'pass') continue;
+    const a = SEA.areas.find(z => c.x >= z.x && c.x < z.x + z.w && c.y >= z.y && c.y < z.y + z.h);
+    eq(a && a.name, SPECIES[c.species].area, c.species);
+  }
+});
+
+test('제자리 생물은 처음 파츠로 볼 수 있다(조명 없이도)', () => {
+  const cells = [...reachable(SEA, { ...emptyRobot(), move: 'screw', left: 'claw', right: 'claw' })].map(k => k.split(',').map(Number));
+  const still = life().list.filter(c => c.mode === 'still');
+  eq(still.length, 9);
+  for (const c of still) {
+    ok('.s'.includes(SEA.map[Math.floor(c.y)][Math.floor(c.x)]), `${c.species} 자리가 막힘`);
+    ok(cells.some(([x, y]) => Math.hypot(x + 0.5 - c.x, y + 0.5 - c.y) <= 1.2), `${c.species}에 못 다가감`);
+  }
+});
+
+test('같은 순간에 둘이 보이면 둘 다 찍힌다', () => {
+  const l = life(), a = get(l, 'seahorse'), b = get(l, 'octopus');
+  const evs = photos(l.update(0.05, bot((a.x + b.x) / 2, (a.y + b.y) / 2), 4.5)).filter(e => ['seahorse', 'octopus'].includes(e.species));
+  eq(evs.map(e => e.species).sort(), ['octopus', 'seahorse']);
+  ok(evs.every(e => Number.isFinite(e.x) && Number.isFinite(e.y)));
+});
+
+test('한 마리는 8초 안에 다시 찍히지 않는다', () => {
+  const l = life(), at = bot(28.5, 8.4);
+  const n = evs => photos(evs).filter(e => e.species === 'spidercrab').length;
+  eq(n(run(l, at, 7.9)), 1);
+  eq(n(run(l, FAR(), 1)), 0);
+  const l2 = life();
+  eq(n(run(l2, at, 1)), 1);
+  eq(n(run(l2, FAR(), 2)) + n(run(l2, at, 1)), 0, '8초 안에 또 찍힘');
+  eq(n(run(l2, FAR(), 9)) + n(run(l2, at, 1)), 1, '9초 뒤에도 안 찍힘');
+});
+
+test('가까이 가면 한 번 반응하고 1.2초 안팎으로 끝난다', () => {
+  for (const id of ['clownfish', 'seahorse', 'spidercrab', 'nautilus', 'tubeworm', 'atolla', 'vampire', 'anglerfish']) {
+    const l = life(), c = get(l, id);
+    const evs = run(l, bot(c.x, c.y + 1.1), 4, 0.05).filter(e => e.type === 'react' && e.species === id);
+    eq(evs.length, 1, id);
+    eq(c.react, -1, `${id} 반응이 안 끝남`);
+  }
+});
+
+test('문어는 보이면 색이 드러나고 4칸 밖으로 가면 다시 숨는다', () => {
+  const l = life(), c = get(l, 'octopus');
+  run(l, FAR(), 1); eq(c.show, 0);
+  run(l, bot(c.x, c.y + 1), 0.3, 0.05); ok(c.show > 0.05 && c.show < 0.9, `서서히 안 바뀜 ${c.show}`);
+  run(l, bot(c.x, c.y + 1), 2); eq(c.show, 1);
+  run(l, bot(c.x, c.y + 3.5), 3); eq(c.show, 1, '4칸 안인데 숨음');
+  run(l, bot(c.x, c.y + 4.3), 3); eq(c.show, 0);
+});
+
+test('관벌레는 관 속으로 숨었다가 1.5초 뒤 나온다', () => {
+  const l = life(), c = get(l, 'tubeworm'), at = bot(c.x, c.y + 1.1);
+  for (let i = 0; i < 40 && c.react < 0.3; i++) l.update(0.05, at, 1.2);
+  eq(c.hide, 1);
+  run(l, at, 0.9, 0.05); eq(c.hide, 1, '너무 빨리 나옴');
+  run(l, at, 1.5, 0.05); eq(c.hide, 0);
+});
+
+test('돌아다니는 생물은 자기 구역을 안 벗어나고 NaN이 없다', () => {
+  for (const seed of [1, 7, 99]) {
+    const l = life(seed), r = l.list.filter(c => c.mode === 'roam');
+    eq(r.length, 4);
+    const from = r.map(c => [c.x, c.y]), far = r.map(() => 0);
+    for (let i = 0; i < 2400; i++) {
+      const t = i * 0.05, s = bot(20 + 19 * Math.sin(t * 0.21), 14 + 13 * Math.sin(t * 0.13));   // 로봇이 지도를 휘젓고 다닌다
+      if (i % 40 === 0) l.startle(s.x, s.y);
+      l.update(0.05, s, 3);
+      for (const c of l.list) for (const k of ['x', 'y', 'z', 'rot', 'turn', 'ph', 'show', 'hide']) ok(Number.isFinite(c[k]), `${c.species}.${k} = ${c[k]}`);
+      r.forEach((c, j) => {
+        const a = c.box;
+        ok(c.x >= a.x && c.x <= a.x + a.w && c.y >= a.y && c.y <= a.y + a.h, `${c.species}가 구역 밖 ${c.x},${c.y}`);
+        far[j] = Math.max(far[j], Math.hypot(c.x - from[j][0], c.y - from[j][1]));
+      });
+    }
+    far.forEach((d, j) => ok(d > 3, `${r[j].species}가 거의 안 움직임 ${d}`));
+  }
+});
+
+test('제자리 생물은 밀리거나 놀라도 제자리로 돌아온다', () => {
+  const l = life(), still = l.list.filter(c => c.mode === 'still'), home = still.map(c => [c.x, c.y]);
+  for (const c of still) for (let i = 0; i < 40; i++) { if (i % 10 === 0) l.startle(c.x, c.y); l.update(0.05, bot(c.x + 0.2, c.y), 3); }
+  still.forEach((c, i) => ok(Math.hypot(c.x - home[i][0], c.y - home[i][1]) < 2, `${c.species}가 멀리 감`));
+  run(l, FAR(), 12);
+  still.forEach((c, i) => ok(Math.hypot(c.x - home[i][0], c.y - home[i][1]) < 0.02, `${c.species}가 안 돌아옴`));
+});
+
+test('향유고래는 60초 안에 한 번 이상 해구를 지나간다', () => {
+  for (const seed of [1, 5, 42]) {
+    const l = life(seed), w = get(l, 'spermwhale'), at = bot(35, 14);
+    let lo = 99, hi = -99, calls = [], shots = 0;
+    for (let i = 0; i < 1200; i++) {
+      for (const e of l.update(0.05, at, 1.2)) { if (e.type === 'pass') calls.push(i * 0.05); if (e.type === 'photo' && e.species === 'spermwhale') shots++; }
+      if (!w.on) continue;
+      lo = Math.min(lo, w.y); hi = Math.max(hi, w.y);
+      ok(w.x > 32 && w.x < 39, `고래가 해구 밖 ${w.x}`);
+    }
+    ok(lo < 0 && hi > 27, `해구를 다 안 지남 ${lo}~${hi}`);
+    ok(shots >= 1, '6칸 안인데 안 찍힘');
+    calls.slice(1).forEach((t, i) => ok(t - calls[i] >= 19.9 && t - calls[i] <= 35.1, `간격 ${t - calls[i]}`));
+  }
+});
+
+test('숨어 있는(안 지나가는) 고래는 찍히지 않는다', () => {
+  const l = life(), w = get(l, 'spermwhale');
+  ok(!w.on);
+  eq(photos(l.update(0.05, bot(w.x, w.y), 9)).filter(e => e.species === 'spermwhale'), []);
+});
+
+const canvas = () => { const c = document.createElement('canvas'); c.width = 400; c.height = 400; return c.getContext('2d', { willReadFrequently: true }); };
+const inked = g => g.getImageData(0, 0, 400, 400).data.reduce((n, v, i) => n + (i % 4 === 3 && v > 20 ? 1 : 0), 0);
+
+test('그림이 없으면 이모지로 그린다(예외 없음)', async () => {
+  await loadCreatureArt();
+  for (const id of DEX.sea) {
+    const g = canvas();
+    drawSpecies(g, id, 200, 200, 200, 1, { art: new Map() });
+    ok(inked(g) > 500, `${id} 이모지가 안 보임`);
+  }
+  for (const c of life().list) { const g = canvas(); c.on = true; drawCreature(g, c, 200, 200, 60, 1, 'body', new Map()); ok(inked(g) > 100, c.species); drawCreature(g, c, 200, 200, 60, 1, 'glow', new Map()); }
+});
+
+test('그림: 14종 모두 그려지고, 시간이 지나면 모양이 움직이고, 변환이 되돌아온다', async () => {
+  await loadCreatureArt();
+  for (const id of DEX.sea) {
+    const a = canvas(), b = canvas();
+    drawSpecies(a, id, 200, 200, 240, 0.2, {}); drawSpecies(b, id, 200, 200, 240, 0.9, {});
+    ok(inked(a) > 3000, `${id} 안 그려짐`);
+    const A = a.getImageData(0, 0, 400, 400).data, B = b.getImageData(0, 0, 400, 400).data;
+    ok(A.some((v, i) => Math.abs(v - B[i]) > 40), `${id} 안 움직임`);
+    const m = a.getTransform(); eq([m.a, m.b, m.c, m.d, m.e, m.f], [1, 0, 0, 1, 0, 0]); eq(a.globalAlpha, 1);
+  }
+  for (const c of life().list) { const [w, h, up] = creatureBox(c); ok(w > 0 && h > 0 && Number.isFinite(up), c.species); }
+});

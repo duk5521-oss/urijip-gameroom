@@ -237,6 +237,11 @@ export async function sayOnce(key, getProgress, setProgress) {
   } finally { onceBusy.delete(key); }
 }
 
+// 줄에 선 대사가 모두 끝나면 이행한다(기다리는 사이 더 줄 선 것까지). hush로 끊겨도 바로 끝난다
+export async function drain() {
+  while (talking > 0) await queue;
+}
+
 // 줄과 지금 대사를 멈춘다(화면을 떠날 때)
 export function hush() {
   gen++;

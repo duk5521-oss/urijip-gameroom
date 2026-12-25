@@ -63,7 +63,7 @@ export const WORLD_ART = {
       lavarock: [S + 'lavarock.webp', 1.06, 0.96], trenchrock: [S + 'trenchrock.webp', 1.08, 0.97], debris: [S + 'debris.webp', 1.1, 0.97],
       '#': [S + 'coralwall.webp', 1.26, 1.04], basalt: [S + 'basalt.webp', 1.2, 1.02], b: [S + 'boulder.webp', 1.12, 1.0],
       i: [M + 'ice1.webp', 1.1, 0.98], I: [M + 'ice2.webp', 1.08, 1.0], g: [S + 'ledge.webp', 1.1, 0.88],
-      seagrass: [S + 'seagrass.webp', 0.9, 0.96],
+      seagrass: [S + 'seagrass.webp', 0.9, 0.96], anemone: [S + 'anemone.webp', 1.15, 0.98],
       clam: [S + 'clam.webp', 0.72, 0.86], crate: [M + 'crate.webp', 0.9, 0.98],
       submarine: [S + 'submarine.webp'], shipwreck: [S + 'shipwreck.webp'], chimney: [S + 'chimney.webp'],
       jelly: [S + 'jelly.webp', 0.72, 0.84], bubbler: [S + 'bubbler.webp', 0.8, 0.88], crab: [S + 'crab.webp', 0.72, 0.86], fishes: [S + 'fishes.webp', 0.95, 0.84],

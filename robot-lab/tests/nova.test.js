@@ -1,6 +1,6 @@
 // 노바 대사와 말하기 줄 세우기 테스트. 음성 파일 없이(말풍선 + 글자 길이 시간) 확인한다.
 import { test, eq, ok, near } from './harness.js';
-import { LINES, VOICE_KEYS, say, sayOnce, hush, _setTimeScale } from '../nova.js';
+import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, busy, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
 import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
@@ -129,6 +129,24 @@ test('hush 뒤에는 대기 중 대사가 안 나옴', async () => {
   eq(nova.querySelector('.bubble').textContent, '', 'hush하면 말풍선을 치운다');
   _setTimeScale(1);
   nova.remove();
+});
+
+test('drain: 줄에 선 대사가 모두 끝나야 끝나고, 비어 있거나 hush하면 바로 끝난다', async () => {
+  hush();
+  _setTimeScale(0.02);
+  await drain();
+  const ends = [];
+  say('dex.turtle').then(v => ends.push(['turtle', v]));
+  setTimeout(() => say('dex.manta').then(v => ends.push(['manta', v])), 10);   // 기다리는 사이 줄에 선 것도
+  await drain();
+  eq(ends, [['turtle', true], ['manta', true]]);
+  ok(!busy());
+  say('dex.turtle'); say('dex.manta');
+  const t0 = performance.now();
+  setTimeout(hush, 5);
+  await drain();
+  ok(performance.now() - t0 < 60, 'hush했는데 계속 기다림');
+  _setTimeScale(1);
 });
 
 test('sayOnce는 처음 한 번만 말하고 seen에 저장', async () => {

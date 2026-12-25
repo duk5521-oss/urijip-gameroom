@@ -7,6 +7,9 @@ import { PARTS } from './parts.js';
 import { sfx, setLoop, stopLoops, ambient } from './sound.js';
 import { createFx, fxEvent, reducedMotion } from './fx.js';
 import { newMotion, stepMotion, startGrab } from './robotview.js';
+import { createLife } from './sealife.js';
+import { SPECIES } from './creatures.js';
+import { drawCreature, creatureBox } from './creatureart.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
@@ -31,6 +34,8 @@ export function eventSound(e) {
   if (e.type === 'pan') return PAN_SOUND[e.state] || null;
   if (e.type === 'toy') return e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop';
   if (e.type === 'open') return OPEN_SOUND[e.tile] || null;
+  if (e.type === 'photo') return e.first ? 'shutter' : null;   // 처음 보는 생물만 찰칵(아는 생물은 반응만 한다)
+  if (e.type === 'pass') return e.near ? 'whale' : null;       // 고래가 해구에 나타나면 멀리서 우웅
   return null;
 }
 
@@ -51,7 +56,7 @@ export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
 // 목표 글자: key → [그림, 이름]
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
 
-// hooks: onEvent(e), onExit(), onTool(side), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
+// hooks: onEvent(e), onExit(), onTool(side), isNew(생물 id)(도감에 없는 생물인가), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
 export function startWorld(canvas, state, images, hooks = {}) {
   const root = canvas.parentElement;
   const ctx = canvas.getContext('2d');
@@ -62,7 +67,10 @@ export function startWorld(canvas, state, images, hooks = {}) {
   input.onTool(side => {
     if (!alive) return;
     pre = new Map(state.items.map(i => [i.id, [i.x + 0.5, i.y + 0.5]]));   // 집기 연출: 물건이 있던 자리
-    handle(useTool(state, side));
+    const evs = useTool(state, side), used = evs[0] && evs[0].part;
+    handle(living(0));   // 조명을 켜서 보이게 된 생물: 찰칵·설명이 목표 이벤트보다 먼저
+    if (life && used && used !== 'lamp') life.startle(state.x + state.facing[0] * 0.8, state.y + state.facing[1] * 0.8);
+    handle(evs);
     if (state.robot[side] === 'claw' || state.robot[side] === 'hook') startGrab(v.motion, side);   // 집게가 꽉 쥔다
     lamps();
     if (hooks.onTool) hooks.onTool(side);
@@ -102,7 +110,9 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 화면 상태: 크기, 칸 크기 T, 카메라(왼쪽 위 칸 좌표), 흔들림(px), 로봇 몸짓(pose), 연출(fx)
   // toys: 놀거리 id → 건드린 뒤 지난 초(fx가 센다), light: 어둠 속 보이는 반경(부드럽게 바뀜), motion: 움직이는 조각(바퀴·날개·조명·집게)
   // dpr: 기기 픽셀 배율(그리기 전에 매 프레임 변환을 이것으로 되돌린다), settled: 줌이 멈췄나
-  const v = { w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
+  // life: 도감 생물(sealife.js). worlddraw가 drawCreature로 그린다
+  const life = state.region.life ? createLife(state.region) : null;
+  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
   let snap = true, alive = true, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)
@@ -154,11 +164,33 @@ export function startWorld(canvas, state, images, hooks = {}) {
     }
   }
 
+  // 도감 생물을 dt초 움직이고 생긴 이벤트를 돌려준다. 처음 보는 생물인지(first)는 앱이 안다
+  function living(dt) {
+    const evs = (life && safe(() => life.update(dt, state, sight(state)))) || [];
+    for (const e of evs) if (e.type === 'photo') e.first = !hooks.isNew || hooks.isNew(e.species);
+    return evs;
+  }
+  // 생물 연출: 처음 보면 사진틀과 이름, 그다음부터는 반응만
+  function lifeEffect(e) {
+    const c = life && life.list.find(o => o.species === e.species);
+    if (!c) return;
+    if (e.type === 'photo') {
+      if (!e.first) return;
+      const [w, h, up] = creatureBox(c);
+      c.lit = 1;
+      fx.spawn('photo', { x: c.x, y: c.y, w, h, up, follow: c, above: state.y > c.y, name: SPECIES[c.species].name });
+    } else if (e.type === 'react') {
+      if (c.species === 'giantsquid') fx.spawn('ink', { x: c.x - c.dir * c.w * 0.3, y: c.y });   // 다리 쪽(뒤)으로 푹
+      else fx.spawn('bubble', { x: c.x, y: c.y, z: c.z + 0.3 });
+    }
+  }
+
   // 이벤트마다 효과음 + 연출(fx.js)
   function effect(e) {
     const name = eventSound(e);
     if (name) sfx(name);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
+    if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
@@ -202,7 +234,9 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
     last = ts; now += dt;
     pre = null;
-    handle(step(state, input.read(), dt));
+    const evs = step(state, input.read(), dt);
+    handle(living(dt));   // 찍힌 생물 설명이 '빛나는 생물을 찾았다'는 말보다 먼저 줄을 서게, step의 이벤트보다 먼저 전한다
+    handle(evs);
     safe(() => fx.update(dt, state));
     hud();
     // 기울기: 가로로 움직이는 쪽으로
@@ -233,6 +267,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     resize,
     fx,
     motion: v.motion,   // 움직이는 조각 상태(테스트용)
+    life,               // 도감 생물(테스트용)
     // 이벤트를 바로 연출한다(연출 확인 화면·테스트용). before: 집기 직전 물건 자리(id → [x, y])
     fire(evs, before) { pre = before || null; handle(evs); pre = null; },
     stop() {

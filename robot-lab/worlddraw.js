@@ -255,19 +255,10 @@ function buried(ctx, px, py, Z, now, noShadow) {
   }
 }
 
-// 찾은 빛나는 생물: 어둠 위에 빛나게
-function creature(ctx, px, py, Z, now) {
-  const cx = px + Z / 2, cy = py + Z * 0.42 + Math.sin(now * 1.8 + px) * Z * 0.08;
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Z * 0.7);
-  g.addColorStop(0, 'rgba(140,255,240,0.85)'); g.addColorStop(1, 'rgba(60,200,255,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, Z * 0.7, 0, Math.PI * 2); ctx.fill();
-  emoji(ctx, '🪼', cx, cy, Z * 0.55);
-}
-
 // ── 지역 그림(worldart.js): 그림이 있는 지역은 땅 무늬를 깔고 물체를 그림으로 세운다 ──
 // 줄인 사본: 그림을 크게 줄여 그리면 거칠어져서(밉맵 없음) 절반씩 줄인 사본 중 알맞은 것을 쓴다
 const mips = new WeakMap();
-function sized(img, px) {
+export function sized(img, px) {
   let l = mips.get(img);
   if (!l) mips.set(img, l = [img]);
   for (let i = 0; ; i++) {
@@ -434,7 +425,7 @@ function decorPlan(region, A, keys) {
   const out = new Map();
   if (!A.decor) return out;
   const used = new Set(prep(region).covered);
-  for (const o of [...region.items, ...region.boxes, ...region.toys, ...region.fun]) used.add(`${o.x},${o.y}`);
+  for (const o of [...region.items, ...region.boxes, ...region.toys, ...region.fun, ...(region.life || [])]) used.add(`${o.x},${o.y}`);
   for (const z of Object.values(region.zones)) for (let y = z.y; y < z.y + z.h; y++) for (let x = z.x; x < z.x + z.w; x++) used.add(`${x},${y}`);
   region.map.forEach((row, y) => [...row].forEach((t, x) => {
     const list = (A.decor[keys[y][x]] || []).filter(([n]) => A.sprite[n]), h = hash(x * 2.7 + 1, y * 3.3);
@@ -1076,12 +1067,19 @@ export function drawWorld(ctx, s, v, images, now) {
     else if (it.type === 'plate' && it.full) list.push([it.y + 0.5, () => bob(ctx, '🥞', px, py, Z, now, 0.5)]);
     else if (ITEM[it.type]) list.push([it.y + 0.5, () => bob(ctx, ITEM[it.type], px, py, Z, now, 0.5)]);
   }
+  // 도감 생물(sealife.js가 움직이고 creatureart.js가 그린다. world.js가 v.life·v.drawCreature로 이어 준다)
+  const seen = v.life ? v.life.list.filter(c => creatureInView(c, sx, sy, Z, v)) : [], creature = (c, layer) => v.drawCreature(ctx, c, sx(c.x), sy(c.y), Z, now, layer);
+  for (const c of seen) {
+    if (c.prop && spr(c.prop)) list.push([c.by, () => spriteAt(ctx, A.sprite[c.prop], sx(c.bx - 0.5), sy(c.by - 0.5), Z, dpr)]);
+    if (c.mode === 'pass') creature(c, 'body');   // 고래는 해구 속 깊은 곳을 지나가서 로봇·바위보다 아래
+    else list.push([c.y + (c.hide > 0.5 && c.prop ? -0.01 : 0.01 + (c.mode === 'roam' ? 0.5 : 0)), () => creature(c, 'body')]);
+  }
   list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
   // 배경 생명·흙먼지(물빛·어둠 아래)
   // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
-  const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized };
+  const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h };
   fxDraw(ctx, v, cam, 'under');
 
   // 3) 물속은 파랗게 일렁이고(빛 줄기가 천천히 흐른다), 깜깜한 곳은 로봇 둘레만 보인다
@@ -1133,12 +1131,27 @@ export function drawWorld(ctx, s, v, images, now) {
       }
     } finally { ctx.restore(); }
   }
-  // 찾은 빛나는 생물은 어둠 위에서도 빛난다
-  for (const it of s.items) {
-    if (it.type === 'creature' && s.found.has(it.id) && inView(it.x, it.y)) creature(ctx, sx(it.x), sy(it.y), Z, now);
+  // 스스로 빛나는 생물은 어둠 위에서도 빛난다. 막 찍힌 생물은 섬광을 받아 잠깐 환하다(로봇 뒤에 있으면 로봇을 덮어서 뺀다)
+  for (const c of seen) {
+    ctx.save();
+    try {
+      const behind = c.mode === 'pass' || (c.y < s.y && s.y - c.y < 1.6 && Math.abs(c.x - s.x) < c.w / 2 + 0.5);   // 로봇 뒤에 겹친 생물
+      if (c.lit > 0 && !behind) { ctx.globalAlpha = Math.min(1, c.lit * 1.6) * (1 - c.hide); creature(c, 'body'); ctx.globalAlpha = 1; }
+      const far = Math.max(0, Math.min(1, (Math.hypot(c.x - s.x, c.y - s.y) - (v.light || 0) * 0.8) / 1.2));   // 불빛 안에서는 빛을 줄여 몸 색이 보이게
+      ctx.globalAlpha = 0.45 + 0.55 * far;
+      ctx.globalCompositeOperation = 'lighter';
+      creature(c, 'glow');
+    } finally { ctx.restore(); }
   }
   // 빛나는 연출(빛줄기·불꽃·빛 기둥·글자)은 어둠 위에
   fxDraw(ctx, v, cam, 'over');
+}
+
+// 화면에 걸치는 생물만 그린다(빛 번짐까지 넉넉히)
+function creatureInView(c, sx, sy, Z, v) {
+  if (!c.on) return false;
+  const R = (c.w * 0.75 + 0.6) * Z, x = sx(c.x), y = sy(c.y - c.z);
+  return x > -R && x < v.w + R && y > -R && y < v.h + R;
 }
 
 // 연출 그리기가 실패해도 지도는 계속 그린다

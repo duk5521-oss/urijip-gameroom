@@ -1,10 +1,10 @@
 // 로봇랩 시작과 화면 흐름: 랩(조립) → 지도에서 미션 고르기 → [출동!] 점검 → 탐험 → 성공 → 진짜 로봇 카드 → 랩.
 // 노바 대사는 늘 다 끝난 뒤에(await say) 다음 화면으로 넘어간다. 화면을 바꿀 때마다 대사를 멈추고(hush),
 // 탐험을 멈추고, 웃긴 장면을 끊는다.
-import { load, save, setRobot, openBox, finishMission } from './storage.js';
+import { load, save, setRobot, openBox, finishMission, addDex, markSeen } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
-import { say, sayOnce, busy, hush, _setTimeScale, LINES } from './nova.js';
+import { say, sayOnce, busy, hush, drain, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
 import { launchCheck } from './rules.js';
@@ -12,6 +12,8 @@ import { createPlay } from './play.js';
 import { startWorld } from './world.js';
 import { loadPartImages } from './robotview.js';
 import { loadRegionArt } from './worldart.js';
+import { loadCreatureArt } from './creatureart.js';
+import { DEX } from './creatures.js';
 import { playFunny } from './fx.js';
 import { showCard } from './cards.js';
 import { createScreens } from './screens.js';
@@ -183,13 +185,15 @@ async function enterWorld(regionId, robot = progress.robot) {
   if (!region) return null;
   const my = ++entering;   // 여러 번 불리면 마지막 부름만 들어간다
   // 파츠 그림과 지역 그림(땅 무늬·물체)을 다 불러 온 뒤 연다. 지역 그림이 없거나 못 불러오면 도형으로 그린다
-  [images] = await Promise.all([images || loadPartImages(), loadRegionArt(regionId)]);
+  [images] = await Promise.all([images || loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt()]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
+  finale = false;
   const state = createPlay(region, robot, progress);
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) { worldEvent(e, regionId); },
     onTool(side) { tools.push(side); },
+    isNew,
     onExit: goBack,
     // 헤드리스 테스트(가상 시간)에서는 requestAnimationFrame이 돌지 않아 setTimeout으로 돌린다
     nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
@@ -203,6 +207,7 @@ async function enterWorld(regionId, robot = progress.robot) {
 function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
   if (e.type === 'complete') { missionDone(regionId); return; }
+  if (e.type === 'photo') { photo(e.species, regionId); return; }
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
   else if (busy()) return;
@@ -214,6 +219,22 @@ function worldEvent(e, regionId) {
 function foundBox(e) {
   if (!progress.boxes.includes(e.boxId)) progress = openBox(progress, e.boxId, e.part);
   if (!locked) say('box.found', { variant: e.hidden ? 1 : 0, wait: false });
+}
+
+// 도감에 없는 생물인가. 미션 축하 중(finale)에는 찍지 않는다(설명을 못 듣고 지나가지 않게. 다음에 만나면 찍힌다)
+let finale = false, praising = false;
+const isNew = id => !finale && !progress.dex.includes(id);
+// 생물이 찍혔다: 처음이면 바로 도감에 저장하고 설명한다(설명은 줄을 서서 하나씩 끝까지)
+function photo(id, regionId) {
+  if (isNew(id)) {
+    progress = addDex(progress, id);
+    say(`dex.${id}`, { wait: false });
+  }
+  // 이 지역 생물을 다 찾았으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 볼 때 다시
+  const key = `dex.all.${regionId}`, all = DEX[regionId] || [];
+  if (finale || praising || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
+  praising = true;
+  say('dex.all').then(done => { praising = false; if (done) progress = markSeen(progress, key); });
 }
 
 function stopWorld() {
@@ -241,6 +262,8 @@ function missionDone(regionId) {
   if (again) { if (!locked) say('done.again', { wait: false }); return; }
   worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
+    await drain();   // 생물 설명을 하던 중이면 끝까지 듣는다
+    finale = true;
     cut();
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
     await say(`done.${regionId}`);

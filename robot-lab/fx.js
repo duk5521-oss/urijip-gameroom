@@ -303,6 +303,17 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       else if (o.by === 'drill') dots(o.x, o.y + 0.2, 6, { spd: [0.8, 1.6], grow: 2, drag: 2 });
     },
     fun(o) { (FUN_FX[o.kind] || FUN_FX.generic)(o, api); },
+    // 생물 촬영: 하얀 모서리 사진틀이 좁아지다 찰칵, 이름(name)이 있으면 1.8초 뜬다. follow: 틀이 따라갈 생물({x, y})
+    photo(o) {
+      add({ k: 'frame', x: o.x, y: o.y, w: o.w || 1, h: o.h || 1, up: o.up || 0, follow: o.follow, name: o.name, above: o.above, dur: o.name ? 1.8 : 0.9 });
+      sparkle(o.x, o.y - (o.up || 0), 12, { c: [C.white, C.sky, C.gold], spd: [0.8, 2], up: [1, 2.5], delay: SNAP, life: [0.5, 0.8] });
+    },
+    // 대왕오징어 먹물: 뭉게뭉게 퍼지는 보랏빛 구름(깊은 바다가 어두워서 까맣게는 안 보인다)
+    ink(o) {
+      dots(o.x, o.y, 18, { c: ['92,66,150', '66,44,118', '40,26,84'], spd: [0.2, 1.2], up: [-0.2, 0.7], drag: 1.6, grow: 3.2, r: 0.2, jit: 0.3, z: 0.5, a: 0.7, life: [1, 1.4] });
+      bubbles(o.x, o.y, 6);
+    },
+    bubble(o) { bubbles(o.x, o.y, o.n || 7, { z: o.z || 0.3, spd: [0.05, 0.3], up: [0.8, 1.8] }); },
     // 웃긴 장면용: 솟는 모래 한 줌, 털어 내는 모래, 뽀글 거품
     sandJet(o) { dots(o.x, o.y, 1, { k: rand() < 0.5 ? 'chip' : 'dot', c: o.c || C.sand, spd: [0.3, 1.2], up: [5, 8.5], g: 9, r: 0.08, a: 1, life: [0.9, 1.3], floor: true }); },
     sandShed(o) { dots(o.x, o.y, 2, { c: o.c || C.sand, spd: [2, 3.5], up: [1, 2.5], g: 10, r: 0.06, z: o.z || 0, life: [0.4, 0.6], floor: true }); },
@@ -468,6 +479,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         ctx.globalCompositeOperation = 'lighter';   // 빛은 더해서 어두운 화면에서 환하게
         for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
         ctx.globalCompositeOperation = 'source-over';
+        for (const p of parts) if (p.k === 'frame' && p.t >= 0) drawFrame(ctx, p, sx, sy, cam, reduced);
         for (const f of flashes) {
           ctx.globalAlpha = f.a * (1 - f.t / f.dur);
           ctx.fillStyle = `rgb(${f.c})`;
@@ -509,7 +521,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
 // 연출 종류 이름(테스트용. createFx의 RECIPES와 같아야 한다 — fx.test.js가 확인)
 export const KINDS = ['takeoff', 'land', 'jump', 'rocket', 'dive', 'dash', 'blocked', 'bounceBack', 'noDrop', 'link', 'grab', 'drop', 'bat',
   'deliver', 'found', 'box', 'lamp', 'funny', 'plated', 'pan', 'tooHeavy', 'push', 'dig', 'goal', 'complete', 'tool', 'open', 'firework',
-  'toy', 'fun', 'sandJet', 'sandShed', 'burble'];
+  'toy', 'fun', 'sandJet', 'sandShed', 'burble', 'photo', 'ink', 'bubble'];
 
 const SHADE = 'rgb(25,15,5)';   // 빛 알갱이 밑 테두리 색
 
@@ -616,6 +628,51 @@ function drawPart(ctx, p, sx, sy, Z, sh) {
     }
   }
   ctx.globalAlpha = 1;
+}
+
+// 생물 사진틀: SNAP초 동안 좁아지다가 번쩍, 조금 머물다 사라진다. 이름표는 틀 곁에 크게.
+// 화면 밖으로 나가지 않게 틀은 자르고 이름표는 안쪽으로 당긴다(cam.bottom: 세로 화면은 조종 띠 위까지)
+const SNAP = 0.24;
+function drawFrame(ctx, p, sx, sy, cam, reduced) {
+  const { Z, w, h } = cam, bottom = cam.bottom || h, top = Math.min(84, h * 0.2), t = p.t, at = p.follow || p;
+  const e = Math.min(1, t / SNAP), open = 1 + (1 - e) * (1 - e) * 1.1, gone = p.name ? 1.5 : 0.7;
+  // 생물이 화면에 걸쳐 있으면 보이는 부분만 감싼다
+  const span = (c, half, end) => { const a = Math.max(6, Math.min(end - 70, c - half)), b = Math.min(end - 6, Math.max(70, c + half)); return [(a + b) / 2, (b - a) / 2]; };
+  const [cx, hw] = span(sx(at.x), (p.w / 2 + 0.16) * Z, w), [cy, hh] = span(sy(at.y - p.up), (p.h / 2 + 0.16) * Z, bottom);
+  const a = t < gone ? 1 : Math.max(0, 1 - (t - gone) / (p.dur - gone));
+  if (t >= SNAP) {   // 섬광: 틀 안은 환하게, 화면은 살짝
+    const f = 1 - (t - SNAP) / 0.26;
+    if (f > 0) {
+      ctx.fillStyle = 'rgb(255,255,255)';
+      ctx.globalAlpha = f * f * 0.75; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      if (!reduced) { ctx.globalAlpha = f * f * 0.22; ctx.fillRect(0, 0, w, h); }
+    }
+  }
+  const X = hw * open, Y = hh * open, L = Math.min(X, Y) * 0.42;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [c, lw] of [['rgb(8,20,38)', 0.085], ['rgb(255,255,255)', 0.05]]) {
+    ctx.globalAlpha = a * (lw > 0.06 ? 0.5 : 1); ctx.strokeStyle = c; ctx.lineWidth = Math.max(3, Z * lw);
+    ctx.beginPath();
+    for (const i of [-1, 1]) for (const j of [-1, 1]) { ctx.moveTo(cx + i * (X - L), cy + j * Y); ctx.lineTo(cx + i * X, cy + j * Y); ctx.lineTo(cx + i * X, cy + j * (Y - L)); }
+    ctx.stroke();
+  }
+  if (!p.name || t < SNAP) return;
+  const q = Math.min(1, (t - SNAP) / 0.22), pop = q < 1 ? 1 + 0.35 * Math.sin(q * Math.PI) * (1 - q) - (1 - q) ** 3 : 1;   // 통통 튀며 나온다
+  const size = Math.max(26, Math.min(64, Z * 0.36));
+  ctx.font = `${Math.round(size)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(p.name).width / 2 + size * 0.6, th = size * 0.82;
+  // 이름표는 로봇 반대쪽(above면 틀 위), 자리가 없으면 다른 쪽, 둘 다 없으면 틀 안 아래쪽
+  const up = cy - hh - th * 1.35, down = cy + hh + th * 1.35, fits = y => y - th >= top - 14 && y + th <= bottom - 6;
+  if (p.side == null || !fits([up, down][p.side])) p.side = (p.above ? [0, 1] : [1, 0]).find(i => fits([up, down][i]));   // 한 번 정한 쪽을 지켜 이름이 튀지 않게
+  const ty = [up, down][p.side] ?? Math.min(bottom - 6 - th, cy + hh - th * 1.2);
+  ctx.save();
+  ctx.translate(Math.max(tw + 6, Math.min(w - tw - 6, cx)), ty); ctx.scale(pop, pop);
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(6,18,38,0.86)'; ctx.strokeStyle = 'rgb(120,235,255)'; ctx.lineWidth = Math.max(2.5, size * 0.07);
+  ctx.beginPath(); ctx.moveTo(-tw + th, -th); ctx.arcTo(tw, -th, tw, th, th); ctx.arcTo(tw, th, -tw, th, th); ctx.arcTo(-tw, th, -tw, -th, th); ctx.arcTo(-tw, -th, tw, -th, th); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgb(255,255,255)'; ctx.fillText(p.name, 0, size * 0.04);
+  ctx.restore();
 }
 
 // 배경 생명 하나(화면 밖이면 건너뛴다)
