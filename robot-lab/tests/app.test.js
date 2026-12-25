@@ -908,14 +908,72 @@ test('촬영: 14종을 다 찾는 순간 한 번 축하하고 기억한다', asy
   eq(said.filter(t => t === LINES['dex.all']).length, 1);
 });
 
-// ── 1차 공개: 화성만 연다(?lock=1이면 잠금이 걸린 채로 연다) ──
-test('잠금: 화성만 열려 있고 나머지는 준비 중, 누르면 선택·출동이 안 된다', async () => {
-  const { OPEN_REGIONS } = await import('../regions.js');
-  eq(OPEN_REGIONS, ['mars']);
+// 손가락으로만: 조이스틱으로 (tx, ty)까지 간다. path: 지나갈 칸 가운데들. 막혀서 안 움직이면 실패
+async function walk(w, path, until = () => false) {
+  const s = w.__rl.world.state, stick = w.document.querySelector('#world .stick'), c = center(stick);
+  touch(w, stick, 'pointerdown', 1, c);
+  for (const [tx, ty] of path) {
+    for (let i = 0; Math.hypot(tx - s.x, ty - s.y) > 0.3 && !until(); i++) {
+      ok(i < 700, `(${tx},${ty})로 가다 (${s.x.toFixed(1)},${s.y.toFixed(1)})에서 막힘`);
+      const d = Math.hypot(tx - s.x, ty - s.y);
+      touch(w, stick, 'pointermove', 1, { x: c.x + (tx - s.x) / d * 90, y: c.y + (ty - s.y) / d * 90 });
+      await sleep(16);
+    }
+    if (until()) break;
+  }
+  touch(w, stick, 'pointerup', 1, c);
+}
+const press = (w, side) => { const b = w.document.querySelector(`#world .tool[data-side="${side}"]`); touch(w, b, 'pointerdown', 5, center(b)); touch(w, b, 'pointerup', 5, center(b)); };
+
+test('처음 파츠(스크루·집게·조명)로 심해 미션을 끝까지 한다: 출동 → 생물 셋 → 조개 → 기지 → 카드 → 랩', async () => {
+  const { pathTo } = await import('../rules.js');
+  const { REGIONS } = await import('../regions.js');
+  const robot = { body: 'core', move: 'screw', left: 'claw', right: 'lamp' };
+  ok([robot.body, robot.move, robot.left, robot.right].every(p => START_PARTS.includes(p)), '처음 가진 파츠가 아님');
+  const w = await open(robot, { lock: true }), d = w.document;
+  w.__rl.skipSay(true);
+  d.querySelector('.rg[data-region="sea"]').click();
+  d.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 5000, '심해로 출동이 안 됨');
+  const s = w.__rl.world.state, R = REGIONS.sea;
+  press(w, 'right');
+  ok(s.lampOn, '조명이 안 켜짐');
+  // 지금 자리에서 (x, y) 칸까지 칸 길을 따라간다. 나무 상자는 못 미니 돌아간다
+  const crates = R.items.filter(i => i.type === 'crate');
+  const map = R.map.map((row, y) => [...row].map((t, x) => (crates.some(c => c.x === x && c.y === y) ? '#' : t)).join(''));
+  const go = (x, y, until) => walk(w, pathTo({ ...R, map, start: [Math.floor(s.x), Math.floor(s.y)] }, robot, x, y).map(k => k.split(',').map(n => +n + 0.5)), until);
+  for (const it of R.items.filter(i => i.type === 'creature')) {
+    await go(it.x, it.y, () => s.found.has(it.id));
+    ok(s.found.has(it.id), `${it.species}를 못 찾음`);
+    ok(progressNow().dex.includes(it.species), `${it.species}가 도감에 없음`);
+  }
+  const clam = s.items.find(i => i.id === 'clam');
+  await go(clam.x, clam.y);
+  press(w, 'left');
+  ok(s.carrying.includes(clam), '조개를 못 집음');
+  eq(w.__rl.completes, []);
+  await go(3, 4);
+  press(w, 'left');
+  await waitFor(() => w.__rl.completes.length, 1000, '기지에 놓았는데 미션이 안 끝남');
+  eq(w.__rl.completes, ['sea']);
+  await waitFor(() => w.__rl.screen() === 'card', 6000, '카드 화면이 안 나옴');
+  eq(progressNow().missions, { sea: true });
+  const close = d.querySelector('#card .close');
+  await waitFor(() => !close.hidden, 3000, '[닫기]가 안 나옴');
+  close.click();
+  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 3000, '랩으로 안 돌아옴');
+  ok(d.querySelector('.rg[data-region="sea"]').classList.contains('done'), '지도에 별이 없음');
+  eq([...d.querySelectorAll('.rg.sel')].map(b => b.dataset.region), ['sea'], '돌아와도 갔던 곳이 골라져 있음');
+});
+
+// ── 공개: 화성과 심해를 연다(?lock=1이면 잠금이 걸린 채로 연다) ──
+test('잠금: 화성과 심해가 열려 있고 나머지는 준비 중, 누르면 선택·출동이 안 된다', async () => {
   const w = await open(null, { lock: true });
   w.__rl.skipSay(true);
   const d = w.document, said = record(w);
-  for (const id of ['sea', 'kitchen', 'town']) {
+  for (const id of ['mars', 'sea']) ok(!d.querySelector(`.rg[data-region="${id}"]`).classList.contains('soon'), `${id}가 안 열림`);
+  d.querySelector('.rg[data-region="mars"]').click();
+  for (const id of ['kitchen', 'town']) {
     const b = d.querySelector(`.rg[data-region="${id}"]`);
     ok(b.classList.contains('soon') && b.textContent.includes('준비 중') && b.querySelector('.lk'), `${id} 준비 중 표시`);
     b.click();
@@ -923,9 +981,9 @@ test('잠금: 화성만 열려 있고 나머지는 준비 중, 누르면 선택�
     ok(b.classList.contains('wig'), `${id} 흔들림 없음`);
   }
   await sleep(200);
-  ok(!said.includes(LINES['brief.sea']) && !said.includes(LINES['brief.town']), '잠긴 지역 브리핑이 나옴');
-  w.__rl.lab.setRegion('sea');
-  ok(!d.querySelector('.rg[data-region="sea"]').classList.contains('sel'), 'setRegion으로 선택됨');
+  ok(!said.includes(LINES['brief.kitchen']) && !said.includes(LINES['brief.town']), '잠긴 지역 브리핑이 나옴');
+  w.__rl.lab.setRegion('town');
+  ok(!d.querySelector('.rg[data-region="town"]').classList.contains('sel'), 'setRegion으로 선택됨');
   // 눌러도 화성이 계속 선택 상태이고, 출동하면 화성으로 간다
   ok(d.querySelector('.rg[data-region="mars"]').classList.contains('sel'), '화성이 선택 안 됨');
   d.querySelector('#go').click();
@@ -943,25 +1001,27 @@ test('잠금: 화성은 고를 수 있다(브리핑 + 선택)', async () => {
   ok(b.classList.contains('sel') && b.getAttribute('aria-pressed') === 'true');
 });
 
-test('잠금: 화성을 이미 깼어도 닫힌 지역(예전 기본 선택)이 아니라 화성이 선택된다', async () => {
-  const w = await open(null, { lock: true, patch: { missions: { mars: true } } });
-  const d = w.document;
-  eq([...d.querySelectorAll('.rg.sel')].map(b => b.dataset.region), ['mars']);
+test('잠금: 처음 고른 곳은 열린 곳 가운데 아직 못 깬 곳, 다 깼어도 닫힌 곳은 아니다', async () => {
+  for (const [missions, want] of [[{ mars: true }, 'sea'], [{ sea: true }, 'mars'], [{ sea: true, mars: true }, 'sea']]) {
+    const w = await open(null, { lock: true, patch: { missions } });
+    eq([...w.document.querySelectorAll('.rg.sel')].map(b => b.dataset.region), [want], JSON.stringify(missions));
+  }
 });
 
 test('잠금: ?test=1 바로가기는 잠긴 지역도 연다(잠금은 아이 화면에만)', async () => {
   const w = await open(null);
   const d = w.document;
-  ok(!d.querySelector('.rg[data-region="sea"]').classList.contains('soon'));
+  ok(!d.querySelector('.rg[data-region="town"]').classList.contains('soon'));
   const lw = await open(null, { lock: true });
-  const world = await lw.__rl.enterWorld('sea');
-  ok(world && lw.__rl.entered.includes('sea'), '잠긴 지역 탐험이 안 열림');
+  const world = await lw.__rl.enterWorld('town');
+  ok(world && lw.__rl.entered.includes('town'), '잠긴 지역 탐험이 안 열림');
 });
 
 const MARS_OK = { body: 'core', move: 'wheel', left: null, right: 'claw' };
 test('흐름: 지도를 안 누르고 바로 출동해도 화성에 내리면 브리핑을 한 번 듣는다(이미 깬 곳은 안 함)', async () => {
   const w = await open(MARS_OK, { lock: true });
   w.__rl.skipSay(true);
+  w.__rl.lab.setRegion('mars');   // 지도 단추를 누르지 않고 화성이 골라져 있는 상태
   const d = w.document, said = record(w);
   d.querySelector('#go').click();
   await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 3000, '탐험 화면으로 안 감');
@@ -972,6 +1032,7 @@ test('흐름: 지도를 안 누르고 바로 출동해도 화성에 내리면 �
   // 이미 깬 화성: 내려도 브리핑 없음
   const w2 = await open(MARS_OK, { lock: true, patch: { missions: { mars: true } } });
   w2.__rl.skipSay(true);
+  w2.__rl.lab.setRegion('mars');
   const said2 = record(w2);
   w2.document.querySelector('#go').click();
   await waitFor(() => w2.__rl.screen() === 'world' && w2.__rl.world, 3000, '탐험 화면으로 안 감');

@@ -73,7 +73,7 @@ export function initLab(root, opts) {
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const stage = $('#stage'), rig = $('#rig'), fig = $('#fig'), bot = fig.firstElementChild, hits = $('#hits'), go = $('#go');
   const p0 = getProgress();
-  // 열린 지역 중 아직 못 깬 곳부터. 닫힌 지역은 고를 수 없으니 없으면 화성으로
+  // 열린 지역 중 아직 못 깬 곳부터. 다 깼으면 열린 첫 곳으로(닫힌 지역은 고를 수 없다)
   const openIds = REGION_ORDER.filter(isOpen);
   const fallback = () => openIds.find(id => !getProgress().missions[id]) || openIds[0] || 'mars';
   let region = fallback();
@@ -160,7 +160,7 @@ export function initLab(root, opts) {
   function setRegion(id) {
     if (!REGIONS[id] || !isOpen(id)) return;
     region = id;
-    for (const b of $$('.rg')) {
+    for (const b of $$('.rg:not(.soon)')) {
       b.classList.toggle('sel', b.dataset.region === id);
       b.setAttribute('aria-pressed', String(b.dataset.region === id));
     }

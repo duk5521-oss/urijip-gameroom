@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { REGIONS, REGION_ORDER } from '../regions.js';
+import { REGIONS, REGION_ORDER, OPEN_REGIONS, isOpen } from '../regions.js';
 import { TILE, reachable, distances, pathTo, unlockOrder, speedOn } from '../rules.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { emptyRobot } from '../assembly.js';
@@ -188,8 +188,12 @@ test('상자 needs가 지도와 맞음', () => {
   }
 });
 
-test('1차 공개: 화성만으로 상자 3개를 다 열 수 있음', () => {
-  eq(unlockOrder({ mars: REGIONS.mars }, START_PARTS).length, 3);
+test('화성과 심해만 열려 있고, 두 곳 상자 6개를 모두 열 수 있다', () => {
+  eq(OPEN_REGIONS, ['mars', 'sea']);
+  for (const id of Object.keys(REGIONS)) eq(isOpen(id), OPEN_REGIONS.includes(id), id);
+  const order = unlockOrder(Object.fromEntries(OPEN_REGIONS.map((id) => [id, REGIONS[id]])), START_PARTS);
+  eq([...order].sort(), OPEN_REGIONS.flatMap((id) => REGIONS[id].boxes.map((b) => b.id)).sort());
+  eq(order.length, 6);
 });
 
 test('모든 상자를 결국 열 수 있음', () => {

@@ -276,3 +276,26 @@ test('작은 장식은 물건·상자·놀거리·즐길거리·생물·볼거�
     for (const k of plan.keys()) eq(R.map[k >> 12][k & 4095], '.', '빈 칸이 아닌 곳에 장식');
   }
 });
+
+test('어둠은 필요한 자리만 나눠 칠해도 화면 전체를 한 번에 칠한 것과 같다', async () => {
+  const { darkness, DARK_ALPHA } = await import('../worlddraw.js');
+  const W = 200, H = 150, r = 40, out = 55;
+  for (const dpr of [1, 1.5, 2]) for (const [cx, cy] of [[100, 75], [83.37, 61.21], [5.4, 140.6], [199, 2], [-30, 75], [100, -80]]) {
+    const [a, b] = [0, 1].map(k => {
+      const c = document.createElement('canvas');
+      c.width = W * dpr; c.height = H * dpr;
+      const g = c.getContext('2d');
+      g.scale(dpr, dpr); g.fillStyle = '#7fb2d8'; g.fillRect(0, 0, W, H);
+      if (k) darkness(g, W, H, cx, cy, r, out, dpr);
+      else {
+        const d = g.createRadialGradient(cx, cy, r, cx, cy, out);
+        d.addColorStop(0, 'rgba(2,6,16,0)'); d.addColorStop(1, `rgba(2,6,16,${DARK_ALPHA})`);
+        g.fillStyle = d; g.fillRect(0, 0, W, H);
+      }
+      return g.getImageData(0, 0, c.width, c.height).data;
+    });
+    let worst = 0;
+    for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
+    ok(worst <= 3, `배율 ${dpr}, 불빛 ${cx},${cy}: 색 차이 ${worst}`);
+  }
+});

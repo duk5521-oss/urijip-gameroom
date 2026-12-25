@@ -1025,6 +1025,23 @@ function robot(ctx, s, v, images, sx, sy, Z, now, A, dpr) {
   }
 }
 
+// 불빛 밖 어둠: r까지는 맑고 R부터는 고르게 어둡다. 화면 전체를 그라데이션으로 칠하면 느려서(큰 아이패드 화면)
+// 고른 어둠은 단색으로, 그라데이션은 스러지는 고리에만 칠한다. 이음매가 안 보이게 경계는 화면 점에 맞춘다
+export function darkness(ctx, w, h, cx, cy, r, R, dpr) {
+  const at = (v, max) => Math.max(0, Math.min(max, Math.round(v * dpr) / dpr)), q = r * 0.7;
+  const box = d => [at(cx - d, w), at(cy - d, h), at(cx + d, w), at(cy + d, h)];
+  // 큰 네모에서 작은 네모를 뺀 테두리
+  const ring = ([x0, y0, x1, y1], [a0, b0, a1, b1]) => {
+    for (const [x, y, ex, ey] of [[x0, y0, x1, b0], [x0, b1, x1, y1], [x0, b0, a0, b1], [a1, b0, x1, b1]]) if (ex > x && ey > y) ctx.fillRect(x, y, ex - x, ey - y);
+  };
+  ctx.fillStyle = `rgba(2,6,16,${DARK_ALPHA})`;
+  ring([0, 0, w, h], box(R));
+  const g = ctx.createRadialGradient(cx, cy, r, cx, cy, R);
+  g.addColorStop(0, 'rgba(2,6,16,0)'); g.addColorStop(1, `rgba(2,6,16,${DARK_ALPHA})`);
+  ctx.fillStyle = g;
+  ring(box(R), box(q));
+}
+
 export function drawWorld(ctx, s, v, images, now) {
   const P = prep(s.region), Z = v.T * v.zoom, water = s.region.medium === 'water';
   const ox = -v.camX * Z + v.shakeX, oy = -v.camY * Z + v.shakeY;
@@ -1157,17 +1174,14 @@ export function drawWorld(ctx, s, v, images, now) {
   // 보이는 반경(sight: 꺼짐 1.2, 켬 3, 쌍 4.5)까지는 밝고 그 밖은 깜깜하다. v.light는 world가 부드럽게 바꾼 값
   if (s.region.dark) {
     const cx = sx(s.x), cy = sy(s.y) - s.alt * 0.8 * Z, r = Z * (v.light || sight(s));
-    const g = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r + Z * 0.9);
-    g.addColorStop(0, 'rgba(2,6,16,0)'); g.addColorStop(1, `rgba(2,6,16,${DARK_ALPHA})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, v.w, v.h);
+    darkness(ctx, v.w, v.h, cx, cy, r * 0.8, r + Z * 0.9, dpr);
     if (s.lampOn) {   // 조명: 로봇 둘레가 따뜻하게 밝아진다. 있는 색을 밝히는 섞기라 깊은 해구 바닥은 뿌옇게 뜨지 않고 어두운 채다
       ctx.save();
       ctx.globalCompositeOperation = 'color-dodge';
       const l = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
       l.addColorStop(0, 'rgb(60,55,42)'); l.addColorStop(1, 'rgb(0,0,0)');   // 검정 = 그대로
       ctx.fillStyle = l;
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();   // 네모 귀퉁이는 어차피 검정이라 원만 칠한다
       ctx.restore();
     }
     // 스스로 빛나는 것(용암 틈·숨은 상자)은 어둠 위에 빛을 더한다. 불빛 안에서는 이미 보이므로 어두워지는 만큼만
