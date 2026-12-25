@@ -6,6 +6,8 @@
 // floors: 구역 안에서 바닥 무늬만 다른 자리(기지 철판. 둘레는 저절로 울퉁불퉁). decals: 바닥에 납작하게 깔리는 장식(가운데 x·y, 폭 w 칸, 기울기 rot, 진하기 a). 둘 다 걷는 데 영향이 없다.
 // fun: 이동 파츠별 즐길거리(바퀴 점프대, 프로펠러 바람, 다리 징검다리, 스크루 물살, 로켓 바위 꼭대기). ambient: 배경 생명.
 
+import { STAGES } from './dishes.js';
+
 // 🌊 심해 탐사 (물속, 깜깜함). 바퀴·프로펠러는 웃긴 실패.
 // - 왼쪽 위 산호 정원: 잠수정 기지(home). 산호 바위 사이 넓은 바닥.
 // - 왼쪽 아래 해초 숲: 크기가 제각각인 해초 덤불(r) 사이로 구불구불한 길. 빛나는 생물 1.
@@ -121,155 +123,74 @@ const sea = {
   ],
 };
 
-// 🍳 로봇 식당 (한 칸씩 움직인다). 주방을 가운데 두고 방 넷이 바람개비처럼 둘러싼다: 어느 문으로 나가도 빙 돌아 다른 문으로 들어온다.
-// - 가운데 주방: 팬 2개가 놓인 조리대 섬(p), 큰 오븐, 도마 탁자(p). 북쪽 문은 냉장고 방, 서쪽 문은 창고, 남쪽 문은 식당 홀.
-//   남쪽 긴 조리대(p)는 프로펠러·로켓으로 홀에 바로 넘는 지름길, 동쪽 낮은 턱(g)은 다리·로켓·프로펠러로 텃밭에 가는 지름길.
-//   오른쪽 위 구석 환풍구에 상자(턱 g: 다리·프로펠러).
-// - 위 냉장고 방: 거대 냉장고 앞 미끄러운 호수(~), 얼음 기둥과 섬. 오른쪽 작은 얼음판을 미끄러지면 딸기 앞. 얼음을 안 밟아도 마른 바닥으로 다 돌 수 있다.
-//   냉장고 옆 높은 선반(p 4칸) 끝에 상자(프로펠러. 로켓이 3칸 날아도 상자 곁에 못 닿게 4칸이다).
-// - 왼쪽 창고(깜깜함): 높은 선반 사이 두 칸 길. 바나나는 주방 문 바로 앞, 그 옆으로 나무 상자 방에 드나드는 길, 초콜릿·김치는 안쪽. 맨 아래 구석에 숨은 상자(조명).
-// - 아래 식당 홀: 문 앞에 식탁 셋, 왼쪽 쉼터, 기둥 벽 너머 케이크 잔치 방.
-// - 오른쪽 텃밭: 구불구불한 산울타리, 비닐집, 벌통 옆 꿀, 아래쪽 파밭.
-// stations: 팬·재료 통·식탁. 막힌 칸(#, p)에 있고 바로 옆 칸에서 바라보고 쓴다(cook.js).
+// 🍳 로봇 식당 (한 칸씩 움직인다). 한 화면에 다 보이는 주방 하나(fit: 카메라가 지도 전체를 담고 멈춘다, world.js).
+// - 맨 윗줄은 벽: 창·시계·매달린 냄비 같은 장식만(hangs). 납작한 화면에서는 주문표 뒤로 들어간다.
+// - 둘째 줄은 뒤쪽 조리대: 처음 열리는 재료 다섯과 믹서가 왼쪽에 모여 있고, 오른쪽에 오븐과 나중에 열리는 선반.
+// - 양옆 벽에 나머지 선반. 오른쪽은 벽이 한 칸 튀어나와 밥 선반과 토스터가 놓인다. 가운데 섬(p)에 팬 둘과 냄비. 섬은 위로도 아래로도 돈다.
+// - 맨 아랫줄은 긴 식탁(tables)과 손님 셋, 먹보 통.
+// - 아래 두 구석은 조이스틱과 버튼이 덮으니 쓸 것을 두지 않는다. 둘레는 모두 #이라 떠서도 나가지 못한다.
+// stations: 기구(device)·재료 선반(bin)·손님(seat)·먹보 통(trash). 막힌 칸(#, p)에 있고 바로 옆 칸에서 바라보고 쓴다(cook.js).
+// rewards: 상자 대신 맞게 드린 손님이 at명째면 받는 파츠. 기록은 상자처럼 id로 남긴다.
+const bin = (food, x, y) => ({ id: `bin-${food}`, kind: 'bin', food, x, y });
+const device = (id, tool, x, y) => ({ id, kind: 'device', tool, x, y });
 const kitchen = {
-  id: 'kitchen', name: '로봇 식당', emoji: '🍳', medium: 'land', dark: false, grid: true,
+  id: 'kitchen', name: '로봇 식당', emoji: '🍳', medium: 'land', dark: false, grid: true, fit: true,
   briefKey: 'brief.kitchen', real: 'kitchen',
   map: [
-   //0123456789012345678901234567890123456789
-    '##############.#########################', // 0
-    '###.....######pp#.......#####......#####', // 1
-    '##.......#####pp#.......####.......#####', // 2
-    '##....#..#####pp...~~~~.###........#####', // 3
-    '#.............pp...~~~~................#', // 4
-    '#....~~~#~~~.......~~~~................#', // 5
-    '#...~~~~~.~~..............#...##....####', // 6
-    '#.........................#...##......##', // 7
-    '###..############...#######............#', // 8
-    '#....##....#.###........g.#......###...#', // 9
-    '#....##....#.............g###....####..#', // 10
-    '#........###....ppppp.....##...........#', // 11
-    '####.....###..............g............#', // 12
-    '#.........................g.......##...#', // 13
-    '#..............ppp..pp....####....##...#', // 14
-    '#..###.....#p.............#####.......##', // 15
-    '#..#.......#pp............#####......###', // 16
-    '#..#..###..#ppppppppp#..#######..#######', // 17
-    '#.....#....#...........................#', // 18
-    '##....#..###...........................#', // 19
-    '####.....###....#...#...#...#..........#', // 20
-    '#...........................#....####..#', // 21
-    '#.....................#..........####..#', // 22
-    '#..###..#..#...........................#', // 23
-    '#..###..#..###....##........#.........##', // 24
-    '########################################', // 25
+   //012345678901
+    '############', // 0
+    '############', // 1
+    '#..........#', // 2
+    '#..........#', // 3
+    '#...pppp..##', // 4
+    '##........##', // 5
+    '#..........#', // 6
+    '############', // 7
   ],
-  start: [18, 10],
+  start: [5, 3],
   zones: {
-    home: { x: 17, y: 9, w: 3, h: 2 },
+    home: { x: 4, y: 3, w: 3, h: 1 },
   },
   stations: [
-    { id: 'pan1', kind: 'pan', x: 17, y: 11 },
-    { id: 'pan2', kind: 'pan', x: 19, y: 11 },
-    { id: 'binStrawberry', kind: 'bin', food: 'strawberry', x: 24, y: 3 },
-    { id: 'binBlueberry', kind: 'bin', food: 'blueberry', x: 8, y: 1 },
-    { id: 'binCheese', kind: 'bin', food: 'cheese', x: 1, y: 3 },
-    { id: 'binBanana', kind: 'bin', food: 'banana', x: 9, y: 12 },
-    { id: 'binChoco', kind: 'bin', food: 'choco', x: 7, y: 17 },
-    { id: 'binKimchi', kind: 'bin', food: 'kimchi', x: 8, y: 23 },
-    { id: 'binHoney', kind: 'bin', food: 'honey', x: 31, y: 7 },
-    { id: 'binPajeon', kind: 'bin', food: 'pajeon', x: 34, y: 14 },
-    { id: 'seat1', kind: 'seat', x: 20, y: 20 },
-    { id: 'seat2', kind: 'seat', x: 24, y: 20 },
-    { id: 'seat3', kind: 'seat', x: 22, y: 22 },
+    bin('kimchi', 1, 1), bin('dough', 2, 1), bin('strawberry', 3, 1), device('mixer', 'mixer', 4, 1), bin('milk', 5, 1), bin('banana', 6, 1),
+    bin('tomato', 7, 1), device('oven', 'oven', 8, 1), bin('cheese', 9, 1), bin('choco', 10, 1),
+    bin('egg', 0, 2), bin('noodle', 0, 3), bin('pajeon', 0, 4),
+    bin('bread', 11, 2), bin('meat', 11, 3), bin('rice', 10, 4),
+    device('pan1', 'pan', 4, 4), device('pan2', 'pan', 5, 4), device('pot', 'pot', 7, 4),
+    { id: 'seat1', kind: 'seat', x: 3, y: 7 }, { id: 'seat2', kind: 'seat', x: 5, y: 7 }, { id: 'seat3', kind: 'seat', x: 7, y: 7 },
+    { id: 'trash', kind: 'trash', x: 8, y: 7 },
   ],
-  items: [
-    { id: 'crate1', type: 'crate', x: 8, y: 10 },
-    { id: 'crate2', type: 'crate', x: 14, y: 22 },
-    { id: 'crate3', type: 'crate', x: 30, y: 2 },
-  ],
-  boxes: [
-    { id: 'kitchen-ladle', x: 14, y: 0, part: 'ladle', needs: [['propeller']] },
-    { id: 'kitchen-hook', x: 1, y: 24, part: 'hook', needs: [['lamp']], hidden: true },
-    { id: 'kitchen-water', x: 25, y: 9, part: 'water', needs: [['legs'], ['propeller']] },
-  ],
+  items: [],
+  boxes: [],
+  rewards: STAGES.map(({ box, part, at }) => ({ id: box, part, at })),
   goal: { type: 'cook', count: 3, needsAny: ['claw', 'hook'] },
-  // 벽은 그 벽 앞면이 보이는 방 것: 냉장고 방 남쪽 벽은 주방·창고, 주방 남쪽 벽은 홀
   areas: [
-    { id: 'kitchen', name: '주방', theme: 'tile', x: 12, y: 8, w: 15, h: 9 },
-    { id: 'fridge', name: '냉장고 방', theme: 'frost', x: 0, y: 0, w: 27, h: 8 },
-    { id: 'store', name: '창고', theme: 'plank', dark: true, x: 0, y: 8, w: 12, h: 18 },
-    { id: 'hall', name: '식당 홀', theme: 'carpet', x: 12, y: 17, w: 28, h: 9 },
-    { id: 'garden', name: '텃밭', theme: 'grass', x: 27, y: 0, w: 13, h: 17 },
+    { id: 'kitchen', name: '주방', theme: 'tile', x: 0, y: 0, w: 12, h: 8 },
   ],
-  landmarks: [
-    { id: 'oven', kind: 'oven', x: 13, y: 8, w: 3, h: 2 },
-    { id: 'bigFridge', kind: 'bigFridge', x: 9, y: 0, w: 5, h: 4 },
-    { id: 'shelfTower', kind: 'shelfTower', x: 5, y: 9, w: 2, h: 2 },
-    { id: 'cakeTable', kind: 'cakeTable', x: 33, y: 21, w: 4, h: 2 },
-    { id: 'greenhouse', kind: 'greenhouse', x: 35, y: 1, w: 4, h: 3 },
-  ],
+  landmarks: [],
+  // 막힌 칸에 놓인 놀거리는 w·h를 달아 옆에 서면 닿는다(playtools.js toPoke). 재료를 집을 때마다 울리지 않게 선반에서 떨어뜨려 놓았다
   toys: [
-    { id: 'toaster1', kind: 'toaster', x: 12, y: 9 },
-    { id: 'pot1', kind: 'pot', x: 22, y: 9 },
-    { id: 'tomato1', kind: 'tomato', x: 25, y: 15 },
-    { id: 'dishes1', kind: 'dishes', x: 14, y: 16 },
-    { id: 'ice1', kind: 'iceBlock', x: 9, y: 6 },
-    { id: 'ice2', kind: 'iceBlock', x: 3, y: 1 },
-    { id: 'ice3', kind: 'iceBlock', x: 20, y: 1 },
-    { id: 'tomato2', kind: 'tomato', x: 2, y: 10 },
-    { id: 'pot2', kind: 'pot', x: 10, y: 18 },
-    { id: 'dishes2', kind: 'dishes', x: 10, y: 24 },
-    { id: 'tomato3', kind: 'tomato', x: 2, y: 18 },
-    { id: 'dishes3', kind: 'dishes', x: 18, y: 18 },
-    { id: 'pot3', kind: 'pot', x: 26, y: 23 },
-    { id: 'dishes4', kind: 'dishes', x: 29, y: 18 },
-    { id: 'dishes5', kind: 'dishes', x: 31, y: 23 },
-    { id: 'toaster2', kind: 'toaster', x: 37, y: 24 },
-    { id: 'hive1', kind: 'beehive', x: 33, y: 7 },
-    { id: 'hive2', kind: 'beehive', x: 29, y: 8 },
-    { id: 'flowers1', kind: 'flowerbed', x: 37, y: 8 },
-    { id: 'flowers2', kind: 'flowerbed', x: 28, y: 12 },
-    { id: 'flowers3', kind: 'flowerbed', x: 29, y: 13 },
-    { id: 'flowers4', kind: 'flowerbed', x: 30, y: 12 },
-    { id: 'flowers5', kind: 'flowerbed', x: 37, y: 15 },
-    { id: 'tomato4', kind: 'tomato', x: 34, y: 3 },
+    { id: 'toaster1', kind: 'toaster', x: 10, y: 5, w: 1, h: 1 },
+    { id: 'dishes1', kind: 'dishes', x: 1, y: 5, w: 1, h: 1 },
+    { id: 'cat1', kind: 'cat', x: 9, y: 6 },
   ],
-  fun: [
-    { move: 'propeller', kind: 'wind', x: 23, y: 11 },
-    { move: 'propeller', kind: 'wind', x: 36, y: 12 },
+  fun: [],
+  ambient: [],
+  // 장식(걷는 데 영향 없음). hangs: 맨 윗줄 벽에 걸린 것(그림 가운데 x·y, 폭 w 칸), tables: 식탁 상판과 앞면(칸 x·y, 폭 w. 그림을 옆으로 이어 붙인다).
+  // stands: 막힌 칸에 벽 대신 세우는 것(조리대 칸이면 조리대 위에). decals: 바닥에 납작하게. lights: 바닥에 떨어진 빛 [x, y, 반지름 가로, 세로, 색, 진하기, 기울기]
+  hangs: [
+    { art: 'hangLamp', x: 0.5, y: 0.5, w: 0.7 }, { art: 'spices', x: 1.95, y: 0.5, w: 1.5 }, { art: 'potRack', x: 3.7, y: 0.45, w: 1.6 },
+    { art: 'window', x: 5.95, y: 0.45, w: 1.8 }, { art: 'clock', x: 7.35, y: 0.45, w: 0.75 }, { art: 'window', x: 9.6, y: 0.45, w: 1.8 }, { art: 'hangLamp', x: 11.5, y: 0.5, w: 0.7 },
   ],
-  ambient: [
-    { kind: 'mouse', area: 'store' },
-    { kind: 'cat', area: 'hall' },
-    { kind: 'bee', area: 'garden' },
-  ],
-  naps: { cat: [25.4, 17] },   // 배경 생명 가운데 자리를 정해 잠든 것: 홀 벽 위 고양이
-  // 장식(걷는 데 영향 없음). stands: 막힌 칸에 벽 대신 세우는 것(조리대 칸이면 조리대 위에). decals: 바닥에 납작하게(top: 벽 윗면에). trails: 밟아서 난 흙길.
-  // lights: 바닥에 떨어진 빛 [x, y, 반지름 가로, 세로, 색, 진하기, 기울기](땅 조각에 한 번 그려 둔다)
-  stands: [
-    { art: 'batter', x: 18, y: 11 }, { art: 'counterBread', x: 16, y: 14 }, { art: 'counterSink', x: 21, y: 14 },
-    { art: 'counterSink', x: 14, y: 17 }, { art: 'counterBread', x: 17, y: 17 }, { art: 'iceCream', x: 19, y: 17 },
-    { art: 'barrels', x: 6, y: 19 }, { art: 'barrels', x: 3, y: 12 },
-    { art: 'palm', x: 16, y: 20 }, { art: 'lamp', x: 28, y: 24 },
-    { art: 'palm', x: 13, y: 24 }, { art: 'palm', x: 18, y: 24 }, { art: 'lamp', x: 19, y: 24 }, { art: 'palm', x: 38, y: 24 },
-    { art: 'fountain', x: 33, y: 9, w: 2, h: 2 }, { art: 'wheelbarrow', x: 28, y: 1 },
-  ],
+  tables: [{ art: 'seatCounter', x: 3, y: 7, w: 5 }],
+  stands: [{ art: 'counterBread', x: 6, y: 4 }],
   decals: [
-    { kind: 'dMat', x: 18.5, y: 10.42, w: 1.7, a: 0.75 }, { kind: 'dMat', x: 18.5, y: 12.62, w: 1.7, a: 0.75 }, { kind: 'dFlour', x: 16.2, y: 15.45, w: 1, a: 0.6 }, { kind: 'dPaws', x: 22.6, y: 15.6, w: 1.5, rot: 1.3, a: 0.7 },
-    { kind: 'dFrost', x: 11.4, y: 4.7, w: 1.6, a: 0.8 }, { kind: 'dFrost', x: 22.2, y: 1.8, w: 1.3, a: 0.8 }, { kind: 'dFrost', x: 3.2, y: 4.2, w: 1.2, a: 0.8 },
-    { kind: 'dRug', x: 22.5, y: 21.3, w: 3.9 }, { kind: 'dRug', x: 14.4, y: 19.6, w: 2.4 }, { kind: 'dRug', x: 35, y: 22.5, w: 4.6 },
-    { kind: 'dPetals', x: 28.5, y: 13.4, w: 1, a: 0.85 }, { kind: 'dPetals', x: 36.4, y: 5.2, w: 1.7, a: 0.9 }, { kind: 'dPetals', x: 36.2, y: 11.5, w: 1.1, rot: 2, a: 0.9 },
-    { kind: 'dFrost', x: 0.9, y: 1.1, w: 1.2, top: true, a: 0.75 }, { kind: 'dFrost', x: 25.6, y: 1.7, w: 1.7, top: true, a: 0.75 }, { kind: 'dFrost', x: 16.5, y: 1, w: 0.7, top: true, a: 0.7 },
-  ],
-  trails: [
-    [[26.4, 4.9], [28.6, 4.9], [32.2, 4.6], [32.6, 8.2], [31.6, 11.4], [32, 14], [32, 17.2]],
-    [[31.9, 8.4], [29, 8.8], [28, 11.4]], [[32, 11.6], [34, 12], [36.6, 11.6], [37.6, 13.6]],
+    { kind: 'dMat', x: 5, y: 3.42, w: 1.7, a: 0.75 }, { kind: 'dMat', x: 7.5, y: 5.6, w: 1.7, a: 0.75 },
+    { kind: 'dFlour', x: 2.5, y: 2.5, w: 1, a: 0.6 }, { kind: 'dPaws', x: 9.2, y: 5.1, w: 1.2, rot: 0.4, a: 0.7 },
   ],
   lights: [
-    [22.5, 21.2, 5.6, 3.6, '255,206,110', 0.55], [35, 22.6, 4.2, 2.8, '255,206,110', 0.5], [14.4, 21.4, 3, 2.2, '255,200,110', 0.36],
-    [14.5, 10.7, 2.4, 1.3, '255,170,70', 0.34], [18.5, 12.4, 3.4, 1.8, '255,214,140', 0.26],
-    [11.8, 4.9, 2.6, 1.5, '120,226,255', 0.4],
-    [29.6, 4.4, 2.6, 1.1, '255,246,150', 0.6, -0.6], [33.6, 6, 2.4, 1, '255,246,150', 0.5, -0.6], [36.6, 9.4, 2.4, 1, '255,246,150', 0.56, -0.6], [30.4, 10.4, 2.8, 1.1, '255,246,150', 0.56, -0.6], [33.6, 15, 2.4, 1, '255,246,150', 0.54, -0.6],
+    [6, 2.7, 1.7, 0.7, '255,246,190', 0.42, -0.4], [9.6, 2.7, 1.7, 0.7, '255,246,190', 0.42, -0.4],
+    [6, 4.6, 3.4, 1.7, '255,214,140', 0.24], [5.6, 6.6, 3.4, 0.8, '255,206,110', 0.3],
   ],
 };
 

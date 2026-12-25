@@ -975,6 +975,10 @@ export const TOY_FX = {
     f.lines(o.x, o.y, 8, { c: [f.C.white, '200,230,255'], z: 0.5, spd: [2, 3.5], up: [-1, 2], life: [0.15, 0.3] });
     f.sparkle(o.x, o.y, 6, { c: f.C.white, spd: [0.5, 1], up: [1, 2] });
   },
+  cat(o, f) {     // 낮잠 자던 고양이: 기분 좋은 금빛이 살랑살랑
+    f.ring(o.x, o.y + 0.2, { r1: 0.8, dur: 0.6, c: f.C.gold, w: 0.05 });
+    f.dots(o.x, o.y, 7, { c: [f.C.pink, f.C.gold], spd: [0.1, 0.4], up: [0.8, 1.5], r: 0.06, z: 0.6, life: [0.7, 1.1], stagger: 0.4 });
+  },
   rollingRock(o, f) {   // 굴러가는 돌: 지나간 자리에 흙먼지
     for (let i = 0; i < 6; i++) f.dots(o.x + i * 0.08, o.y + 0.25, 2, { spd: [0.2, 0.6], grow: 2.2, r: 0.1, drag: 2, delay: i * 0.08, c: f.C.dust });
     f.dots(o.x, o.y, 4, { c: f.C.rock, spd: [0.5, 1.2], up: [1.5, 2.5], g: 10, r: 0.05, floor: true });

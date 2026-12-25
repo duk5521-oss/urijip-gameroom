@@ -18,6 +18,8 @@ import { mails } from './mail.js';
 import { createTownUi } from './townui.js';
 
 const LOW = 0.62;
+const MIN_CELL = 44;   // 식당 한 칸의 가장 작은 크기(px)
+const FOOT = 0.35;     // 식당 지도 아래 여유(칸)
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
@@ -38,7 +40,7 @@ const PAN_SOUND = { raw: 'pour', golden: 'chime', flipped: 'flip', done: 'chime'
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
   rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'pigeon', trampoline: 'pop',
-  crystal: 'chime', drone: 'drone', charger: 'charge', iceBlock: 'melt', beehive: 'drone',
+  crystal: 'chime', drone: 'drone', charger: 'charge', iceBlock: 'melt', beehive: 'drone', cat: 'yum',
 };
 
 // 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에, 우표(stamp)는 찍히는 때에 따로 낸다
@@ -116,7 +118,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   const ui = createUi && createUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); }, reading: hooks.reading });
   if (ui) goalEl.hidden = true;
   function hud() {
-    if (ui) { ui.update(now, !!(hooks.busy && hooks.busy())); return; }
+    if (ui) { safe(() => ui.update(now, !!(hooks.busy && hooks.busy()))); return; }   // 카드가 고장 나도 게임은 멈추지 않는다
     const parts = goalParts(state);
     const html = parts.map(p => {
       const [ic, name] = LABEL[p.key] || ['⭐', p.key], ok = p.done >= p.total;
@@ -153,9 +155,10 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // dpr: 기기 픽셀 배율(그리기 전에 매 프레임 변환을 이것으로 되돌린다), settled: 줌이 멈췄나
   // life: 도감 생물(sealife.js). worlddraw가 drawCreature로 그린다
   const life = state.region.life ? createLife(state.region) : null;
-  // 어두운 구역(식당 창고)이 있으면 조명 없이도 1.8칸은 보인다
+  // 어두운 구역이 있으면 조명 없이도 1.8칸은 보인다
   const DIM = (state.region.areas || []).some(a => a.dark) ? 1.8 : 0, reach = () => Math.max(DIM, sight(state));
-  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, keys: [0, 1], zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: reach(), arrow: null, motion: newMotion(reduced) };
+  // fit: 지도 전체를 담는 지역(식당)이면 지도가 놓인 화면 자리 { x, y, w, h }(px). 다른 지역은 null
+  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, keys: [0, 1], zoom: 1, settled: true, camX: 0, camY: 0, fit: null, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: reach(), arrow: null, motion: newMotion(reduced) };
   let snap = true, alive = true, paused = false, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)
@@ -175,9 +178,26 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const tops = v.port ? [input.el] : [...input.el.querySelectorAll('.stick, .btns')];
     v.pad = Math.max(0, v.h - Math.min(...tops.map(e => e.getBoundingClientRect().top)));
     if (!v.port) { const [l, r] = tops.map(e => e.getBoundingClientRect()); v.keys = [l.right, r ? r.left : v.w]; }
+    if (state.region.fit) fitRoom();
     snap = true;
     aimCamera(0);
     draw();
+  }
+
+  // 지도 전체를 담는 지역(식당): 주문표와 조종 버튼 사이에 다 들어가는 가장 큰 칸. 쓸 것이 있는 첫 줄(need) 위의 벽과
+  // 맨 아래 여유(FOOT: 손님 발)는 자리가 모자라면 양보해서 납작한 휴대폰에서도 44px을 지킨다
+  let room = null;   // top: 주문표 아래 끝, y: 지도 위 끝, over: 칸이 44px인데도 세로로 넘치는 높이(아주 납작한 창). 모두 px
+  function fitRoom() {
+    const top = boardEnd(), space = (v.port ? v.h - v.pad : v.h) - top;
+    const first = Math.min(H, ...(state.region.stations || []).map(o => o.y)), need = H - first;
+    v.T = Math.max(MIN_CELL, Math.floor(Math.min(v.w / W, space / (H + FOOT))));
+    const spare = space - H * v.T, foot = Math.min(FOOT * v.T, Math.max(0, space - need * v.T));
+    room = { top, y: top + (spare > foot ? (spare - foot) / 2 : spare - foot), over: Math.max(0, need * v.T - space) };
+  }
+  // 주문표 아래 끝(px). 통통 튀는 몸짓에 흔들리지 않게 offset으로 잰다
+  function boardEnd() {
+    const b = root.querySelector('.orders');
+    return b ? b.offsetTop + b.offsetHeight : 0;
   }
 
   // 가로 화면에서 로봇이 설 높이(0 위 ~ 1 아래). 마을은 집 앞에 섰을 때 지붕까지 보이게 아래쪽 62%.
@@ -192,6 +212,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 카메라: 로봇을 따라가고(세로 화면이면 아래 띠 위 가운데), 지도 밖은 안 보이게 막는다.
   // 지도 아래 끝에서는 지도 끝이 조종 버튼 바로 위에 오게 해서 로봇이 버튼 밑에 숨지 않는다.
   function aimCamera(dt) {
+    if (room) { aimRoom(dt); return; }
     const zt = 1 - 0.1 * Math.min(1, state.alt);   // 날아오르면 살짝 멀어진다(0.9배)
     // 거의 다 왔으면 딱 맞춘다(줌이 멈춰야 worlddraw가 딱 맞는 크기 그림 사본을 만든다)
     v.zoom = snap || Math.abs(zt - v.zoom) < 0.001 ? zt : v.zoom + (zt - v.zoom) * Math.min(1, dt * 4);
@@ -204,6 +225,17 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const k = snap ? 1 : Math.min(1, dt * 7);
     v.camX = clampTo(v.camX + (tx - v.camX) * k, W, vw);
     v.camY = clampTo(v.camY + (ty - v.camY) * k, H, areaH);
+    snap = false;
+  }
+
+  // 식당 카메라: 멈춰 있고 날아올라도 줌이 그대로다. 화면이 지도보다 좁으면 가로로만 따라간다
+  function aimRoom(dt) {
+    const T = v.T, vw = v.w / T, k = snap ? 1 : Math.min(1, dt * 7);
+    const to = W <= vw ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, state.x - vw / 2));
+    v.camX = Math.abs(to - v.camX) < 0.001 ? to : v.camX + (to - v.camX) * k;
+    // 넘치는 만큼은 로봇이 위쪽에 있을 때만 내려 준다(보통 크기에서는 0)
+    v.camY = -(room.y + room.over * Math.max(0, Math.min(1, 1 - (state.y - 2.5) / (H - 4)))) / T;
+    v.fit = { x: -v.camX * T, y: -v.camY * T, w: W * T, h: H * T };
     snap = false;
   }
 
@@ -329,7 +361,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   function frame(ts) {
     if (!alive) return;
     // 회전·창 크기 바뀜: resize 이벤트가 늦거나 안 와도 맞춘다
-    if (root.clientWidth !== v.w || root.clientHeight !== v.h) resize();
+    if (root.clientWidth !== v.w || root.clientHeight !== v.h || (room && boardEnd() !== room.top)) resize();
     if (paused) { last = 0; nextFrame(frame); return; }   // 다시 돌 때 첫 프레임은 0초부터(순간이동하지 않게)
     const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
     last = ts; now += dt;
@@ -399,6 +431,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       if (ui) ui.destroy();
       root.classList.remove('port');
     },
+    fit: () => v.fit,   // 지도 전체를 담는 지역이면 지도가 놓인 화면 자리(테스트용)
     // 로봇 발밑의 화면 좌표(CSS px): 테스트·연출용
     robotScreen() {
       const Z = v.T * v.zoom;

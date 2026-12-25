@@ -346,8 +346,15 @@ test('식당에서는 그림 글자를 띄우지 않는다. 바다·화성은 �
   for (const o of REGIONS.kitchen.toys) { const fx = fresh(); fx.setRegion(REGIONS.kitchen); fx.spawn('toy', { x: o.x, y: o.y, id: o.id, kind: o.kind, by: 'touch' }); ok(fx.count() > 0, `${o.kind} 반응이 사라짐`); }
 });
 
+// 한 화면 주방에는 배경 생명이 없다(고양이는 놀거리). 잠든 자리(naps)와 벽 피하기는 작은 방에서 본다
+const DEN = {
+  id: 'den', medium: 'land', grid: true, toys: [],
+  map: ['##########', '#...#....#', '#...#....#', '#......p.#', '#......p.#', '##########'],
+  areas: [{ id: 'room', theme: 'tile', x: 0, y: 0, w: 10, h: 6 }],
+  ambient: [{ kind: 'mouse', area: 'room' }, { kind: 'cat', area: 'room' }, { kind: 'bee', area: 'room' }], naps: { cat: [4.5, 1.2] },
+};
 test('식당 고양이는 제자리에서 자고, 쥐는 벽을 넘지 않는다', () => {
-  const R = REGIONS.kitchen, fx = fresh();
+  const R = DEN, fx = fresh();
   fx.setRegion(R);
   const cs = fx.critters(), cat = cs.find(c => c.kind === 'cat'), mice = cs.filter(c => c.kind === 'mouse');
   ok(cat && mice.length, '배경 생명이 없음');
@@ -362,7 +369,7 @@ test('식당 고양이는 제자리에서 자고, 쥐는 벽을 넘지 않는다
 });
 test('식당의 고양이·쥐는 발 자리로 줄을 서고(grounded), 벌과 바다 생물은 아니다', () => {
   const ctx = document.createElement('canvas').getContext('2d'), cam = { ox: 0, oy: 0, Z: 60, w: 2400, h: 1560 };
-  const fx = fresh(); fx.setRegion(REGIONS.kitchen);
+  const fx = fresh(); fx.setRegion(DEN);
   const floor = fx.critters().filter(c => c.kind !== 'bee'), list = fx.grounded(ctx, cam);
   eq(list.length, floor.length);
   list.forEach(([y, draw], i) => { const foot = floor[i].y + floor[i].spec.size * 0.4; ok(Math.abs(y - foot - 0.3) < 1e-9, `로봇(발 + 0.3)과 다른 기준 ${y} / ${foot}`); draw(); });

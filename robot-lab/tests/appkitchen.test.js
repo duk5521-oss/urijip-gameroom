@@ -154,10 +154,11 @@ test('화성·심해의 카드는 예전처럼 [닫기] 하나', async () => {
 
 test('식당: 조이스틱을 누른 채 카드가 떴다가 이어 하면 로봇이 칸 가운데에 서 있고 혼자 걷지 않는다', async () => {
   const w = await openKitchen(), d = w.document, s = w.__rl.world.state, stick = d.querySelector('#world .stick'), c = center(stick);
+  const from = s.x;
   touch(w, stick, 'pointerdown', 1, c);
   touch(w, stick, 'pointermove', 1, { x: c.x + 90, y: c.y });
   await sleep(120);
-  ok(s.x > 18.6, '안 걸음');
+  ok(s.x > from + 0.1, '안 걸음');
   w.__rl.world.fire([{ type: 'complete' }]);
   await waitFor(() => w.__rl.screen() === 'card' && !d.querySelector('#card .acts').hidden, 6000, '카드가 안 나옴');
   d.querySelector('#card .acts [data-pick="more"]').click();
@@ -206,11 +207,11 @@ test('식당: 조리대에 막히면 조리대 이야기, 팬·재료 통·식�
     await sleep(150);
     touch(w, stick, 'pointerup', 1, c);
   };
-  await push(17, 10);   // 팬 앞
-  eq([s.x, s.y], [17.5, 10.5]);
+  await push(4, 3);   // 팬 앞
+  eq([s.x, s.y], [4.5, 3.5]);
   eq(said, []);
   ok(!w.__rl.world.fx.list().length, '팬 앞에서 부딪힌 연출');
-  await push(18, 10);   // 두 팬 사이 조리대
+  await push(6, 3);   // 팬과 냄비 사이 조리대
   await waitFor(() => said.length, 1000, '조리대 말이 없음');
   eq(said[0], LINES['blocked.counter']);
 });

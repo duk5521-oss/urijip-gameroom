@@ -251,7 +251,7 @@ test('얼음 ~: 끝나는 첫 칸에서 멈추고, 벽이면 앞에서 멈추고
 
 test('얼음 ~: 미끄러지다 도구를 써서 옆을 돌아봐도 가던 쪽으로 끝까지 간다', () => {
   // 재료 통이 길 양옆에 줄지어 있다: 어느 칸에서 눌러도 로봇이 그쪽을 돌아본다
-  const bins = [0, 2].flatMap(y => [...'0123456789'].map(x => ({ id: `b${x}${y}`, kind: 'bin', x: +x, y, food: y ? 'banana' : 'choco' })));
+  const bins = [0, 2].flatMap(y => [...'0123456789'].map(x => ({ id: `b${x}${y}`, kind: 'bin', x: +x, y, food: y ? 'banana' : 'milk' })));
   const go = (move, start, first, presses) => {
     const s = createPlay({ id: 'test', medium: 'land', grid: true, map: ['##########', '..~~~~~...', '##########'], start: [start, 1], items: [], boxes: [],
       stations: bins.filter(b => b.y === 0), goal: { type: 'cook', count: 3 } }, { ...bot(move), right: 'claw' });
@@ -515,4 +515,134 @@ test('조이스틱: 자르지 않은 벡터 rx, ry를 함께 준다', () => {
     r = input.read();
     eq([r.dx, r.dy, r.rx, r.ry], [0, -1, 0, -1]);
   } finally { input.destroy(); root.remove(); }
+});
+
+// ── 카메라(world.js): 식당은 한 화면에 멈춰 있고, 다른 지역은 로봇을 따라간다 ──
+const SIZES = [[1366, 1024], [1024, 768], [768, 1024], [984, 1092], [812, 375], [667, 375], [375, 812]];
+// 진짜 style.css를 쓰는 화면을 w×h로 열어 지역을 켠다. go(n): n프레임 돌린다, cover(): 화면을 덮는 버튼들 { name, x, y, w, h, round }
+async function screen(w, h, region, robot, fn) {
+  const f = document.createElement('iframe');
+  f.style.cssText = `position:fixed;left:-3000px;top:0;border:0;width:${w}px;height:${h}px`;
+  f.srcdoc = `<!DOCTYPE html><link rel="stylesheet" href="${new URL('../style.css', import.meta.url)}"><div id="world"><canvas></canvas><div id="nova"><div class="orb"></div></div></div>`;
+  document.body.append(f);
+  await new Promise(r => { f.onload = r; });
+  const root = f.contentDocument.querySelector('#world'), s = createPlay(region, robot, { boxes: [], dex: [] });
+  let cb, t = 0;
+  const g = startWorld(root.querySelector('canvas'), s, new Map(), { nextFrame: x => { cb = x; } });
+  const cover = () => ['.stick', '.tool[data-side="left"]', '.tool[data-side="right"]', '.sp', '.orb', '.back', '.dexbtn', '.orders'].map(q => {
+    const e = root.querySelector(q), b = e.getBoundingClientRect();
+    ok(b.width > 20 && b.height > 20, `${q}가 안 보임(시험이 헛돎)`);
+    return { name: q, x: b.x, y: b.y, w: b.width, h: b.height, round: ['.stick', '.tool', '.sp', '.orb'].some(c => q.startsWith(c)) };
+  });
+  try {
+    await fn({ s, g, root, cover, go: n => { for (let i = 0; i < n; i++) cb(t += 50); },
+      size: (W, H) => { f.style.width = `${W}px`; f.style.height = `${H}px`; } });
+  } finally { g.stop(); f.remove(); }
+}
+const ARMED = { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' };
+// 칸의 가운데 80%가 버튼에 덮이나(동그란 버튼은 동그라미로)
+function hidden(c, b) {
+  const p = c.w * 0.1, l = c.x + p, r = c.x + c.w - p, t = c.y + p, d = c.y + c.h - p;
+  if (!b.round) return l < b.x + b.w && r > b.x && t < b.y + b.h && d > b.y;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  return Math.hypot(Math.max(l - cx, 0, cx - r), Math.max(t - cy, 0, cy - d)) < b.w / 2;
+}
+const SIDES = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+const sideOf = o => SIDES.map(([x, y]) => [o.x + x, o.y + y]).find(([x, y]) => (REGIONS.kitchen.map[y] || '')[x] === '.');
+
+test('여섯 크기에서 station이 조종 버튼과 주문표에 가리지 않는다', async () => {
+  for (const [w, h] of SIZES) await screen(w, h, REGIONS.kitchen, ARMED, async ({ s, g, cover, go }) => {
+    go(2);
+    const covers = cover();
+    for (const o of REGIONS.kitchen.stations) {
+      const [x, y] = sideOf(o);
+      Object.assign(s, { x: x + 0.5, y: y + 0.5, go: null });   // 좁은 화면은 따라가니 그 앞에 선 다음에 본다
+      go(80);
+      const T = g.fit().w / 12, c = { x: g.fit().x + o.x * T, y: g.fit().y + o.y * T, w: T, h: T }, me = { x: g.fit().x + x * T, y: g.fit().y + y * T, w: T, h: T };
+      for (const [what, q] of [[o.id, c], [`${o.id} 앞 로봇`, me]]) {
+        ok(q.x >= -0.5 && q.x + T <= w + 0.5 && q.y >= -0.5 && q.y + T <= h + 0.5, `${w}×${h} ${what}가 화면 밖 ${JSON.stringify(q)}`);
+        if (q === c) for (const b of covers) ok(!hidden(q, b), `${w}×${h} ${what}가 ${b.name}에 가림 ${JSON.stringify([q, b])}`);
+      }
+    }
+  });
+});
+
+test('칸은 44px 이상, 좁으면 가로로만 따라간다', async () => {
+  for (const [w, h] of SIZES) await screen(w, h, REGIONS.kitchen, ARMED, async ({ s, g, go }) => {
+    const at = (x, y) => { Object.assign(s, { x: x + 0.5, y: y + 0.5, go: null }); go(80); return { ...g.fit() }; };
+    const spots = [[1, 2], [10, 2], [1, 6], [10, 6], [5, 3]].map(c => at(...c)), T = g.fit().w / 12, msg = `${w}×${h}`;
+    ok(T >= 44, `${msg} 칸 ${T}`);
+    near(g.fit().h, T * 8, 1e-6);
+    for (const f of spots) eq([f.y, f.w, f.h], [spots[0].y, spots[0].w, spots[0].h], `${msg} 세로나 크기가 움직임`);
+    if (g.fit().w <= w) for (const f of spots) near(f.x, (w - f.w) / 2, 1e-6, `${msg} 가운데가 아님`);
+    else {
+      eq(T, 44, `${msg} 좁은데 칸이 큼`);
+      near(spots[0].x, 0, 0.5, '왼쪽 끝'); near(spots[1].x, w - g.fit().w, 0.5, '오른쪽 끝');
+    }
+    // 넓은 화면은 남는 자리를 다 쓴다: 가로나 세로 가운데 하나는 꽉 찬다
+    if (T > 44) ok(T * 12 > w - 24 || T * 8.35 > h * 0.55, `${msg} 칸 ${T}이 작음`);
+  });
+});
+
+test('주소창 때문에 창이 더 낮아져도(667×331) 다가선 station은 주문표 아래 화면 안에 보인다', async () => {
+  await screen(667, 331, REGIONS.kitchen, ARMED, async ({ s, g, cover, go }) => {
+    go(2);
+    const board = cover().find(b => b.name === '.orders'), T = g.fit().w / 12;
+    eq(T, 44);
+    for (const o of REGIONS.kitchen.stations) {
+      const [x, y] = sideOf(o);
+      Object.assign(s, { x: x + 0.5, y: y + 0.5, go: null }); go(80);
+      const c = { x: g.fit().x + o.x * T, y: g.fit().y + o.y * T, w: T, h: T };
+      ok(!hidden(c, board) && c.y + T <= 331.5, `${o.id} ${JSON.stringify([c, board])}`);
+    }
+  });
+});
+
+test('식당에서는 날아올라도 줌이 그대로다', async () => {
+  await screen(1024, 768, REGIONS.kitchen, { ...ARMED, move: 'propeller' }, async ({ s, g, go }) => {
+    go(2);
+    const was = { ...g.fit() };
+    ok(was.w > 0, 'fit 없음');
+    s.alt = 1; go(1);
+    eq({ ...g.fit() }, was); s.alt = 1; go(10); eq({ ...g.fit() }, was);
+  });
+});
+
+test('화면을 돌리면 다시 맞는다', async () => {
+  await screen(1024, 768, REGIONS.kitchen, ARMED, async ({ g, root, go, size, cover }) => {
+    go(2);
+    const wide = { ...g.fit() };
+    size(768, 1024); go(2);
+    ok(root.classList.contains('port'), '세로 배치가 아님');
+    const T = g.fit().w / 12;
+    ok(T >= 44 && T !== wide.w / 12 && g.fit().w <= 768, `세로 칸 ${T}`);
+    ok(g.fit().y >= cover().find(b => b.name === '.orders').y, '주문표 위로 올라감');
+    size(1024, 768); go(2);
+    eq({ ...g.fit() }, wide);
+  });
+});
+
+// 바꾸기 전 world.js로 적어 둔 로봇의 화면 자리: 시작한 자리 / 왼쪽 아래로 옮긴 바로 다음 / 따라잡은 뒤 / 지도 가운데
+const CAMERA = `mars 1366 1024 512.00,512.00 219.43,2413.71 219.43,512.00 683.00,512.00
+sea 1366 1024 365.71,512.00 219.43,2603.89 219.43,512.00 683.00,512.00
+town 1366 1024 683.00,634.88 -1951.48,2536.59 219.43,634.88 683.00,634.88
+mars 812 375 187.50,187.50 80.36,883.93 80.36,187.50 406.00,187.50
+sea 812 375 133.93,187.50 80.36,953.57 80.36,187.50 406.00,187.50
+town 812 375 406.00,232.50 -613.33,906.90 80.36,169.57 406.00,232.50
+mars 375 812 187.50,300.45 80.36,1073.90 80.36,520.53 187.50,300.45
+sea 375 812 133.93,241.07 80.36,1104.95 80.36,520.53 187.50,300.45
+town 375 812 187.50,300.45 -755.36,1073.90 80.36,520.53 187.50,300.45`;
+test('다른 지역 카메라는 전과 같다', async () => {
+  const out = [];
+  for (const [w, h] of [[1366, 1024], [812, 375], [375, 812]]) for (const id of ['mars', 'sea', 'town']) {
+    await screen(w, h, REGIONS[id], { body: 'core', move: id === 'sea' ? 'screw' : 'propeller', left: 'claw', right: 'lamp' }, async ({ s, g, go }) => {
+      eq(g.fit(), null);
+      const l = [], p = () => { const q = g.robotScreen(); l.push([q.x, q.y].map(v => v.toFixed(2)).join(',')); };
+      go(2); p();
+      Object.assign(s, { x: 1.5, y: REGIONS[id].map.length - 1.5 }); go(1); p(); go(60); p();
+      Object.assign(s, { x: 20.3, y: 12.7 }); go(60); p();
+      out.push([id, w, h, ...l].join(' '));
+    });
+  }
+  eq(out.join('\n'), CAMERA);
 });

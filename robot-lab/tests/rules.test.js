@@ -105,6 +105,13 @@ test('상자 열림 순서', () => {
   eq(unlockOrder(regions, ['laser']), ['B', 'A']); // 이미 가졌으면 목록 순서대로
 });
 
+test('손님 보상(rewards)은 언제나 얻을 수 있는 것으로 센다', () => {
+  const cook = { boxes: [], rewards: [{ id: 'R1', part: 'ladle', at: 3 }, { id: 'R2', part: 'laser', at: 7 }] };
+  eq(unlockOrder({ cook }, []), ['R1', 'R2']);
+  // 보상으로 받은 파츠로 다른 지역 상자가 열린다
+  eq(unlockOrder({ r: { boxes: [{ id: 'B', part: 'drill', needs: [['laser']] }] }, cook }, []), ['R1', 'R2', 'B']);
+});
+
 test('걸음 수와 가장 짧은 길: 걷기·점프·링크 모두 1걸음', () => {
   const d = distances(land(['....']), bot('wheel'));
   eq([...d.entries()], [['0,0', 0], ['1,0', 1], ['2,0', 2], ['3,0', 3]]);

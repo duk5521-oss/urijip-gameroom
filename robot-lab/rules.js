@@ -144,10 +144,10 @@ export function launchCheck(robot, region) {
   return { ok: true };
 }
 
-// 가진 파츠로 상자를 하나씩 열며, 더 열 게 없을 때까지 연 상자 id를 순서대로
+// 가진 파츠로 상자를 하나씩 열며, 더 열 게 없을 때까지 연 상자 id를 순서대로. 손님 보상(rewards)은 언제나 얻을 수 있다
 export function unlockOrder(regions, start) {
   const boxes = [];
-  for (const r of Object.values(regions)) for (const b of r.boxes || []) boxes.push(b);
+  for (const r of Object.values(regions)) boxes.push(...(r.boxes || []), ...(r.rewards || []));
   const owned = new Set(start);
   const opened = new Set();
   const order = [];

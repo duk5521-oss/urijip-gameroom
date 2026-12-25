@@ -138,7 +138,7 @@ export function initLab(root, opts) {
       c.classList.toggle('try', own && tries.includes(id));
     }
     for (const b of $$('.rg:not(.soon)')) {
-      const id = b.dataset.region, boxes = REGIONS[id].boxes;
+      const id = b.dataset.region, { boxes: list, rewards = [] } = REGIONS[id], boxes = [...list, ...rewards];   // 식당은 상자 대신 손님 보상
       const n = boxes.filter(x => p.boxes.includes(x.id)).length;
       b.querySelector('.bx b').textContent = `${n}/${boxes.length}`;
       b.classList.toggle('done', !!p.missions[id]);
