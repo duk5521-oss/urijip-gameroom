@@ -1,6 +1,7 @@
 // 화면 테스트: index.html?test=1 을 iframe(아이패드 가로 1366×1024)으로 열어 랩 조립을 확인한다.
 import { test, eq, ok } from './harness.js';
 import { fresh } from '../storage.js';
+import { spill } from './layoutcheck.js';
 import { START_PARTS } from '../parts.js';
 
 const KEY = 'robot-lab-progress-v1';
@@ -194,6 +195,22 @@ test('파츠를 처음 집으면 노바가 말풍선으로 설명하고 다 말�
   mo.disconnect();
   eq(JSON.parse(localStorage.getItem(KEY)).seen.filter(s => s === 'part.lamp').length, 1);
   ok(!seen.slice(1).includes(LINES['part.lamp']), '두 번째에도 설명함');
+});
+
+// 펼친 폴드처럼 거의 네모난 가로 화면에서는 지도 칸이 좁다
+test('랩: 어떤 화면에서도 글자가 상자 밖으로 안 나가고 진열대가 안 가려진다', async () => {
+  for (const size of [[832, 690], [832, 580], [1092, 984], [700, 560], [1024, 600], [1366, 1024], [812, 375], [750, 832], [375, 812]]) {
+    for (const lock of [false, true]) {
+      const w = await open(null, { size, lock });
+      await w.document.fonts.ready;
+      const at = `${size.join('×')}${lock ? ' 잠금' : ''}`, r = s => w.document.querySelector(s).getBoundingClientRect();
+      eq(spill(w.document), [], at);
+      if (size[0] > size[1] * 1.1) {   // 가로: 팔 도구 진열대는 노바와 [출동!] 사이에 다 보인다
+        ok(r('#shelf-arm').bottom <= r('#go').top + 1, `${at} 팔 도구가 [출동!]에 깔림`);
+        ok(r('#shelf-arm').top >= r('#nova .orb').bottom - 1, `${at} 팔 도구가 노바에 닿음`);
+      }
+    }
+  }
 });
 
 // ── 탐험 화면 ──
@@ -898,7 +915,9 @@ test('촬영: 걸어가다 미션 생물을 만나도 생물 설명이 먼저 �
   await waitFor(() => s.found.has('glow2'), 3000, '흡혈오징어를 못 만남');
   touch(w, stick, 'pointerup', 1, c);
   await waitFor(() => w.__rl.idle(), 3000);
-  eq(said.filter(t => t !== LINES['dex.tubeworm'] && t !== LINES['dex.dumbo'])[0], LINES['dex.vampire']);
+  // 들어가자마자 출발 지점을 지나던 생물이나 가는 길의 생물이 먼저 찍혔을 수는 있다(그것도 생물 설명이다)
+  const at = said.indexOf(LINES['dex.vampire']), dexLines = Object.keys(LINES).filter(k => k.startsWith('dex.')).map(k => LINES[k]);
+  ok(at >= 0 && said.slice(0, at).every(t => dexLines.includes(t)), `흡혈오징어 설명보다 먼저 나온 말 ${JSON.stringify(said)}`);
 });
 
 test('촬영: 설명 중에 미션이 끝나면 하던 설명만 끝까지 하고, 줄 선 설명은 건너뛰고 바로 축하한다', async () => {

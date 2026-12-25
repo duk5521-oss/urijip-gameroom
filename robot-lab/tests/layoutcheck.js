@@ -35,6 +35,28 @@ function clipped(sels) {
   return sels.flatMap(s => [...document.querySelectorAll(s)].filter(vis).filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map(() => s));
 }
 
+// 글자가 자기 상자(테두리나 바탕이 있는 가장 가까운 것) 밖으로 나가면 안 된다. 나간 글자 목록을 돌려준다(2px까지는 봐준다)
+export function spill(doc = document) {
+  const win = doc.defaultView, out = new Set(), w = doc.createTreeWalker(doc.body, 4);
+  while (w.nextNode()) {
+    const n = w.currentNode, t = n.textContent.trim(), p = n.parentElement;
+    if (!t || !p || /SCRIPT|STYLE/.test(p.tagName) || !p.getClientRects().length || win.getComputedStyle(p).visibility === 'hidden') continue;
+    const r = doc.createRange();
+    r.selectNodeContents(n);
+    const a = r.getBoundingClientRect(), slack = Math.max(0, (a.height - parseFloat(win.getComputedStyle(p).fontSize)) / 2);
+    let b = p, c;
+    for (; b && b !== doc.body; b = b.parentElement) {
+      c = win.getComputedStyle(b);
+      if (parseFloat(c.borderTopWidth) || c.backgroundImage !== 'none' || c.backgroundColor !== 'rgba(0, 0, 0, 0)') break;
+    }
+    if (!b || b === doc.body || a.width < 2) continue;
+    const q = b.getBoundingClientRect();
+    const over = Math.max(q.left - a.left, a.right - q.right, q.top - a.top - slack, a.bottom - q.bottom - slack);
+    if (over > 2) out.add(`${b.id || b.className} "${t.slice(0, 12)}" ${Math.round(over)}px`);
+  }
+  return [...out];
+}
+
 // stage: 'lab' | 'lock' | 'world' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
 export async function check(stage) {
   const small = Math.min(innerWidth, innerHeight) < 500;   // 휴대폰
@@ -59,9 +81,10 @@ export async function check(stage) {
   out.lab.minBtn = Math.min(...labBtns.map(b => b.h));
   for (const b of labBtns) if (b.h < minH) bad('랩', `버튼 낮음 ${b.name} ${b.h}px`);
   // 진열대(보이는 것)·로봇 무대·출동·위쪽 줄은 서로 겹치면 안 된다
-  const ov = overlaps(['.shelf', '#stage', '#go', '#map', '.top .btn', '#tabs']);
+  const ov = overlaps(['.shelf', '#stage', '#go', '#map', '.top .btn', '#tabs', '#nova .orb']);
   out.lab.overlap = ov;
   for (const o of ov) bad('랩', `겹침 ${o}`);
+  for (const o of spill()) bad('랩', `글자가 상자 밖 ${o}`);
 
   }
   // ── 잠긴 지역 카드: 이름이 보이고, 눌렀을 때 말풍선이 화면 안 ──
@@ -111,6 +134,7 @@ export async function check(stage) {
   const press = b => { b.click(); return wait(450); };              // 화면이 바뀐 직후의 톡은 무시된다
   const tidy = (scr, sels) => {
     base(scr);
+    for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
     for (const s of sels) for (const e of document.querySelectorAll(s)) if (vis(e) && !insideView(box(e))) bad(scr, `${s} 화면 밖`);
     for (const o of overlaps(sels)) bad(scr, `겹침 ${o}`);
     for (const b of buttons('#dex button')) if (b.h < minH) bad(scr, `버튼 낮음 ${b.name} ${b.h}px`);
@@ -163,6 +187,7 @@ export async function check(stage) {
     return !(an.left >= ph.left - 1 && an.right <= ph.right + 1 && an.top >= ph.top - 1 && an.bottom <= ph.bottom + 1);
   });
   out.card.overlap = cov;
+  for (const o of spill()) bad('카드', `글자가 상자 밖 ${o}`);
   for (const o of cov) bad('카드', `겹침 ${o}`);
   // [닫기]는 노바가 다 읽어야 나온다(테스트 모드는 대사가 빨라서 곧 나온다)
   for (let i = 0; i < 40 && $('#card .close')?.hidden; i++) await wait(250);

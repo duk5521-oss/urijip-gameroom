@@ -109,9 +109,9 @@ img { -webkit-user-drag: none; }
 .btn:active { transform: scale(.95); }
 
 /* ── 미션 지도 ── */
-#map { grid-area: map; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cg); align-self: start; }
+#map { grid-area: map; font-size: var(--fs); container: map / inline-size; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cg); align-self: start; }
 .rg {
-  position: relative; min-height: var(--btn); padding: .45em .6em; border-radius: 18px;
+  position: relative; min-height: var(--btn); padding: .45em .6em; border-radius: 18px; font-size: 16px;
   display: flex; align-items: center; justify-content: center; gap: .4em;
   background: linear-gradient(#0d2a44e6, #091b30e6); border: 2px solid var(--line);
   box-shadow: inset 0 0 16px #36e6ff1f; transition: transform .15s, box-shadow .2s, border-color .2s;
@@ -137,6 +137,13 @@ img { -webkit-user-drag: none; }
 @media (prefers-reduced-motion: reduce) { .rg.soon.wig { animation: none; } }
 .rg.soon.wig .tip { display: block; }
 @keyframes wig { 0%, 100% { transform: translateX(0) } 20% { transform: translateX(-7px) rotate(-2deg) } 45% { transform: translateX(6px) rotate(2deg) } 70% { transform: translateX(-3px) } }
+
+/* 칸이 좁으면(펼친 폴드처럼 거의 네모난 화면) 그림을 글자 위로 올리고, 더 좁으면 "찾은 상자" 글자를 뺀다. em은 --fs */
+@container map (max-width: 36.5em) {
+  .rg { flex-direction: column; gap: .2em; padding: .4em .3em; }
+  .rg .tx { align-items: center; }
+}
+@container map (max-width: 26em) { .rg .bx .w { display: none; } }
 
 /* ── 노바(빛 고리 + 말풍선). 말하는 동안(.talking) 빛이 출렁인다 ── */
 #nova { grid-area: nova; justify-self: end; align-self: start; pointer-events: none; }   /* 노바는 누르는 것이 아니다(말풍선이 버튼을 덮어도 톡이 지나간다) */
@@ -283,6 +290,11 @@ img { -webkit-user-drag: none; }
 .flyer, .ghost { position: fixed; pointer-events: none; object-fit: contain; }
 .flyer { z-index: 50; transform-origin: 50% 50%; filter: drop-shadow(0 0 10px #36e6ffaa); }
 .ghost { z-index: 60; filter: drop-shadow(0 10px 14px #000b) drop-shadow(0 0 12px #36e6ffcc); }
+
+/* ── 낮은 가로 화면(펼친 폴드): 팔 도구 진열대를 노바 바로 아래까지 올려 [출동!]에 안 깔리게 ── */
+@media (min-height: 521px) and (max-height: 720px) and (min-aspect-ratio: 11/10) {
+  #shelf-arm { grid-row: 1 / 3; align-self: end; }
+}
 
 /* ── 휴대폰 가로: 진열대 3줄, 글자 줄임 ── */
 @media (max-height: 520px) and (min-aspect-ratio: 11/10) {
