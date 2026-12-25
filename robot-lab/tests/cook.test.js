@@ -1,7 +1,7 @@
 // 로봇 식당의 주문과 요리(cook.js), 음식·재료·기구·손님 데이터(dishes.js): 작은 가짜 주방에서 본다.
 import { test, eq, ok, near } from './harness.js';
 import { createPlay, step, useTool, goalParts } from '../play.js';
-import { newKitchen, capacity, actionAt, useKitchen, tickKitchen, nextTarget, judge, readySeat, openStage, cooks } from '../cook.js';
+import { newKitchen, capacity, actionAt, useKitchen, tickKitchen, nextTarget, judge, readySeat, openStage, covered, cooks } from '../cook.js';
 import { FOODS, TOOLS, DISHES, DISH_IDS, MYSTERY, STAGES, openAt, GUESTS, GUEST_IDS } from '../dishes.js';
 import { DEX } from '../creatures.js';
 import { REGIONS } from '../regions.js';
@@ -22,9 +22,9 @@ const arms = (left, right) => ({ body: 'core', move: 'wheel', left, right });
 const seeded = (n = 1) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
 const ONE = arms('lamp', 'claw'), TWO = arms('claw', 'claw'), HOOK = arms('lamp', 'hook'), FLIPPER = arms('flipper', 'claw'), LADLE = arms('ladle', 'claw');
 
-// orders: 세 자리의 주문을 정해 둔다(기다린 시간은 첫 자리가 가장 길다)
-function play(robot = ONE, { served = 0, dex = [], orders, seed = 7, stage } = {}, more) {
-  const r = area(more), s = createPlay(r, robot, { boxes: [] }), k = s.kitchen = newKitchen(r, { dex, served }, seeded(seed));
+// orders: 세 자리의 주문을 정해 둔다(기다린 시간은 첫 자리가 가장 길다). seen: 안 주면 마지막 천만 빼고 다 걷은 기록
+function play(robot = ONE, { served = 0, dex = [], seen = STAGES.filter(o => o.at < served).map(o => `menu.${o.at}`), orders, seed = 7, stage } = {}, more) {
+  const r = area(more), s = createPlay(r, robot, { boxes: [] }), k = s.kitchen = newKitchen(r, { dex, seen, served }, seeded(seed));
   if (stage != null) k.stage = stage;
   if (orders) k.seats.forEach((o, i) => Object.assign(o, { dish: `dish-${orders[i]}`, mood: 'wait', t: 9 - i }));
   return s;
@@ -101,9 +101,12 @@ test('단계마다 열리는 것이 설계서 표와 같다', () => {
   s.kitchen.served = 12;
   eq(openStage(s)[0].foods, ['cheese', 'choco', 'bread', 'meat', 'rice']);
   eq(s.kitchen.stage, 12);
-  // 다시 들어오면: 딱 3·7·12명이면 천을 걷기 전에 나갔을 수 있으니 걷기 전부터, 한 명이라도 더 드렸으면 이미 걷혀 있다
-  eq([0, 2, 3, 4, 7, 8, 12, 13, 40].map(served => { const p = play(ONE, { served }), was = p.kitchen.stage; openStage(p); return [was, p.kitchen.stage]; }),
-    [[0, 0], [0, 0], [0, 3], [3, 3], [3, 7], [7, 7], [7, 12], [12, 12], [12, 12]]);
+  // 다시 들어오면: 걷은 천(seen의 menu.N)까지만 걷혀 있고, 못 본 것은 openStage가 걷는다. 손님 수보다 앞선 기록은 믿지 않는다
+  eq([[0], [2], [3], [4], [3, 3], [4, 3], [7, 3], [8, 3], [8, 3, 7], [12, 3, 7], [13, 3, 7, 12], [40], [2, 3], [5, 3, 7]].map(([served, ...told]) => {
+    const p = play(ONE, { served, seen: ['hello', ...told.map(n => `menu.${n}`)] }), was = p.kitchen.stage, has = covered(p);
+    eq([has, openStage(p).length, covered(p)], [has, has ? 1 : 0, false], `${served}명 ${told}`);
+    return [was, p.kitchen.stage];
+  }), [[0, 0], [0, 0], [0, 3], [0, 3], [3, 3], [3, 3], [3, 7], [3, 7], [7, 7], [7, 12], [12, 12], [0, 12], [0, 0], [3, 3]]);
 });
 
 test('다시 들어와 천이 걷히면 새 음식을 바로 주문한다. 요리를 시작했으면 주문은 그대로', () => {

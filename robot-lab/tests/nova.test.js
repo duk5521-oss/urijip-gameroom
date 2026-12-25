@@ -508,3 +508,7 @@ test('목소리 준비 기다리기는 2.5초까지: 그 뒤엔 글자로 말하
     eq(nova.querySelector('.bubble').textContent, '', 'hush 뒤 말풍선');
   } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
+
+test('국자 설명은 지금 규칙(냄비를 한 번만 젓는다)과 같다', () => {
+  eq([LINES['part.ladle'], PARTS.ladle.desc], ['국자입니다. 한 번만 저어도 냄비 요리가 완성됩니다.', '냄비를 한 번에 저어요']);
+});

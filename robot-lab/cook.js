@@ -23,9 +23,9 @@ export const capacity = s => (count(s, 'hook') ? 2 : Math.min(2, count(s, 'claw'
 
 // ── 상태 ──
 // dex: 도감에 있는 id들(바다 생물이 섞여 있어도 된다), served: 지금까지 맞게 드린 손님 수(저장된 값)
-// 딱 3·7·12명이면 천을 걷기 전에 나갔을 수 있어서 stage가 하나 전이다. 화면이 openStage로 걷는다
+// seen: 걷은 천의 기록 menu.3·7·12(app.js가 걷을 때 적는다). 여기 없는 천은 덮인 채로 시작하고, 화면이 openStage로 걷는다
 export function newKitchen(region, opts, rand = Math.random) {
-  const { dex = [], served = 0 } = opts || {};
+  const { dex = [], seen = [], served = 0 } = opts || {};
   const of = kind => (region.stations || []).filter(o => o.kind === kind).map(({ kind: _, ...o }) => o);
   const k = {
     // state: idle(넣는 중) → cook(익는 중) → done(담을 차례). 팬은 cook → flip(뒤집을 차례) → cook(flipped), 냄비는 stir(저을 차례)
@@ -35,7 +35,7 @@ export function newKitchen(region, opts, rand = Math.random) {
     // dish: 주문한 음식, mood: wait eat leave enter, ate: 받아서 먹은 음식(아직이면 null)
     seats: of('seat').map(o => ({ ...o, guest: null, dish: null, mood: 'wait', t: 0, ate: null })),
     trash: of('trash')[0] || null,
-    hold: [], served, stage: STAGES.filter(o => o.at < served).reduce((_, o) => o.at, 0),
+    hold: [], served, stage: STAGES.filter(o => o.at <= served && seen.includes(`menu.${o.at}`)).reduce((_, o) => o.at, 0),
     tap: null,   // 마지막에 누른 주문의 음식 id. 화면(kitchenui.js)이 적고, 드리면 지워진다
     flipTried: false,
     round: 0,    // 처음 임무(손님 셋)에서 채운 수
@@ -58,11 +58,14 @@ function invite(k, seat) {
   seat.ate = null;
 }
 
+// 손님 수로는 열렸어야 할 데까지. 아직 안 걷은 천이 있나
+const due = k => STAGES.filter(o => o.at <= k.served).reduce((_, o) => o.at, 0);
+export const covered = s => due(s.kitchen) > s.kitchen.stage;
 // 천 걷기: 손님 수에 맞는 데까지 연다. 새로 열린 것이 없으면 []
 // 다시 들어와서 아직 아무것도 시작하지 않았으면 기다리던 손님도 새 음식을 주문한다
 export function openStage(s) {
-  const k = s.kitchen, was = openAt(k.stage), to = STAGES.filter(o => o.at <= k.served).reduce((_, o) => o.at, 0);
-  if (to <= k.stage) return [];
+  const k = s.kitchen, was = openAt(k.stage), to = due(k);
+  if (!covered(s)) return [];
   k.stage = to;
   const now = openAt(to), added = key => now[key].filter(id => !was[key].includes(id)), dishes = added('dishes');
   if (k.last === null && !k.hold.length && k.devices.every(d => d.state === 'idle' && !d.foods.length)) reorder(k, dishes);

@@ -214,7 +214,7 @@ test('배포된 판의 화성·심해 기록은 조금도 안 바뀐다(손님 �
 // 아빠의 테스트판: 첫 판 식당을 해 본 기록
 const DAD = { ...SON['화성·심해를 하는 중'], owned: [...SON['화성·심해를 하는 중'].owned, 'ladle', 'hook', 'water', 'light'], boxes: [...SON['화성·심해를 하는 중'].boxes, 'kitchen-ladle', 'kitchen-hook', 'kitchen-water', 'town-light'],
   missions: { sea: true, kitchen: true, mars: true, town: true }, robot: { body: 'tough', move: 'screw', left: 'ladle', right: 'drill' },
-  seen: ['hello', 'part.ladle', 'newpart.ladle', 'newpart.hook', 'newpart.water', 'newpart.drill', 'dex.all.kitchen', 'dex.all.town'],
+  seen: ['hello', 'part.ladle', 'menu.3', 'newpart.ladle', 'newpart.hook', 'newpart.water', 'newpart.drill', 'dex.all.kitchen', 'dex.all.town'],
   dex: ['turtle', 'dish-plain', 'dish-kimchi', 'stamp-duck', 'octopus'], met: { turtle: 2, 'dish-kimchi': 1, 'stamp-duck': 1 } };
 test('첫 판 식당 기록은 한 번만 비운다. 다른 지역은 그대로이고, 두 번째로 열 때는 아무것도 안 지운다', () => {
   const b = mem(); b.m[KEY] = JSON.stringify(DAD);

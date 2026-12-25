@@ -37,7 +37,7 @@ function dropOldKitchen(raw) {
     owned: without(raw.owned, id => parts.includes(id)),
     boxes: without(raw.boxes, id => String(id).startsWith('kitchen-')),
     missions: { ...raw.missions, kitchen: false },
-    seen: without(raw.seen, id => told.includes(id)),
+    seen: without(raw.seen, id => told.includes(id) || String(id).startsWith('menu.')),   // menu.N: 걷은 천
     dex: without(raw.dex, dish),   // 도감에서 빠지면 만난 횟수(met)도 sanitize가 버린다
   };
 }

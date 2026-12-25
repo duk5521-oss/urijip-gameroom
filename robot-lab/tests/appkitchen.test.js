@@ -5,13 +5,13 @@ import { REGIONS } from '../regions.js';
 import { pathTo } from '../rules.js';
 import { nextTarget, actionAt } from '../cook.js';
 import { DISHES, DISH_IDS, MYSTERY, STAGES } from '../dishes.js';
-import { KEY, sleep, open, reopen, waitFor, record, center, touch, shown, progressNow, SEA_OK, walk, press, hurry, LINES } from './apphelp.js';
+import { KEY, frame, sleep, open, reopen, waitFor, record, center, touch, shown, progressNow, SEA_OK, walk, press, hurry, LINES } from './apphelp.js';
 
 const COOK_BOT = { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' };
-// 손님 served명까지 드린 저장(그때까지 받은 파츠도 소개까지 끝났다)
+// 손님 served명까지 드린 저장(그때까지 받은 파츠도 소개까지 끝났고, 딱 3·7·12명이면 마지막 천만 아직이다)
 function after(served, more = {}) {
   const got = STAGES.filter(o => o.at <= served);
-  return { served, missions: served >= 3 ? { kitchen: true } : {}, boxes: got.map(o => o.box), owned: [...START_PARTS, ...got.map(o => o.part)], seen: got.map(o => `newpart.${o.part}`), ...more };
+  return { served, missions: served >= 3 ? { kitchen: true } : {}, boxes: got.map(o => o.box), owned: [...START_PARTS, ...got.map(o => o.part)], seen: [...got.map(o => `newpart.${o.part}`), ...got.filter(o => o.at < served).map(o => `menu.${o.at}`)], ...more };
 }
 // 휴대폰 가로 크기로 연다: 그리는 화면이 작아 빨리 끝난다(화면 크기별 배치는 layoutcheck.js가 잰다)
 async function openKitchen(patch = {}) {
@@ -135,7 +135,7 @@ test('세 번째 손님께 드리자마자 앱을 끄거나 [랩으로]를 눌�
     eq([p.served, p.boxes, p.owned.includes('ladle'), p.missions, p.dex], [3, ['kitchen-ladle'], true, { kitchen: true }, [dish]], how);
     ok(p.seen.includes('newpart.ladle') && (how === '끄기' || said.includes(LINES['newpart.ladle'])), `${how}: 새 파츠 소개가 없음`);
     eq(d.querySelector('.rg[data-region="kitchen"] .bx').textContent, '받은 파츠 1/3');
-    for (const [k, on] of [[0, true], [1, true]]) {   // 아직 한 명도 더 안 드렸으면 다시 들어와도 걷는다
+    for (const [k, on] of [[0, true], [1, false]]) {   // 한 번 걷었으면 다시 들어와도 또 걷지 않는다
       d.querySelector('.rg[data-region="kitchen"]').click(); d.querySelector('#go').click();
       await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world && w.__rl.idle(), 6000, `${how}: 식당으로 안 감`);
       eq([w.__rl.world.state.kitchen.served, w.__rl.world.state.kitchen.stage, said.includes(LINES['menu.open'])], [3, 3, on], `${how} ${k}번째`);
@@ -148,6 +148,64 @@ test('세 번째 손님께 드리자마자 앱을 끄거나 [랩으로]를 눌�
     await serve(w, 0);
     eq(progressNow().served, 4, '이어 세기');
     eq(w.__rl.screen(), 'world');
+  }
+});
+
+// 랩에서 지역을 골라 출동한다. 탐험 화면이 뜨자마자 돌아온다
+async function goTo(w, id) {
+  const d = w.document;
+  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 6000, '랩이 아님');
+  d.querySelector(`.rg[data-region="${id}"]`).click(); d.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 6000, `${id}로 안 감`);
+}
+
+test('축하하는 동안 4번째 손님께 드리고 [랩으로]를 골라도 다음에 들어오면 천이 걷히고 말한다. 그다음에는 조용하다', async () => {
+  const w = await openKitchen(after(2)), said = record(w), d = w.document;
+  rush(w); w.__rl.skipSay(false);
+  await serve(w, 0); await serve(w, 1);
+  await cardUp(w);
+  eq(progressNow().served, 4);
+  pick(w, 'lab');
+  for (const [stage, told] of [[0, true], [3, false]]) {
+    await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 6000);
+    said.length = 0;
+    await goTo(w, 'kitchen');
+    eq(w.__rl.world.state.kitchen.stage, stage, '들어올 때');
+    await waitFor(() => w.__rl.idle() && w.__rl.world.state.kitchen.stage === 3, 5000, '천이 안 걷힘');
+    eq([said.includes(LINES['menu.open']), progressNow().seen.includes('menu.3')], [told, true]);
+    d.querySelector('#world .back').click();
+  }
+});
+
+test('걷을 천이 없으면 식당도 내리자마자 [랩으로]가 된다', async () => {
+  for (const id of ['mars', 'kitchen']) {
+    const w = await open(COOK_BOT, { patch: after(5, { missions: { mars: true, kitchen: true } }), size: [812, 375] });
+    await goTo(w, id);
+    await sleep(5);
+    w.document.querySelector('#world .back').click();
+    await sleep(5);
+    eq(w.__rl.screen(), 'lab', id);
+  }
+});
+
+test('3·7·12명째 흐름 내내 화면을 돌리고 [랩으로]·도감·주문표를 눌러도 멈추거나 끼어들지 않는다', async () => {
+  for (const n of [3, 7, 12]) {
+    const w = await openKitchen(after(n - 1)), said = record(w), d = w.document, s = w.__rl.world.state;
+    rush(w); w.__rl.skipSay(false);
+    await serve(w, 0);
+    const done = () => (n === 3 ? w.__rl.screen() === 'card' && !d.querySelector('#card .acts').hidden : s.kitchen.stage === n && w.__rl.idle());
+    let trays = 0, was = false, turns = 0;
+    for (let i = 0; !done() && i < 400; i++) {
+      const now = !!tray(w);
+      if (now && !was) trays++;
+      was = now;
+      if (s.kitchen.stage !== n) for (const q of ['.back', '.dexbtn', '.order']) d.querySelector(`#world ${q}`)?.click();
+      if (i % 6 === 0) { const [a, b] = turns++ % 2 ? [812, 375] : [375, 812]; Object.assign(frame.style, { width: `${a}px`, height: `${b}px` }); }
+      await sleep(25);
+    }
+    ok(done() && turns > 1, `${n}명째에서 멈춤 ${JSON.stringify(said)}`);
+    eq([progressNow().served, progressNow().boxes, trays, w.__rl.dex.isOpen()], [n, STAGES.filter(o => o.at <= n).map(o => o.box), 1, false], `${n}명째`);
+    eq(said.filter(t => t === LINES['menu.open']).length, n === 3 ? 0 : 1, `${n}명째 천`);
   }
 });
 
@@ -230,7 +288,7 @@ test('식당 카드에서 [랩으로]면 랩으로 가고 새 파츠를 소개�
 });
 
 test('12명 뒤로는 다섯 명마다 again.kitchen. 카드도 은쟁반도 없다', async () => {
-  const w = await openKitchen(after(12, { served: 13, dex: DISH_IDS, seen: ['dex.all.kitchen', ...STAGES.map(o => `newpart.${o.part}`)] })), said = record(w), again = () => said.filter(t => t === LINES['again.kitchen']).length;
+  const w = await openKitchen(after(12, { served: 13, dex: DISH_IDS, seen: ['dex.all.kitchen', ...STAGES.flatMap(o => [`newpart.${o.part}`, `menu.${o.at}`])] })), said = record(w), again = () => said.filter(t => t === LINES['again.kitchen']).length;
   for (let n = 14; n <= 22; n++) {
     await serve(w, n % 3);
     await waitFor(() => w.__rl.idle(), 3000);

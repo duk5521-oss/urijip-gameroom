@@ -18,7 +18,7 @@ import { loadKitchenArt } from './kitchendraw.js';
 import { CUES } from './kitchenui.js';
 import { loadTownArt } from './towndraw.js';
 import { loadStampArt, forgetStamps } from './stampart.js';
-import { capacity, cooks, nextTarget, openStage } from './cook.js';
+import { capacity, cooks, covered, nextTarget, openStage } from './cook.js';
 import { mails } from './mail.js';
 import { DISHES, STAGES } from './dishes.js';
 import { STAMPS } from './neighbors.js';
@@ -184,7 +184,7 @@ async function launchTo(id, robot) {
   // 지도를 안 누르고 바로 출동해서(또는 브리핑이 끊겨서) 할 일을 못 들었으면, 내린 뒤 한 번 알려 준다.
   // 이미 깬 곳이나 끝까지 들은 곳은 다시 말하지 않는다
   if (!progress.missions[id] && !briefed.has(id)) brief(id);
-  if (cooks(REGIONS[id])) { await wait(900); uncover(); }   // 지난번에 천을 걷기 전에 나갔으면, 내려선 다음에 걷는다
+  if (cooks(REGIONS[id]) && covered(w.state)) { await wait(900); uncover(); }   // 지난번에 천을 걷기 전에 나갔으면, 내려선 다음에 걷는다
 }
 
 // 웃긴 실패: 지역에 착지하자마자 웃긴 장면(5초) → 노바 한마디 → 랩으로. 로봇은 그대로
@@ -326,10 +326,11 @@ function goOn(regionId) {
   praise(regionId);
   setTimeout(tellSurprise);   // 흐름이 풀린 다음에
 }
-// 천 걷기: 손님 수만큼 새 메뉴를 연다. 새로 열 것이 없으면 아무 일 없다
+// 천 걷기: 손님 수만큼 새 메뉴를 열고, 걷은 것을 적어 둔다(다음에 들어올 때 또 걷지 않게). 새로 열 것이 없으면 아무 일 없다
 function uncover() {
   const evs = world && cooks(world.state.region) ? openStage(world.state) : [];
   if (!evs.length) return;
+  progress = markSeen(progress, `menu.${world.state.kitchen.stage}`);
   world.fire(evs);
   say('menu.open', { wait: false, after: CUES.cloth });   // 바로 말하면 천 걷히는 소리가 작아진다
 }
