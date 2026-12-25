@@ -2,7 +2,6 @@
 import { test, eq, ok, near } from './harness.js';
 import { createPlay, step, useTool, goalProgress } from '../play.js';
 import { REGIONS } from '../regions.js';
-import { speedOn } from '../rules.js';
 
 const bot = (move, body = 'core') => ({ body, move, left: null, right: null });
 // 같은 줄을 세 번 쌓은 지도. 로봇은 가운데 줄(y=1)의 sx 칸에서 시작한다.
@@ -381,82 +380,7 @@ test('드릴로 바위벽·buried → sample, 물대포는 덩굴·기름때, �
   eq(pick(ge, 'firework').length, 1);
 });
 
-// 주방 같은 작은 지역: 팬(2,1), 반죽 그릇(5,0), 접시(8,1), 손님 식탁 영역(10~11, 0~2)
-const cookArea = () => row3('............', {
-  zones: { table: { x: 10, y: 0, w: 2, h: 3 } },
-  items: [{ id: 'pan', type: 'pan', x: 2, y: 1 }, { id: 'batter', type: 'batter', x: 5, y: 0 },
-    { id: 'plate', type: 'plate', x: 8, y: 1, to: 'table' }],
-  goal: { type: 'cook', count: 3 },
-});
-const panState = s => item(s, 'pan').pan;
 function wait(s, sec) { return run(s, { dx: 0, dy: 0 }, Math.round(sec / 0.05), 0.05); }
-
-test('요리 한 장: 붓기→3초→뒤집개→2초→접시→테이블 = 1/3', () => {
-  const s = createPlay(cookArea(), arms('wheel', 'flipper', 'ladle'));
-  eq(panState(s), 'empty');
-  put(s, 2.5, 2.2);                       // 팬 앞
-  useTool(s, 'left');
-  eq(panState(s), 'empty', '반죽 전에 뒤집개가 뭘 함');
-  const p = useTool(s, 'right');
-  eq(panState(s), 'raw');
-  eq(pick(p, 'pan'), [{ type: 'pan', id: 'pan', state: 'raw' }]);
-  ok(!pick(wait(s, 2.5), 'pan').length, '3초 전에 노릇');
-  eq(pick(wait(s, 0.6), 'pan'), [{ type: 'pan', id: 'pan', state: 'golden' }]);
-  useTool(s, 'left');
-  eq(panState(s), 'flipped');
-  wait(s, 1.7);
-  eq(panState(s), 'flipped', '2초 전에 다 됨');
-  wait(s, 0.4);
-  eq(panState(s), 'done');
-  // 이 로봇은 집게가 없다 → 집게 로봇으로 바꿔 끝낸다
-  const c = createPlay(cookArea(), arms('wheel', 'flipper', 'claw'));
-  // 반죽 그릇을 들고 팬에서 집게로 붓기
-  put(c, 5.5, 1.4); useTool(c, 'right');
-  eq(c.carrying.map(i => i.id), ['batter']);
-  put(c, 2.5, 2.2);
-  useTool(c, 'right');
-  eq(panState(c), 'raw', '반죽 그릇을 든 집게로 못 부음');
-  useTool(c, 'right');                    // 그릇 내려놓기
-  eq(c.carrying, []);
-  wait(c, 3.1); useTool(c, 'left'); wait(c, 2.1);
-  eq(panState(c), 'done');
-  put(c, 8.3, 1.5); useTool(c, 'right');
-  eq(c.carrying.map(i => i.id), ['plate']);
-  put(c, 2.5, 2.2);
-  const pl = useTool(c, 'right');
-  eq(pick(pl, 'plated'), [{ type: 'plated', id: 'plate', pan: 'pan' }]);
-  eq(panState(c), 'empty');
-  eq(item(c, 'plate').full, true);
-  drive(c, 10, 1);
-  const d = useTool(c, 'right');
-  eq(pick(d, 'goal'), [{ type: 'goal', done: 1, total: 3 }]);
-  eq(c.cooked, 1);
-  eq(goalProgress(c), { done: 1, total: 3, complete: false });
-});
-
-test('빈 접시를 식탁에 놓으면 세지 않음', () => {
-  const c = createPlay(cookArea(), arms('wheel', null, 'claw'));
-  put(c, 8.3, 1.5); useTool(c, 'right');
-  drive(c, 10, 1);
-  eq(pick(useTool(c, 'right'), 'goal'), []);
-  eq(c.cooked, 0);
-});
-
-test('집게로 뒤집기: 첫 번은 flipfail, 두 번째 성공', () => {
-  const c = createPlay(cookArea(), arms('wheel', null, 'claw'));
-  put(c, 5.5, 1.4); useTool(c, 'right');   // 그릇 듦
-  put(c, 2.5, 2.2); useTool(c, 'right');   // 부음
-  wait(c, 3.1);
-  eq(panState(c), 'golden');
-  const f = useTool(c, 'right');
-  eq(pick(f, 'funny'), [{ type: 'funny', kind: 'flipfail' }]);
-  eq(panState(c), 'raw');
-  eq(c.carrying.map(i => i.id), ['batter'], '뒤집다 그릇을 놓침');
-  wait(c, 3.1);
-  const g = useTool(c, 'right');
-  eq(pick(g, 'funny'), []);
-  eq(panState(c), 'flipped');
-});
 
 test('숨은 상자는 조명 켤 때만 box 이벤트, 한 번만', () => {
   const mk = () => row3('..........', { boxes: [{ id: 'hb', x: 5, y: 1, part: 'hook', hidden: true }, { id: 'vb', x: 9, y: 1, part: 'drill' }] });
@@ -574,76 +498,6 @@ test('실제 지역(REGIONS.sea)에서 screw+claw+lamp로 스크립트 경로를
 });
 
 // ── 고침 1차 ──
-// 지금 칸에서 (tx, ty)까지 칸 가운데를 잇는 길(넓이 우선). 나무 상자 칸은 피한다
-function route(s, tx, ty) {
-  const H = s.tiles.length, W = s.tiles[0].length, start = [Math.floor(s.x), Math.floor(s.y)];
-  const crate = new Set();
-  for (const c of s.crates) for (const dy of [0, 1]) for (const dx of [0, 1]) crate.add(`${Math.floor(c.x + dx * 0.999)},${Math.floor(c.y + dy * 0.999)}`);
-  const ok2 = (x, y) => x >= 0 && y >= 0 && x < W && y < H && speedOn(s.ab.move, s.tiles[y][x], s.region.medium) > 0 && !crate.has(`${x},${y}`);
-  const prev = new Map([[start.join(','), null]]), q = [start];
-  for (let i = 0; i < q.length; i++) {
-    const [x, y] = q[i];
-    if (x === tx && y === ty) break;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const k = `${x + dx},${y + dy}`;
-      if (!prev.has(k) && ok2(x + dx, y + dy)) { prev.set(k, `${x},${y}`); q.push([x + dx, y + dy]); }
-    }
-  }
-  const out = [];
-  for (let k = `${tx},${ty}`; k; k = prev.get(k)) {
-    if (!prev.has(k)) throw new Error(`(${tx},${ty})로 가는 길 없음`);
-    out.unshift(k.split(',').map(Number));
-  }
-  return out;
-}
-const goTo = (s, tx, ty) => route(s, tx, ty).flatMap(([x, y]) => drive(s, x, y, `goTo ${tx},${ty}`));
-
-// 진짜 주방에서 팬케이크 세 장: 걸이(hook)로 반죽 그릇 기울이기·뒤집기·접시 나르기. flipSide가 있으면 그 팔로 뒤집는다
-function cookAll(robot, flipWith) {
-  const s = createPlay(REGIONS.kitchen, robot, { boxes: [] });
-  const evs = [];
-  const hookSide = robot.left === 'hook' ? 'left' : 'right';
-  const use = side => { const e = useTool(s, side); evs.push(...e); return e; };
-  const pan = s.items.find(i => i.id === 'pan1');
-  const waitFor = st => { for (let i = 0; i < 200 && pan.pan !== st; i++) evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); eq(pan.pan, st); };
-  evs.push(...goTo(s, 20, 6));
-  use(hookSide);
-  eq(s.carrying.map(i => i.id), ['batter']);
-  for (const n of [1, 2, 3]) {
-    evs.push(...goTo(s, 3, 3));
-    use(hookSide);
-    eq(pan.pan, 'raw', `${n}번째 붓기`);
-    if (s.carrying.length) use(hookSide);   // 그릇은 팬 옆에 내려놓는다
-    eq(s.carrying, []);
-    waitFor('golden');
-    use(flipWith(n));
-    if (pan.pan === 'raw') { waitFor('golden'); use(flipWith(n)); }   // 첫 뒤집기는 천장에 붙을 수 있다
-    eq(pan.pan, 'flipped', `${n}번째 뒤집기`);
-    waitFor('done');
-    const plate = s.items.find(i => i.type === 'plate' && !i.done && !i.full);
-    evs.push(...goTo(s, plate.x, plate.y));
-    use(hookSide);
-    eq(s.carrying.map(i => i.id), [plate.id]);
-    evs.push(...goTo(s, 3, 3));
-    eq(pick(use(hookSide), 'plated').length, 1, `${n}번째 담기`);
-    evs.push(...goTo(s, 25, 20));
-    eq(pick(use(hookSide), 'deliver').length, 1, `${n}번째 배달`);
-  }
-  eq(goalProgress(s), { done: 3, total: 3, complete: true });
-  eq(pick(evs, 'complete').length, 1);
-  return evs;
-}
-
-test('진짜 주방: 걸이+조명(집게·뒤집개·국자 없음)으로 팬케이크 3장 complete, 첫 뒤집기만 flipfail', () => {
-  const evs = cookAll(arms('wheel', 'lamp', 'hook'), () => 'right');
-  eq(pick(evs, 'funny'), [{ type: 'funny', kind: 'flipfail' }]);
-});
-
-test('진짜 주방: 걸이+뒤집개로 complete, 뒤집개가 있으면 걸이로 뒤집어도 flipfail 없음', () => {
-  const evs = cookAll(arms('wheel', 'flipper', 'hook'), n => (n === 1 ? 'right' : 'left'));
-  eq(pick(evs, 'funny'), []);
-});
-
 test('떠 있을 때는 내려놓지 않음(noDrop), 내려앉으면 놓음', () => {
   const s = createPlay(row3('..........', { items: [{ id: 'cl', type: 'clam', x: 1, y: 1 }] }), arms('propeller', null, 'claw'));
   put(s, 1.5, 1.5);

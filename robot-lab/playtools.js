@@ -1,8 +1,10 @@
 // 탐험 도구·목표·상자·놀거리: DOM·타이머 없는 순수 모듈.
 // play.js의 step이 매 프레임 tick을 부르고, 팔 도구 버튼은 useTool을 부른다.
+// 로봇 식당의 요리(팬·재료·손님)는 cook.js에 넘긴다.
 // 물건(items)·상자·놀거리의 x,y는 칸 왼쪽 위라서 가운데는 (x+0.5, y+0.5)다. 로봇 s.x,s.y는 가운데 좌표다.
+import { cooks, useKitchen, tickKitchen } from './cook.js';
 
-const REACH = 1.2;        // 집게·택배 걸이·뒤집개·국자가 닿는 반경
+const REACH = 1.2;        // 집게·택배 걸이·뒤집개가 닿는 반경
 const TOUCH = 0.8;        // 놀거리에 닿는 반경
 const TOUCH_BIG = 0.55;   // 막힌 칸인 큰 볼거리의 가장자리에 닿는 거리(로봇은 0.35칸까지 다가간다)
 const TOY_GAP = 1.5;      // 같은 놀거리(이동 즐길거리)는 1.5초에 한 번
@@ -10,15 +12,13 @@ const TOY_REACH = 1.5;    // 도구를 쓰면 앞 1.5칸 안 놀거리가 반응
 const BOX_R = 1;          // 상자에 닿는 반경
 const SIGHT = { off: 1.2, on: 3, pair: 4.5 };   // 보이는 반경: 조명 꺼짐·없음, 켬, 쌍
 const RANGE = 1.5;        // 앞으로 쏘는 도구 사거리(쌍이면 2배)
-const BATTER_NEAR = 2;    // 반죽 그릇이 팬에서 이만큼 안에 놓여 있으면 집게로 부을 수 있다
 const BAT = 2;            // 뒤집개로 툭 치면 2칸 날아간다
-// 팬: 이 상태로 몇 초 있으면 다음 상태
-export const COOK = { raw: ['golden', 3], flipped: ['done', 2] };
+const COOKING = ['claw', 'hook', 'flipper', 'ladle'];   // 식당에서 요리에 쓰는 도구
 // 앞 칸을 여는 도구 → 여는 칸(레이저 쌍은 두꺼운 얼음 I도)
 const OPENS = { laser: ['i', 'v'], drill: ['b'], rocketgun: ['b'], water: ['v', 'x'] };
 const STOP = ['#', 'i', 'I', 'b', 'v'];        // 빛줄기·물줄기가 못 지나가는 칸(열지 못하면 거기서 멈춤)
 const NO_ITEM = { land: [...STOP, 'w', 'p'], water: STOP };   // 물건이 날아가 떨어질 수 없는 칸
-const NOT_CARRY = ['creature', 'buried', 'pan', 'crate'];
+const NOT_CARRY = ['creature', 'buried', 'crate'];
 // 로봇을 제자리에서 띄우는 놀거리·즐길거리: [초, 높이]
 const BOUNCE = { geyser: [1.0, 1.8], trampoline: [0.8, 1.5], ramp: [0.7, 1.1] };
 
@@ -36,7 +36,7 @@ const heavy = it => !!it.heavy || it.type === 'heavy';
 
 // createPlay가 상태에 더하는 값
 export function toolState() {
-  return { toyState: {}, toyLast: {}, toyIn: new Set(), funTile: null, funLast: {}, clawFlipTried: false, goalDone: 0, completed: false };
+  return { toyState: {}, toyLast: {}, toyIn: new Set(), funTile: null, funLast: {}, goalDone: 0, completed: false };
 }
 
 // 지금 보이는 반경(칸)
@@ -57,7 +57,7 @@ export function goalParts(s) {
   }
   if (g.type === 'collect') return [{ key: g.item, done: Math.min(done(g.item), g.count), total: g.count }];
   if (g.type === 'deliver') return [{ key: 'parcel', done: Math.min(done('parcel'), g.count), total: g.count }];
-  if (g.type === 'cook') return [{ key: 'pancake', done: Math.min(s.cooked, g.count), total: g.count }];
+  if (g.type === 'cook') return [{ key: 'guest', done: s.kitchen.round, total: g.count }];
   return [];
 }
 
@@ -84,9 +84,9 @@ export function useTool(s, side) {
   } else if (part === 'lamp') {
     s.lampOn = !s.lampOn;
     ev.push({ type: 'lamp', on: s.lampOn });
-  } else if (part === 'claw' || part === 'hook') hand(s, part, ev);
+  } else if (cooks(s.region) && COOKING.includes(part)) ev.push(...useKitchen(s, side));   // 식당: 팬·재료 통·식탁(할 일이 없으면 놀거리만)
+  else if (part === 'claw' || part === 'hook') hand(s, ev);
   else if (part === 'flipper') flipper(s, ev);
-  else if (part === 'ladle') { const p = nearPan(s); if (p && p.pan === 'empty') pour(p, ev); }
   pokeToys(s, part, ev);
   sense(s, ev);
   return ev;
@@ -139,10 +139,7 @@ function dig(s, cells, ev) {
 }
 
 // ── 들기: 집게 하나는 1개(무거운 것은 집게 둘), 택배 걸이는 2개 ──
-// 집게와 택배 걸이는 팬도 다룬다(반죽 그릇 기울이기, 뒤집기). 그래서 걸이만 단 로봇도 요리를 끝낼 수 있다
-function hand(s, part, ev) {
-  if (clawPan(s, ev)) return;
-  if (platePan(s, ev)) return;
+function hand(s, ev) {
   if (s.carrying.length) {
     // 지금 선 곳이 제자리인 물건부터 내린다(택배 걸이로 두 개 들었을 때 맞는 집에 하나만)
     const mine = s.carrying.filter(it => { const z = zoneOf(s, it); return z && inRect(z, s.x, s.y); });
@@ -187,55 +184,17 @@ function drop(s, list, ev) {
   }
 }
 
-// 물건이 (px, py)에서 멈췄다: 제자리면 다 한 것으로 센다(접시는 팬케이크가 담겼을 때만)
+// 물건이 (px, py)에서 멈췄다: 제자리면 다 한 것으로 센다
 function settle(s, it, px, py, ev) {
   const z = zoneOf(s, it);
   if (it.done || !z || !inRect(z, px, py)) return;
-  if (it.type === 'plate') { if (!it.full) return; s.cooked++; } else s.delivered++;
+  s.delivered++;
   it.done = true;
   ev.push({ type: 'deliver', id: it.id });
 }
 
-// ── 요리: 팬 empty → raw(붓기) → golden(3초) → flipped(뒤집기) → done(2초) → 접시에 담기 ──
-const nearPan = s => nearest(s, s.items.filter(i => i.type === 'pan'));
-function setPan(p, state, ev) { p.pan = state; p.cook = 0; if (ev) ev.push({ type: 'pan', id: p.id, state }); }
-const pour = (p, ev) => setPan(p, 'raw', ev);
-
-// 반죽 그릇을 들고 있거나 팬 가까이 놓여 있으면 집게로 기울여 부을 수 있다
-function batterReady(s, p) {
-  return s.carrying.some(i => i.type === 'batter')
-    || s.items.some(i => i.type === 'batter' && Math.hypot(cx(i) - cx(p), cy(i) - cy(p)) <= BATTER_NEAR);
-}
-
-// 집게·걸이로 팬 다루기: 붓기, 뒤집기(뒤집개가 없으면 처음 한 번은 천장에 붙는다)
-function clawPan(s, ev) {
-  const p = nearPan(s);
-  if (!p) return false;
-  if (p.pan === 'empty' && batterReady(s, p)) { pour(p, ev); return true; }
-  if (p.pan !== 'golden') return false;
-  if (!s.clawFlipTried && !count(s, 'flipper')) {
-    s.clawFlipTried = true;
-    setPan(p, 'raw', null);
-    ev.push({ type: 'funny', kind: 'flipfail' });
-  } else setPan(p, 'flipped', ev);
-  return true;
-}
-
-// 다 구운 팬 앞에서 빈 접시를 들고 있으면 팬케이크를 담는다
-function platePan(s, ev) {
-  const p = nearPan(s);
-  const plate = p && p.pan === 'done' && s.carrying.find(i => i.type === 'plate' && !i.full);
-  if (!plate) return false;
-  plate.full = true;
-  setPan(p, 'empty', null);
-  ev.push({ type: 'plated', id: plate.id, pan: p.id });
-  return true;
-}
-
-// 뒤집개: 팬 앞이면 뒤집기만, 아니면 가까운 가벼운 물건을 바라보는 쪽으로 2칸 툭
+// 뒤집개: 가까운 가벼운 물건을 바라보는 쪽으로 2칸 툭
 function flipper(s, ev) {
-  const p = nearPan(s);
-  if (p) { if (p.pan === 'golden') setPan(p, 'flipped', ev); return; }
   const it = nearest(s, s.items.filter(i => loose(i) && !heavy(i) && !s.carrying.includes(i)));
   if (!it) return;
   const n = Math.hypot(s.facing[0], s.facing[1]) || 1, ux = s.facing[0] / n, uy = s.facing[1] / n;
@@ -279,12 +238,7 @@ function bounce(s, kind) {
 
 // ── 매 프레임 ──
 export function tick(s, dt, ev) {
-  for (const p of s.items) {
-    const next = p.type === 'pan' && COOK[p.pan];
-    if (!next) continue;
-    p.cook += dt;
-    if (p.cook >= next[1] - 1e-9) setPan(p, next[0], ev);
-  }
+  if (cooks(s.region)) tickKitchen(s, dt, ev);
   sense(s, ev);
 }
 
@@ -325,6 +279,7 @@ function sense(s, ev) {
 }
 
 function checkGoal(s, ev) {
+  if (cooks(s.region)) return;   // 식당은 손님 셋마다 cook.js가 알린다
   const p = goalProgress(s);
   if (p.done > s.goalDone) { s.goalDone = p.done; ev.push({ type: 'goal', done: p.done, total: p.total }); }
   if (p.complete && !s.completed) { s.completed = true; ev.push({ type: 'complete' }); }

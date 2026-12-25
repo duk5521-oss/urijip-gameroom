@@ -136,3 +136,14 @@ test('다시 만난 횟수(met): 저장했다 불러오고, 깨진 값은 버린
   b.m[KEY] = JSON.stringify({ ...fresh(), met: null });
   eq(load().met, {});
 });
+
+test('옛 기록(생물만 있는 dex)이 그대로 이어지고 dish-도 저장된다. 모르는 dish-는 버린다', () => {
+  const b = mem(); b.m[KEY] = JSON.stringify({ ...fresh(), dex: ['turtle', 'manta'], met: { turtle: 2 } });
+  _setBackend(b);
+  let p = load();
+  eq([p.dex, p.met], [['turtle', 'manta'], { turtle: 2 }]);
+  p = setMet(addDex(addDex(p, 'dish-kimchi'), 'dish-plain'), 'dish-kimchi', 1);
+  eq([load().dex, load().met], [['turtle', 'manta', 'dish-kimchi', 'dish-plain'], { turtle: 2, 'dish-kimchi': 1 }]);
+  b.m[KEY] = JSON.stringify({ ...p, dex: [...p.dex, 'dish-pizza', 'strawberry'], met: { 'dish-pizza': 1 } });
+  eq([load().dex, load().met], [p.dex, {}]);
+});

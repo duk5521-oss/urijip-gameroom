@@ -5,8 +5,10 @@ import { abilities } from './assembly.js';
 import { PARTS } from './parts.js';
 import { tick, toolState } from './playtools.js';
 import { gridStep } from './gridmove.js';
+import { cooks, newKitchen } from './cook.js';
 
-export { useTool, goalProgress, goalParts, sight, COOK } from './playtools.js';
+export { useTool, goalProgress, goalParts, sight } from './playtools.js';
+export { COOK } from './cook.js';
 
 export const RADIUS = 0.35;   // 로봇 반지름(칸)
 const BASE = 2;               // 기본 속도: 2칸/초 × speedOn (바퀴·물속 스크루 3.2칸/초. 6살이 방향을 잡을 수 있는 빠르기)
@@ -29,9 +31,7 @@ const TETHER = 1.5;           // 나무 상자는 처음 자리에서 1.5칸까�
 
 export function createPlay(region, robot, progress) {
   const opened = new Set((progress && progress.boxes) || []);
-  // 팬은 비어 있는 채로 시작한다(cook: 지금 상태로 지난 초)
-  const items = (region.items || []).map(i => (i.type === 'pan' ? { ...i, pan: 'empty', cook: 0 }
-    : i.type === 'crate' ? { ...i, home: [i.x, i.y] } : { ...i }));
+  const items = (region.items || []).map(i => (i.type === 'crate' ? { ...i, home: [i.x, i.y] } : { ...i }));
   return {
     region, robot, ab: abilities(robot),
     x: region.start[0] + 0.5, y: region.start[1] + 0.5,
@@ -39,7 +39,9 @@ export function createPlay(region, robot, progress) {
     tiles: region.map.slice(),
     items,
     boxesLeft: (region.boxes || []).filter(b => !opened.has(b.id)).map(b => ({ ...b })),
-    carrying: [], lampOn: false, found: new Set(), cooked: 0, delivered: 0, events: [],
+    carrying: [], lampOn: false, found: new Set(), delivered: 0, events: [],
+    // 로봇 식당의 팬·손님·든 것(cook.js). 다른 지역은 null
+    kitchen: cooks(region) ? newKitchen(region, progress && progress.dex) : null,
     // 안에서만 쓰는 값
     t: 0, boost: 0, held: false, lastBlock: {}, linkLock: null,
     crates: items.filter(i => i.type === 'crate'), pushT: 0,
