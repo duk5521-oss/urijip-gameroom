@@ -28,13 +28,13 @@ test('알갱이는 CAP(400)개를 넘지 않고 오래된 것부터 빠진다', 
   eq(fx.count(), CAP);
 });
 
-test('모든 연출은 1.5초 안에 끝난다', () => {
+test('모든 연출은 1.5초 안에 끝난다', () => {   // 마을 우표만 1.6초(이름을 읽을 틈)
   for (const kind of KINDS) {
     const fx = fresh();
     fx.spawn(kind, { x: 3, y: 3, to: [6, 3], from: [1, 3], tile: 'i', by: 'touch' });
     ok(fx.count() > 0, `${kind}: 아무것도 안 나옴`);
     const t = lifetime(fx);
-    ok(t <= 1.5 + 1e-6, `${kind}: ${t.toFixed(2)}초`);
+    ok(t <= (kind === 'stamp' ? 1.6 + 1 / 60 : 1.5) + 1e-6, `${kind}: ${t.toFixed(2)}초`);
   }
 });
 

@@ -13,12 +13,15 @@ import { DEX, SPECIES } from './creatures.js';
 import { drawCreature, creatureBox } from './creatureart.js';
 import { cooks } from './cook.js';
 import { createKitchenUi } from './kitchenui.js';
+import { mails } from './mail.js';
+import { createTownUi } from './townui.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
   grab: 'pickup', drop: 'clack', deliver: 'goal', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
   funny: 'funny', plated: 'plate', guest: 'doorbell', dish: 'yum', take: 'pickup', putback: 'clack', swap: 'clack', top: 'clack', refuse: 'bump', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
+  pick: 'pickup', give: 'doorbell', wrong: 'pop', parcels: 'boxopen', stamp: 'goal',
 };
 const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'rocketgun', claw: 'claw', hook: 'claw' };
 // 도구로 연 땅: 얼음은 녹아 깨지고, 바위벽은 무너지고, 덩굴은 타고, 기름때는 씻긴다
@@ -71,7 +74,7 @@ export function sizzleLoop(pans, x, y, lp) {
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'] };
 
 // hooks: onEvent(e), onExit(), onDex()(도감 버튼), onTool(side), isNew(생물 id)(도감에 없는 생물인가), onAgain(생물 id)(아는 생물을 또 만났다. 다시 설명하면 true), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
-// 식당: onHint(음식 id)(주문표를 눌렀다), busy()(노바가 말하는 중인가. 그동안은 길 안내가 안 뜬다)
+// 식당·마을: isNew·onAgain은 음식과 우표도 묻는다. onHint(음식 id 또는 집 id)(주문표·주소 카드를 눌렀다), busy()(노바가 말하는 중인가. 그동안은 길 안내가 안 뜬다)
 export function startWorld(canvas, state, images, hooks = {}) {
   const root = canvas.parentElement;
   const ctx = canvas.getContext('2d');
@@ -99,10 +102,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
   goalEl.className = 'goal';
   root.append(goalEl);
   let goalHtml = null;
-  const kitchen = cooks(state.region) ? createKitchenUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); } }) : null;
-  if (kitchen) goalEl.hidden = true;
+  // 식당은 주문표, 마을은 주소 카드가 목표 글자를 대신한다(kitchenui.js·townui.js, 같은 모양)
+  const createUi = cooks(state.region) ? createKitchenUi : mails(state.region) ? createTownUi : null;
+  const ui = createUi && createUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); } });
+  if (ui) goalEl.hidden = true;
   function hud() {
-    if (kitchen) { kitchen.update(now, !!(hooks.busy && hooks.busy())); return; }   // 식당은 목표 글자 대신 주문표
+    if (ui) { ui.update(now, !!(hooks.busy && hooks.busy())); return; }
     const parts = goalParts(state);
     const html = parts.map(p => {
       const [ic, name] = LABEL[p.key] || ['⭐', p.key], ok = p.done >= p.total;
@@ -232,7 +237,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
-    else if (e.type === 'goal' && kitchen) kitchen.bump();
+    else if (e.type === 'goal' && ui) ui.bump();
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
   }
 
@@ -275,7 +280,14 @@ export function startWorld(canvas, state, images, hooks = {}) {
 
   // 식당의 팬·재료 통·식탁 앞에서 막힌 것은 쓰려고 다가선 것이다: 말도 소리도 없다(막히면 그쪽을 바라본다)
   const stations = new Set((state.region.stations || []).map(o => `${o.x},${o.y}`));
-  const atStation = e => e.type === 'blocked' && stations.size > 0 && stations.has(frontCell(state).join());
+  // 마을의 이웃·선반 앞도 같다. 마을은 칸에 맞춰 서지 않으므로 바라보는 쪽 바로 앞에 닿은 것을 찾는다
+  const { homes = [], post } = state.region;
+  const doors = [...homes.map(h => [...h.host, 1]), ...(post ? [[post.x, post.y, post.w]] : [])];
+  const atDoor = () => doors.some(([x, y, w]) => {
+    const dx = Math.max(x, Math.min(x + w, state.x)) - state.x, dy = Math.max(y, Math.min(y + 1, state.y)) - state.y;
+    return Math.hypot(dx, dy) < 0.6 && dx * state.facing[0] + dy * state.facing[1] > 0;
+  });
+  const atStation = e => e.type === 'blocked' && ((stations.size > 0 && stations.has(frontCell(state).join())) || (e.tile === '#' && atDoor()));
 
   function frame(ts) {
     if (!alive) return;
@@ -286,11 +298,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
     last = ts; now += dt;
     pre = null;
     const evs = step(state, input.read(), dt).filter(e => !atStation(e));
-    // 손님이 먹기 시작한 음식: 새 음식(first)인지, 다시 설명할 차례(again)인지 생물과 같은 방법으로 적는다
+    // 손님이 먹기 시작한 음식, 이웃에게 받은 우표: 새 것(first)인지, 다시 설명할 차례(again)인지 생물과 같은 방법으로 적는다
     for (const e of evs) {
-      if (e.type !== 'dish') continue;
-      e.first = !hooks.isNew || hooks.isNew(e.dish);
-      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, e.dish);
+      const id = e.type === 'dish' ? e.dish : e.type === 'stamp' ? e.stamp : null;
+      if (!id) continue;
+      e.first = !hooks.isNew || hooks.isNew(id);
+      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, id);
     }
     handle(living(dt));   // 찍힌 생물 설명이 '빛나는 생물을 찾았다'는 말보다 먼저 줄을 서게, step의 이벤트보다 먼저 전한다
     handle(evs);
@@ -310,7 +323,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     v.pose = safe(() => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
     const o = safe(() => fx.offset()) || { x: 0, y: 0 };
     v.shakeX = o.x; v.shakeY = o.y;
-    v.arrow = kitchen && (safe(kitchen.arrow) || null);
+    v.arrow = ui && (safe(ui.arrow) || null);
     aimCamera(dt);
     draw();
     nextFrame(frame);
@@ -345,7 +358,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       back.remove();
       if (dexBtn) dexBtn.remove();
       goalEl.remove();
-      if (kitchen) kitchen.destroy();
+      if (ui) ui.destroy();
       root.classList.remove('port');
     },
     // 로봇 발밑의 화면 좌표(CSS px): 테스트·연출용

@@ -1,4 +1,4 @@
-// 로봇 식당 그리기: 팬·재료 통·식탁과 손님·말풍선, 든 것, 바라보는 칸 빛, 안내 화살표, 창고 어둠.
+// 로봇 식당 그리기: 팬·재료 통·식탁과 손님·말풍선, 든 것, 바라보는 칸 빛, 창고 어둠(안내 화살표는 guideui.js).
 // 규칙과 상태는 cook.js(s.kitchen), 부르는 곳은 worlddraw.js. 그림이 없으면 단순한 도형으로 그린다.
 // 캔버스 filter는 쓰지 않는다(아이패드 사파리).
 import { stand } from './worlddraw.js';
@@ -7,12 +7,13 @@ import { DISHES, FOODS, GUESTS } from './dishes.js';
 import { COOK, actionAt } from './cook.js';
 import { frontCell } from './gridmove.js';
 import { reducedMotion } from './fx.js';
+import { HEAD, twinkles } from './guideui.js';
+export { drawArrow } from './guideui.js';
 
 const TAU = Math.PI * 2, sin = Math.sin;
 const PAN = Object.fromEntries(['empty', 'raw', 'golden', 'done'].map(k => [k, `img/kitchen/pan-${k}.webp`]));
 const STOVE = 'img/world/kitchen/stove.webp', TABLE = 'img/world/kitchen/table.webp';
 export const COLOR = { strawberry: '#e8343f', blueberry: '#3f5fc4', cheese: '#ffd23f', banana: '#ffe066', choco: '#6b3a1e', kimchi: '#e0572a', honey: '#f5a81c', pajeon: '#5fae3f' };
-const HEAD = 0.66;       // 손님 머리 꼭대기: 식탁 칸 위로(칸)
 const calm = reducedMotion() ? 0.3 : 1;   // 동작 줄이기: 흔들림을 줄인다
 
 // ── 불러오기 ── 그림 경로 → 그림. 못 불러온 것은 빠지고(도형으로), 다시 부르면 빠진 것만 다시 받는다
@@ -33,19 +34,6 @@ function box(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-function star(ctx, x, y, r) {
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, l = i % 2 ? r * 0.28 : r; ctx.lineTo(x + Math.cos(a) * l, y + sin(a) * l); }
-  ctx.fill();
-}
-// 번갈아 반짝이는 별 셋
-function twinkles(ctx, cx, cy, R, now) {
-  for (let i = 0; i < 3; i++) {
-    const a = Math.max(0, sin(now * 3.4 + i * 2.1)), x = cx + Math.cos(i * 2.2 + 0.6) * R, y = cy + sin(i * 2.2 + 0.6) * R * 0.6;
-    ctx.fillStyle = `rgba(120,70,0,${a * 0.5})`; star(ctx, x, y, R * 0.34 * a);
-    ctx.fillStyle = `rgba(255,250,205,${a})`; star(ctx, x, y, R * 0.27 * a);
-  }
 }
 // 김: 뭉게뭉게 오르며 스러진다. k: 세기
 function steam(ctx, cx, cy, Z, now, k = 1) {
@@ -238,42 +226,6 @@ export function drawHold(ctx, s, gx, foot, Z, now, art = KITCHEN_ART) {
     if (h.kind === 'food') drawFood(ctx, h.id, x, y, Z * 0.44, art);
     else drawDish(ctx, h.id, x, y, Z * 0.56, now, art);
   });
-}
-
-// ── 안내 화살표 ── t: { x, y }(칸). 목표가 보이면 그 위에서 통통, 안 보이면 로봇 곁에서 그쪽을 가리킨다.
-// rects: 화면 단추 자리 [[x0, y0, x1, y1]](그 밑에 깔린 목표는 안 보이는 것으로 친다)
-export function drawArrow(ctx, s, v, t, sx, sy, Z, now, rects = []) {
-  const k = s.kitchen, tx = sx(t.x + 0.5), ty = sy(t.y + 0.5), bottom = v.port ? v.h - v.pad : v.h, hop = Math.abs(sin(now * 4)) * Z * 0.16 * calm;
-  const inside = (x, y, m) => x > m && x < v.w - m && y > m && y < bottom - m && !rects.some(r => x > r[0] - m / 2 && x < r[2] + m / 2 && y > r[1] - m / 2 && y < r[3] + m / 2);
-  ctx.save();
-  if (inside(tx, ty, Z * 0.35)) {
-    const p = (now * 0.9) % 1;
-    ctx.strokeStyle = `rgba(255,214,60,${1 - p})`; ctx.lineWidth = Math.max(3, Z * 0.07);
-    ctx.beginPath(); ctx.ellipse(tx, ty + Z * 0.1, Z * (0.5 + p * 0.35), Z * (0.42 + p * 0.3), 0, 0, TAU); ctx.stroke();
-    twinkles(ctx, tx, ty, Z * 0.62, now);
-    const seat = k && k.seats.find(o => o.x === t.x && o.y === t.y);
-    const tip = ty - Z * (seat ? HEAD + 1.32 : 0.62);
-    const onBot = !seat && Math.abs(s.x - t.x - 0.5) < 0.7 && s.y < t.y && s.y > t.y - 1.8;   // 위에 로봇이 서 있으면 아래에서 가리킨다
-    if (!onBot && inside(tx, tip - Z * 0.3, Z * 0.2)) arrow(ctx, tx, tip - hop, Math.PI / 2, Z * 0.62);
-    else arrow(ctx, tx, ty + Z * 0.62 + hop, -Math.PI / 2, Z * 0.62);   // 위에 자리가 없으면 아래에서 위로
-  } else {
-    const x = sx(s.x), y = sy(s.y) - Z * (0.3 + s.alt * 0.8), a = Math.atan2(ty - y, tx - x), r = Z * 1.2 + hop;
-    arrow(ctx, x + Math.cos(a) * r, y + sin(a) * r, a, Z * 0.62);
-  }
-  ctx.restore();
-}
-// 끝이 (x, y)에 닿고 a쪽을 가리키는 통통한 화살표(길이 L)
-function arrow(ctx, x, y, a, L) {
-  ctx.save();
-  ctx.translate(x, y); ctx.rotate(a);
-  ctx.beginPath();
-  for (const [u, w] of [[0, 0], [-0.52, 0.42], [-0.52, 0.18], [-1, 0.18], [-1, -0.18], [-0.52, -0.18], [-0.52, -0.42]]) ctx.lineTo(u * L, w * L);
-  ctx.closePath();
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#4a2600'; ctx.lineWidth = L * 0.24; ctx.stroke();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = L * 0.13; ctx.stroke();
-  ctx.fillStyle = '#ffc21a'; ctx.fill();
-  ctx.restore();
 }
 
 // ── 한 구역만 어둡게(창고). v.light: 로봇 둘레 밝은 반경(칸) ──

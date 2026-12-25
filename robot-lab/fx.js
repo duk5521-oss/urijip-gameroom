@@ -5,6 +5,7 @@
 import { drawRobot, layoutRobot, robotBounds } from './robotview.js';
 import { PARTS } from './parts.js';
 import { DISHES } from './dishes.js';
+import { STAMPS } from './neighbors.js';
 
 export const CAP = 400;   // 살아 있는 알갱이 상한(아이패드가 버벅이지 않게). 넘치면 오래된 것부터 뺀다
 const FONT = 'Ssurround, system-ui, sans-serif';
@@ -73,8 +74,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     }
   }
   const ring = (x, y, o = {}) => add({ k: 'ring', x, y, z: o.z || 0, r0: o.r0 || 0.3, r1: o.r1 || 1.4, dur: o.dur || 0.55, w: o.w || 0.08, c: o.c || C.dust, a: o.a || 0.85, glow: !!o.glow, delay: o.delay || 0 });
-  // 그림 글자는 식당에서는 띄우지 않는다(그림으로 그린 곳이라 튄다. 다른 연출은 그대로)
-  const pop = (x, y, ch, o = {}) => region && region.grid ? null : add({ k: 'emoji', ch, x, y, z: o.z || 0, vx: o.vx || 0, vy: o.vy || 0, size: o.size || 0.6, rise: o.rise ?? 1, dur: o.dur || 1.1, delay: o.delay || 0 });
+  // 그림 글자는 식당과 마을에서는 띄우지 않는다(그림으로 그린 곳이라 튄다. 다른 연출은 그대로)
+  const pop = (x, y, ch, o = {}) => region && (region.grid || region.post) ? null : add({ k: 'emoji', ch, x, y, z: o.z || 0, vx: o.vx || 0, vy: o.vy || 0, size: o.size || 0.6, rise: o.rise ?? 1, dur: o.dur || 1.1, delay: o.delay || 0 });
   // 빛 줄(불꽃·속도선): 지나온 쪽으로 꼬리를 그린다
   const lines = (x, y, n, o = {}) => dots(x, y, n, { k: 'line', glow: true, life: [0.25, 0.5], spd: [3, 6], r: 0.04, ...o });
   const flash = (c, ms, a = 0.45) => { if (!reduced) flashes.push({ c, t: 0, dur: ms / 1000, a }); };
@@ -234,6 +235,26 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     dish(o) {
       if (o.name) add({ k: 'frame', dish: o.dish, x: o.x, y: o.y, w: 1.7, h: 1.45, up: 1.15, name: o.name, above: true, dur: 1.8, delay: 0.08 });   // 노바 말풍선이 뜬 다음에 자리를 고르게 잠깐 뒤에
       sparkle(o.x, o.y, o.name ? 14 : 4, { z: 1, c: [C.gold, C.white, C.yellow], life: [0.5, 0.8] });
+    },
+    // 마을: 택배 집기(선반에서 로봇에게 휙), 드리기(뚜껑이 튀는 때에 맞춰), 다른 집, 새 택배, 깜짝 사건
+    pick(o) { RECIPES.take(o); },
+    give(o) {
+      ring(o.x, o.y + 0.3, { r1: 1.2, dur: 0.5, c: C.white, glow: true, w: 0.06 });
+      lines(o.x, o.y, 12, { delay: 0.35, z: 0.4, c: [C.gold, C.white, C.pink], spd: [1.6, 3.2], up: [1, 4], g: 4, life: [0.4, 0.7], head: true });
+      confetti(o.x, o.y, 18, { delay: 0.4, life: [0.7, 1.05] });
+    },
+    wrong(o) { ring(o.x, o.y + 0.3, { r1: 0.8, dur: 0.4, c: C.white, w: 0.05, a: 0.6 }); },
+    parcels(o) { for (const u of [-1, 0, 1]) { ring(o.x + u, o.y + 0.2, { r1: 0.9, dur: 0.5, c: C.gold, glow: true, delay: (u + 1) * 0.14 }); sparkle(o.x + u, o.y, 8, { delay: (u + 1) * 0.14 }); } },
+    event(o) {
+      ring(o.x, o.y + 0.2, { r1: o.state === 'done' ? 1.8 : 1.2, dur: 0.6, c: o.state === 'done' ? C.pink : C.yellow, glow: true });
+      sparkle(o.x, o.y, o.state === 'done' ? 18 : 8, { c: o.state === 'done' ? [C.pink, C.white, C.gold] : [C.yellow, C.white] });
+      if (o.state === 'done') confetti(o.x, o.y, 14);
+    },
+    // 받은 우표: 화면 가운데에 쾅. 두 장이 잇달아 오면 앞 것이 끝난 다음에
+    stamp(o) {
+      const last = parts.filter(p => p.k === 'stamp').at(-1), delay = last ? Math.max(0, last.dur - last.t) : 0;
+      add({ k: 'stamp', stamp: o.stamp, name: o.name, x: o.x, y: o.y, dur: 1.6, delay, tilt: R(-0.09, 0.09) });
+      if (!delay) shake(5, 260);
     },
     tooHeavy(o) {
       pop(o.x, o.y, '💦', { size: 0.5, rise: 0.8, dur: 0.8 });
@@ -533,6 +554,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         const frames = parts.filter(p => p.k === 'frame' && p.t >= 0), tags = [];
         for (const p of frames) (p.dish ? drawPlate : drawFrame)(ctx, p, sx, sy, cam, reduced);
         for (const p of frames) if (p.name && p.t >= SNAP) drawTag(ctx, p, sx, sy, cam, tags);   // 이름표는 틀 위에, 먼저 놓인 이름표를 피해
+        for (const p of parts) if (p.k === 'stamp' && p.t >= 0) drawSlam(ctx, p, cam, reduced);
         for (const f of flashes) {
           ctx.globalAlpha = f.a * (1 - f.t / f.dur);
           ctx.fillStyle = `rgb(${f.c})`;
@@ -582,7 +604,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
 // 연출 종류 이름(테스트용. createFx의 RECIPES와 같아야 한다 — fx.test.js가 확인)
 export const KINDS = ['takeoff', 'land', 'jump', 'rocket', 'dive', 'dash', 'blocked', 'bounceBack', 'noDrop', 'link', 'grab', 'drop', 'bat',
   'deliver', 'found', 'box', 'lamp', 'funny', 'plated', 'pan', 'tooHeavy', 'push', 'dig', 'goal', 'complete', 'tool', 'open', 'firework',
-  'toy', 'fun', 'sandJet', 'sandShed', 'burble', 'photo', 'ink', 'bubble', 'take', 'putback', 'swap', 'top', 'refuse', 'guest', 'serve', 'dish'];
+  'toy', 'fun', 'sandJet', 'sandShed', 'burble', 'photo', 'ink', 'bubble', 'take', 'putback', 'swap', 'top', 'refuse', 'guest', 'serve', 'dish',
+  'pick', 'give', 'wrong', 'parcels', 'event', 'stamp'];
 
 const SHADE = 'rgb(25,15,5)';   // 빛 알갱이 밑 테두리 색
 
@@ -826,6 +849,25 @@ export function tagSpot({ cx, cy, hw, hh }, tw, th, { w, top, bottom }, avoid, a
   }
   return best;
 }
+// 쾅 찍히는 우표: 크게 내려와 찍히고(0.16초), 살짝 눌렸다가 빛이 한 번 쓸고 지나간 뒤 스러진다
+const HIT = 0.16;
+function drawSlam(ctx, p, cam, reduced) {
+  if (!cam.stamp) return;
+  const top = cam.ui ? cam.ui().top : 0, b = p.box || (p.box = cam.slam(cam.w, cam.bottom || cam.h, top)), q = Math.min(1, p.t / HIT), after = p.t - HIT;
+  const k = reduced ? 1 : q < 1 ? 2.3 - 1.3 * q * q : 1 - 0.07 * Math.exp(-after * 9) * Math.cos(after * 26);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, 0.25 + q) * Math.min(1, (p.dur - p.t) / 0.25);
+  if (after > 0) {   // 찍힌 자리에서 퍼지는 빛
+    const r = b.w * (0.62 + 0.5 * Math.min(1, after / 0.35)), a = ctx.globalAlpha;
+    ctx.globalAlpha = a * Math.max(0, 1 - after / 0.45); ctx.strokeStyle = 'rgb(255,214,70)'; ctx.lineWidth = b.w * 0.05;
+    ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = a;
+  }
+  ctx.translate(b.x, b.y); ctx.scale(k, k);
+  const m = ctx.getTransform(), dpr = Math.hypot(m.a, m.b) / k;
+  cam.stamp(ctx, p.stamp, 0, 0, b.w, { on: true, tilt: p.tilt, now: after - 0.05, size: b.w * dpr });
+  ctx.restore();
+}
 function drawTag(ctx, p, sx, sy, cam, tags) {
   const { Z, w, h } = cam, box = frameBox(p, sx, sy, cam);
   const q = Math.min(1, (p.t - SNAP) / 0.22), pop = q < 1 ? 1 + 0.35 * Math.sin(q * Math.PI) * (1 - q) - (1 - q) ** 3 : 1;   // 통통 튀며 나온다
@@ -854,6 +896,7 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
   const sp = c.spec, s = Z * sp.size * c.k, bob = Math.sin(c.ph) * Z * (sp.swim ? 0.06 : sp.fly && c.z > 0 ? 0.08 : 0.02);
   const yy = y - c.z * Z * 0.8 - (sp.swim ? Z * 0.25 : 0) + bob;
   const art = cam && cam.art && cam.art[c.kind];
+  if (!art && cam && cam.quiet) return;   // 마을: 그림이 없으면 그림 글자로 대신하지 않는다
   if (!sp.swim) {
     ctx.globalAlpha = 0.3; ctx.fillStyle = 'rgb(0,0,0)';
     const rw = art ? art.w * Z * 0.42 : s * 0.4;
@@ -1082,6 +1125,14 @@ export function fxEvent(fx, e, s, pre) {
       const eating = ((s.kitchen && s.kitchen.seats) || []).filter(o => o.ate === e.dish).sort((a, b) => a.t - b.t)[0];
       return fx.spawn('dish', { ...mid(eating), dish: e.dish, name: e.first || e.again ? DISHES[e.dish].name : undefined });
     }
+    // 마을: 선반·이웃·사건 자리에서
+    case 'pick': case 'parcels': {
+      const { x, y, w } = s.region.post, p = s.town.parcels.find(o => o.home === e.home), c = [x + (p ? (p.slot + 0.5) * w / 3 : w / 2), y + 0.4];
+      return fx.spawn(e.type, e.type === 'pick' ? { ...at, from: c } : { x: x + w / 2, y: y + 0.4 });
+    }
+    case 'give': case 'wrong': { const [x, y] = s.region.homes.find(h => h.id === e.home).host; return fx.spawn(e.type, mid({ x, y })); }
+    case 'event': { const o = s.town.event, r = s.region.events[e.id], [x, y] = r.at || r.tree; return fx.spawn('event', { x: o ? o.x : x + 0.5, y: o ? o.y : y + 0.5, state: e.state }); }
+    case 'stamp': return fx.spawn('stamp', { ...at, stamp: e.stamp, name: STAMPS[e.stamp].name });
     case 'push': { const p = mid(item(e.id)); return fx.spawn('push', { x: p.x, y: p.y, dir: s.facing }); }
     default: return fx.spawn(e.type, at);
   }

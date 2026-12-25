@@ -1,4 +1,4 @@
-// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·도감(탐험 심해의 버튼, 바다 생물·요리·우표 목록과 카드)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
+// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·마을(주소 카드)·도감(탐험 심해의 버튼, 바다 생물·요리·우표 목록과 카드)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
 // 쓰는 법: http://localhost:8775/robot-lab/index.html?test=1&lock=1 을 원하는 창 크기로 열고,
 //   const { check } = await import('./tests/layoutcheck.js'); await check()
 // (test=1은 __rl 훅이 있어야 하고, lock=1은 잠긴 지역 카드를 보려고 붙인다.) 결과 problems가 []이면 통과.
@@ -58,7 +58,7 @@ export function spill(doc = document) {
   return [...out];
 }
 
-// stage: 'lab' | 'lock' | 'world' | 'kitchen' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
+// stage: 'lab' | 'lock' | 'world' | 'kitchen' | 'town' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
 export async function check(stage) {
   const small = Math.min(innerWidth, innerHeight) < 500;   // 휴대폰
   const minH = small ? 44 : 56;
@@ -166,6 +166,49 @@ export async function check(stage) {
     two[1].click(); await done;
     $('#card').hidden = true; $('#world').hidden = false;
   }
+  }
+
+  // ── 마을: 주소 카드(하나·둘 든 때, ✔)·크게 뜬 카드·할 일 그림·말풍선 ──
+  if (want('town')) {
+  if (RL.world) RL.world.stop();
+  await RL.enterWorld('town', { body: 'core', move: 'wheel', left: 'claw', right: 'water' });
+  const s = RL.world.state, t = s.town, { post, homes } = s.region;
+  const parts = ['#world .order', '#world .back', '#world .dexbtn', '#world .goal', '#world .stick', '#world .tool', '#world .sp', '#nova .orb'];
+  // 글이 가장 긴 두 집(로봇 동상 옆 검은 기와지붕, 바람개비 옆 남색 둥근 지붕)으로
+  ['taekwondo', 'star', 'bakery'].forEach((home, i) => { t.parcels[i].home = home; t.parcels[i].state = 'shelf'; });
+  t.parcels = t.parcels.map(p => ({ ...p }));
+  s.x = post.x + 1.5; s.y = post.y + 1.5;
+  for (const [held, done] of [[0, 0], [1, 0], [2, 0], [2, 1]]) {
+    t.parcels.forEach((p, i) => { p.state = i < held ? 'held' : i === 2 && done ? 'done' : 'shelf'; });
+    await wait(250);
+    const scr = `마을(든 것 ${held})`, big = $('#world .bigcard');
+    if (held && !done && !(big && insideView(box(big)))) bad(scr, '큰 카드가 없거나 화면 밖');
+    await wait(1900);
+    if ($('#world .bigcard')) bad(scr, '큰 카드가 안 사라짐');
+    base(scr);
+    const cards = [...document.querySelectorAll('#world .order')].map(e => { const b = box(e); return [b.width, b.height].map(Math.round); });
+    out.town = { ...out.town, [held + done]: cards };
+    if (cards.length !== 3) bad(scr, '주소 카드가 세 장이 아님');
+    for (const [w, h] of cards) if (w < 56 || h < 56) bad(scr, `카드가 작음 ${w}×${h}`);
+    for (const b of buttons('#world button')) if (b.h < minH) bad(scr, `버튼 낮음 ${b.name} ${b.h}px`);
+    for (const o of overlaps(parts)) bad(scr, `겹침 ${o}`);
+    for (const q of parts) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad(scr, `${q} 화면 밖`);
+    for (const o of overlaps(['#world .order .say', '#world .order .pics'])) bad(scr, `겹침 ${o}`);
+    for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
+  }
+  const [hx, hy] = homes.find(h => h.id === 'star').host;
+  s.x = hx + 0.5; s.y = hy + 1.5;
+  await wait(400);
+  if ([...document.querySelectorAll('#world .todo')].filter(vis).length !== 1) bad('마을', '할 일 그림이 안 보임');
+  for (const o of overlaps(['#world .todo', '#world .sp'])) bad('마을', `겹침 ${o}`);
+  hush();
+  const line = say('event.smoke');   // 가장 긴 편인 말. 말풍선이 주소 카드를 안 가린다
+  for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
+  if (!vis($('#nova .bubble'))) bad('마을', '말풍선이 안 뜸');
+  for (const an of $('#nova .bubble').getAnimations()) an.finish();
+  out.town.nova = checkNova('마을', bad);
+  for (const o of overlaps(['#world .order', '#nova .bubble'])) bad('마을', `겹침 ${o}`);
+  await line; hush();
   }
 
   // ── 도감: 심해 화면의 버튼 → 목록(0·14마리) → 카드 14장 ──

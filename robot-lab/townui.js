@@ -1,0 +1,116 @@
+// 마을 화면 위 것들: 위쪽 주소 카드 세 장, 집은 카드가 가운데로 크게 떴다 돌아가기, 도구 버튼의 할 일 그림, 길 안내.
+// 규칙은 mail.js, 식당과 같이 쓰는 것은 guideui.js. 여기는 어디를 가리킬지만 정한다.
+import { mailAction, mailTarget } from './mail.js';
+import { HOMES } from './neighbors.js';
+import { SHOW, svg, pic, fill, HEART, toolTodos, onPress, restGuide } from './guideui.js';
+import { ROOFS, sightImg } from './towndraw.js';
+
+const LOST = 30;     // 든 채로 이만큼 못 드리면 화살표가 한 번 저절로 뜬다(초). 말로는 재촉하지 않는다
+const BIG = 1.6;     // 막 집은 카드가 크게 떠 있는 시간(초)
+
+const DROP = svg('<path d="M24 4C31 15 38 22 38 31a14 14 0 0 1-28 0C10 22 17 15 24 4Z" fill="#5cc4ff" stroke="#0f4c86" stroke-width="3"/><path d="M17 31a7 7 0 0 0 6 7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>');
+const PARCEL = pic('img/town/parcel.webp', '택배', '#d9a35c');
+const TODO = { pick: PARCEL, give: PARCEL + HEART, wrong: PARCEL, save: pic('img/world/town/catHappy.webp', '고양이', '#f0a04a') + HEART, splash: DROP };
+
+// 단서: 볼거리 그림 + 지붕 색을 칠한 지붕 모양, 그 옆에 두 줄 글("시계탑 옆" / "주황 지붕")
+const roof = id => `<i class="roof"><svg viewBox="0 0 48 32" aria-hidden="true">${ROOFS[id].map(([d, fill, line]) => `<path d="${d}" fill="${fill || HOMES[id].roof.color}" stroke="${line || '#3a2414'}" stroke-width="2.4" stroke-linejoin="round"/>`).join('')}</svg></i>`;
+function clue(id) {
+  const { clue: { text, near }, roof: { name } } = HOMES[id], sight = text.slice(0, text.length - name.length).trim();
+  return `<span class="pics">${pic(sightImg(near), sight.replace(/ 옆$/, ''), '#8fc7e8')}${roof(id)}</span><span class="say${name.length > 6 ? ' long' : ''}">${sight} <br>${name}</span>`;
+}
+
+// root: 탐험 화면(#world. 도구 버튼 .tool이 이미 있다), onHint(집 id): 카드를 눌렀으니 단서를 읽어 달라
+export function createTownUi(root, state, { onHint } = {}) {
+  const t = state.town;
+  const board = document.createElement('div');
+  board.className = 'orders addr';
+  root.append(board);
+  root.classList.add('mailing');
+
+  let time = 0, talking = false;
+  let tap = null;      // 화살표를 띄운 택배 { home, until }
+  let big = null;      // 크게 뜬 카드 { el, until }
+  const at = i => t.parcels[i];
+
+  // ── 주소 카드 ── 칸(버튼)은 그대로 두고 속만 바꾼다. heard: 단서를 들었나, since: 든 때, lost: 30초 안내를 했나
+  const cards = t.parcels.map((_, i) => {
+    const b = document.createElement('button');
+    b.className = 'order';
+    b.type = 'button';
+    const c = { i, b, key: '', p: null, heard: false, since: null, lost: false };
+    onPress(b, () => {
+      const p = at(i);
+      if (!p || p.state === 'done') return;
+      if (c.heard || talking) tap = { home: p.home, until: time + SHOW };   // 처음엔 단서만. 노바가 말하는 중이면 말없이 화살표만
+      if (talking) return;
+      c.heard = true;
+      if (onHint) onHint(p.home);
+    });
+    board.append(b);
+    return c;
+  });
+  function drawCard(c) {
+    const p = at(c.i), key = p.home + p.state;
+    if (p !== c.p) {   // 새 택배
+      const fresh = !!c.p;
+      Object.assign(c, { p, heard: false, since: null, lost: false });
+      fill(c.b, `${clue(p.home)}<i class="ok" aria-hidden="true">✔</i>`);
+      c.b.classList.remove('new');
+      if (fresh) { void c.b.offsetWidth; c.b.classList.add('new'); }
+    }
+    if (key === c.key) return;
+    c.key = key;
+    const held = p.state === 'held';
+    c.b.classList.toggle('held', held);
+    c.b.classList.toggle('done', p.state === 'done');
+    const { text } = HOMES[p.home].clue;
+    c.b.setAttribute('aria-label', p.state === 'done' ? `${text}, 배달했어요` : `${text}${held ? ', 들고 있는 택배' : ''}. 단서 듣기`);
+    if (held && c.since === null) { c.since = time; c.heard = true; grow(c); }   // 집으면 노바가 단서를 읽어 준다(app.js)
+  }
+  // 막 집은 카드: 가운데로 크게 떴다가 제자리로. 그림일 뿐이라 손가락은 그대로 지나간다(그동안에도 조종된다)
+  function grow(c) {
+    if (big) big.el.remove();
+    const el = document.createElement('div'), to = c.b.getBoundingClientRect(), o = root.getBoundingClientRect();
+    el.className = 'bigcard';
+    el.setAttribute('aria-hidden', 'true');
+    fill(el, clue(c.p.home));
+    root.append(el);
+    const from = el.getBoundingClientRect(), mid = r => [r.left + r.width / 2, r.top + r.height / 2];
+    const [x, y] = mid(to), cx = o.left + el.offsetLeft, cy = o.top + el.offsetTop;   // left·top 50%가 가운데
+    el.style.setProperty('--dx', `${Math.round(x - cx)}px`);
+    el.style.setProperty('--dy', `${Math.round(y - cy)}px`);
+    el.style.setProperty('--k', String(Math.max(0.1, to.height / (el.offsetHeight || from.height || 1)).toFixed(3)));
+    big = { el, until: time + BIG };
+  }
+
+  // ── 도구 버튼의 할 일 그림, 쉬면 안내 ──
+  const todos = toolTodos(root, side => { const a = mailAction(state, side); return a && { act: a.act, key: a.act, html: () => TODO[a.act] }; });
+  const rest = restGuide(root, state);
+
+  return {
+    // now: 탐험이 돈 시간(초), busy: 노바가 말하는 중인가
+    update(now, busy) {
+      time = now; talking = !!busy;
+      rest.update(now, busy);
+      cards.forEach(drawCard);
+      for (const c of cards) {
+        if (c.p.state !== 'held' || c.lost || now - c.since < LOST) continue;
+        c.lost = true;
+        if (!tap) tap = { home: c.p.home, until: now + SHOW };
+      }
+      if (tap && (now >= tap.until || !t.parcels.some(p => p.home === tap.home && p.state !== 'done'))) tap = null;
+      if (big && now >= big.until) { big.el.remove(); big = null; }
+      todos.draw();
+    },
+    // 화살표가 가리킬 칸 { x, y } 또는 null
+    arrow: () => (tap ? mailTarget(state, tap.home) : rest.resting() ? mailTarget(state) : null),
+    bump() { board.classList.remove('bump'); void board.offsetWidth; board.classList.add('bump'); },
+    destroy() {
+      rest.destroy();
+      todos.destroy();
+      board.remove();
+      if (big) big.el.remove();
+      root.classList.remove('mailing');
+    },
+  };
+}

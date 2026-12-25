@@ -14,7 +14,7 @@ const FONT = 'Ssurround, system-ui, sans-serif';
 // ── 우표마다의 그림 ──
 const T = n => `img/world/town/${n}.webp`;
 // 건물 그림 속 빈 간판의 가운데(그림 폭·높이의 몇 배). 글자는 게임 글꼴로 쓴다
-const SIGN = { bakery: [0.498, 0.395], fire: [0.5, 0.425], diving: [0.5, 0.475], star: [0.497, 0.5], camp: [0.498, 0.455], farm: [0.506, 0.37], taekwondo: [0.5, 0.42], library: [0.5, 0.445], vet: [0.503, 0.44] };
+export const SIGN = { bakery: [0.498, 0.395], fire: [0.5, 0.425], diving: [0.5, 0.475], star: [0.497, 0.5], camp: [0.498, 0.455], farm: [0.506, 0.37], taekwondo: [0.5, 0.42], library: [0.5, 0.445], vet: [0.503, 0.44] };
 // 바탕색: 집은 지붕 색(검은 기와만 푸른 회색으로), 사건은 겹치지 않는 색
 const TONE = { taekwondo: '#6470a0', duck: '#2fc49a', cat: '#a3cf3c', smoke: '#2bb4cc' };
 // 사건 우표: [그림, 가운데 x, 발 y, 높이, 좌우 뒤집기]를 뒤에서부터. y와 높이는 그림 칸 높이의 몇 배
@@ -212,12 +212,16 @@ function trim(limit, keep) {
 }
 export const forgetStamps = () => trim(0);   // 도감을 닫을 때 모두 비운다
 
+// 받은 우표를 폭 size(기기 점)로 미리 담아 둔다. 새로 그렸으면 true(마을: 쾅 찍히는 순간 끊기지 않게)
+export function warmStamp(id, size, art = STAMP_ART) { const n = made; if (ART[id]) stamp(id, art, true, true, true, size); return made > n; }
+
 // 우표 한 장(가운데 cx, cy, 폭 w). on이 아니면 빈 톱니 테두리와 물음표.
 // tilt: 기울기(라디안). now: 반짝이기 시작한 뒤 흐른 시간(초). 빛이 한 번 쓸고 지나가고 별이 반짝인다. 안 주면 반짝이지 않는다
+// size: 담아 둔 그림의 폭(기기 점). 커졌다 작아지는 동안 크기마다 새로 그리지 않게 정해 둘 때만 준다
 // label: false면 이름 띠 없이 그림을 크게, ask: false면 물음표 없이(도감은 글자를 따로 띄운다)
-export function drawStamp(ctx, id, cx, cy, w, { art = STAMP_ART, on = false, tilt = 0, now = null, label = true, ask = true } = {}) {
+export function drawStamp(ctx, id, cx, cy, w, { art = STAMP_ART, on = false, tilt = 0, now = null, label = true, ask = true, size = 0 } = {}) {
   if (!ART[id] || !(w > 0)) return;
-  const m = ctx.getTransform(), cv = stamp(id, art, on, label, ask, w * Math.hypot(m.a, m.b));
+  const m = ctx.getTransform(), cv = stamp(id, art, on, label, ask, size || w * Math.hypot(m.a, m.b));
   ctx.save();
   ctx.translate(cx, cy); ctx.rotate(tilt); ctx.transform(cos(tilt * 1.6), tilt * 0.16, 0, 1, 0, 0);   // 돌면서 살짝 옆으로 눕는다
   ctx.scale(w, w); ctx.translate(-0.5, -STAMP_H / 2);

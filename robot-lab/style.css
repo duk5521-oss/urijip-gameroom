@@ -415,8 +415,48 @@ img { -webkit-user-drag: none; }
   #world .order { flex: 1; width: 0; }
   #world.cooking #nova .bubble { top: calc(60px + 56px + 10px); }
 }
+/* 마을 주소 카드: 단서 그림(볼거리 + 지붕)과 두 줄 글. 같은 자리·같은 틀을 쓴다 */
+#world .addr { --oh: clamp(56px, min(8.5vmin, 7.4vw), 92px); }
+@media (min-width: 601px) { #world .addr { left: calc(50% + clamp(0px, 1180px - 100vw, 38px)); } }   /* 태블릿 세로: [랩으로]가 노바보다 넓은 만큼 오른쪽으로 */
+#world .addr .order { width: calc(var(--oh) * 2.75); gap: calc(var(--oh) * .05); padding: 0 calc(var(--oh) * .09); }
+#world :is(.addr .order, .bigcard) .pics { position: relative; flex: 0 0 auto; width: calc(var(--oh) * 1.12); height: calc(var(--oh) * .92); }
+#world .pics > img, #world .pics > .plain { position: absolute; left: 0; bottom: 0; width: 66%; height: 96%; object-fit: contain; object-position: 50% 100%; }
+#world .pics .roof { position: absolute; right: 0; bottom: 4%; width: 56%; filter: drop-shadow(0 1px 1px #0006); }
+#world .pics .roof svg { display: block; width: 100%; overflow: visible; }
+#world :is(.addr .order, .bigcard) .say { flex: 1; min-width: 0; text-align: center; white-space: nowrap; font-size: calc(var(--oh) * .235); line-height: 1.25; color: #3a2010; }
+#world :is(.order, .bigcard) .say.long { font-size: calc(var(--oh) * .2); }
+#world .order.held { border-color: #36c8ff; background: linear-gradient(#ffffff, #cdf1ff); animation: heldGlow 1.4s ease-in-out infinite alternate; }
+@keyframes heldGlow { from { box-shadow: 0 3px 0 #14638a, 0 0 8px #36e6ff88; } to { box-shadow: 0 3px 0 #14638a, 0 0 26px 5px #36e6ff; } }
+/* 막 집은 카드가 가운데로 크게 떴다가 제자리로(townui.js가 갈 곳과 크기를 정한다) */
+#world .bigcard { --oh: clamp(110px, 24vmin, 210px); position: absolute; z-index: 6; left: 50%; top: 45%; display: flex; align-items: center; gap: calc(var(--oh) * .06); height: var(--oh); padding: 0 calc(var(--oh) * .14);
+  border-radius: calc(var(--oh) * .2); border: 5px solid #36c8ff; background: linear-gradient(#ffffff, #cdf1ff); box-shadow: 0 0 40px #36e6ffcc, 0 8px 24px #0008; pointer-events: none;
+  transform: translate(-50%, -50%); animation: bigCard 1.6s cubic-bezier(.3, .8, .4, 1) both; }
+@keyframes bigCard {
+  0% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(var(--k)); opacity: .4; }
+  16% { transform: translate(-50%, -50%) scale(1.06); opacity: 1; }
+  24%, 76% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(var(--k)); opacity: .3; }
+}
+#world .tool .todo[data-act="wrong"] { filter: grayscale(1); opacity: .75; }
+/* 휴대폰: 글은 접고 그림만. 들고 있는 카드만 글을 편다 */
+@media (max-width: 600px), (max-height: 520px) {
+  #world .addr .order { width: calc(var(--oh) * 1.4); }
+  #world .addr .order .say { display: none; }
+  #world .addr .order.held { width: calc(var(--oh) * 3.2); }
+  #world .addr .order.held .say { display: block; font-size: 15px; }
+  #world .addr .order.held .say.long { font-size: 14px; }
+}
+@media (max-width: 600px) {
+  #world .addr .order { flex: 1 1 0; width: 0; min-width: 0; justify-content: center; }
+  #world .addr .order.held { flex: 2.5 1 0; width: 0; }
+  #world .addr .order.held .say { font-size: 14px; }
+  #world .addr .order.held .say.long { font-size: 13px; }
+  #world .addr:has(.held ~ .held) .say, #world .addr:has(.held ~ .held) .held .say { display: none; }
+  #world .addr:has(.held ~ .held) .held { flex: 1 1 0; }
+  #world.mailing #nova .bubble { top: calc(60px + 56px + 10px); }
+}
 /* 낮은 화면(휴대폰 가로): 주문표를 살짝 올려 말풍선 위에 맞춘다 */
-@media (max-height: 520px) and (min-width: 601px) { #world .orders { top: max(8px, env(safe-area-inset-top)); } }
+@media (max-height: 520px) and (min-width: 601px) { #world .orders { top: max(8px, env(safe-area-inset-top)); } #world .bigcard { top: calc(50% + 22px); } }   /* 큰 카드는 말풍선 아래로 */
 
 /* 조종: 가로 화면은 왼쪽 아래 조이스틱, 오른쪽 아래 버튼 */
 #world .ctl { position: absolute; inset: auto 0 0 0; height: 0; z-index: 4; pointer-events: none; }

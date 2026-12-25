@@ -4,7 +4,10 @@ import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight } from './play.js';
 import { regionArt, variantOf } from './worldart.js';
 import { cooks } from './cook.js';
-import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawDish, drawArrow, areaDark } from './kitchendraw.js';
+import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawDish, areaDark } from './kitchendraw.js';
+import { TOWN_ART, townProps, townParts, drawSigns, drawMark, drawHeld, robotOrder, slamBox, warmStamps } from './towndraw.js';
+import { drawStamp } from './stampart.js';
+import { drawArrow } from './guideui.js';
 import { roomPlan, roomSkins, roomFloor, roomWalls, roomAir, roomGround, roomShadow } from './roomdraw.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
 import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
@@ -18,9 +21,10 @@ const THEME = {
   grass: '#5c9a48', brick: '#9a6252', riverbank: '#8fa868', asphalt: '#4b5059', rooftop: '#6a6c78',
 };
 // 솟은 칸: [높이(칸), 윗면, 앞면]. 물속 지역은 따로.
+const LOW = { p: 'roof', '#': 'wall' };   // 마을의 지붕과 담은 낮다(바로 뒤의 아기 오리가 가리지 않게)
 const RAISED = {
   land: { '#': [0.5, '#4a4f5c', '#2c3038'], g: [0.18, '#8b8173', '#5f574c'], i: [0.45, '#c8f3ff', '#79c4e2'],
-    I: [0.7, '#9fe2fb', '#4fa3cf'], b: [0.55, '#8a6a50', '#5c4433'], v: [0.5, '#3f8a3a', '#26582a'] },
+    I: [0.7, '#9fe2fb', '#4fa3cf'], b: [0.55, '#8a6a50', '#5c4433'], v: [0.5, '#3f8a3a', '#26582a'], roof: [0.4, '#b5705a', '#7f4738'], wall: [0.45, '#4a4f5c', '#2c3038'] },
   water: { '#': [0.6, '#3b4f73', '#243350'], r: [0.45, '#4d5d7a', '#2e3a54'], g: [0.2, '#56688a', '#36435e'],
     i: [0.45, '#bff0ff', '#6fb8d8'], I: [0.7, '#9fe2fb', '#4fa3cf'], b: [0.55, '#6b5a50', '#46392f'] },
 };
@@ -82,6 +86,9 @@ function prep(region) {
   }
   for (const l of region.landmarks || []) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) covered.add(`${x},${y}`);
   for (const o of region.stations || []) covered.add(`${o.x},${o.y}`);   // 식당의 팬·재료 통·식탁: 벽 대신 kitchendraw.js가 그린다
+  // 마을의 이웃·우체국 선반이 선 칸: 벽 대신 towndraw.js가 그린다
+  for (const h of region.homes || []) covered.add(h.host.join());
+  if (region.post) for (let i = 0; i < region.post.w; i++) covered.add(`${region.post.x + i},${region.post.y}`);
   c = { W, H, color, covered };
   cache.set(region, c);
   return c;
@@ -1020,6 +1027,7 @@ function robot(ctx, s, v, images, sx, sy, Z, now, A, dpr) {
   } finally { ctx.restore(); }
   if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now, A, dpr);
   if (s.kitchen) drawHold(ctx, s, gx, foot, Z, now);
+  if (s.town) drawHeld(ctx, s, gx, foot, Z, now);
   if (s.alt > 0.3 && !s.air) {
     ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = Math.max(2, Z * 0.025); ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
@@ -1071,7 +1079,7 @@ export function drawWorld(ctx, s, v, images, now) {
     catch (err) { console.error(err); broken.add(s.region.id); releaseWorldArt(); A = null; }
   }
   if (!A) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    ground(ctx, s.tiles[y][x], P.color[y][x], x, y, sx(x), sy(y), Z, water, now);
+    ground(ctx, s.town && s.tiles[y][x] === 'p' ? '.' : s.tiles[y][x], P.color[y][x], x, y, sx(x), sy(y), Z, water, now);
   }
   // 지도 아래 끝: 땅이 뚝 잘리지 않고 어둠 속으로 스러진다(조종 버튼 뒤로 지도 밖이 보이는 자리)
   if (A && sy(P.H) < v.h) {
@@ -1079,11 +1087,12 @@ export function drawWorld(ctx, s, v, images, now) {
     g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},1)`);
     ctx.fillStyle = g; ctx.fillRect(0, y - Z * 0.9, v.w, Z * 0.9 + 1);
   }
-  const spr = k => A && A.sprite[k];
+  const town = !!s.town, S = A || (town && townProps());   // 마을: 땅 그림이 없어도 놀거리·상자는 그림으로
+  const spr = k => S && S.sprite[k];
   // 놓는 자리 표시
   const eatery = cooks(s.region);   // 로봇 식당
   ctx.setLineDash([Z * 0.15, Z * 0.1]);
-  for (const [id, z] of Object.entries((!eatery && s.region.zones) || {})) {   // 식당에는 가져다 놓을 곳이 없다(출발 자리에는 발판 장식)
+  for (const [id, z] of Object.entries((!eatery && !town && s.region.zones) || {})) {   // 식당에는 가져다 놓을 곳이 없다(출발 자리에는 발판 장식)
     ctx.strokeStyle = '#ffd23fcc'; ctx.lineWidth = Math.max(2, Z * 0.04);
     ctx.strokeRect(sx(z.x) + 3, sy(z.y) + 3, z.w * Z - 6, z.h * Z - 6);
     if (ZONE[id]) {
@@ -1101,7 +1110,7 @@ export function drawWorld(ctx, s, v, images, now) {
   // glows: 어둠 위에 다시 그릴 빛 [칸 x, 칸 y, 그리기, 빛 번짐 반지름(칸, 0이면 없음)]
   const list = [], glows = [], dark = s.region.dark;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const t = s.tiles[y][x], spec = raised[eatery && t === 'p' ? '#' : t];   // 식당의 p는 구덩이가 아니라 조리대(그림이 없을 때도 솟아 보이게)
+    const t = s.tiles[y][x], spec = raised[eatery && t === 'p' ? '#' : (town && LOW[t]) || t];   // 식당의 p는 구덩이가 아니라 조리대, 마을의 p는 낮은 지붕(그림이 없을 때도 솟아 보이게)
     if (P.covered.has(`${x},${y}`) || (A && G.room && (t === '#' || t === 'p'))) continue;   // 방의 벽·조리대는 땅 조각에 있다
     const name = A && variantOf(A, t, G.themes[y][x], x, y), sp = spr(name || t);   // 구역마다 다른 그림(심해 산호·해초·용암 바위)
     if (sp && t !== 'p' && t !== 'x') {
@@ -1114,7 +1123,7 @@ export function drawWorld(ctx, s, v, images, now) {
     else if (spec) list.push([y + 1, () => block(ctx, t, spec, x, y, sx(x), sy(y), Z)]);
   }
   const inView = (x, y, w = 1, h = 1) => x + w >= x0 && x <= x1 + 1 && y + h >= y0 && y <= y1 + 2;
-  for (const l of s.region.landmarks || []) {
+  if (!town) for (const l of s.region.landmarks || []) {   // 마을의 건물·볼거리는 towndraw.js가 제 폭으로
     if (!inView(l.x, l.y, l.w, l.h)) continue;
     if (spr(l.kind)) {
       list.push([l.y + l.h, () => landmarkArt(ctx, l, A.sprite[l.kind], sx(l.x), sy(l.y), Z, dpr, false, A.shine && A.shine[l.kind], now, v.toys && v.toys[l.id], !!G.room)]);
@@ -1134,7 +1143,7 @@ export function drawWorld(ctx, s, v, images, now) {
   for (const o of s.region.toys || []) {
     if (!inView(o.x, o.y)) continue;
     const age = v.toys && v.toys[o.id];
-    if (spr(o.art || o.kind)) list.push([o.y + 0.5, () => toyArt(ctx, o, A, sx(o.x), sy(o.y), Z, now, age, dpr, s.toyState && s.toyState[o.id])]);
+    if (spr(o.art || o.kind)) list.push([o.y + 0.5, () => toyArt(ctx, o, S, sx(o.x), sy(o.y), Z, now, age, dpr, s.toyState && s.toyState[o.id])]);
     else list.push([o.y + 0.5, () => toy(ctx, o, sx(o.x), sy(o.y), Z, now, age, s.toyState && s.toyState[o.id])]);
   }
   // 즐길거리 자리(점프대·바람 구멍·바위 꼭대기·징검다리): 그림이 있을 때만. 로봇이 그 위로 지나간다
@@ -1142,7 +1151,7 @@ export function drawWorld(ctx, s, v, images, now) {
   for (const b of s.boxesLeft) {
     if ((b.hidden && !b.seen) || !inView(b.x, b.y)) continue;
     if (spr('box')) {
-      list.push([b.y + 0.5, () => boxArt(ctx, A.sprite.box, sx(b.x), sy(b.y), Z, now, dpr)]);
+      list.push([b.y + 0.5, () => boxArt(ctx, S.sprite.box, sx(b.x), sy(b.y), Z, now, dpr)]);
       if (dark) glows.push([b.x + 0.5, b.y + 0.5, () => boxGlow(ctx, A.sprite.box, sx(b.x), sy(b.y), Z, now), 0]);
     }
     else list.push([b.y + 0.5, () => crate(ctx, sx(b.x), sy(b.y), Z)]);
@@ -1151,7 +1160,7 @@ export function drawWorld(ctx, s, v, images, now) {
     if (s.carrying.includes(it) || !inView(it.x, it.y)) continue;
     const px = sx(it.x), py = sy(it.y);
     if (dark && it.type === 'clam' && spr('clam')) glows.push([it.x + 0.5, it.y + 0.5, () => clamGlow(ctx, px, py, Z, now), 0]);
-    if (spr(it.type)) list.push([it.y + (it.type === 'crate' ? 1 : it.type === 'buried' ? 0.4 : 0.5), () => itemArt(ctx, it, A.sprite[it.type], px, py, Z, now, dpr)]);
+    if (spr(it.type)) list.push([it.y + (it.type === 'crate' ? 1 : it.type === 'buried' ? 0.4 : 0.5), () => itemArt(ctx, it, S.sprite[it.type], px, py, Z, now, dpr)]);
     else if (it.type === 'crate') list.push([it.y + 1, () => woodCrate(ctx, px, py, Z)]);
     else if (it.type === 'buried') list.push([it.y + 0.4, () => buried(ctx, px, py, Z, now)]);
     else if (ITEM[it.type]) list.push([it.y + 0.5, () => bob(ctx, ITEM[it.type], px, py, Z, now, 0.5)]);
@@ -1164,11 +1173,12 @@ export function drawWorld(ctx, s, v, images, now) {
     else list.push([c.y + (c.hide > 0.5 && c.prop ? -0.01 : 0.01 + (c.mode === 'roam' ? 0.5 : 0)), () => creature(c, 'body')]);
   }
   if (eatery) list.push(...kitchenParts(ctx, s, v, KITCHEN_ART, sx, sy, Z, now, dpr));
+  if (town) list.push(...townParts(ctx, s, v, TOWN_ART, sx, sy, Z, now, dpr));
   // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
   const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h,
-    robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas), dish: drawDish };   // 생물 이름표가 피할 자리
+    robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas), dish: drawDish, stamp: drawStamp, slam: slamBox, quiet: town };   // 생물 이름표가 피할 자리
   if (v.fx && v.fx.grounded) list.push(...v.fx.grounded(ctx, cam));   // 식당의 고양이·쥐는 발 자리로 앞뒤를 가린다
-  list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
+  list.push([town ? robotOrder(s) : s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
   // 배경 생명·흙먼지(물빛·어둠 아래)
@@ -1233,9 +1243,11 @@ export function drawWorld(ctx, s, v, images, now) {
       creature(c, 'glow');
     } finally { ctx.restore(); }
   }
+  const ui = town && uiRects(ctx.canvas);
+  if (town) { drawSigns(ctx, s, v, TOWN_ART, sx, sy, Z, now, ui); drawMark(ctx, s, v, sx, sy, Z, now, ui); warmStamps(s, v.w, cam.bottom, ui.top, dpr); }
   // 빛나는 연출(빛줄기·불꽃·빛 기둥·글자)은 어둠 위에
   fxDraw(ctx, v, cam, 'over');
-  if (eatery && v.arrow) drawArrow(ctx, s, v, v.arrow, sx, sy, Z, now, uiRects(ctx.canvas).rects);
+  if ((eatery || town) && v.arrow) drawArrow(ctx, s, v, v.arrow, sx, sy, Z, now, uiRects(ctx.canvas).rects);
 }
 
 // 화면에 걸치는 생물만 그린다(빛 번짐까지 넉넉히)
@@ -1258,7 +1270,7 @@ export function uiRects(canvas, t = performance.now()) {
 function measureUi(canvas) {
   const root = canvas.parentElement, o = canvas.getBoundingClientRect(), rects = [];
   let top = 6;
-  for (const e of (root ? root.querySelectorAll('.goal, .orders, .back, .dexbtn, .stick, .btns button, #nova .orb' + (root.classList.contains('cooking') ? ', #nova .bubble' : '')) : [])) {
+  for (const e of (root ? root.querySelectorAll('.goal, .orders, .back, .dexbtn, .stick, .btns button, #nova .orb' + (root.matches('.cooking, .mailing') ? ', #nova .bubble' : '')) : [])) {
     const b = e.getBoundingClientRect();
     if (!b.width) continue;
     rects.push([b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]);
