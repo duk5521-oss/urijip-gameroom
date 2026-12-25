@@ -2,9 +2,9 @@
 // 진짜 땅 무늬·물체 그림은 Task 15에서 바꾼다. world.js가 view(카메라·흔들림·로봇 몸짓·연출 fx)를 넘겨준다.
 import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight, COOK } from './play.js';
-import { regionArt } from './worldart.js';
+import { regionArt, variantOf } from './worldart.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
-import { pitShapes, floorPebbles } from './pitshape.js';
+import { pitShapes, floorPebbles, pitRelief, chasmRocks, noise } from './pitshape.js';
 
 // 구역 분위기별 바닥색
 const THEME = {
@@ -37,10 +37,12 @@ const REACT = {
   dishes: 'wobble', oldProbe: 'wobble', flowerbed: 'wobble',
 };
 const REACT_T = 0.7;
+const FLOAT = new Set(['jelly', 'fishes']);   // 그림으로 그릴 때 바닥에서 떠 있는 놀거리(그림자는 바닥에)
 const ITEM = { clam: '🐚', batter: '🥣', plate: '🍽️', sample: '🔴', parcel: '📦', heavy: '🪨' };
 // 팬 위 팬케이크 색(상태별)
 const CAKE = { raw: '#f5e6b8', golden: '#e8a93a', flipped: '#c98428', done: '#b8741f' };
 const ZONE = { home: '기지', table: '손님 식탁', house1: '1번 집', house2: '2번 집', house3: '3번 집' };
+export const DARK_ALPHA = 0.74;   // 깜깜한 지역에서 불빛 밖 어둠. 큰 물체의 윤곽은 보이게
 const FONT = 'Ssurround, system-ui, sans-serif';
 
 // 같은 칸은 늘 같은 값(0~1)
@@ -402,20 +404,45 @@ function artPrep(region, A) {
   try {
     if (!A.ground[A.base]) throw new Error('지역 그림: 기본 땅 무늬가 없음');
     const thin = [];   // 단단한 바닥(금속판) 위에 얇게 깔린 모래 칸: 판이 비치게 듬성듬성
+    const areaAt = (x, y) => (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+    // 구역 경계를 구불구불하게(wander): 조금 떨어진 칸의 구역을 따른다. 구역 사이 벽 줄은 옆 구역을 따른다
+    const off = (x, y) => Math.round(A.wander * 2 * (noise(x * 0.4, y * 0.4) - 0.5));
+    const groundArea = (x, y) => (A.wander && areaAt(x + off(x, y + 50), y + off(x + 50, y))) || areaAt(x, y) || (A.wander && areaAt(x + 1, y));
     const keys = region.map.map((row, y) => [...row].map((t, x) => {
-      const a = (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+      const a = groundArea(x, y);
       const th = a && A.ground[a.theme] ? a.theme : A.base;
       const k = t === 's' && A.ground[A.sand] ? A.sand : (A.firm && A.firm[th]) || th;
       if (t === 's' && A.thinSand && A.thinSand.includes(th)) thin.push([x, y, th]);
       return A.ground[k] ? k : A.base;
     }));
     // 구덩이: 이어진 것은 둥근 테두리의 깊은 분지로(모양을 한 번 계산), 홀로 있는 것은 구덩이 그림으로
-    const pits = pitShapes(region.map);
-    for (const h of pits.holes) { h.key = keys[h.cells[0][1]][h.cells[0][0]]; h.pebbles = floorPebbles(h, PIT_WALL, PIT_LIP); }
-    G = { keys, ...blendPlan(keys, Object.keys(A.ground), thin), ...pits };
+    const pits = pitShapes(region.map, undefined, A.pit ? 2 : 0);
+    for (const h of pits.holes) {
+      h.key = keys[h.cells[0][1]][h.cells[0][0]];
+      if (A.pit) Object.assign(h, chasmPrep(h, A));   // 심해 해구
+      else h.pebbles = floorPebbles(h, PIT_WALL, PIT_LIP);
+    }
+    const themes = region.map.map((row, y) => [...row].map((_, x) => (areaAt(x, y) || {}).theme));
+    G = { themes, decor: decorPlan(region, A, keys), keys, ...blendPlan(keys, Object.keys(A.ground), thin), ...pits };
   } catch (err) { console.error(err); }
   artCache.set(A, { region, G });
   return G;
+}
+
+// 빈 칸의 작은 장식: 물건·놀거리·기지 자리는 비워 두고 세 칸에 하나쯤. 칸 → [그림, 가운데 x, 바닥 y(칸), 폭(칸), 뒤집기]
+function decorPlan(region, A, keys) {
+  const out = new Map();
+  if (!A.decor) return out;
+  const used = new Set(prep(region).covered);
+  for (const o of [...region.items, ...region.boxes, ...region.toys, ...region.fun]) used.add(`${o.x},${o.y}`);
+  for (const z of Object.values(region.zones)) for (let y = z.y; y < z.y + z.h; y++) for (let x = z.x; x < z.x + z.w; x++) used.add(`${x},${y}`);
+  region.map.forEach((row, y) => [...row].forEach((t, x) => {
+    const list = (A.decor[keys[y][x]] || []).filter(([n]) => A.sprite[n]), h = hash(x * 2.7 + 1, y * 3.3);
+    if (t !== '.' || used.has(`${x},${y}`) || h > 0.3 || !list.length) return;
+    const [name, w] = list[Math.floor(h / 0.3 * list.length) % list.length];
+    out.set(y * 4096 + x, [A.sprite[name].img, x + 0.25 + 0.5 * hash(x, y * 1.7), y + 0.45 + 0.45 * hash(x * 1.9, y), w * (0.85 + 0.3 * hash(y, x)), hash(x + 7, y) > 0.5]);
+  }));
+  return out;
 }
 
 // 경계 섞기: 무늬 경계 양쪽 반 칸씩(한 칸 너비)에 걸쳐 이웃 무늬가 부드럽게 섞인다.
@@ -559,11 +586,24 @@ function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
   }
   for (const h of G.holes) {
     const [hx0, hy0, hx1, hy1] = h.box;
-    if (hx1 >= x0 && hx0 <= x1 + 1 && hy1 >= y0 && hy0 <= y1 + 1) holeArt(ctx, h, A, sx, sy, Z, ox, oy, dpr);
+    if (hx1 >= x0 && hx0 <= x1 + 1 && hy1 >= y0 && hy0 <= y1 + 1) (h.relief ? chasmArt : holeArt)(ctx, h, A, sx, sy, Z, ox, oy, dpr);
   }
   for (const [x, y] of G.lone) {
     if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && A.sprite.p) spriteAt(ctx, A.sprite.p, sx(x), sy(y), Z, dpr);
   }
+  if (G.decor.size) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = G.decor.get(y * 4096 + x);
+    if (d) prop(ctx, sized(d[0], d[3] * Z * dpr), sx(d[1]), sy(d[2]), d[3] * Z, d[4], 0.25);
+  }
+}
+// 땅에 붙은 작은 물체(땅 조각에 한 번 그려 둔다): 바닥 가운데 (px, py), 폭 w
+function prop(ctx, img, px, py, w, flip, dim) {
+  const h = w * img.height / img.width;
+  shadow(ctx, px, py - w * 0.06, w * 0.52, w * 0.16, dim);
+  ctx.save();
+  ctx.translate(px, py); if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(img, -w / 2, -h, w, h);
+  ctx.restore();
 }
 
 // 땅 조각 기억: 지도를 CH×CH 칸 조각으로 나눠 기기 해상도로 한 번 그려 두고, 매 프레임은 조각을 그대로 붙인다
@@ -732,11 +772,77 @@ function holeArt(ctx, h, A, sx, sy, Z, ox, oy, dpr) {
   ctx.restore();
 }
 
+// 깊은 바다 골짜기(A.pit이 있는 지역의 이어진 구덩이): pitshape.js가 셈한 깊이·빛(h.relief)을 땅 무늬 위에 입힌다.
+// 층층이 깊어지고 왼쪽 위에서 빛이 온다. 가장자리 줄은 구덩이 안쪽으로만 살짝 밀어 그려 저절로 가늘어지게
+function chasmArt(ctx, h, A, sx, sy, Z, ox, oy, dpr) {
+  const [bx0, by0, bx1, by1] = h.box, X = sx(bx0), Y = sy(by0), Wd = (bx1 - bx0) * Z, Hd = (by1 - by0) * Z, { rock, shade } = A.pit;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.beginPath(); holePath(ctx, h, sx, sy, 0, 0);
+  for (const w of [0.7, 0.42, 0.18]) { ctx.strokeStyle = `rgba(${shade},0.13)`; ctx.lineWidth = Z * w; ctx.stroke(); }   // 바깥 땅이 부드럽게 꺼진다
+  ctx.beginPath(); holePath(ctx, h, sx, sy, 0, 0); ctx.clip('evenodd');
+  texRect(ctx, A.ground[A.pit.wall] || A.ground[A.base], ox, oy, Z, dpr, X, Y, Wd, Hd);
+  ctx.fillStyle = `rgba(${rock},0.3)`; ctx.fillRect(X, Y, Wd, Hd);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(h.relief, X, Y, Wd, Hd);
+  for (const [d, c, w] of [[0.03, `rgba(${shade},0.6)`, 0.07], [-0.02, `rgba(${rock},0.75)`, 0.045]]) {
+    ctx.beginPath(); holePath(ctx, h, sx, sy, d, d);
+    ctx.strokeStyle = c; ctx.lineWidth = Z * w; ctx.stroke();
+  }
+  ctx.restore();
+  // 절벽 가장자리와 안쪽 단에 늘어선 바위(깊을수록 어둡다). 캔버스 밖이면 건너뛴다
+  const cw = ctx.canvas.width / dpr, ch = ctx.canvas.height / dpr;
+  for (const [x, y, size, ring, kind, flip] of h.rocks) {
+    const img = h.rockArt[kind % h.rockArt.length][ring], w = size * Z, hh = w * img.height / img.width, px = sx(x), py = sy(y);
+    if (px + w < 0 || px - w > cw || py + w < 0 || py - hh > ch) continue;
+    prop(ctx, img, px, py, w, flip, 0.45);
+  }
+}
+// 지역마다 한 번: 깊이·빛 그림, 바위 자리, 단마다 어둡게 물들인 바위 그림
+function chasmPrep(h, A) {
+  const r = pitRelief(h), { shade, rocks } = A.pit;
+  const rockArt = (rocks || []).filter(n => A.sprite[n]).map(n => [0.12, 0.5, 0.74].map(k => {
+    const img = A.sprite[n].img, c = document.createElement('canvas');
+    c.width = Math.min(220, img.width); c.height = Math.round(c.width * img.height / img.width);
+    const g = c.getContext('2d');
+    if (!g) throw new Error('골짜기 캔버스를 못 만듦(메모리)');   // artPrep가 받아 도형으로
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(${shade},${k})`; g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }));
+  return { relief: reliefImage(r, A.pit), rockArt, rocks: rockArt.length ? chasmRocks(h, r) : [] };
+}
+// 깊이·빛 숫자를 작은 그림 한 장으로: 어두운 곳은 shade, 밝은 비탈은 rock
+function reliefImage(r, { rock, shade }) {
+  const c = document.createElement('canvas');
+  c.width = r.w; c.height = r.h;
+  const g = c.getContext('2d');
+  if (!g) throw new Error('골짜기 캔버스를 못 만듦(메모리)');   // artPrep가 받아 도형으로
+  const im = g.createImageData(r.w, r.h), d = im.data, R = rock.split(',').map(Number), S = shade.split(',').map(Number);
+  for (let i = 0; i < r.dark.length; i++) {
+    // 밝은 막 위에 어두운 막을 겹친 색과 투명도
+    const k = r.dark[i], l = r.light[i] * (1 - k), al = k + l;
+    for (let j = 0; j < 3; j++) d[i * 4 + j] = al ? (S[j] * k + R[j] * l) / al : 0;
+    d[i * 4 + 3] = al * 255;
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
 // 큰 볼거리: 차지하는 칸 폭에 맞추고(너무 높으면 줄임) 바닥을 맞춘다
-function landmarkArt(ctx, l, sp, px, py, Z, dpr) {
+function landmarkArt(ctx, l, sp, px, py, Z, dpr, noShadow) {
   const w = Math.min(l.w * Z, (l.h + 0.9) * Z * sp.img.width / sp.img.height);
   const cx = px + l.w * Z / 2, by = py + l.h * Z;
-  shadow(ctx, cx, by - Z * 0.22, w * 0.46, Z * 0.26, 0.28);
+  if (!noShadow && l.w > 5) {   // 아주 넓은 것(난파선): 납작한 타원 끝이 줄로 보이지 않게 번지는 그늘
+    ctx.save();
+    ctx.translate(cx, by - Z * 0.25); ctx.scale(w * 0.54, Z * 0.6);
+    const g = ctx.createRadialGradient(0, 0, 0.35, 0, 0, 1);
+    g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  } else if (!noShadow) shadow(ctx, cx, by - Z * 0.22, w * 0.46, Z * 0.26, 0.28);
   stand(ctx, sp.img, cx, by - Z * 0.04, w, dpr);
 }
 
@@ -748,6 +854,7 @@ function toyArt(ctx, o, A, px, py, Z, now, age, dpr) {
   if (o.kind === 'geyser') sc = 1 + (sc - 1) * 0.25;   // 솟는 그림이 있으니 부풀기는 살짝만
   const w = sp.w * Z, h = w * sp.img.height / sp.img.width, by = py + sp.foot * Z;
   shadow(ctx, px + Z / 2, by - Z * 0.06, w * 0.36, Z * 0.1, 0.25);
+  if (FLOAT.has(o.kind)) dy += (Math.sin(now * 1.6 + px * 0.01) * 0.05 - 0.2) * Z;
   ctx.save();
   try {
     ctx.translate(px + Z / 2 + dx, by - h / 2 + dy);
@@ -762,8 +869,25 @@ function toyArt(ctx, o, A, px, py, Z, now, age, dpr) {
   } finally { ctx.restore(); }
 }
 
+// 어둠 속에서도 빛나는 부분만 남긴 그림(용암 틈의 주황빛). 그림마다 한 번 만들어 둔다. 못 만들면 빈 그림
+const glowArt = new WeakMap();
+function glowOf(sp) {
+  let g = glowArt.get(sp);
+  if (g) return g;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(sp.img.width / 2); c.height = Math.ceil(sp.img.height / 2);
+  glowArt.set(sp, g = { ...sp, img: c });
+  const x = c.getContext('2d');
+  if (!x) return g;
+  x.drawImage(sp.img, 0, 0, c.width, c.height);
+  const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) d[i + 3] *= Math.max(0, Math.min(1, (d[i] - d[i + 2] - 90) / 90));   // 붉고 파랗지 않은 곳만
+  x.putImageData(im, 0, 0);
+  return g;
+}
+
 // 숨은 파츠 상자: 밀 수 있는 나무 상자와 헷갈리지 않게 하늘색 빛이 숨 쉬듯 크게 퍼지고, 빛 고리가 1.6초마다 번진다
-function boxArt(ctx, sp, px, py, Z, now, dpr) {
+function boxGlow(ctx, sp, px, py, Z, now) {
   const cx = px + Z / 2, cy = py + Z * 0.55, k = 0.5 + 0.5 * Math.sin(now * 3.2), R = Z * (0.7 + 0.12 * k);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -775,6 +899,10 @@ function boxArt(ctx, sp, px, py, Z, now, dpr) {
   ctx.strokeStyle = `rgba(150,240,255,${0.7 * (1 - p)})`; ctx.lineWidth = Math.max(2, Z * 0.035);
   ctx.beginPath(); ctx.ellipse(cx, py + sp.foot * Z - Z * 0.06, Z * (0.3 + 0.5 * p), Z * (0.11 + 0.18 * p), 0, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
+}
+function boxArt(ctx, sp, px, py, Z, now, dpr) {
+  const cx = px + Z / 2;
+  boxGlow(ctx, sp, px, py, Z, now);
   shadow(ctx, cx, py + sp.foot * Z - Z * 0.05, Z * 0.34, Z * 0.1);
   spriteAt(ctx, sp, px, py + Math.sin(now * 2.2 + px) * Z * 0.02, Z, dpr);
   // 반짝이 두 개(상자 위에서 번갈아)
@@ -879,6 +1007,12 @@ export function drawWorld(ctx, s, v, images, now) {
   if (!A) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     ground(ctx, s.tiles[y][x], P.color[y][x], x, y, sx(x), sy(y), Z, water, now);
   }
+  // 바다 지도 아래 끝: 땅이 뚝 잘리지 않고 어둠 속으로 스러진다(조종 버튼 뒤로 지도 밖이 보이는 자리)
+  if (A && water && sy(P.H) < v.h) {
+    const y = sy(P.H), g = ctx.createLinearGradient(0, y - Z * 0.9, 0, y);
+    g.addColorStop(0, 'rgba(4,16,31,0)'); g.addColorStop(1, 'rgba(4,16,31,1)');
+    ctx.fillStyle = g; ctx.fillRect(0, y - Z * 0.9, v.w, Z * 0.9 + 1);
+  }
   const spr = k => A && A.sprite[k];
   // 놓는 자리 표시
   ctx.setLineDash([Z * 0.15, Z * 0.1]);
@@ -895,17 +1029,25 @@ export function drawWorld(ctx, s, v, images, now) {
   ctx.setLineDash([]);
 
   // 2) 세운 것들: 아래쪽(y가 큰 것)일수록 나중에 그린다
-  const list = [];
+  // glows: 어둠 위에 다시 그릴 빛 [칸 x, 칸 y, 그리기, 빛 번짐 반지름(칸, 0이면 없음)]
+  const list = [], glows = [], dark = s.region.dark;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const t = s.tiles[y][x], spec = raised[t];
     if (P.covered.has(`${x},${y}`)) continue;
-    if (spr(t) && t !== 'p' && t !== 'x') list.push([t === 'r' ? y + 0.5 : y + 1, () => blockArt(ctx, t, A.sprite[t], x, y, sx(x), sy(y), Z, dpr)]);
+    const name = A && variantOf(A, t, G.themes[y][x], x, y), sp = spr(name || t);   // 구역마다 다른 그림(심해 산호·해초·용암 바위)
+    if (sp && t !== 'p' && t !== 'x') {
+      list.push([t === 'r' ? y + 0.5 : y + 1, () => blockArt(ctx, t, sp, x, y, sx(x), sy(y), Z, dpr)]);
+      if (dark && A.glow && A.glow.includes(name)) glows.push([x + 0.5, y + 0.5, () => blockArt(ctx, t, glowOf(sp), x, y, sx(x), sy(y), Z, dpr), 0.9]);
+    }
     else if (spec) list.push([y + 1, () => block(ctx, t, spec, x, y, sx(x), sy(y), Z)]);
   }
   const inView = (x, y, w = 1, h = 1) => x + w >= x0 && x <= x1 + 1 && y + h >= y0 && y <= y1 + 2;
   for (const l of s.region.landmarks || []) {
     if (!inView(l.x, l.y, l.w, l.h)) continue;
-    if (spr(l.kind)) list.push([l.y + l.h, () => landmarkArt(ctx, l, A.sprite[l.kind], sx(l.x), sy(l.y), Z, dpr)]);
+    if (spr(l.kind)) {
+      list.push([l.y + l.h, () => landmarkArt(ctx, l, A.sprite[l.kind], sx(l.x), sy(l.y), Z, dpr)]);
+      if (dark && A.glow && A.glow.includes(l.kind)) glows.push([l.x + l.w / 2, l.y + l.h / 2, () => landmarkArt(ctx, l, glowOf(A.sprite[l.kind]), sx(l.x), sy(l.y), Z, dpr, true), l.h * 0.7]);
+    }
     else list.push([l.y + l.h, () => landmark(ctx, l, sx(l.x), sy(l.y), Z, water)]);
   }
   for (const o of s.region.toys || []) {
@@ -918,7 +1060,10 @@ export function drawWorld(ctx, s, v, images, now) {
   if (A) for (const f of s.region.fun || []) if (spr(f.kind) && inView(f.x, f.y)) list.push([f.y + 0.3, () => spriteAt(ctx, A.sprite[f.kind], sx(f.x), sy(f.y), Z, dpr)]);
   for (const b of s.boxesLeft) {
     if ((b.hidden && !b.seen) || !inView(b.x, b.y)) continue;
-    if (spr('box')) list.push([b.y + 0.5, () => boxArt(ctx, A.sprite.box, sx(b.x), sy(b.y), Z, now, dpr)]);
+    if (spr('box')) {
+      list.push([b.y + 0.5, () => boxArt(ctx, A.sprite.box, sx(b.x), sy(b.y), Z, now, dpr)]);
+      if (dark) glows.push([b.x + 0.5, b.y + 0.5, () => boxGlow(ctx, A.sprite.box, sx(b.x), sy(b.y), Z, now), 0]);
+    }
     else list.push([b.y + 0.5, () => crate(ctx, sx(b.x), sy(b.y), Z)]);
   }
   for (const it of s.items) {
@@ -945,9 +1090,12 @@ export function drawWorld(ctx, s, v, images, now) {
     ctx.fillRect(0, 0, v.w, v.h);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(120,200,255,0.05)';
     for (let i = 0; i < 5; i++) {
       const x = ((i * 0.23 + now * 0.03 + Math.sin(now * 0.5 + i) * 0.02) % 1) * v.w * 1.4 - v.w * 0.2;
+      // 줄기 폭 방향으로 가운데만 밝고 가장자리는 스러진다(기울어진 줄기에 직각인 방향)
+      const tx = v.w * 0.2, n = v.h * v.w * 0.08 / (v.h * v.h + tx * tx), g = ctx.createLinearGradient(x, 0, x + v.h * n, tx * n);
+      g.addColorStop(0, 'rgba(120,200,255,0)'); g.addColorStop(0.5, 'rgba(120,200,255,0.08)'); g.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = g;
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + v.w * 0.08, 0); ctx.lineTo(x - v.w * 0.12, v.h); ctx.lineTo(x - v.w * 0.22, v.h); ctx.fill();
     }
     ctx.restore();
@@ -956,15 +1104,34 @@ export function drawWorld(ctx, s, v, images, now) {
   if (s.region.dark) {
     const cx = sx(s.x), cy = sy(s.y) - s.alt * 0.8 * Z, r = Z * (v.light || sight(s));
     const g = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r + Z * 0.9);
-    g.addColorStop(0, 'rgba(2,6,16,0)'); g.addColorStop(1, 'rgba(2,6,16,0.9)');
+    g.addColorStop(0, 'rgba(2,6,16,0)'); g.addColorStop(1, `rgba(2,6,16,${DARK_ALPHA})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, v.w, v.h);
-    if (s.lampOn) {   // 조명: 로봇 둘레가 따뜻하게 밝아진다
+    if (s.lampOn) {   // 조명: 로봇 둘레가 따뜻하게 밝아진다. 있는 색을 밝히는 섞기라 깊은 해구 바닥은 뿌옇게 뜨지 않고 어두운 채다
+      ctx.save();
+      ctx.globalCompositeOperation = 'color-dodge';
       const l = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      l.addColorStop(0, 'rgba(255,240,190,0.16)'); l.addColorStop(1, 'rgba(255,240,190,0)');
+      l.addColorStop(0, 'rgb(60,55,42)'); l.addColorStop(1, 'rgb(0,0,0)');   // 검정 = 그대로
       ctx.fillStyle = l;
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.restore();
     }
+    // 스스로 빛나는 것(용암 틈·숨은 상자)은 어둠 위에 빛을 더한다. 불빛 안에서는 이미 보이므로 어두워지는 만큼만
+    ctx.save();
+    try {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [x, y, paint, halo] of glows) {
+        const k = Math.max(0, Math.min(1, (Math.hypot(sx(x) - cx, sy(y) - cy) - r * 0.8) / (r * 0.2 + Z * 0.9)));
+        if (!k) continue;
+        ctx.globalAlpha = k * (halo ? 0.8 + 0.2 * Math.sin(now * 1.7 + x * 2.3) : 1);
+        paint();
+        if (halo) {
+          const R = halo * Z, h = ctx.createRadialGradient(sx(x), sy(y), 0, sx(x), sy(y), R);
+          h.addColorStop(0, 'rgba(255,110,30,0.22)'); h.addColorStop(1, 'rgba(255,90,20,0)');
+          ctx.fillStyle = h; ctx.fillRect(sx(x) - R, sy(y) - R, R * 2, R * 2);
+        }
+      }
+    } finally { ctx.restore(); }
   }
   // 찾은 빛나는 생물은 어둠 위에서도 빛난다
   for (const it of s.items) {

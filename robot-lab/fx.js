@@ -25,9 +25,7 @@ const PARTY = [C.red, C.gold, C.sky, C.violet, C.green, C.pink];
 
 // ── 배경 생명: 지역 ambient 종류마다 [그림, 마릿수, 속도(칸/초), 크기, 갈 수 있는 땅(없으면 아무 데나), 무리, 날기] ──
 export const AMBIENT = {
-  fish: { ch: '🐠', n: 5, speed: 1.1, size: 0.34, school: true, swim: true },
-  turtle: { ch: '🐢', n: 1, speed: 0.45, size: 0.5, swim: true },
-  manta: { draw: 'manta', n: 2, speed: 0.8, size: 0.7, swim: true },
+  fish: { ch: '🐠', n: 2, speed: 1.1, size: 0.34, school: true, swim: true },   // 그림 한 장에 다섯 마리
   mouse: { ch: '🐁', n: 2, speed: 1.6, size: 0.3, tiles: '.s' },
   cat: { ch: '🐈', n: 1, speed: 0.7, size: 0.45, tiles: '.s' },
   tumbleweed: { draw: 'weed', n: 2, speed: 1.2, size: 0.42, tiles: '.sr', roll: true },
@@ -651,13 +649,6 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
     ctx.rotate(c.x * 2);
     ctx.strokeStyle = 'rgb(190,140,80)'; ctx.lineWidth = Math.max(1.5, s * 0.08);
     for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * (0.2 + i * 0.07), i * 0.7, 0, TAU); ctx.stroke(); }
-  } else if (sp.draw === 'manta') {   // 가오리: 날개를 펄럭이는 마름모
-    const fl = Math.sin(c.ph) * 0.25;
-    ctx.scale(c.face, 1);
-    ctx.fillStyle = 'rgb(70,90,150)'; ctx.strokeStyle = 'rgb(170,200,255)'; ctx.lineWidth = Math.max(1.5, s * 0.05);
-    ctx.beginPath(); ctx.moveTo(s * 0.55, 0); ctx.quadraticCurveTo(0, -s * (0.6 + fl), -s * 0.35, 0); ctx.quadraticCurveTo(0, s * (0.6 + fl), s * 0.55, 0);
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-s * 0.35, 0); ctx.lineTo(-s * 0.85, Math.sin(c.ph * 1.3) * s * 0.1); ctx.stroke();
   } else {
     if (c.face > 0) ctx.scale(-1, 1);   // 그림 글자는 왼쪽을 본다
     ctx.font = `${Math.round(s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

@@ -102,8 +102,7 @@ const sea = {
   ],
   ambient: [
     { kind: 'fish', area: 'coral' },
-    { kind: 'turtle', area: 'kelp' },
-    { kind: 'manta', area: 'trench' },
+    { kind: 'fish', area: 'wreck' },
   ],
 };
 

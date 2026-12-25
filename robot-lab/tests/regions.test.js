@@ -237,8 +237,8 @@ test('볼거리 2개 이상(남쪽 절반에도 1개), 놀거리 12개 이상(�
       eq(f.kind, FUN_KIND[f.move], `${r.id} ${f.move} 즐길거리 종류`);
       ok(reachable(r, bot(f.move)).has(key(f.x, f.y)), `${r.id} ${f.kind}에 ${f.move}로 못 감`);
     }
-    // 배경 생명 2종 이상, 구역 안에서
-    ok(new Set(r.ambient.map((a) => a.kind)).size >= 2, `${r.id} 배경 생명`);
+    // 배경 생명 2종 이상(심해는 물고기 떼만: 나머지는 도감 생물이 맡는다), 구역 안에서
+    ok(new Set(r.ambient.map((a) => a.kind)).size >= (r.id === 'sea' ? 1 : 2), `${r.id} 배경 생명`);
     for (const a of r.ambient) ok(r.areas.some((ar) => ar.id === a.area), `${r.id} ${a.kind} 구역 ${a.area}`);
   }
 });

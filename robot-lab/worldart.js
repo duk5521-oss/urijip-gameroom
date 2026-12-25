@@ -7,7 +7,12 @@
 // sprite: 이름 → [그림, 폭(칸), 바닥 위치(칸 위 끝에서 칸 단위)]. 칸 글자(r # b i I g p v x),
 //   물건(sample buried crate), 숨은 상자(box), 큰 볼거리(landmark kind, 폭은 차지하는 칸에 맞춤),
 //   놀거리(toy kind, geyserOn은 솟는 중), 즐길거리(fun kind), 배경 생명(ambient kind, fx.js가 그린다)
-const M = 'img/world/mars/', C = 'img/world/common/';
+// variants: '칸 글자@구역 theme' → 그림 이름들. 그 구역에서는 이 가운데 하나를 칸마다 정해 쓴다(variantOf). 없으면 칸 글자 그림
+// wander: 구역 땅 무늬의 경계를 이만큼(칸)까지 구불구불하게 옮긴다(곧은 경계가 안 보이게. 규칙은 그대로)
+// decor: 땅 무늬마다 빈 칸에 드문드문 놓는 작은 장식 [그림, 폭(칸)](지나갈 수 있다)
+// glow: 어둠 속에서도 빛나는 그림 이름(용암 틈). pit: 이어진 구덩이 바위·그늘 색('r,g,b'). 있으면 층층이 깊은 골짜기로 그린다(없으면 화성 크레이터 분지).
+//   wall: 골짜기 안 바위 무늬(ground 이름), rocks: 절벽 가장자리에 늘어놓을 바위 그림(sprite 이름)
+const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/';
 // 지역마다 같이 쓰는 물체(숨은 상자, 덩굴, 기름때)
 const COMMON = {
   box: [C + 'box.webp', 0.8, 0.86],
@@ -35,7 +40,46 @@ export const WORLD_ART = {
       ramp: [M + 'ramp.webp', 0.95, 0.95], wind: [M + 'windVent.webp', 0.8, 0.9], peak: [M + 'peak.webp', 0.9, 0.92], stones: [M + 'stones.webp', 1.0, 0.95],
     },
   },
+  sea: {
+    base: 'wreck',
+    ground: {
+      trench: [S + 'trench.webp', 3], vent: [S + 'vent.webp', 2.5], wreck: [S + 'wreck.webp', 3],
+      kelp: [S + 'kelp.webp', 2.5], coral: [S + 'coral.webp', 3],
+    },
+    pit: { rock: '70,104,158', shade: '1,4,14', wall: 'vent', rocks: ['trenchrock', 'basalt'] },
+    glow: ['lavarock', 'chimney'], wander: 2.4,
+    decor: {
+      coral: [['coral2', 0.34], ['coral1', 0.36], ['coral3', 0.32]], kelp: [['seagrass', 0.5], ['seagrass', 0.38], ['kelp3', 0.34]], wreck: [['trenchrock', 0.34], ['seagrass', 0.32], ['coral1', 0.3]],
+      vent: [['basalt', 0.4], ['lavarock', 0.32], ['basalt', 0.28]], trench: [['trenchrock', 0.36], ['basalt', 0.3]],
+    },
+    variants: {
+      'r@coral': ['coral1', 'coral2', 'coral3'], 'r@kelp': ['kelp1', 'kelp2', 'kelp3'], 'r@wreck': ['debris', 'trenchrock'],
+      'r@vent': ['lavarock'], 'r@trench': ['trenchrock'], '#@vent': ['basalt'],
+    },
+    sprite: {
+      ...COMMON,
+      coral1: [S + 'coral1.webp', 1.12, 0.98], coral2: [S + 'coral2.webp', 1.02, 0.98], coral3: [S + 'coral3.webp', 1.08, 0.98],
+      kelp1: [S + 'kelp1.webp', 1.15, 0.98], kelp2: [S + 'kelp2.webp', 1.2, 0.98], kelp3: [S + 'kelp3.webp', 1.12, 0.98],
+      lavarock: [S + 'lavarock.webp', 1.06, 0.96], trenchrock: [S + 'trenchrock.webp', 1.08, 0.97], debris: [S + 'debris.webp', 1.1, 0.97],
+      '#': [S + 'coralwall.webp', 1.26, 1.04], basalt: [S + 'basalt.webp', 1.2, 1.02], b: [S + 'boulder.webp', 1.12, 1.0],
+      i: [M + 'ice1.webp', 1.1, 0.98], I: [M + 'ice2.webp', 1.08, 1.0], g: [S + 'ledge.webp', 1.1, 0.88],
+      seagrass: [S + 'seagrass.webp', 0.9, 0.96],
+      clam: [S + 'clam.webp', 0.72, 0.86], crate: [M + 'crate.webp', 0.9, 0.98],
+      submarine: [S + 'submarine.webp'], shipwreck: [S + 'shipwreck.webp'], chimney: [S + 'chimney.webp'],
+      jelly: [S + 'jelly.webp', 0.72, 0.84], bubbler: [S + 'bubbler.webp', 0.8, 0.88], crab: [S + 'crab.webp', 0.72, 0.86], fishes: [S + 'fishes.webp', 0.95, 0.84],
+      fish: [S + 'fishes.webp', 0.8],   // 배경 생명(fx.js)
+      current: [S + 'current.webp', 1.15, 0.95], stones: [S + 'stones.webp', 1.05, 0.95], peak: [S + 'peak.webp', 0.98, 0.96],
+    },
+  },
 };
+
+// 구역마다 다른 물체 그림: 칸 글자와 구역 theme에 맞는 그림 이름 하나(없으면 null). 같은 칸은 늘 같은 그림
+export function variantOf(cfg, tile, theme, x, y) {
+  const l = cfg.variants && cfg.variants[tile + '@' + theme];
+  if (!l) return null;
+  const n = Math.sin(x * 73.3 + y * 191.9 + 4) * 43758.5453;
+  return l[Math.floor((n - Math.floor(n)) * l.length) % l.length];
+}
 
 // 그림 파일 목록(테스트용): [경로, 땅 무늬인가]
 export function artFiles() {
