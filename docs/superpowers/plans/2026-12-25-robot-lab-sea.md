@@ -184,3 +184,21 @@ test('처음 파츠(스크루·집게·조명)로 심해 미션을 끝까지 한
 
 - [ ] **Step 2:** 실패 확인 → **Step 3:** 구현 → **Step 4:** 전체 테스트, 6개 화면 크기, 실제 앱에서 출동→촬영→조개→성공 카드→랩까지 한 번 해 본다. 캔버스 메모리가 화성보다 크게 늘지 않는지 `_artStats`로 확인한다.
 - [ ] **Step 5:** 커밋 `로봇랩: 심해 탐사 열기`. 푸시는 아빠에게 묻고 한다.
+
+### Task 7: 화성을 더 다채롭게
+
+아빠 요청(2026-12-25): "화성도 조금 더 다채로워지면 좋겠는데". 지금은 돌(r)과 절벽(#)이 한 가지 그림이고, 기지 바닥이 같은 철판 반복이라 단조롭다. 미션·길·상자 위치는 그대로 두고 색과 볼거리, 건드리는 놀거리를 늘린다.
+
+**Files:**
+- Modify: `robot-lab/regions.js`(mars만), `robot-lab/worldart.js`(mars 설정), `robot-lab/worlddraw.js`, `robot-lab/toys` 처리가 있는 곳(`playtools.js`/`fx.js`), `robot-lab/sound.js`
+- Test: `robot-lab/tests/{regions,worldart,assets,sound}.test.js`
+
+**그림(이미 있음):** `robot-lab/img/world/mars/`의 새 파일 26개. 땅 무늬 `basesoil crystal`, 바위 `rockDark rockStripe rockCrystal rockPebble mushroom cliffStripe`, 수정 `crystalBig crystalAmber crystalBlue shards`, 볼거리 `meteorite lavaTube greenhouse containers charger lampPost drone flag`, 바닥 장식(납작) `dPad dTracks dSalt dPebbles dBlueSand dHazard`.
+
+- [ ] **바위 여러 가지:** 돌(r)은 구역마다 정해진 그림 몇 가지 중 칸 좌표로 정해 고른다(그릴 때마다 바뀌지 않게). 기지 `rock rockPebble`, 모래 언덕 `rockStripe mushroom`, 크레이터 `rockDark rock`, 붉은 평원 `rock rockStripe rockPebble`, 수정 골짜기 `rockCrystal rockDark`. 절벽(#)은 `cliff cliffStripe`를 섞는다. 테스트: 같은 칸은 항상 같은 그림, 구역마다 두 가지 넘게 나온다.
+- [ ] **기지:** 철판은 착륙선과 home 둘레(대략 x 0~7, y 1~7)만 남기고 나머지 기지 바닥은 `basesoil`. 착륙선 아래 `dPad`, 철판 가장자리에 `dHazard` 몇 개. 볼거리로 온실(3칸 폭), 화물 상자 더미, 충전소, 가로등 2개, 깃발.
+- [ ] **수정 골짜기(새 구역 `crystal`, 이름 '수정 골짜기'):** 지금 얼음 구역의 아래쪽(x 30~43, y 14~27). 바닥 `crystal`, 큰 보라 수정(3칸 폭), 노란 수정, 파란 수정, 바닥에 `shards`. 얼음 덩어리(i)는 얼음 그림 그대로 둔다(노바 힌트가 얼음이라고 말한다).
+- [ ] **그 밖의 볼거리:** 크레이터 둘레에 운석, 붉은 평원에 용암 동굴 입구와 소금 땅(`dSalt`), 모래 언덕에 푸른 모래(`dBlueSand`), 기지에서 나가는 바퀴 자국(`dTracks`), 자갈(`dPebbles`)을 드문드문.
+- [ ] **놀거리 3가지:** 수정(건드리면 맑은 음이 하나씩 다르게 울리고 반짝임), 드론(떠올랐다가 내려앉음), 충전소(로봇에 번개가 번쩍하고 기운이 나는 연출). 소리는 `sound.js`에서 합성(`chime`은 음 높이를 받는다).
+- [ ] **지키는 것:** 시작점에서 샘플 3개·상자 3개·home까지 닿는 길이 파츠 조합마다 그대로다(기존 regions 테스트 통과). 큰 볼거리는 로봇이 못 지나가는 칸(#)이거나 길을 막지 않는 장식이다. 바닥 장식은 걷는 데 영향이 없다. 흰 로봇과 붉은 샘플이 새 바닥에서도 잘 보인다. 심해 화면은 그대로다.
+- [ ] Commit: `로봇랩: 화성을 더 다채롭게(수정 골짜기·온실·여러 바위)`

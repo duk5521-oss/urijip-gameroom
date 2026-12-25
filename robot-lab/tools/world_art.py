@@ -32,6 +32,18 @@ REGIONS = {
         },
         "vine": "common/vine",
     },
+    # 화성에 나중에 더한 그림(색이 다른 바위·수정·기지 시설·바닥 장식). 먼저 만든 그림을 다시 만들지 않게 따로 둔다
+    "mars2": {
+        "as": "mars",
+        "tiles": ["crystal", "basesoil"],
+        "sheets": {
+            "rocks2": (3, 2, ["rockDark", "rockStripe", "rockCrystal", "mushroom", "cliffStripe", "rockPebble"]),
+            "crystals": (3, 2, ["crystalBig", "crystalAmber", "crystalBlue", "meteorite", "lavaTube", "shards"]),
+            "base_magenta": (3, 2, ["greenhouse", "containers", "charger", "lampPost", "drone", "flag"]),   # 온실 식물이 초록이라 자홍 배경
+            "decals": (3, 2, ["dPad", "dTracks", "dSalt", "dPebbles", "dBlueSand", "dHazard"]),   # 바닥에 납작하게 까는 장식
+        },
+        "blend": 90,
+    },
     "sea": {
         "tiles": ["coral", "kelp", "wreck", "vent", "trench"],
         "sheets": {
@@ -101,6 +113,16 @@ def seam(a):
     inner = (np.abs(np.diff(a, axis=1)).mean() + np.abs(np.diff(a, axis=0)).mean()) / 2
     edge = (np.abs(a[:, 0] - a[:, -1]).mean() + np.abs(a[0] - a[-1]).mean()) / 2
     return edge / inner
+
+
+def deolive(img):
+    """바닥 장식의 흙 테두리에 비친 초록 빼기: 붉은 기가 있는 픽셀은 초록이 붉은색의 0.78배를 못 넘게"""
+    a = np.array(img).astype(float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    warm = np.maximum(r, g) > b * 1.18
+    a[..., 0] = np.where(warm, np.maximum(r, g * 0.95), r)
+    a[..., 1] = np.where(warm, np.minimum(g, a[..., 0] * 0.78), g)
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
 def seamless(img, m):
@@ -213,6 +235,7 @@ def sprite(img, name, region):
 
 def main(region, raw):
     cfg = REGIONS[region]
+    region = cfg.get("as", region)
     for t in cfg["tiles"]:
         img = Image.open(os.path.join(raw, f"rl-{region}-tile_{t}.png"))
         if cfg.get("blend"):
@@ -227,7 +250,8 @@ def main(region, raw):
                 continue
             c, r = i % cols, i // cols
             box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
-            sprite(cut(img, box, SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green"), name, region)
+            piece = cut(img, box, SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green")
+            sprite(deolive(piece) if sheet == "decals" else piece, name, region)
     for name, file in cfg.get("singles", {}).items():
         sprite(key(os.path.join(raw, file)), name, region)
     if cfg.get("vine"):
