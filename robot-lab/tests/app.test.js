@@ -704,10 +704,12 @@ const seaLife = (w, id) => w.__rl.world.life.list.find(c => c.species === id);
 const beside = (w, id) => { const c = seaLife(w, id), s = w.__rl.world.state; s.x = c.x; s.y = c.y + 1; };
 
 test('촬영: 처음 보는 생물 옆에 가면 도감에 바로 저장되고 설명한다, 아는 생물은 다시 설명하지 않는다', async () => {
-  const w = await openWorld('sea', 'core,screw,claw,claw'), said = record(w), kinds = [];
+  const w = await openWorld('sea', 'core,screw,claw,claw');
+  await noRoamers(w);
+  const said = record(w), kinds = [];
   const fx = w.__rl.world.fx, spawn = fx.spawn;
   fx.spawn = (k, o) => { kinds.push(k); return spawn(k, o); };
-  eq(w.__rl.getProgress().dex, []);
+  ok(!w.__rl.getProgress().dex.includes('seahorse'));
   beside(w, 'seahorse');
   await waitFor(() => progressNow().dex.includes('seahorse'), 1000, '도감에 저장 안 됨');
   await waitFor(() => said.includes(LINES['dex.seahorse']), 2000, '설명이 없음');
@@ -724,7 +726,9 @@ test('촬영: 처음 보는 생물 옆에 가면 도감에 바로 저장되고 �
 });
 
 test('촬영: 조명을 켜서 미션 생물이 보이면 생물 설명이 먼저, 조종은 계속 된다', async () => {
-  const w = await openWorld('sea', 'core,screw,lamp,claw'), said = record(w), d = w.document;
+  const w = await openWorld('sea', 'core,screw,lamp,claw');
+  await noRoamers(w);
+  const said = record(w), d = w.document;
   const s = w.__rl.world.state;
   s.x = 10.5; s.y = 23.4;   // 아톨라해파리(10,25)에서 2.1칸: 조명을 켜야 보인다
   await sleep(80);
@@ -793,6 +797,36 @@ test('촬영: 미션이 끝난 뒤에는 새 생물을 찍지 않고, 줄 선 �
   eq(progressNow().dex, dex, '새 생물이 도감에 더해짐');
   eq(said.filter(t => t !== LINES['done.sea']), dex.slice(had).map(k => LINES[`dex.${k}`]), '대사가 늘어남');
   eq(kinds.filter(k => k === 'complete').length, 2, '오래 기다렸는데 불꽃을 다시 안 터뜨림');
+});
+
+test('촬영: 여섯 화면 모두 고래에게 실제로 보이는 칸 범위를 넘긴다(세로는 조종 띠 위까지)', async () => {
+  for (const size of [[1366, 1024], [1024, 1366], [1092, 880], [984, 1092], [812, 375], [375, 812]]) {
+    const w = await openWorld('sea', 'core,screw,lamp,claw', size), h = w.__rl.world, s = h.state, update = h.life.update;
+    let view = null;
+    s.x = 38.5; s.y = 20.5; h.resize();   // 지도 오른쪽 끝에 카메라가 붙는 자리
+    h.life.update = (dt, st, r, v) => { view = v; return update(dt, st, r, v); };
+    await waitFor(() => view, 2000, '화면 범위를 안 넘김');
+    const T = Math.min(...size) / 7, port = size[0] / size[1] <= 1.1, ctl = w.document.querySelector('#world .stick').parentElement;
+    const bottom = port ? ctl.getBoundingClientRect().top : size[1];
+    ok(Math.abs(view.w - size[0] / T) < 0.01 && Math.abs(view.h - bottom / T) < 0.05, `${size} 크기 ${view.w}x${view.h}, 기대 ${size[0] / T}x${bottom / T}`);
+    ok(Math.abs(view.x + view.w - 42) < 0.01, `${size} 오른쪽 끝 ${view.x + view.w}`);
+    ok(s.y > view.y && s.y < view.y + view.h, `${size} 로봇이 범위 밖`);
+  }
+});
+
+test('촬영: 도감이 열려 멈춘 동안에는 고래가 화면에 있어도 안 찍히고, 닫으면 찍힌다', async () => {
+  const w = await openWorld('sea', 'core,screw,claw,claw'), s = w.__rl.world.state;
+  s.x = 35; s.y = 14; w.__rl.world.resize();
+  w.document.querySelector('#world .dexbtn').click();
+  ok(w.__rl.dex.isOpen(), '도감이 안 열림');
+  await sleep(60);
+  const c = seaLife(w, 'spermwhale');
+  c.on = true; c.down = true; c.next = 99; c.by = c.y = 13; c.x = c.bx = 35;   // 화면 한가운데
+  await sleep(500);
+  ok(!progressNow().dex.includes('spermwhale'), '멈췄는데 찍힘');
+  eq(c.y, 13, '멈췄는데 고래가 움직임');
+  w.__rl.dex.close();
+  await waitFor(() => progressNow().dex.includes('spermwhale'), 2000, '닫았는데 안 찍힘');
 });
 
 test('촬영: 14종을 다 찾는 순간 한 번 축하하고 기억한다', async () => {

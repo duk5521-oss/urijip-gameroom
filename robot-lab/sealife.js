@@ -10,7 +10,10 @@ const REACT_WAIT = 0.45;  // 찍힌 뒤 이만큼 있다가 반응한다(찍힌 
 const REACT_GAP = 4, NEAR = 1.6;   // 바짝 다가가면 다시 반응한다(4초에 한 번)
 const TUBE_HIDE = 1.5;    // 관벌레가 숨어 있는 시간
 const FORGET = 4;         // 문어는 로봇이 4칸 밖으로 가면 다시 숨는다
-const PASS_EVERY = [20, 35], PASS_SEE = 6, PASS_OVER = 4.5;   // 고래: 지나가는 간격(초), 찍히는 거리, 지도 밖에서 시작하는 거리
+const PASS_EVERY = [20, 35], PASS_SEE = 6, PASS_OVER = 4.5;   // 고래: 지나가는 간격(초), 찍히는 거리(화면을 모를 때), 지도 밖에서 시작하는 거리
+// 고래 몸통이 가운데에서 뻗은 만큼(칸: 지느러미를 뺀 좌우, 머리에서 꼬리까지 위아래)과 화면에 걸쳐야 하는 만큼(칸, 넓이는 칸²).
+// 좌우가 1칸보다 작은 까닭: 폭 7칸인 세로 화면의 지도 오른쪽 끝에서는 몸통이 0.8칸쯤만 걸친다. 울음은 머리가 들어오기 조금 전에
+const BODY = { x: 1.35, y: 3.3 }, PEEK = { x: 0.5, y: 2, area: 2 }, CRY_LEAD = 1.5, AHEAD = 6;
 // 종류마다: z 뜬 높이, v 빠르기(칸/초), turn 도는 빠르기(라디안/초), beat 젓는 박자(라디안/초), inset 구역 끝에서 띄우는 거리
 const MOVE = {
   turtle: { z: 0.55, v: 0.75, turn: 1.3, beat: 2.2, inset: 1 }, manta: { z: 0.75, v: 1.05, turn: 0.95, beat: 2.4, inset: 1.2 },
@@ -88,14 +91,14 @@ export function createLife(region, { rand = Math.random } = {}) {
     c.rot += (tilt - c.rot) * Math.min(1, dt * 3);
   }
 
-  function pass(c, dt, ev, s) {
+  function pass(c, dt) {
     const H = region.map.length;
     c.next -= dt;
     if (!c.on) {
       if (c.next > 0) return;
       c.on = true; c.down = !c.down; c.next = R(...PASS_EVERY);
       c.by = c.down ? -PASS_OVER : H + PASS_OVER;
-      ev.push({ type: 'pass', species: c.species, near: !!s && Math.abs(s.x - c.mid) < 9 });
+      c.cried = false;
     }
     c.ph += dt * c.m.beat;
     c.by += (c.down ? 1 : -1) * c.m.v * (0.9 + 0.2 * Math.sin(c.ph)) * dt;
@@ -152,11 +155,30 @@ export function createLife(region, { rand = Math.random } = {}) {
     c.turn = ease(c.turn, c.dir, dt * 6);
   }
 
+  // 고래 몸통이 자리 (x, y)에 있을 때 화면(v)에 걸친 만큼(칸). 떨어져 있으면 0보다 작다
+  const lapX = (x, v) => Math.min(x + BODY.x, v.x + v.w) - Math.max(x - BODY.x, v.x);
+  const lapY = (y, v) => Math.min(y + BODY.y, v.y + v.h) - Math.max(y - BODY.y, v.y);
+  // 고래가 (x, y)에 있으면 눈에 띌 만큼 화면에 걸치나
+  const shows = (x, y, v) => { const w = lapX(x, v), h = lapY(y, v); return w > PEEK.x && h > PEEK.y && w * h > PEEK.area; };
+  // 곧 화면에 보일까: 길이 휘어 있어서 앞으로 갈 AHEAD칸을 1칸씩 짚어 본다
+  function willShow(c, v) {
+    for (let i = 0; i <= AHEAD; i++) {
+      const y = c.y + (c.down ? i : -i);
+      if (shows(passX(c, y), y, v)) return true;
+    }
+    return false;
+  }
+  // 고래가 보이나. 지나갈 때 한 번 운다: 화면을 알면 들어올 무렵(화면에 안 보일 고래는 안 운다), 모르면 나타날 때
+  function whale(c, d, s, v, ev) {
+    if (!c.cried && (!v || (lapY(c.y, v) > -CRY_LEAD && willShow(c, v)))) { c.cried = true; ev.push({ type: 'pass', species: c.species, near: !!v || Math.abs(s.x - c.mid) < 9 }); }
+    return v ? shows(c.x, c.y, v) : d <= PASS_SEE;
+  }
+
   // 보이는 반경에 새로 들어오면 찰칵. 바짝 다가오면 반응
-  function sense(c, dt, s, sightR, ev) {
+  function sense(c, dt, s, sightR, view, ev) {
     const d = c.on ? Math.hypot(c.x - s.x, c.y - s.y) : Infinity;
-    const reach = c.mode === 'pass' ? PASS_SEE : sightR + (c.mode === 'roam' ? Math.max(0, c.w - 2) / 2 : 0);   // 몸이 크면 끝이 먼저 보인다
-    const seen = d <= reach + 1e-9, near = d <= NEAR;
+    const reach = sightR + (c.mode === 'roam' ? Math.max(0, c.w - 2) / 2 : 0);   // 몸이 크면 끝이 먼저 보인다
+    const seen = c.mode === 'pass' ? c.on && whale(c, d, s, view, ev) : d <= reach + 1e-9, near = d <= NEAR;
     if (seen && !c.seen && c.t - c.lastPhoto >= PHOTO_GAP) {
       c.lastPhoto = c.t;
       ev.push({ type: 'photo', species: c.species, x: c.x, y: c.y });
@@ -171,13 +193,13 @@ export function createLife(region, { rand = Math.random } = {}) {
 
   return {
     list,
-    // s: 로봇 자리({x, y}). sightR: 지금 보이는 반경(칸)
-    update(dt, s, sightR) {
+    // s: 로봇 자리({x, y}). sightR: 지금 보이는 반경(칸). view: 화면에 보이는 칸 범위({x, y, w, h}). 고래는 커서 어둠 속에서도 보이니 화면에 걸치면 찍힌다(view가 없으면 6칸 안)
+    update(dt, s, sightR, view) {
       const ev = [];
       for (const c of list) {
         c.t += dt;
         if (c.mode === 'roam') roam(c, dt, s);
-        else if (c.mode === 'pass') pass(c, dt, ev, s);
+        else if (c.mode === 'pass') pass(c, dt);
         else still(c, dt, s);
         if (!c.on) { c.seen = c.near = false; continue; }
         shy(c, dt, s);
@@ -187,7 +209,7 @@ export function createLife(region, { rand = Math.random } = {}) {
           c.y = c.by = clamp(c.y, c.box.y + 0.4, c.box.y + c.box.h - 0.4);
         }
         reaction(c, dt, ev);
-        sense(c, dt, s, sightR, ev);
+        sense(c, dt, s, sightR, view, ev);
       }
       return ev;
     },

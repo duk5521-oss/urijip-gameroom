@@ -140,6 +140,7 @@ function paint(ctx, id, w, t, o, layer, art) {
   const fit = src => { const img = src && art.get(src); return img ? sized(img, w * scale) : null; };
   const body = fit(s.img);
   if (layer === 'glow') { if (s.glow) glow(ctx, id, fit(s.glow), body, w, body ? w * body.height / body.width : w, t, o, seam * 0.4); return; }
+  if (layer === 'hint') { if (body) wavy(ctx, body, id, w, t, o, 0); return; }   // 이미 그린 몸 위에 더하는 빛: 띠를 겹치면 밝은 줄이 생긴다
   if (!body) {   // 그림을 못 불러옴: 이모지로
     ctx.font = `${Math.round(w * 0.8)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
     ctx.fillText(s.emoji, 0, 0);
@@ -174,10 +175,11 @@ export function creatureBox(c, art = ART) {
   return [c.w, h, h / 2 - FOOT + c.z];
 }
 
-// 탐험 화면의 생물 하나. (px, py): 바닥 자리(칸 가운데)의 화면 좌표, Z: 칸 크기. layer 'body'(어둠 아래) | 'glow'(어둠 위, lighter로 섞어 부른다)
+// 탐험 화면의 생물 하나. (px, py): 바닥 자리(칸 가운데)의 화면 좌표, Z: 칸 크기. layer 'body'(어둠 아래) | 'glow'(어둠 위, lighter로 섞어 부른다. 빛나는 종과 고래만)
 export function drawCreature(ctx, c, px, py, Z, now, layer = 'body', art = ART) {
   const s = SPECIES[c.species];
-  if (layer === 'glow' && !s.glow) return;
+  const hint = c.mode === 'pass';   // 고래는 조명 밖을 지날 때가 많아서, 어둠 위에 몸을 아주 은은하게 더해 준다
+  if (layer === 'glow' && !s.glow && !hint) return;
   const t = now + c.seed, p = c.react >= 0 ? Math.min(1, c.react / REACT) : 0, k = sin(p * Math.PI);
   const o = { p, k, walk: c.walk, show: c.show, hide: c.hide };
   if (c.species === 'clownfish') { shoal(ctx, c, px, py, Z, t, o, layer, art); return; }
@@ -210,7 +212,8 @@ export function drawCreature(ctx, c, px, py, Z, now, layer = 'body', art = ART) 
     // 몸을 돌릴 때는 폭이 줄었다가 반대쪽으로 펴진다
     const flip = !s.side ? 1 : (c.species === 'giantsquid' ? -1 : 1) * (Math.abs(c.turn) < 0.18 ? (c.turn < 0 ? -0.18 : 0.18) : c.turn);
     ctx.scale(flip * sc, sc);
-    paint(ctx, c.species, w, t, o, layer, art);
+    if (hint && layer === 'glow') { ctx.globalAlpha *= 0.28; paint(ctx, c.species, w, t, o, 'hint', art); }
+    else paint(ctx, c.species, w, t, o, layer, art);
   } finally { ctx.restore(); }
 }
 

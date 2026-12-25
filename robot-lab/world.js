@@ -36,7 +36,7 @@ export function eventSound(e) {
   if (e.type === 'toy') return e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop';
   if (e.type === 'open') return OPEN_SOUND[e.tile] || null;
   if (e.type === 'photo') return e.first ? 'shutter' : null;   // 처음 보는 생물만 찰칵(아는 생물은 반응만 한다)
-  if (e.type === 'pass') return e.near ? 'whale' : null;       // 고래가 해구에 나타나면 멀리서 우웅
+  if (e.type === 'pass') return e.near ? 'whale' : null;       // 고래가 화면에 들어올 무렵 멀리서 우웅
   return null;
 }
 
@@ -174,9 +174,14 @@ export function startWorld(canvas, state, images, hooks = {}) {
     }
   }
 
+  // 지금 화면에 보이는 칸 범위(세로 화면은 조종 띠 위까지). worlddraw의 cam과 같은 범위
+  function view() {
+    const Z = v.T * v.zoom;
+    return { x: v.camX, y: v.camY, w: v.w / Z, h: (v.port ? v.h - v.pad : v.h) / Z };
+  }
   // 도감 생물을 dt초 움직이고 생긴 이벤트를 돌려준다. 처음 보는 생물인지(first)는 앱이 안다
   function living(dt) {
-    const evs = (life && safe(() => life.update(dt, state, sight(state)))) || [];
+    const evs = (life && safe(() => life.update(dt, state, sight(state), view()))) || [];
     for (const e of evs) if (e.type === 'photo') e.first = !hooks.isNew || hooks.isNew(e.species);
     return evs;
   }

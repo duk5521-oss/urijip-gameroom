@@ -172,6 +172,57 @@ test('향유고래는 해구 가장자리에서도 지나갈 때마다 찍힌다
   eq(miss, []);
 });
 
+// 여섯 화면: [이름, 화면 폭·높이, 조종 띠가 덮는 높이(px)]. 카메라 식은 world.js의 aimCamera와 같다(app.test.js가 실제 화면으로 맞춰 본다)
+const SCREENS = [[1366, 1024, 307], [1024, 1366, 330], [1092, 880, 267], [984, 1092, 283], [812, 375, 184], [375, 812, 211]];
+const viewAt = ([w, h, pad], x, y) => {
+  const T = Math.min(w, h) / 7, port = w / h <= 1.1, area = (h - pad) / T, vw = w / T, vh = port ? area : h / T;
+  return { x: Math.max(0, Math.min(42 - vw, x - vw / 2)), y: Math.max(0, Math.min(28 - area, y - vh / 2)), w: vw, h: vh };
+};
+// 고래 그림이 화면에 보이는 비율(그림을 세로로 14등분한 불투명 범위, 칸)
+const WTOP = [-2.19, -2.03, -1.69, -1.64, -1.74, -0.77, -0.86, -0.94, -1.04, -1.14, -1.24, -1.35, -1.39, -1.37], WBOT = [-1.21, 1.18, 1.51, 2.18, 2.13, 1.9, 2.15, 2.09, 1.71, 1.61, 1.52, 1.47, 1.4, 0.99];
+const shown = (c, v) => {
+  const co = Math.cos(c.rot), si = Math.sin(c.rot);
+  let n = 0, all = 0;
+  for (let i = 0; i < 14; i++) for (let q = WTOP[i]; q < WBOT[i]; q += 0.2) {
+    const u = (i + 0.5) / 2 - 3.5, x = c.x + u * co - q * si, y = c.y + u * si + q * co;
+    all++; if (x > v.x && x < v.x + v.w && y > v.y && y < v.y + v.h) n++;
+  }
+  return n / all;
+};
+// 고래가 한 번 지나가는 동안: 찍힐 때 보인 비율, 가장 많이 보인 비율, 운 때·처음 보인 때·찍힌 때(초)
+function onePass(screen, x, y, down) {
+  const l = life(), w = get(l, 'spermwhale'), v = viewAt(screen, x, y), o = { best: 0, shot: null, at: null, from: null, cries: [] };
+  l.list.splice(0, l.list.length, w);
+  w.next = 0; w.down = !down;
+  for (let i = 0; i < 400; i++) {
+    const evs = l.update(0.05, bot(x, y), 1.2, v);
+    if (!w.on) break;
+    const n = shown(w, v);
+    o.best = Math.max(o.best, n);
+    if (n > 0 && o.from === null) o.from = i * 0.05;
+    for (const e of evs) {
+      if (e.type === 'photo' && o.at === null) { o.shot = n; o.at = i * 0.05; }
+      if (e.type === 'pass' && e.near) o.cries.push(i * 0.05);
+    }
+  }
+  return o;
+}
+
+test('향유고래는 여섯 화면 모두에서 몸이 보일 때만 찍히고, 보이면 꼭 찍힌다. 울음도 그때 난다', () => {
+  const bad = [];
+  for (const sc of SCREENS) {
+    for (let x = 26.5; x < 42; x++) for (let y = 0.5; y < 28; y += 3) for (const down of [true, false]) {
+      const o = onePass(sc, x, y, down), at = `${sc[0]}x${sc[1]} (${x},${y}) ${down ? '아래로' : '위로'}`;
+      if (o.at !== null && o.shot < 0.02) bad.push(`${at} 화면 밖에서 찍힘 ${o.shot.toFixed(3)}`);
+      if (o.at === null && o.best > 0.25) bad.push(`${at} 보였는데 안 찍힘 ${o.best.toFixed(2)}`);
+      if (o.cries.length !== (o.at === null ? 0 : 1)) bad.push(`${at} 울음 ${o.cries.length}번, 찍힘 ${o.at}`);
+      else if (o.at !== null && !(o.at >= o.cries[0] && Math.abs(o.from - o.cries[0]) <= 3)) bad.push(`${at} 울음 ${o.cries[0].toFixed(1)}초, 처음 보임 ${o.from.toFixed(1)}초, 찍힘 ${o.at.toFixed(1)}초`);
+    }
+    for (const down of [true, false]) ok(onePass(sc, 41.5, 20.5, down).at !== null, `${sc} 오른쪽 끝에서 안 찍힘`);
+  }
+  eq(bad.length, 0, bad.slice(0, 6).join(' | '));
+});
+
 test('숨어 있는(안 지나가는) 고래는 찍히지 않는다', () => {
   const l = life(), w = get(l, 'spermwhale');
   ok(!w.on);
@@ -189,6 +240,17 @@ test('그림이 없으면 이모지로 그린다(예외 없음)', async () => {
     ok(inked(g) > 500, `${id} 이모지가 안 보임`);
   }
   for (const c of life().list) { const g = canvas(); c.on = true; drawCreature(g, c, 200, 200, 60, 1, 'body', new Map()); ok(inked(g) > 100, c.species); drawCreature(g, c, 200, 200, 60, 1, 'glow', new Map()); }
+});
+
+test('향유고래는 어둠 위에도 은은하게 비치고, 빛이 없는 다른 생물은 그렇지 않다', async () => {
+  await loadCreatureArt();
+  const g = canvas(), c = get(life(), 'spermwhale');
+  drawCreature(g, c, 200, 200, 40, 1, 'glow');
+  const d = g.getImageData(200, 200, 1, 1).data[3];
+  ok(d > 30 && d < 130, `은은하지 않음 ${d}`);
+  const h = canvas(), t = get(life(), 'turtle');
+  drawCreature(h, t, 200, 200, 60, 1, 'glow');
+  eq(inked(h), 0);
 });
 
 test('그림: 14종 모두 그려지고, 시간이 지나면 모양이 움직이고, 변환이 되돌아온다', async () => {
