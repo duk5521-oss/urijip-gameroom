@@ -15,6 +15,7 @@ const FAR = () => bot(-50, -50);
 const life = n => createLife(SEA, { rand: seeded(n) });
 const get = (l, id) => l.list.find(c => c.species === id);
 const photos = evs => evs.filter(e => e.type === 'photo');
+const canvas = () => { const c = document.createElement('canvas'); c.width = 400; c.height = 400; return c.getContext('2d', { willReadFrequently: true }); };
 const run = (l, s, sec, dt = 0.1, r = 1.2) => { const out = []; for (let i = 0; i < Math.round(sec / dt); i++) out.push(...l.update(dt, s, r)); return out; };
 
 test('생물 14종: 순서, 글자, 그림, 대사', async () => {
@@ -78,6 +79,7 @@ test('14종 모두 가까이 가면 한 번 반응하고 1.2초 안팎으로 끝
     if (whale) c.next = 0;   // 고래는 바로 지나가게
     const evs = run(l, whale ? bot(35, 14) : bot(c.x, c.y + 1.1), whale ? 17 : 4, 0.05).filter(e => e.species === id);
     eq(evs.filter(e => e.type === 'react').length, 1, id);
+    ok(evs.some(e => e.type === 'photo'), `${id} 사진이 없음`);
     ok(evs.findIndex(e => e.type === 'photo') < evs.findIndex(e => e.type === 'react'), `${id} 찍히기 전에 반응`);
     eq(c.react, -1, `${id} 반응이 안 끝남`);
   }
@@ -178,18 +180,22 @@ const viewAt = ([w, h, pad], x, y) => {
   const T = Math.min(w, h) / 7, port = w / h <= 1.1, area = (h - pad) / T, vw = w / T, vh = port ? area : h / T;
   return { x: Math.max(0, Math.min(42 - vw, x - vw / 2)), y: Math.max(0, Math.min(28 - area, y - vh / 2)), w: vw, h: vh };
 };
-// 고래 그림이 화면에 보이는 비율(그림을 세로로 14등분한 불투명 범위, 칸)
-const WTOP = [-2.19, -2.03, -1.69, -1.64, -1.74, -0.77, -0.86, -0.94, -1.04, -1.14, -1.24, -1.35, -1.39, -1.37], WBOT = [-1.21, 1.18, 1.51, 2.18, 2.13, 1.9, 2.15, 2.09, 1.71, 1.61, 1.52, 1.47, 1.4, 0.99];
+// 고래 그림이 화면에 보이는 비율: 실제 그림의 불투명한 점(가운데에서 잰 칸)으로 센다. sealife.js의 어림 모양과 따로 재서 맞춰 본다
+let WHALE = [];
+async function whaleDots() {
+  if (WHALE.length) return;
+  const im = (await loadCreatureArt()).get(SPECIES.spermwhale.img), W = 70, H = Math.round(W * im.naturalHeight / im.naturalWidth), k = SPECIES.spermwhale.w / W;
+  const g = canvas(); g.drawImage(im, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 60) WHALE.push([(x + 0.5 - W / 2) * k, (y + 0.5 - H / 2) * k]);
+}
 const shown = (c, v) => {
   const co = Math.cos(c.rot), si = Math.sin(c.rot);
-  let n = 0, all = 0;
-  for (let i = 0; i < 14; i++) for (let q = WTOP[i]; q < WBOT[i]; q += 0.2) {
-    const u = (i + 0.5) / 2 - 3.5, x = c.x + u * co - q * si, y = c.y + u * si + q * co;
-    all++; if (x > v.x && x < v.x + v.w && y > v.y && y < v.y + v.h) n++;
-  }
-  return n / all;
+  let n = 0;
+  for (const [u, q] of WHALE) { const x = c.x + u * co - q * si, y = c.y + u * si + q * co; if (x > v.x && x < v.x + v.w && y > v.y && y < v.y + v.h) n++; }
+  return n / WHALE.length;
 };
-// 고래가 한 번 지나가는 동안: 찍힐 때 보인 비율, 가장 많이 보인 비율, 운 때·처음 보인 때·찍힌 때(초)
+// 고래가 한 번 지나가는 동안: 찍힐 때 보인 비율, 가장 많이 보인 비율, 운 때·처음 5% 보인 때·찍힌 때(초)
 function onePass(screen, x, y, down) {
   const l = life(), w = get(l, 'spermwhale'), v = viewAt(screen, x, y), o = { best: 0, shot: null, at: null, from: null, cries: [] };
   l.list.splice(0, l.list.length, w);
@@ -199,7 +205,7 @@ function onePass(screen, x, y, down) {
     if (!w.on) break;
     const n = shown(w, v);
     o.best = Math.max(o.best, n);
-    if (n > 0 && o.from === null) o.from = i * 0.05;
+    if (n >= 0.05 && o.from === null) o.from = i * 0.05;
     for (const e of evs) {
       if (e.type === 'photo' && o.at === null) { o.shot = n; o.at = i * 0.05; }
       if (e.type === 'pass' && e.near) o.cries.push(i * 0.05);
@@ -208,19 +214,57 @@ function onePass(screen, x, y, down) {
   return o;
 }
 
-test('향유고래는 여섯 화면 모두에서 몸이 보일 때만 찍히고, 보이면 꼭 찍힌다. 울음도 그때 난다', () => {
+test('향유고래는 여섯 화면 모두에서 몸이 보일 때만 찍히고, 보이면 꼭 찍힌다. 울음도 그때 난다', async () => {
+  await whaleDots();
   const bad = [];
   for (const sc of SCREENS) {
     for (let x = 26.5; x < 42; x++) for (let y = 0.5; y < 28; y += 3) for (const down of [true, false]) {
       const o = onePass(sc, x, y, down), at = `${sc[0]}x${sc[1]} (${x},${y}) ${down ? '아래로' : '위로'}`;
-      if (o.at !== null && o.shot < 0.02) bad.push(`${at} 화면 밖에서 찍힘 ${o.shot.toFixed(3)}`);
-      if (o.at === null && o.best > 0.25) bad.push(`${at} 보였는데 안 찍힘 ${o.best.toFixed(2)}`);
+      if (o.at !== null && o.shot < Math.min(0.2, o.best * 0.75)) bad.push(`${at} 덜 보일 때 찍힘 ${o.shot.toFixed(2)}, 가장 많이 ${o.best.toFixed(2)}`);
+      if (o.at === null && o.best > 0.15) bad.push(`${at} 보였는데 안 찍힘 ${o.best.toFixed(2)}`);
       if (o.cries.length !== (o.at === null ? 0 : 1)) bad.push(`${at} 울음 ${o.cries.length}번, 찍힘 ${o.at}`);
-      else if (o.at !== null && !(o.at >= o.cries[0] && Math.abs(o.from - o.cries[0]) <= 3)) bad.push(`${at} 울음 ${o.cries[0].toFixed(1)}초, 처음 보임 ${o.from.toFixed(1)}초, 찍힘 ${o.at.toFixed(1)}초`);
+      else if (o.at !== null && !(o.at >= o.cries[0] && Math.abs(o.from - o.cries[0]) <= 3)) bad.push(`${at} 울음 ${o.cries[0].toFixed(1)}초, 5% 보임 ${o.from.toFixed(1)}초, 찍힘 ${o.at.toFixed(1)}초`);
     }
+    for (const [x, y] of [[29, 21.5], [27, 8], [30, 27.5]]) { const o = onePass(sc, x, y, true); if (o.at === null && o.best > 0.15) bad.push(`${sc[0]}x${sc[1]} (${x},${y}) 보였는데 안 찍힘 ${o.best.toFixed(2)}`); }
     for (const down of [true, false]) ok(onePass(sc, 41.5, 20.5, down).at !== null, `${sc} 오른쪽 끝에서 안 찍힘`);
   }
-  eq(bad.length, 0, bad.slice(0, 6).join(' | '));
+  eq(bad.length, 0, bad.slice(0, 12).join(' | '));
+});
+
+test('보던 고래가 화면에서 빨리 멀어져도 놓치지 않는다', async () => {
+  await whaleDots();
+  // 고래가 들어오는데 로봇이 옆으로 달아난다: 잘 보일 때를 기다리다 못 찍으면 안 된다
+  const l = life(), w = get(l, 'spermwhale');
+  l.list.splice(0, l.list.length, w);
+  w.next = 0; w.down = false;
+  let best = 0, shot = false, x = 33;
+  for (let i = 0; i < 400; i++) {
+    const v = viewAt(SCREENS[1], x, 6);
+    for (const e of l.update(0.05, bot(x, 6), 1.2, v)) if (e.type === 'photo') shot = true;
+    if (!w.on) break;
+    best = Math.max(best, shown(w, v));
+    if (shown(w, v) > 0.16) x = Math.max(20, x - 0.2);   // 1초에 4칸
+  }
+  ok(best > 0.15 && best < 0.4, `상황이 안 만들어짐 ${best}`);
+  ok(shot, `${best.toFixed(2)}까지 보였는데 안 찍힘`);
+});
+
+test('동작 줄이기: 옆걸음·뒷걸음·돌진·숨기도 1/3로 준다', () => {
+  const go = (id, calm) => {
+    const l = createLife(SEA, { rand: seeded(1), calm }), c = get(l, id), x0 = c.x;
+    l.list.splice(0, l.list.length, c);
+    c.dir = 1; c.react = -1; c.wait = 0.05; c.a = 0; c.tx = 99; c.left = 99;
+    let far = 0, hide = 0;
+    for (let i = 0; i < 26; i++) { l.update(0.05, bot(-50, -50), 1.2); far = Math.max(far, Math.abs(c.x - x0)); hide = Math.max(hide, c.hide); }
+    return { far, hide };
+  };
+  for (const id of ['spidercrab', 'nautilus']) { const a = go(id, false).far, b = go(id, true).far; ok(a > 0.8 && b > 0.1 && b < a * 0.36, `${id} ${b} / ${a}`); }
+  eq(go('clownfish', false).hide, 1);
+  const h = go('clownfish', true).hide; ok(h > 0.2 && h < 0.36, `흰동가리 ${h}`);
+  // 대왕오징어: 반응이 없을 때보다 더 나간 만큼을 견준다
+  const plain = calm => { const l = createLife(SEA, { rand: seeded(1), calm }), c = get(l, 'giantsquid'), x0 = c.x; l.list.splice(0, l.list.length, c); c.a = 0; c.tx = 99; c.left = 99; for (let i = 0; i < 26; i++) l.update(0.05, bot(-50, -50), 1.2); return Math.abs(c.x - x0); };
+  const a = go('giantsquid', false).far - plain(false), b = go('giantsquid', true).far - plain(true);
+  ok(a > 0.8 && b > 0.05 && b < a * 0.4, `대왕오징어 ${b} / ${a}`);
 });
 
 test('숨어 있는(안 지나가는) 고래는 찍히지 않는다', () => {
@@ -229,7 +273,6 @@ test('숨어 있는(안 지나가는) 고래는 찍히지 않는다', () => {
   eq(photos(l.update(0.05, bot(w.x, w.y), 9)).filter(e => e.species === 'spermwhale'), []);
 });
 
-const canvas = () => { const c = document.createElement('canvas'); c.width = 400; c.height = 400; return c.getContext('2d', { willReadFrequently: true }); };
 const inked = g => g.getImageData(0, 0, 400, 400).data.reduce((n, v, i) => n + (i % 4 === 3 && v > 20 ? 1 : 0), 0);
 
 test('그림이 없으면 이모지로 그린다(예외 없음)', async () => {
@@ -251,6 +294,10 @@ test('향유고래는 어둠 위에도 은은하게 비치고, 빛이 없는 다
   const h = canvas(), t = get(life(), 'turtle');
   drawCreature(h, t, 200, 200, 60, 1, 'glow');
   eq(inked(h), 0);
+  // 로봇이 몸 위에 있으면 빛을 끈다(로봇 위로 고래 무늬가 비치지 않게), 멀어지면 다시 켠다
+  const l = life(), w = get(l, 'spermwhale'), at = (x, y) => { w.on = true; w.down = true; w.by = 14; l.update(0, bot(x, y), 1.2); const q = canvas(); drawCreature(q, w, 200, 200, 40, 1, 'glow'); return inked(q); };
+  for (const y of [11.3, 14, 17]) eq(at(35, y), 0, `몸 위(35,${y})인데 빛남`);
+  ok(at(40.5, 14) > 1000, '떨어져 있는데 빛이 없음');
 });
 
 test('그림: 14종 모두 그려지고, 시간이 지나면 모양이 움직이고, 변환이 되돌아온다', async () => {

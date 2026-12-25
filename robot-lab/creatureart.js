@@ -212,7 +212,7 @@ export function drawCreature(ctx, c, px, py, Z, now, layer = 'body', art = ART) 
     // 몸을 돌릴 때는 폭이 줄었다가 반대쪽으로 펴진다
     const flip = !s.side ? 1 : (c.species === 'giantsquid' ? -1 : 1) * (Math.abs(c.turn) < 0.18 ? (c.turn < 0 ? -0.18 : 0.18) : c.turn);
     ctx.scale(flip * sc, sc);
-    if (hint && layer === 'glow') { ctx.globalAlpha *= 0.28; paint(ctx, c.species, w, t, o, 'hint', art); }
+    if (hint && layer === 'glow') { ctx.globalAlpha *= 0.28 * (c.sheen ?? 1); paint(ctx, c.species, w, t, o, 'hint', art); }
     else paint(ctx, c.species, w, t, o, layer, art);
   } finally { ctx.restore(); }
 }

@@ -1,7 +1,8 @@
-// 바다 생물의 움직임과 발견: DOM·타이머 없는 순수 모듈(시간은 모두 dt초). 그리기는 creatureart.js.
+// 바다 생물의 움직임과 발견: DOM·타이머를 쓰지 않는 모듈(시간은 모두 dt초). 그리기는 creatureart.js.
 // 좌표는 칸 단위. x, y는 생물이 떠 있는 바닥 자리(가운데), z는 바닥에서 뜬 높이다.
 // 지역 데이터: life [{ species, mode: 'still', x, y } | { species, mode: 'roam'|'pass', area }]와 species가 붙은 물건(미션 생물).
 import { SPECIES } from './creatures.js';
+import { reducedMotion } from './fx.js';
 
 const TAU = Math.PI * 2;
 const PHOTO_GAP = 8;      // 한 마리는 8초에 한 번만 찍힌다
@@ -11,9 +12,11 @@ const REACT_GAP = 4, NEAR = 1.6;   // 바짝 다가가면 다시 반응한다(4�
 const TUBE_HIDE = 1.5;    // 관벌레가 숨어 있는 시간
 const FORGET = 4;         // 문어는 로봇이 4칸 밖으로 가면 다시 숨는다
 const PASS_EVERY = [20, 35], PASS_SEE = 6, PASS_OVER = 4.5;   // 고래: 지나가는 간격(초), 찍히는 거리(화면을 모를 때), 지도 밖에서 시작하는 거리
-// 고래 몸통이 가운데에서 뻗은 만큼(칸: 지느러미를 뺀 좌우, 머리에서 꼬리까지 위아래)과 화면에 걸쳐야 하는 만큼(칸, 넓이는 칸²).
-// 좌우가 1칸보다 작은 까닭: 폭 7칸인 세로 화면의 지도 오른쪽 끝에서는 몸통이 0.8칸쯤만 걸친다. 울음은 머리가 들어오기 조금 전에
-const BODY = { x: 1.35, y: 3.3 }, PEEK = { x: 0.5, y: 2, area: 2 }, CRY_LEAD = 1.5, AHEAD = 6;
+// 고래 그림(머리가 오른쪽)을 꼬리부터 0.5칸 띠 14개로 나눈 몸의 위아래 끝(칸, 그림 가운데에서). 화면에 몇 %나 보이는지 어림한다
+const WHALE = [[-2.19, -1.21], [-2.03, 1.18], [-1.69, 1.51], [-1.64, 2.18], [-1.74, 2.13], [-0.77, 1.9], [-0.86, 2.15], [-0.94, 2.09], [-1.04, 1.71], [-1.14, 1.61], [-1.24, 1.52], [-1.35, 1.47], [-1.39, 1.4], [-1.37, 0.99]];
+const DOTS = WHALE.flatMap(([a, b], i) => { const n = Math.round((b - a) / 0.25); return Array.from({ length: n }, (_, k) => [i / 2 - 3.25, a + (k + 0.5) * (b - a) / n]); });
+// PEEK보다 적게 보이면 없는 셈, GOOD만큼 보이면 바로 찰칵. 그 사이면 더 보일 때를 기다린다(가장 길게 PATIENCE초). 울음은 머리가 들어오기 CRY_LEAD칸 전에. AHEAD: 앞을 내다보는 칸
+const PEEK = 0.11, GOOD = 0.25, PATIENCE = 2.5, CRY_LEAD = 1.5, AHEAD = 6, HALF = 3.4;
 // 종류마다: z 뜬 높이, v 빠르기(칸/초), turn 도는 빠르기(라디안/초), beat 젓는 박자(라디안/초), inset 구역 끝에서 띄우는 거리
 const MOVE = {
   turtle: { z: 0.55, v: 0.75, turn: 1.3, beat: 2.2, inset: 1 }, manta: { z: 0.75, v: 1.05, turn: 0.95, beat: 2.4, inset: 1.2 },
@@ -26,7 +29,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = a => a - TAU * Math.round(a / TAU);
 const ease = (v, to, step) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
-export function createLife(region, { rand = Math.random } = {}) {
+// calm: 동작 줄이기(반응으로 움직이는 폭을 1/3로)
+export function createLife(region, { rand = Math.random, calm = reducedMotion() } = {}) {
+  const K = calm ? 1 / 3 : 1;
   const R = (a, b) => a + rand() * (b - a);
   const areas = region.areas || [];
   const src = [...(region.life || []), ...(region.items || []).filter(i => i.species).map(i => ({ species: i.species, mode: 'still', x: i.x, y: i.y }))];
@@ -43,6 +48,7 @@ export function createLife(region, { rand = Math.random } = {}) {
       walk: 0, show: 0, hide: 0, lit: 0,
       react: -1, wait: 0, lastReact: -Infinity,   // react: 반응이 시작된 지 지난 초(-1이면 쉬는 중), wait: 반응까지 남은 초
       t: 0, seen: false, near: false, lastPhoto: -Infinity,
+      sheen: 1, cried: false, shot: false, most: 0, peek: 0,   // 고래: 은은한 빛의 세기, 울었나, 찍을 때가 됐나, 가장 많이 보인 비율, 보인 초
       on: l.mode !== 'pass', next: l.mode === 'pass' ? R(6, 14) : 0,
     };
     if (l.mode === 'still') { c.bx = l.x + 0.5; c.by = l.y + 0.5; }
@@ -63,6 +69,8 @@ export function createLife(region, { rand = Math.random } = {}) {
     return c.mid + Math.sin(y * 0.22) * 0.5;
   }
 
+  const heading = (c, y) => (c.down ? 1 : -1) * Math.PI / 2 - Math.cos(y * 0.22) * 0.11;   // 머리부터 해구를 따라간다
+
   // 다음에 갈 곳. 로봇이 같은 구역에 있으면 가끔 궁금해서 곁을 지나간다
   function pick(c, s) {
     const a = c.box, m = c.m;
@@ -81,7 +89,7 @@ export function createLife(region, { rand = Math.random } = {}) {
     c.a = wrap(c.a + clamp(d, -most, most));
     c.ph += dt * m.beat * (c.flee > 0 ? 2 : 1);
     // 저을 때 쑥 나가고 미끄러질 때 느려진다. 인사하며 도는 동안은 거의 멈춘다
-    const v = m.v * (0.6 + 0.8 * (0.5 + 0.5 * Math.sin(c.ph))) * (c.flee > 0 ? 2.6 : c.react >= 0 && c.species === 'turtle' ? 0.15 : 1);
+    const v = m.v * (0.6 + 0.8 * (0.5 + 0.5 * Math.sin(c.ph))) * (c.flee > 0 ? 1 + 1.6 * K : c.react >= 0 && c.species === 'turtle' ? 0.15 : 1);
     const nx = c.bx + Math.cos(c.a) * v * dt, ny = c.by + Math.sin(c.a) * v * 0.65 * dt;   // 비스듬히 내려다본 바닥이라 위아래는 조금 느리게
     c.bx = clamp(nx, a.x + 0.4, a.x + a.w - 0.4); c.by = clamp(ny, a.y + 0.4, a.y + a.h - 0.4);
     if (c.bx !== nx || c.by !== ny) { c.flee = 0; pick(c, null); }
@@ -98,13 +106,13 @@ export function createLife(region, { rand = Math.random } = {}) {
       if (c.next > 0) return;
       c.on = true; c.down = !c.down; c.next = R(...PASS_EVERY);
       c.by = c.down ? -PASS_OVER : H + PASS_OVER;
-      c.cried = false;
+      c.cried = c.shot = false; c.most = c.peek = 0;
     }
     c.ph += dt * c.m.beat;
     c.by += (c.down ? 1 : -1) * c.m.v * (0.9 + 0.2 * Math.sin(c.ph)) * dt;
     c.bx = passX(c, c.by);
     c.dir = 1;
-    c.rot = (c.down ? 1 : -1) * Math.PI / 2 - Math.cos(c.by * 0.22) * 0.11 + Math.sin(c.ph) * 0.03;   // 머리부터 해구를 따라간다
+    c.rot = heading(c, c.by) + Math.sin(c.ph) * 0.03;
     if (c.down ? c.by > H + PASS_OVER : c.by < -PASS_OVER) c.on = false;
   }
 
@@ -116,7 +124,7 @@ export function createLife(region, { rand = Math.random } = {}) {
     if (c.species === 'spidercrab' || c.species === 'nautilus') {
       const pulse = c.species === 'nautilus' ? 0.35 + 1.3 * Math.max(0, Math.sin(c.react / REACT * TAU * 3)) : 1;   // 뿅, 뿅, 뿅
       const was = c.ox;
-      if (c.react >= 0) c.ox = ease(c.ox, c.gx, dt * 1.15 * pulse);
+      if (c.react >= 0) c.ox = ease(c.ox, c.gx, dt * 1.15 * K * pulse);
       else if (c.t - c.lastReact > 3) c.ox = ease(c.ox, 0, dt * 0.45);
       c.walk = dt ? Math.min(1, Math.abs(c.ox - was) / dt) : 0;
     }
@@ -143,42 +151,60 @@ export function createLife(region, { rand = Math.random } = {}) {
       if (c.react >= (c.species === 'tubeworm' ? TUBE_HIDE : REACT)) { c.react = -1; c.lastReact = c.t; }
     } else if (c.wait > 0 && (c.wait -= dt) <= 0) {
       c.react = 0; c.wait = 0;
-      if (c.species === 'spidercrab') c.gx = c.dir * -0.95;                      // 로봇 반대쪽으로 옆걸음
-      if (c.species === 'nautilus') c.gx = c.dir * -1.05;                        // 보던 쪽 반대로(뒤로)
+      if (c.species === 'spidercrab') c.gx = c.dir * -0.95 * K;                    // 로봇 반대쪽으로 옆걸음
+      if (c.species === 'nautilus') c.gx = c.dir * -1.05 * K;                      // 보던 쪽 반대로(뒤로)
       if (c.species === 'giantsquid') { c.flee = 1; c.fa = c.a; }                // 먹물을 남기고 휙
       ev.push({ type: 'react', species: c.species });
     }
     const on = c.react >= 0;
     if (c.species === 'tubeworm') c.hide = ease(c.hide, on ? 1 : 0, dt * (on ? 7 : 1.6));     // 쏙 들어가고 천천히 나온다
-    if (c.species === 'clownfish') c.hide = ease(c.hide, on ? 1 : 0, dt * (on ? 4 : 1.8));
+    if (c.species === 'clownfish') c.hide = ease(c.hide, on ? K : 0, dt * (on ? 4 : 1.8) * K);
     c.lit = Math.max(0, c.lit - dt / 1.6);
     c.turn = ease(c.turn, c.dir, dt * 6);
   }
 
-  // 고래 몸통이 자리 (x, y)에 있을 때 화면(v)에 걸친 만큼(칸). 떨어져 있으면 0보다 작다
-  const lapX = (x, v) => Math.min(x + BODY.x, v.x + v.w) - Math.max(x - BODY.x, v.x);
-  const lapY = (y, v) => Math.min(y + BODY.y, v.y + v.h) - Math.max(y - BODY.y, v.y);
-  // 고래가 (x, y)에 있으면 눈에 띌 만큼 화면에 걸치나
-  const shows = (x, y, v) => { const w = lapX(x, v), h = lapY(y, v); return w > PEEK.x && h > PEEK.y && w * h > PEEK.area; };
-  // 곧 화면에 보일까: 길이 휘어 있어서 앞으로 갈 AHEAD칸을 1칸씩 짚어 본다
-  function willShow(c, v) {
-    for (let i = 0; i <= AHEAD; i++) {
-      const y = c.y + (c.down ? i : -i);
-      if (shows(passX(c, y), y, v)) return true;
-    }
-    return false;
+  // 고래가 (x, y)에 있을 때 몸이 화면(v)에 보이는 비율(0~1)
+  function part(c, x, y, rot, v) {
+    const co = Math.cos(rot), si = Math.sin(rot);
+    let n = 0;
+    for (const [a, b] of DOTS) { const X = x + a * co - b * si, Y = y + a * si + b * co; if (X > v.x && X < v.x + v.w && Y > v.y && Y < v.y + v.h) n++; }
+    return n / DOTS.length;
   }
-  // 고래가 보이나. 지나갈 때 한 번 운다: 화면을 알면 들어올 무렵(화면에 안 보일 고래는 안 운다), 모르면 나타날 때
-  function whale(c, d, s, v, ev) {
-    if (!c.cried && (!v || (lapY(c.y, v) > -CRY_LEAD && willShow(c, v)))) { c.cried = true; ev.push({ type: 'pass', species: c.species, near: !!v || Math.abs(s.x - c.mid) < 9 }); }
-    return v ? shows(c.x, c.y, v) : d <= PASS_SEE;
+  // 앞으로 AHEAD칸 가는 동안 가장 많이 보일 비율(길이 휘어 있어서 1칸씩 짚어 본다)
+  function soon(c, v) {
+    let best = 0;
+    for (let i = 1; i <= AHEAD; i++) { const y = c.y + (c.down ? i : -i); best = Math.max(best, part(c, passX(c, y), y, heading(c, y), v)); }
+    return best;
+  }
+  // 로봇이 고래 몸에서 얼마나 떨어졌나로 은은한 빛의 세기를 정한다: 몸 위에 겹치면 0, 2.2칸 밖이면 1(로봇 위로 고래 무늬가 비치지 않게)
+  function apart(c, s) {
+    const co = Math.cos(c.rot), si = Math.sin(c.rot);
+    let d = Infinity;
+    for (const [a, b] of DOTS) d = Math.min(d, Math.hypot(c.x + a * co - b * si - s.x, c.y + a * si + b * co - s.y));
+    return clamp((d - 1) / 1.2, 0, 1);
+  }
+  // 고래를 찍을 때가 됐나. 화면을 모르면(view 없음) 6칸 안. 지나갈 때 한 번 운다: 화면에 들어올 무렵(안 보일 고래는 안 운다), 화면을 모르면 나타날 때
+  function whale(c, d, dt, s, v, ev) {
+    c.sheen = apart(c, s);
+    const cry = near => { c.cried = true; ev.push({ type: 'pass', species: c.species, near }); };
+    if (!v) { if (!c.cried) cry(Math.abs(s.x - c.mid) < 9); return d <= PASS_SEE; }
+    if (c.shot) return true;
+    if (c.y + HALF < v.y - CRY_LEAD || c.y - HALF > v.y + v.h + CRY_LEAD) return false;
+    const now = part(c, c.x, c.y, c.rot, v), next = soon(c, v);
+    if (!c.cried && Math.max(now, next) >= PEEK) cry(true);
+    if (now >= PEEK) c.peek += dt;
+    const leaving = c.most >= PEEK && now > 0.03 && now < c.most * 0.9 && next <= c.most;   // 로봇이 달아나거나 고래가 지나쳐서 줄어드는 중
+    c.most = Math.max(c.most, now);
+    c.shot = now >= GOOD || (now >= PEEK && (next <= now * 1.05 || c.peek > PATIENCE)) || leaving;
+    if (c.shot && !c.cried) cry(true);
+    return c.shot;
   }
 
   // 보이는 반경에 새로 들어오면 찰칵. 바짝 다가오면 반응
   function sense(c, dt, s, sightR, view, ev) {
     const d = c.on ? Math.hypot(c.x - s.x, c.y - s.y) : Infinity;
     const reach = sightR + (c.mode === 'roam' ? Math.max(0, c.w - 2) / 2 : 0);   // 몸이 크면 끝이 먼저 보인다
-    const seen = c.mode === 'pass' ? c.on && whale(c, d, s, view, ev) : d <= reach + 1e-9, near = d <= NEAR;
+    const seen = c.mode === 'pass' ? c.on && whale(c, d, dt, s, view, ev) : d <= reach + 1e-9, near = d <= NEAR;
     if (seen && !c.seen && c.t - c.lastPhoto >= PHOTO_GAP) {
       c.lastPhoto = c.t;
       ev.push({ type: 'photo', species: c.species, x: c.x, y: c.y });
