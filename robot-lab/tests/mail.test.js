@@ -79,12 +79,11 @@ test('이웃 아홉과 우표 열둘: 순서, 이름, 신기한 점', () => {
     ['동물병원', '수의사 강아지', '붕대와 청진기', '강아지는 발바닥으로 땀을 흘려요'],
   ]);
   eq(EVENTS.map(id => [STAMPS[`stamp-${id}`].name, STAMPS[`stamp-${id}`].fact]), [
-    ['길 잃은 아기 오리', '아기 오리는 처음 본 것을 엄마로 알고 따라가요'],
+    ['길 잃은 아기 오리', '아기 오리는 처음 본 것을 엄마로 여겨요'],
     ['나무 위 고양이', '고양이는 수염으로 좁은 길을 재요'],
     ['쓰레기통에서 연기', '불을 보면 어른에게 알리고 119에 전화해요'],
   ]);
-  // 24자 이하. 아기 오리만 설계서 문장이 26자다(글자는 설계서를 따른다)
-  eq(STAMP_IDS.filter(id => STAMPS[id].fact.length > 24), ['stamp-duck']);
+  eq(STAMP_IDS.filter(id => STAMPS[id].fact.length > 24), [], '24자 넘는 설명');
   ok(STAMP_IDS.every(id => STAMPS[id].id === id && ['큰길', '강가', '공원', '골목', '언덕 옥상'].includes(STAMPS[id].area)), '구역 이름');
   eq(new Set(HOME_IDS.map(id => HOMES[id].roof.color)).size, 9, '지붕 색이 겹침');
   eq(new Set(HOME_IDS.map(id => HOMES[id].roof.name)).size, 9, '지붕 이름이 겹침');
@@ -218,6 +217,10 @@ test('고르기: 처음 셋, 그다음 우표 없는 집 먼저, 멀고 가까�
   eq(seen.size, 8, '안 나오는 집이 있음');
   eq(pick(FIRST, 'screw'), ['camp', 'farm', 'library']);
   eq(pick([...FIRST, 'camp', 'farm', 'library', 'vet'], 'screw').slice(0, 2), ['star', 'taekwondo'], '우표 없는 집이 먼저');
+  // 우표를 다 모은 스크루도 다른 로봇처럼 멀고 가까운 곳을 섞어 아홉 집을 모두 다시 간다
+  const w = play(bot(null, 'claw', 'screw'), stamps(HOME_IDS)), again = new Set();
+  for (let i = 0; i < 12; i++) { eq(far(homes(w)), [0, 1, 2], homes(w).join()); homes(w).forEach(id => again.add(id)); deliverAll(w); wait(w, 3); }
+  eq(again.size, 9, '스크루가 다시 안 가는 집이 있음');
   // 이어서 하면 이번에 드린 집도 아는 집이다
   const s = play(bot(null, 'claw'));
   deliverAll(s); wait(s, 3);
@@ -306,6 +309,16 @@ test('연기: 물대포로 끄거나 종을 울린다. 곰이 없는 동안 소�
   wait(s, 1.8); eq([s.town.hosts.fire.mood, mailAction(s, 'right')], ['away', null]);
   wait(s, 0.3); eq(s.town.hosts.fire.mood, 'wait');
   eq(use(s)[0].type, 'give');
+  // 곰이 달려오는 중에 물대포로 끄면 우표는 한 장, 곰은 2초 뒤 돌아간다
+  s = withEvent('smoke', bot('water', 'claw'));
+  at(s, 17, 4); wait(s, 1);
+  at(s, 19, 7);
+  eq([s.town.event.state, mailAction(s, 'left').act], ['coming', 'splash']);
+  eq(only(use(s, 'left'), 'event'), [{ type: 'event', id: 'smoke', state: 'done' }]);
+  eq(wait(s, 1.9), [{ type: 'stamp', stamp: 'stamp-smoke' }], '우표가 한 장이 아님');
+  eq(s.town.hosts.fire.mood, 'away');
+  wait(s, 0.2); eq(s.town.hosts.fire.mood, 'wait', '곰이 안 돌아옴');
+  eq([wait(s, 1.5), s.town.event], [[], null], '꺼진 연기를 곰이 또 끔');
   // 막 드린 선물을 여는 중에 종을 울리면, 우표를 준 다음에 달려간다
   s = withEvent('smoke', bot(null, 'claw'));
   s.town.parcels = FIRST.map((id, slot) => ({ home: id, state: id === 'fire' ? 'held' : 'shelf', slot }));
@@ -367,6 +380,10 @@ test('무작위 5000번: 택배는 늘 셋이고 사라지거나 늘지 않는�
     const opening = Object.values(s.town.hosts).filter(h => h.mood === 'open').length;
     eq([s.town.served, stamped + opening], [sent, sent], '우표가 사라짐');
     eq(only(all, 'complete').length, Math.floor(stamped / 3));
+    // 푼 사건마다 우표 한 장(방금 손으로 푼 것은 다음 step에 나온다)
+    const solved = only(all, 'event').filter(e => e.state === 'done').map(e => `stamp-${e.id}`);
+    eq([...only(all, 'stamp').map(e => e.stamp).filter(id => EVENTS.includes(id.slice(6))), ...s.town.news.filter(id => EVENTS.includes(id.slice(6)))], solved, '사건 우표');
+    ok(solved.length > 2, `사건을 너무 적게 풂 ${robot.move} ${solved.length}`);
     ok(sent > 12, `너무 적게 배달함 ${robot.move} ${sent}`);
   }
 });
@@ -409,4 +426,18 @@ test('mailTarget: 선반이면 우체국, 들었으면 그 집, 다른 층이면
   eq([mailTarget(s), mailTarget(s, 'star'), mailTarget(s, 'vet')], [{ x: 26, y: 1 }, null, { x: 15, y: 1 }]);
   s.town.parcels.forEach(p => { p.state = 'done'; });
   eq(mailTarget(s), null);
+});
+
+test('mailTarget: 엘리베이터를 이어 타야 하면 먼저 탈 것을 가리킨다', () => {
+  // 세 층: 왼쪽 → 가운데 → 오른쪽. 나중에 탈 것이 목록에는 먼저 있다
+  const up2 = [{ from: [6, 2], to: [9, 2] }, { from: [9, 2], to: [6, 2] }], up1 = [{ from: [2, 2], to: [5, 2] }, { from: [5, 2], to: [2, 2] }];
+  const map = ['############', '...#...#....', '...#...#....', '############'];
+  for (const links of [[...up2, ...up1], [...up1, ...up2]]) {
+    const r = { ...TOWN, map, start: [0, 1], links, toys: [], post: { x: 0, y: 0, w: 3 }, homes: [...TOWN.homes.filter(h => h.id !== 'star'), home('star', 10, 0, 2)] };
+    const s = createPlay(r, bot(null, 'claw'), { boxes: [], dex: [] });
+    s.town.parcels = ['star', 'fire', 'vet'].map((id, slot) => ({ home: id, state: slot ? 'shelf' : 'held', slot }));
+    eq(mailTarget(s), { x: 2, y: 2 });
+    at(s, 5, 1); eq(mailTarget(s), { x: 6, y: 2 });
+    at(s, 10, 1); eq([mailTarget(s), mailTarget(s, 'fire')], [{ x: 10, y: 0 }, { x: 9, y: 2 }]);
+  }
 });

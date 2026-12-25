@@ -30,7 +30,7 @@ export const HOME_IDS = Object.keys(HOMES);
 
 // 깜짝 사건(처음 나오는 순서)
 const EVENTS = [
-  { id: 'duck', name: '길 잃은 아기 오리', area: RIVER, fact: '아기 오리는 처음 본 것을 엄마로 알고 따라가요' },
+  { id: 'duck', name: '길 잃은 아기 오리', area: RIVER, fact: '아기 오리는 처음 본 것을 엄마로 여겨요' },
   { id: 'cat', name: '나무 위 고양이', area: PARK, fact: '고양이는 수염으로 좁은 길을 재요' },
   { id: 'smoke', name: '쓰레기통에서 연기', area: STREET, fact: '불을 보면 어른에게 알리고 119에 전화해요' },
 ];

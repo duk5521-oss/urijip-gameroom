@@ -39,15 +39,15 @@ export function newTown(region, robot, dex, rand = Math.random) {
   return t;
 }
 
-// 새 택배 셋: 우표 없는 집 먼저, 모자라면 받은 집(되도록 방금 드린 집은 빼고)
+// 새 택배 셋: 우표 없는 집 먼저(스크루는 물에서 가까운 순), 모자라면 받은 집(되도록 방금 드린 집은 빼고)
 function newParcels(region, t) {
   const just = t.parcels.map(p => p.home), got = h => t.known.has(stampOf(h.id)), out = [];
   const add = h => { if (h && out.length < COUNT) out.push(h); };
   const any = list => list[Math.floor(t.rand() * list.length)];
   if (!t.known.size) FIRST.forEach(id => add(region.homes.find(h => h.id === id)));
+  if (t.swims) region.homes.filter(h => !got(h) && !out.includes(h)).sort((a, b) => toWater(region, a) - toWater(region, b)).forEach(add);
   for (const ok of [h => !got(h), h => got(h) && !just.includes(h.id), got]) {
     const left = () => region.homes.filter(h => ok(h) && !out.includes(h));
-    if (t.swims) { left().sort((a, b) => toWater(region, a) - toWater(region, b)).forEach(add); continue; }
     for (const far of [0, 1, 2]) if (!out.some(h => h.far === far)) add(any(left().filter(h => h.far === far)));   // 가까운 곳, 중간, 먼 곳
     while (out.length < COUNT && left().length) add(any(left()));
   }
@@ -236,8 +236,9 @@ function via(s, [x, y]) {
     // 이웃·선반이 선 칸은 막혀 있으니 그 칸만 열어 놓고 길을 찾는다
     const cx = Math.round(x), map = s.tiles.map((row, i) => (i === y ? `${row.slice(0, cx)}.${row.slice(cx + 1)}` : row));
     const path = pathTo({ ...s.region, map, start: cell }, s.robot, cx, y) || [];
-    const lift = links.find(l => path.some((k, i) => k === l.from.join() && path[i + 1] === l.to.join()));
-    t.way = { key, at: lift ? lift.from : [x, y] };
+    // 길에서 처음 타는 것(이어 타야 하면 먼저 탈 것부터 가리킨다)
+    const lift = path.findIndex((k, i) => links.some(l => k === l.from.join() && path[i + 1] === l.to.join()));
+    t.way = { key, at: lift < 0 ? [x, y] : path[lift].split(',').map(Number) };
   }
   return { x: t.way.at[0], y: t.way.at[1] };
 }
