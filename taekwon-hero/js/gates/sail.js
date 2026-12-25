@@ -25,7 +25,7 @@ const BOAT = { w: 200, h: 176, mast: 0.56 };
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
   let st = initSail(), busy = true, alive = true, idle = 0, holding = false, hold = 0, wind = 0, boatX = HOME, t = 0, last = 0, raf = 0, sailing = false, turnShown = 0, puff = 0;
   const scale = (y, r, fill, line, op, end = 470) => { let d = ''; for (let j = 0; y + j * r * 0.55 < end; j++) for (let x = -r * 2 + (j % 2 ? r : 0); x < 800 + r * 2; x += r * 2) d += `<path d="M${x - r} ${y + j * r * 0.55 + r} a${r} ${r} 0 0 1 ${r * 2} 0 v${r} h${-r * 2} z M${x - r * 0.6} ${y + j * r * 0.55 + r} a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 1.2} 0"/>`; return `<g fill="${fill}" stroke="${line}" stroke-width="2" opacity="${op}">${d}</g>`; };
-  el.innerHTML = `<div class="gate sail">
+  el.innerHTML = `<div class="gate sail" style="--bg:url(${img('w-isles')}),linear-gradient(#7fbce8,#cfe9f2 55%,#1f93a8 60%)">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="돛단배 띄우기 관문">
       <defs><linearGradient id="s6sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f97de"/><stop offset=".8" stop-color="#d6f0f6"/></linearGradient><linearGradient id="s6sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cc6cf"/><stop offset="1" stop-color="#1f8aa6"/></linearGradient></defs>
       <rect x="-400" y="-300" width="1600" height="700" fill="url(#s6sky)"/>

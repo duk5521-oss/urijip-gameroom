@@ -1,5 +1,6 @@
 // 스테이지 3 관문: 무거운 탑 문을 줄로 올리기. 도르래 하나로는 안 되고, 움직도르래를 걸면 힘이 반으로
 import { heroActor } from '../hero-svg.js';
+import { ground, plank, post, wall } from './scenery.js';
 import { pulleyForce, pulleyPull } from '../science.js';
 
 export const DOOR_LOAD = 100;   // 문 무게(힘 단위)
@@ -40,18 +41,18 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
   let st = initPulley(), holding = false, stuckT = 0, told = 0, busy = false, alive = true, idle = 0, last = 0, raf = 0;
   el.innerHTML = `
-  <div class="gate pulley">
+  <div class="gate pulley" style="--bg:url(${img('bgt-3')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="탑 문 올리기 관문">
       <image href="${img('bg-3')}" x="0" y="0" width="800" height="400" preserveAspectRatio="xMidYMax slice"/>
-      <rect x="0" y="400" width="800" height="50" fill="#5aa846"/><rect x="0" y="408" width="800" height="42" fill="#7a5230"/>
-      <rect x="236" y="40" width="328" height="360" fill="#a3a5b4" stroke="#2b2d3a" stroke-width="4"/>
-      ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(r => `<path d="M236 ${80 + r * 40} h328" stroke="#7f8192" stroke-width="3"/>` + [0, 1, 2, 3, 4].map(k => `<path d="M${256 + k * 70 + (r % 2) * 35} ${40 + r * 40} v40" stroke="#7f8192" stroke-width="3"/>`).join('')).join('')}
+      
+      ${wall(img, 236, 40, 328, 360)}
+      ${ground(img, 'tower', 402)}
       <g class="door-clip"><clipPath id="pc-door"><rect x="${DOOR.x}" y="${DOOR.top - 6}" width="${DOOR.w}" height="${DOOR.bot - DOOR.top + 6}"/></clipPath>
         <rect x="${DOOR.x}" y="${DOOR.top - 6}" width="${DOOR.w}" height="${DOOR.bot - DOOR.top + 6}" fill="#2a1c12"/>
         <image class="door" clip-path="url(#pc-door)" href="${img('tower-door')}" x="${DOOR.x}" y="${DOOR.top}" width="${DOOR.w}" height="${DOOR.bot - DOOR.top}"/></g>
       <image href="${img('arch')}" x="${DOOR.x - 42}" y="${DOOR.top - 52}" width="${DOOR.w + 84}" height="${DOOR.bot - DOOR.top + 56}"/>
-      <rect x="250" y="6" width="380" height="20" rx="4" fill="#9c6a3a" stroke="#3a2410" stroke-width="4"/>
-      <rect x="610" y="6" width="20" height="394" fill="#9c6a3a" stroke="#3a2410" stroke-width="4"/>
+      ${plank(img, 240, 2, 402, 28)}
+      ${post(img, 606, 26, 28, 376)}
       <circle cx="${ANCHOR.x}" cy="${ANCHOR.y + 6}" r="8" fill="none" stroke="#5b5d6b" stroke-width="5"/>
       <path class="rope" fill="none" stroke="#3a2410" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d=""/>
       <path class="rope2" fill="none" stroke="#d9a35b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d=""/>
@@ -59,7 +60,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       <g class="mov"><image class="mov-img" href="${img('pulley-move')}" x="-30" y="-40" width="60" height="81"/></g>
       <circle class="mov-hit" cx="${SHELF.x}" cy="${SHELF.y}" r="88" fill="transparent"/>
       <g class="mov-hint" opacity="0"><circle class="ring" cx="${SHELF.x}" cy="${SHELF.y}" r="52" fill="none" stroke="#ffd23f" stroke-width="6"/><text x="${SHELF.x}" y="${SHELF.y - 64}" text-anchor="middle" class="tap-t">톡!</text></g>
-      <rect x="${SHELF.x - 50}" y="${SHELF.y + 42}" width="100" height="14" rx="5" fill="#9c6a3a" stroke="#3a2410" stroke-width="3"/>
+      ${plank(img, SHELF.x - 56, SHELF.y + 40, 112, 20)}
       <image class="coil" href="${img('rope')}" x="${HANDS.x - 30}" y="370" width="80" height="44" opacity="0"/>
       <g class="hero-g"><image class="hero-img" href="${img('hero-stand')}" x="-46" y="-150" width="92" height="150"/></g>
       <g transform="translate(712 120)">

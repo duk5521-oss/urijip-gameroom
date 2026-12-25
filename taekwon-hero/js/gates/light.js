@@ -79,7 +79,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   let st = initLight(), alive = true, busy = false, idle = 0, missSaid = false, beamOn = 0;
   const W = 7 * CELL, H = 5 * CELL;
   el.innerHTML = `
-  <div class="gate light">
+  <div class="gate light" style="--bg:url(${img('bgt-4')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="거울 돌리기 관문">
       <image href="${img('bg-4')}" x="0" y="0" width="800" height="450" preserveAspectRatio="xMidYMid slice"/>
       <rect x="0" y="0" width="800" height="450" fill="#0b0820" opacity="0.45"/>

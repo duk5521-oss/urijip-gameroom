@@ -1,5 +1,6 @@
 // 스테이지 2 관문: 물건을 수조에 넣어 보고, 뜨는 것 4개로 뗏목 만들기
 import { heroActor } from '../hero-svg.js';
+import { ground, plank } from './scenery.js';
 import { FLOAT_ITEMS, RAFT_NEED } from '../science.js';
 
 export function initFloat() {
@@ -37,15 +38,15 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   const HERO_H = 150;
   const wave = (x, t) => TANK.surf + 3 * Math.sin(x * 0.05 + t * 3);
   el.innerHTML = `
-  <div class="gate float">
+  <div class="gate float" style="--bg:url(${img('bgt-2')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="뗏목 만들기 관문">
       <image href="${img('bg-2')}" x="0" y="0" width="800" height="380" preserveAspectRatio="xMidYMax slice"/>
       <rect x="${RIVER_X}" y="352" width="${800 - RIVER_X}" height="98" fill="#1288dc"/>
       <path class="river-wave" fill="#1ca6f6" d=""/>
-      <rect x="0" y="372" width="${RIVER_X}" height="78" fill="#7a5230"/><rect x="0" y="372" width="${RIVER_X}" height="10" fill="#5aa846"/>
-      <rect x="${RIVER_X - 10}" y="372" width="10" height="78" fill="rgba(40,20,8,.45)"/>
+      ${ground(img, 'river', 372, 0, RIVER_X)}
+      <rect x="${RIVER_X - 5}" y="362" width="5" height="94" rx="2" fill="#2b1a08"/>
       <g class="raft-frame">
-        <rect x="586" y="377" width="200" height="10" rx="5" fill="#b07a42" stroke="#5b3a16" stroke-width="3"/>
+        ${plank(img, 582, 374, 208, 20)}
         ${[0, 1, 2, 3].map(i => `<circle class="slot" cx="${SLOT(i).x + 25}" cy="365" r="17" fill="rgba(255,255,255,.35)" stroke="#fff" stroke-width="3" stroke-dasharray="6 5"/>`).join('')}
       </g>
       <image class="raft-done" href="${img('raft-done')}" x="590" y="300" width="190" height="105" opacity="0"/>

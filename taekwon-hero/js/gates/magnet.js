@@ -1,4 +1,5 @@
 // 스테이지 5 관문: 철문에 자물쇠 3개. 판마다 물건을 톡 하면 자석 장갑이 날아가서 대 봄.
+import { ground, plank, post } from './scenery.js';
 import { heroActor } from '../hero-svg.js';
 // 쇠는 착 붙고(쇠 열쇠는 자물쇠로, 나머지 쇠는 바구니로), 나무, 고무, 연필은 안 붙음.
 // 동전, 알루미늄 캔, 금색(놋쇠) 열쇠는 반짝이는 금속이지만 쇠가 아니라서 안 붙음(헷갈리는 물건).
@@ -51,15 +52,15 @@ export function mount(el, { say: speak, sfx, onWin, img = n => `assets/img/${n}.
   const say = k => Promise.race([speak(k), wait(9000)]);
   let st = initMagnet(), alive = true, busy = false, idle = 0, basketN = 0;
   el.innerHTML = `
-  <div class="gate magnet">
+  <div class="gate magnet" style="--bg:url(${img('bgt-5')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="자석 장갑 관문">
       <image href="${img('bg-5')}" x="0" y="0" width="800" height="450" preserveAspectRatio="xMidYMid slice"/>
       <rect x="0" y="0" width="800" height="450" fill="#0b0820" opacity="0.4"/>
-      <rect x="0" y="395" width="800" height="55" fill="#4a4d61"/><rect x="0" y="395" width="800" height="6" fill="#a3a7bd"/>
+      ${ground(img, 'castle', 400)}
       <image class="door" href="${img('iron-door')}" x="${DOOR.x}" y="${DOOR.y}" width="${DOOR.w}" height="${DOOR.h + 32}" preserveAspectRatio="xMidYMax meet"/>
       <g class="locks">${LOCK_Y.map((y, k) => `<circle cx="${LOCK_X}" cy="${y}" r="34" fill="#fff3b0" opacity=".35"/><image class="lk" data-k="${k}" href="${img('lock')}" x="${LOCK_X - 32}" y="${y - 36}" width="64" height="70"/>`).join('')}</g>
-      <rect x="30" y="${TABLE_Y}" width="500" height="18" rx="6" fill="#8a5a2b" stroke="#3a2410" stroke-width="4"/>
-      <rect x="50" y="${TABLE_Y + 18}" width="14" height="77" fill="#6b4422"/><rect x="496" y="${TABLE_Y + 18}" width="14" height="77" fill="#6b4422"/>
+      ${post(img, 48, TABLE_Y + 14, 22, 90)}${post(img, 490, TABLE_Y + 14, 22, 90)}${plank(img, 26, TABLE_Y - 4, 508, 28)}
+      
       <image href="${img('basket')}" x="${BASKET.x - 60}" y="${BASKET.y - 70}" width="120" height="76"/>
       <g class="heap"></g>
       <g class="items"></g>

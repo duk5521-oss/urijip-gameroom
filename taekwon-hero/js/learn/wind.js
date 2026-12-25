@@ -1,9 +1,10 @@
 // 바람 과학 카드 장면 4개 (SVG 800x450). 이름표: 쉬운 말 크게 + 교과서 용어 작게
+import { ground, seaBg } from '../gates/scenery.js';
 const label = (x, y, big, small, cls = '', w = 200) => `
   <g transform="translate(${x} ${y})"><g class="lbl ${cls}">
     <rect x="${-w / 2}" y="-34" width="${w}" height="62" rx="16" fill="#fff" stroke="#1f2a5c" stroke-width="4"/>
     <text y="-4" text-anchor="middle" class="lbl-big">${big}</text><text y="19" text-anchor="middle" class="lbl-small">${small}</text></g></g>`;
-const sky = '<rect width="800" height="450" fill="#d9f0ff"/>';
+const sky = seaBg;
 // 공기 알갱이: 왼쪽에서 오른쪽으로 날아가 to까지 감. hit이면 부딪혀 튕겨 나옴
 const air = (x0, x1, ys, hit, col = '#4aa8e0') => ys.map((y, i) => [0, 1, 2].map(k => `<circle cx="${x0}" cy="${y}" r="9" fill="${col}" stroke="#fff" stroke-width="3"><animate attributeName="cx" values="${hit ? `${x0};${x1};${x1 - 60}` : `${x0};${x1}`}" ${hit ? 'keyTimes="0;.75;1"' : ''} dur="1.5s" begin="${(-(k * 0.5) - i * 0.17).toFixed(2)}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.12;.8;1" dur="1.5s" begin="${(-(k * 0.5) - i * 0.17).toFixed(2)}s" repeatCount="indefinite"/></circle>`).join('')).join('');
 const arrow = (x, y, len, w, cls = '') => `<g class="${cls}"><path d="M${x} ${y} h${len}" stroke="#e24b4a" stroke-width="${w}" stroke-linecap="round"/><path d="M${x + len - w * .3} ${y - w * 1.5} l${w * 2} ${w * 1.5} l${-w * 2} ${w * 1.5} z" fill="#e24b4a"/></g>`;
@@ -13,7 +14,7 @@ const boat = (img, sail) => `<image href="${img('w-boat')}" x="-112" y="-170" wi
 export const WIND_SCENES = [
   { // 1. 공기 알갱이들이 날아와 돛에 부딪혀 배를 민다
     voice: 's6-learn1', text: '바람은 움직이는 공기야. 공기가 와서 부딪히면 밀어 줘.',
-    svg: img => `<svg viewBox="0 0 800 450" class="ls lw-air">${sky}
+    svg: img => `<svg viewBox="0 0 800 450" class="ls lw-air">${sky(img)}
       <g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;120 0" keyTimes="0;.3;1" dur="5s" fill="freeze"/>
         ${air(-260, 372, [196, 232, 268, 304], true)}
         <g transform="translate(400 372)">${boat(img, `<image href="${img('w-sail-big')}" x="-10" y="-162" width="104" height="128"/>`)}</g></g>
@@ -23,7 +24,7 @@ export const WIND_SCENES = [
   },
   { // 2. 넓은 천은 많이 막고, 그물은 공기가 빠져나간다
     voice: 's6-learn2', text: '넓은 천은 바람을 많이 막아서 세게 밀려. 구멍 난 그물은 바람이 쏙쏙 빠져나가.',
-    svg: img => `<svg viewBox="0 0 800 450" class="ls lw-net">${sky}<path d="M400 20 V430" stroke="#1f2a5c" stroke-width="4" stroke-dasharray="4 12" stroke-linecap="round"/>
+    svg: img => `<svg viewBox="0 0 800 450" class="ls lw-net">${sky(img)}<path d="M400 20 V430" stroke="#1f2a5c" stroke-width="4" stroke-dasharray="4 12" stroke-linecap="round"/>
       <g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;46 0" keyTimes="0;.25;1" dur="4s" fill="freeze"/>${air(10, 176, [150, 186, 222, 258], true)}<image href="${img('w-sail-big')}" x="186" y="120" width="130" height="166"/></g>
       ${air(420, 790, [150, 186, 222, 258], false)}<image href="${img('w-sail-net')}" x="524" y="116" width="200" height="164"/>
       ${arrow(110, 336, 170, 20, 'later')}${arrow(590, 336, 26, 9, 'later')}
@@ -32,7 +33,7 @@ export const WIND_SCENES = [
   },
   { // 3. 풍차와 큰 바람개비(전기)
     voice: 's6-learn3', text: '풍차도 바람으로 빙글빙글 돌아. 큰 바람개비는 전기도 만들어!',
-    svg: img => `<svg viewBox="0 0 800 450" class="ls lw-mill">${sky}<rect y="392" width="800" height="58" fill="#7cc46a"/>${air(-20, 820, [120, 170, 214], false, '#8fcdf0')}
+    svg: img => `<svg viewBox="0 0 800 450" class="ls lw-mill">${sky(img)}${ground(img, 'trail', 396)}${air(-20, 820, [120, 170, 214], false, '#8fcdf0')}
       <image href="${img('w-mill')}" x="88" y="130" width="200" height="270"/>
       <g transform="translate(188 206)"><g><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="5s" repeatCount="indefinite"/>${[0, 90, 180, 270].map(a => `<image href="${img('w-blade')}" x="-23" y="-142" width="46" height="142" transform="rotate(${a})"/>`).join('')}</g><circle r="13" fill="#f5b52e" stroke="#3a2208" stroke-width="4"/></g>
       <path d="M492 396 L499 172 h12 L518 396 z" fill="#fff" stroke="#1f2a5c" stroke-width="4" stroke-linejoin="round"/>

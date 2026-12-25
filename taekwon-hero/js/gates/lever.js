@@ -1,5 +1,6 @@
 // 스테이지 1 관문: 지렛대로 바위 들기
 import { heroActor } from '../hero-svg.js';
+import { ground, plank } from './scenery.js';
 import { LEVER_SLOTS, leverEffort, ROCK, HERO_FORCE } from '../science.js';
 
 export function initLever() {
@@ -46,17 +47,17 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   let st = initLever(), idle = 0, busy = false, alive = true;
   const HERO_H = 150, ROCK_W = 150, ROCK_H = 132;
   el.innerHTML = `
-  <div class="gate lever">
+  <div class="gate lever" style="--bg:url(${img('bgt-1')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="지렛대 관문">
       <image href="${img('bg-1')}" x="0" y="0" width="800" height="${GROUND_Y}" preserveAspectRatio="xMidYMax slice"/>
-      <rect x="0" y="${GROUND_Y}" width="800" height="${450 - GROUND_Y}" fill="#7a5230"/><rect x="0" y="${GROUND_Y}" width="800" height="9" fill="#5aa846"/>
+      ${ground(img, 'trail', GROUND_Y)}
       <g class="slots">${LEVER_SLOTS.map((_, i) => `<circle cx="${slotX(i)}" cy="${GROUND_Y}" r="9" fill="#fff8" stroke="#30365b" stroke-width="3"/>`).join('')}</g>
       <g class="fulcrum" tabindex="0" role="slider" aria-label="받침대">
         <circle class="hit" cx="0" cy="${(GROUND_Y + BAR_Y) / 2 + 20}" r="66" fill="transparent"/>
-        <polygon points="-44,${GROUND_Y} 44,${GROUND_Y} 0,${BAR_Y + 9}" fill="#ffd267" stroke="#30365b" stroke-width="5" stroke-linejoin="round"/>
+        <image href="${img('g-wedge')}" x="-62" y="${BAR_Y + 2}" width="124" height="${GROUND_Y - BAR_Y + 2}" preserveAspectRatio="none"/>
         <path d="M-26 ${GROUND_Y + 30} h52 M-26 ${GROUND_Y + 30} l10 -8 M-26 ${GROUND_Y + 30} l10 8 M26 ${GROUND_Y + 30} l-10 -8 M26 ${GROUND_Y + 30} l-10 8" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>
       </g>
-      <g class="beam"><rect x="${BAR_L - 24}" y="${BAR_Y - 9}" width="${BAR_R - BAR_L + 48}" height="18" rx="6" fill="#b5762f" stroke="#5b3a16" stroke-width="4"/></g>
+      <g class="beam">${plank(img, BAR_L - 26, BAR_Y - 13, BAR_R - BAR_L + 52, 28)}</g>
       <g class="rock-g"><image href="${img('rock')}" x="${-ROCK_W / 2}" y="${-ROCK_H}" width="${ROCK_W}" height="${ROCK_H}"/></g>
       <g class="hero-g"><image class="hero-img" href="${img('hero-stand')}" x="${-HERO_H * .38}" y="${-HERO_H}" width="${HERO_H * .76}" height="${HERO_H}"/></g>
     </svg>
