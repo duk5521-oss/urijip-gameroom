@@ -39,22 +39,29 @@ function fronts(cells, open, n = 1) {
 }
 // 얇은 담(두께 반 칸): 칸 아래쪽 반을 지나는 띠(앞면 무늬가 칸 바닥에 맞는다. roomdraw.js frontTexture). 이웃 담과 지도 밖으로 이어진다. joins(x, y): 띠가 뻗어 나갈 이웃 칸인가
 const N = 4;
-function thinWall(skin, cells, high, joins) {
-  const sub = new Map(), put = (x, y) => sub.set(K(x, y), [x, y]);
+// low: 이어진 낮은 담 칸. 윗면은 한 줄로 잇는다(높이 차이가 꼭 1/N칸이라 한 줄 밀면 맞닿는다). 앞면만 제 높이로
+function thinWall(skin, cells, S, joins, low = new Set()) {
+  const hi = [], lo = [], up = new Map(), base = new Map(), put = (l, x, y, d) => { l.push([x, y]); base.set(K(x, y), [x, y]); up.set(K(x, y + d), [x, y + d]); };
+  const drop = low.size ? Math.round((S[skin].face - S.lowWall.face) * N) : 0;
   for (const [x, y] of cells) {
-    for (const i of [1, 2]) for (const j of [2, 3]) put(x * N + i, y * N + j);
+    const small = low.has(K(x, y)), l = small ? lo : hi, d = small ? drop : 0, add = (u, v) => put(l, x * N + u, y * N + v, d);
+    for (const i of [1, 2]) for (const j of [2, 3]) add(i, j);
     for (const i of [1, 2]) {
-      if (joins(x + 1, y)) put(x * N + 3, y * N + i + 1);
-      if (joins(x - 1, y)) put(x * N, y * N + i + 1);
-      if (joins(x, y - 1)) { put(x * N + i, y * N); put(x * N + i, y * N + 1); }
+      if (joins(x + 1, y)) add(3, i + 1);
+      if (joins(x - 1, y)) add(0, i + 1);
+      if (joins(x, y - 1)) { add(i, 0); add(i, 1); }
+      if (!small && low.has(K(x, y + 1))) for (let k = 0; k < drop; k++) up.set(K(x * N + i, (y + 1) * N + k), [x * N + i, (y + 1) * N + k]);
     }
   }
-  const list = [...sub.values()], loops = outline(list, () => false, { r: 0.55, fillet: 0.4 }), at = up => loops.map(l => l.map(([x, y, r]) => [x / N, y / N - up, r / N]));
-  return { skin, cells, top: at(high), body: at(0), fronts: fronts(list, (x, y) => !sub.has(K(x, y + 1)), N), box: boxOf(cells) };
+  const shape = (l, h) => outline([...l.values()], () => false, { r: 0.55, fillet: 0.4 }).map(q => q.map(([x, y, r]) => [x / N, y / N - h, r / N])), box = boxOf(cells);
+  const front = l => fronts(l, (x, y) => !base.has(K(x, y + 1)), N);
+  const out = [{ skin, cells, top: shape(up, S[skin].face), body: shape(base, 0), fronts: front(hi), box }];
+  if (lo.length) out.unshift({ skin: 'lowWall', cells, top: [], body: [], fronts: front(lo), box });
+  return out;
 }
 
 // { shore: 물 덩어리들(pitShapes), wet: 물이거나 다리·징검다리 밑인 칸, bridges: [{ x, y, w, h, flat(가로로 건넘) }], deck: 옥상 바닥 칸 → 'up'|'down',
-//   walls: roomWalls가 그릴 덩어리, rails: [{ kind, pts }] 기둥과 줄, baked: 땅 조각에 그려서 따로 세우지 않는 칸 }
+//   walls: roomWalls가 그릴 덩어리, rails: [{ kind, pts, front }] 기둥과 줄(front: 다리 앞쪽 난간. 로봇 앞에 서야 해서 매 프레임 그린다), baked: 땅 조각에 그려서 따로 세우지 않는 칸 }
 export function townPlan(region, cfg) {
   const { map } = region, H = map.length, W = map[0].length, inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const covered = new Set(region.homes.map(h => K(...h.host)));
@@ -90,10 +97,12 @@ export function townPlan(region, cfg) {
     else (deck.has(k) ? hedge : t === 'p' || solid(x, y) ? mass : brick).push([x, y]);
   }
   const S = cfg.skins, walls = [];
-  const wallish = new Set([...brick, ...low].map(c => K(...c)));
+  const lowSet = new Set(low.map(c => K(...c))), wallish = new Set([...brick.map(c => K(...c)), ...lowSet]);
   const joins = (x, y) => !inside(x, y) || wallish.has(K(x, y));
-  for (const [i, g] of pieces(brick).entries()) walls.push(thinWall(i % 2 ? 'ivyWall' : 'brickWall', g, S.brickWall.face, joins));
-  for (const g of pieces(low)) walls.push(thinWall('lowWall', g, S.lowWall.face, joins));
+  for (const [i, g] of pieces([...brick, ...low]).entries()) {
+    const small = g.filter(c => lowSet.has(K(...c)));
+    walls.push(...(small.length === g.length ? thinWall('lowWall', g, S, joins) : thinWall(i % 2 ? 'ivyWall' : 'brickWall', g, S, joins, new Set(small.map(c => K(...c))))));
+  }
   // 지도 오른쪽 끝의 턱과 생울타리는 한 칸 밖까지 이어 그린다(끝에 테두리가 보이지 않게)
   const wide = l => [...l, ...l.filter(([x]) => x === W - 1).map(([, y]) => [W, y])];
   const block = (skin, list, faceAt, parts) => {
@@ -110,23 +119,25 @@ export function townPlan(region, cfg) {
   const rails = [];
   for (const b of bridges) {
     // 물 옆에만 세운다(땅이나 다른 다리로 드나드는 자리를 막아 보이지 않게)
-    const side = (n, outside, at) => {
+    const side = (n, outside, at, front = false) => {
       let pts = [];
       for (let i = 0; i <= n; i++) {
         if (i < n && outside(i)) { if (!pts.length) pts.push(at(i)); pts.push(at(i + 1)); }
-        else if (pts.length) { rails.push({ kind: 'rope', pts }); pts = []; }
+        else if (pts.length) { rails.push({ kind: 'rope', pts, front }); pts = []; }
       }
     };
     const open = (x, y) => wet(x, y) && !under.has(K(x, y));
-    if (b.flat) for (const [y, o] of [[b.y + 0.1, b.y - 1], [b.y + b.h + 0.12, b.y + b.h]]) side(b.w, i => open(b.x + i, o), i => [b.x + i, y]);
+    if (b.flat) for (const [y, o] of [[b.y + 0.1, b.y - 1], [b.y + b.h + 0.12, b.y + b.h]]) side(b.w, i => open(b.x + i, o), i => [b.x + i, y], o > b.y);
     else for (const [x, o] of [[b.x + 0.02, b.x - 1], [b.x + b.w - 0.02, b.x + b.w]]) side(b.h, i => open(o, b.y + i), i => [x, b.y + 0.12 + i]);
   }
-  for (const [x, y, h] of region.fences) rails.push({ kind: 'picket', pts: Array.from({ length: h * 2 - 1 }, (_, i) => [x + 0.5, y + 0.62 + i * (h - 0.7) / (h * 2 - 2)]) });
+  for (const [x, y, h] of region.fences) rails.push({ kind: 'picket', pts: Array.from({ length: h + 1 }, (_, i) => [x + (i % 2 ? 0.86 : 0.14), y + 0.4 + i * (h - 0.5) / h]) });   // 지그재그로 선 울타리
   const flow = [];   // 물결이 노는 자리: 물가에서 떨어진 곳만
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (map[y][x] === 'w') for (let i = 0; i < 2; i++) {
     const u = x + 0.2 + 0.6 * hash(x + i * 3.7, y), v = y + 0.25 * (1 + i * 2) + 0.3 * (hash(x, y + i * 5.1) - 0.5);
     if (shore.some(h => [[-0.62, 0], [0.62, 0], [0, -0.42], [0, 0.2]].every(([a, b]) => inLoops(h.loops, u + a, v + b))) && !under.has(K(Math.floor(u), Math.floor(v - 0.5)))) flow.push([u, v, hash(x * 1.9 + i, y * 2.3)]);
   }
+  // 징검다리 사이로 빠르게 흐르는 물결
+  for (const [x, y] of region.fords) for (const v of [0.18, 0.5, 0.82]) for (const p of [[x, y + v, hash(x, v * 9)], [x + 1, y + v + 0.1, hash(v * 7, x)]]) if (shore.some(h => [-0.55, 0.55].every(d => inLoops(h.loops, p[0] + d, p[1])))) flow.push(p);
   return { shore, wet, under, bridges, deck, walls, rails, baked, flow };
 }
 
@@ -149,7 +160,7 @@ export function sandBanks(gm, plan, px) {
 export function townPrep(region, A) {
   const plan = townPlan(region, A), H = region.map.length, W = region.map[0].length;
   const skins = roomSkins(A);
-  for (const s of Object.values(skins)) { s.front = even(s.front); if (s.top.slab) s.flat = slab(s.top.slab); }
+  for (const s of Object.values(skins)) { s.front = even(s.front); if (s.top.slab) s.flat = slab(s.top.slab); if (s.top.tiles) s.flat = tiles(s.top.tiles); }
   if (skins.facade) skins.facade.front = facade(A.skins.facade.face);
   return { plan, skins, shade: roomShadow({ walls: plan.walls }, W, H), region };
 }
@@ -169,6 +180,22 @@ function slab(color) {
   }
   for (let i = 0; i < 90; i++) { g.fillStyle = i % 3 ? 'rgba(110,72,38,0.16)' : 'rgba(255,250,236,0.4)'; g.beginPath(); g.arc(8 + hash(i, 3) * (U * 2 - 16), 8 + hash(i, 9) * (U * 2 - 16), 1.2 + 2.6 * hash(i, 6), 0, TAU); g.fill(); }
   return { img: c, tile: 2 };
+}
+// 지붕 기와: 골이 진 파란 기와 줄. 걷는 바닥(돌길·타일)과 한눈에 달라야 "저기는 못 가"를 안다
+function tiles(color) {
+  const U = 240, c = document.createElement('canvas'), n = 4, m = 3, w = U / n, h = U / m;
+  c.width = c.height = U;
+  const g = c.getContext('2d');
+  if (!g) throw new Error('기와 캔버스를 못 만듦(메모리)');   // artPrep가 받아 도형으로
+  g.fillStyle = '#26384c'; g.fillRect(0, 0, U, U);
+  for (let j = -1; j <= m; j++) for (let i = 0; i < n; i++) {   // 위 줄 기와의 둥근 끝이 아래 줄을 덮는다: 아래 줄부터
+    const y = (m - 1 - j) * h, k = hash(i + 2, (m - 1 - j + m) % m + 7), s = g.createLinearGradient(i * w, 0, (i + 1) * w, 0);
+    s.addColorStop(0, 'rgba(10,22,40,0.42)'); s.addColorStop(0.3, 'rgba(255,255,255,0.3)'); s.addColorStop(0.55, 'rgba(255,255,255,0.04)'); s.addColorStop(1, 'rgba(10,22,40,0.5)');
+    const path = dy => { g.beginPath(); g.moveTo(i * w + 2, y + dy); g.lineTo(i * w + 2, y + h * 0.8 + dy); g.quadraticCurveTo((i + 0.5) * w, y + h * 1.3 + dy, (i + 1) * w - 2, y + h * 0.8 + dy); g.lineTo((i + 1) * w - 2, y + dy); g.closePath(); };
+    path(9); g.fillStyle = 'rgba(8,16,30,0.5)'; g.fill();
+    path(0); g.fillStyle = color; g.fill(); g.fillStyle = k > 0.5 ? `rgba(190,220,245,${(k - 0.5) * 0.3})` : `rgba(10,24,48,${(0.5 - k) * 0.3})`; g.fill(); g.fillStyle = s; g.fill();
+  }
+  return { img: c, tile: 1 };
 }
 // 앞면 무늬의 폭을 32의 배수로 맞춘다: 반씩 줄인 사본(worlddraw.js sized)에서 가로·세로 비율이 어긋나면 지도 아래쪽에서 앞면이 밀려 까맣게 빈다
 function even(t) {
@@ -224,7 +251,11 @@ export function townFloor(ctx, G, A, r, sx, sy, Z, ox, oy, dpr) {
   ctx.lineCap = ctx.lineJoin = 'round';
   if (region.road) road(ctx, region.road, sx, sy, Z);
   for (const h of plan.shore) if (near(...h.box, r)) river(ctx, h, A, r, sx, sy, Z, ox, oy, dpr);
-  for (const [x, y] of region.fords) if (near(x, y, x + 1, y + 1, r)) ford(ctx, A, x, y, sx, sy, Z, dpr);
+  const steps = region.fords.filter(([x, y]) => near(x, y, x + 1, y + 1, r));
+  ctx.save();
+  if (steps.length) { trace(ctx, plan.shore.flatMap(h => h.loops), sx, sy); ctx.clip('evenodd'); }   // 물살이 땅으로 번지지 않게
+  for (const [x, y] of steps) ford(ctx, x, y, sx, sy, Z, region.fun.some(f => f.x === x && f.y === y));
+  ctx.restore();
   for (const b of plan.bridges) if (near(b.x, b.y, b.x + b.w, b.y + b.h, r)) bridge(ctx, b, sx, sy, Z);
   roof(ctx, G, A, r, sx, sy, Z, ox, oy, dpr);
   ctx.restore();
@@ -279,12 +310,17 @@ function bank(ctx, runs, sx, sy, d, c) {
   }
   ctx.fillStyle = c; ctx.fill('nonzero');
 }
-// 징검다리: 물 위의 납작한 돌
-function ford(ctx, A, x, y, sx, sy, Z, dpr) {
-  const cx = sx(x + 0.5), cy = sy(y + 0.56), stone = (dy, k, c) => { ctx.beginPath(); ctx.ellipse(cx, cy + dy * Z, 0.4 * k * Z, 0.27 * k * Z, 0.1 * (hash(x, y) - 0.5), 0, TAU); ctx.fillStyle = c; ctx.fill(); };
-  stone(0.09, 1.16, 'rgba(230,255,255,0.45)'); stone(0.1, 1.04, 'rgba(8,54,80,0.45)'); stone(0.07, 1, '#8d7e68'); stone(0, 1, '#cbbb9c'); stone(-0.02, 0.84, '#dccfb2');
-  ctx.fillStyle = 'rgba(110,94,70,0.3)';
-  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(cx + (hash(x, i) - 0.5) * 0.5 * Z, cy + (hash(i, x) - 0.5) * 0.28 * Z, 0.02 * Z, 0, TAU); ctx.fill(); }
+// 징검다리: 띄엄띄엄 놓인 작은 돌과 그 사이로 빠르게 흐르는 물살(바퀴로는 못 건너 보이게). art: 돌 그림이 따로 서는 칸(물살만)
+function ford(ctx, x, y, sx, sy, Z, art) {
+  const cx = sx(x + 0.5), cy = sy(y + (art ? 0.62 : 0.5)), stone = (dy, k, c) => { ctx.beginPath(); ctx.ellipse(cx, cy + dy * Z, 0.24 * k * Z, 0.17 * k * Z, 0, 0, TAU); ctx.fillStyle = c; ctx.fill(); };
+  // 돌에 갈라져 아래로 흐르는 물살(ㅅ 꼴)
+  for (const [w, l, a] of [[0.33, 0.34, 0.85], [0.42, 0.46, 0.45]]) {
+    ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 0.045 * Z;
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + d * (w - 0.08) * Z, cy - 0.12 * Z); ctx.quadraticCurveTo(cx + d * w * Z, cy + l * 0.45 * Z, cx + d * (w + 0.02) * Z * 0.86, cy + l * Z); ctx.stroke(); }
+  }
+  stone(0.08, 1.35, 'rgba(8,54,80,0.35)'); stone(0.05, 1.26, 'rgba(240,255,255,0.8)'); stone(0.07, 1.08, 'rgba(8,64,94,0.7)');
+  if (art) return;
+  stone(0.07, 1, '#7d6f5b'); stone(0, 1, '#c3b394'); stone(-0.02, 0.8, '#d8cbae');
 }
 // 다리: 물 위의 그림자, 나무 널, 앞쪽 옆면
 function bridge(ctx, b, sx, sy, Z) {
@@ -356,6 +392,15 @@ function roof(ctx, G, A, r, sx, sy, Z, ox, oy, dpr) {
 
 // 장식 위: 담·턱 덩어리, 난간과 울타리
 export function townWalls(ctx, G, A, r, sx, sy, Z, ox, oy, dpr) {
+  // 지붕 둘레 네 방향의 그늘: 북·서쪽은 앞면이 안 보여서 이것이 높이를 알린다
+  ctx.save(); ctx.lineJoin = 'round';
+  for (const w of G.plan.walls) if (w.skin === 'ledge' && near(...w.box, r)) {
+    ctx.beginPath();
+    for (const l of w.body) { l.forEach(([x, y], i) => (i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y)))); ctx.closePath(); }
+    ctx.strokeStyle = 'rgba(24,10,26,0.05)';
+    for (let i = 1; i <= 16; i++) { ctx.lineWidth = i * 0.042 * Z; ctx.stroke(); }
+  }
+  ctx.restore();
   roomWalls(ctx, G.plan, G.skins, G.shade, r, sx, sy, Z, ox, oy, dpr);
   const img = A.sprite.railing && A.sprite.railing.img;
   for (const [x0, x1, y] of G.region.roof.rails) for (let x = x0; img && x < x1; x++) {   // 옥상 난간: 그림의 양 끝 기둥이 이웃과 겹친다
@@ -364,9 +409,27 @@ export function townWalls(ctx, G, A, r, sx, sy, Z, ox, oy, dpr) {
     ctx.fillStyle = 'rgba(60,24,20,0.22)'; ctx.fillRect(sx(x), sy(y) - 0.03 * Z, Z, 0.07 * Z);
     ctx.drawImage(sized(img, w * dpr), sx(x + 0.5) - w / 2, sy(y) - h, w, h);
   }
-  for (const f of G.plan.rails) rail(ctx, f, A, r, sx, sy, Z, dpr);
+  for (const f of G.plan.rails) if (f.kind === 'picket') picket(ctx, f.pts, A, r, sx, sy, Z, dpr); else if (!f.front) rail(ctx, f, A, r, sx, sy, Z, dpr);
 }
-const POST = { rope: ['bridgeRail', 0, 105, 230, 0.23], picket: ['fence', 0, 68, 225, 0.2] };   // [그림, 기둥의 x, 폭, 높이(px), 폭(칸)]
+// 다리 앞쪽 난간: 물건·로봇과 함께 발 자리 순서로 그린다 → [발 y + 0.3, 그리기] (0.3은 로봇 줄 세우기와 같은 기준)
+export function townRails(ctx, G, A, r, sx, sy, Z, dpr) {
+  return G.plan.rails.filter(f => f.front && near(f.pts[0][0], f.pts[0][1] - 1, f.pts[f.pts.length - 1][0], f.pts[0][1], r)).map(f => [f.pts[0][1] + 0.3, () => rail(ctx, f, A, r, sx, sy, Z, dpr)]);
+}
+// 흰 울타리: 판자 그림을 비스듬히 눕혀 지그재그로 잇는다(말뚝은 곧게 선다)
+function picket(ctx, pts, A, r, sx, sy, Z, dpr) {
+  const img = A.sprite.fence && A.sprite.fence.img, h = 0.56;
+  if (!img || !near(Math.min(...pts.map(p => p[0])), pts[0][1] - h, Math.max(...pts.map(p => p[0])), pts[pts.length - 1][1], r)) return;
+  for (let i = 1; i < pts.length; i++) {
+    const [[x0, y0], [x1, y1]] = pts[i - 1][0] < pts[i][0] ? [pts[i - 1], pts[i]] : [pts[i], pts[i - 1]], src = sized(img, Z * dpr);
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(30,40,14,0.28)'; ctx.lineWidth = 0.13 * Z;
+    ctx.beginPath(); ctx.moveTo(sx(x0 + 0.05), sy(y0)); ctx.lineTo(sx(x1 + 0.05), sy(y1)); ctx.stroke();
+    ctx.transform((x1 - x0) * Z / src.width, (y1 - y0) * Z / src.width, 0, h * Z / src.height, sx(x0), sy(y0 - h));
+    ctx.drawImage(src, 0, 0);
+    ctx.restore();
+  }
+}
+const POST = { rope: ['bridgeRail', 0, 105, 230, 0.23] };   // [그림, 기둥의 x, 폭, 높이(px), 폭(칸)]
 function rail(ctx, { kind, pts }, A, r, sx, sy, Z, dpr) {
   const [name, px, pw, ph, w] = POST[kind], img = A.sprite[name] && A.sprite[name].img, h = w * ph / pw;
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
@@ -379,7 +442,7 @@ function rail(ctx, { kind, pts }, A, r, sx, sy, Z, dpr) {
     ctx.strokeStyle = c; ctx.lineWidth = lw * Z; ctx.stroke();
   };
   for (const [x, y] of pts) { ctx.fillStyle = 'rgba(30,18,20,0.28)'; ctx.beginPath(); ctx.ellipse(sx(x + 0.03), sy(y - 0.01), w * 0.62 * Z, w * 0.24 * Z, 0, 0, TAU); ctx.fill(); }
-  const line = () => (kind === 'rope' ? (cord(h * 0.66, 0.16, 0.085, '#7a4c1c'), cord(h * 0.66, 0.16, 0.055, '#efc983')) : [0.62, 0.26].forEach(k => { cord(h * k, 0, 0.09, '#b9a898'); cord(h * k, 0, 0.06, '#fbf6ec'); }));
+  const line = () => { cord(h * 0.66, 0.16, 0.085, '#7a4c1c'); cord(h * 0.66, 0.16, 0.055, '#efc983'); };
   const upright = pts.length > 1 && Math.abs(pts[1][0] - pts[0][0]) < 0.01;
   if (upright) line();
   for (const [x, y] of pts) if (img) ctx.drawImage(sized(img, img.width * w * Z * dpr / pw), ...crop(img, sized(img, img.width * w * Z * dpr / pw), px, 0, pw, ph), sx(x - w / 2), sy(y - h), w * Z, h * Z);

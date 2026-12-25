@@ -569,16 +569,64 @@ test('마을의 차는 찻길만 오가고, 로봇 2칸 앞에서 멈추며, 로
   const away = { x: 2, y: 24, alt: 0 }, seen = [99, -99];
   let last = null, fast = 0;
   run(away, 30 * 60, c => { eq(c.y, y); seen[0] = Math.min(seen[0], c.x); seen[1] = Math.max(seen[1], c.x); if (last != null) fast = Math.max(fast, Math.abs(c.x - last) * 30); last = c.x; });
-  ok(seen[0] >= x0 - 0.01 && seen[1] <= x1 + 0.01 && seen[1] - seen[0] > 15, `오간 폭 ${seen}`);
+  ok(seen[0] >= x0 - 0.01 && seen[1] <= x1 + 0.01 && seen[1] - seen[0] > 9, `오간 폭 ${seen}`);
   ok(fast <= 1.2, `너무 빠름 ${fast}`);
-  const s = { x: 27.5, y: 6.5, alt: 0 }, c = run(s, 30 * 30);
+  const s = { x: 27.5, y: 6.5, alt: 0 };
+  let still = 0, low = 99;
+  run(s, 30 * 30, q => { low = Math.min(low, Math.abs(27.5 - q.x) - 0.65); if (!q.moving && Math.abs(27.5 - q.x) < 3) still++; });
   eq([s.x, s.y], [27.5, 6.5], '로봇이 밀림');
-  const gap = 27.5 - c.x - 0.65;
-  ok(gap >= 1.95 && gap < 2.4, `앞 범퍼에서 로봇까지 ${gap.toFixed(2)}칸`);
-  s.y = 9; let moved = c.x; const d = run(s, 30 * 12); ok(d.x > moved + 1, '비켜도 안 감');
+  ok(low >= 1.95 && low < 2.2, `앞 범퍼에서 로봇까지 ${low.toFixed(2)}칸`);
+  ok(still > 30, '로봇 앞에서 안 멈춤');
   // 멈춘 차에 바짝 다가가면 차가 돌아서 비켜 준다
-  const near = { x: 27.5, y: 6.5, alt: 0 }, e = run(near, 30 * 26, (c, i) => { if (i === 30 * 20) near.x = c.x + 0.8; });
-  ok(near.x - e.x > 2.5, `안 비킴 ${near.x - e.x}`);
+  const near = { x: 27.5, y: 6.5, alt: 0 }, e = run(near, 30 * 26, (c, i) => { if (i === 30 * 20) near.x = c.x + c.face * 0.8; });
+  ok(Math.abs(near.x - e.x) > 2.5, `안 비킴 ${near.x - e.x}`);
+});
+test('마을의 차: 드리는 자리·우체국·사건 자리에 로봇이 언제 서도 2초 넘게 겹치지 않고, 상자가 막아도 갇히지 않는다', () => {
+  const car = TOWN.ambient.find(a => a.kind === 'car'), [x0, x1, y] = car.path;
+  const spots = [...TOWN.homes.map(h => [h.host[0], h.host[1] + 1]), ...[0, 1, 2].map(i => [TOWN.post.x + i, TOWN.post.y + 1])];
+  for (const [x, v] of spots) if (Math.abs(v + 0.5 - y) < 1.2 && (x < 28 || x > 30)) ok(Math.min(Math.abs(x + 0.5 - x0), Math.abs(x + 0.5 - x1)) > 2.6, `길 끝이 드리는 자리 (${x},${v})에 가까움`);
+  for (const e of Object.values(TOWN.events)) for (const p of [e.at, e.to, e.tree, e.bell]) if (p) spots.push(p, [p[0], p[1] + 1]);
+  for (let x = 18; x <= 37; x++) spots.push([x, 6]);   // 찻길 어디에 서 있어도
+  const row = [...new Set(spots.filter(p => Math.abs(p[1] + 0.5 - y) < 1.2).map(String))].map(k => k.split(',').map(Number)), lone = { ...TOWN, ambient: [car] };
+  const crate = x => ({ type: 'crate', x, y: 6 });
+  const go = (start, robot, items, secs, f) => {
+    const fx = createFx({ rand: () => 0.4 }); fx.setRegion(lone);
+    const c = fx.critters()[0];
+    for (let i = 0; i < start * 30; i++) fx.update(1 / 30, { x: 2, y: 24, alt: 0, items });
+    for (let i = 0; i < secs * 30; i++) { fx.update(1 / 30, { ...robot, alt: 0, items }); f(c, i); }
+  };
+  for (const [sx, sy] of row) for (const items of [[], [crate(24)], [crate(26), crate(30)]]) for (let t = 0; t < (items.length ? 24 : 40); t++) {
+    let on = 0, worst = 0;
+    go(t * 0.7, { x: sx + 0.5, y: sy + 0.5 }, items, 12, c => { on = c.a > 0.3 && Math.abs(c.x - sx - 0.5) < 1 && Math.abs(c.y - sy - 0.5) < 0.8 ? on + 1 : 0; worst = Math.max(worst, on); });
+    ok(worst <= 60, `(${sx},${sy}) 출발 ${(t * 0.7).toFixed(1)}초 상자 ${items.length}: ${(worst / 30).toFixed(1)}초 겹침`);
+  }
+  // 상자가 길을 막아도 6초 넘게 가만히 서 있지 않는다
+  for (const x of [22, 24, 27, 30, 32]) {
+    let stuck = 0, worst = 0;
+    go(0, { x: 2, y: 24 }, [crate(x)], 60, c => { stuck = c.moving || c.a < 0.9 ? 0 : stuck + 1; worst = Math.max(worst, stuck); });
+    ok(worst < 180, `상자 (${x},6) 앞에 ${(worst / 30).toFixed(1)}초`);
+  }
+});
+test('옥상의 막힌 지붕은 걷는 바닥과 재료·색이 뚜렷이 다르다', async () => {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  for (const k of ['ledge', 'facade']) {
+    const S = TC.skins[k];
+    ok(S.top.tiles, `${k} 윗면이 기와가 아님`); ok(S.rim >= 0.1, `${k} 난간턱이 얇음`);
+    for (const g of ['paving', 'sand', 'roof', 'brick', 'grass']) {
+      const img = await new Promise((yes, no) => { const i = new Image(); i.onload = () => yes(i); i.onerror = no; i.src = TC.ground[g][0]; });
+      const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 1, 1);
+      const d = Math.hypot(...rgb(S.top.tiles).map((v, i) => v - x.getImageData(0, 0, 1, 1).data[i]));
+      ok(d > 70, `${k}와 ${g} 바닥의 색 차이 ${d.toFixed(0)}`);
+    }
+  }
+});
+test('골목 담은 낮은 담까지 한 줄로 이어지고, 다리 앞 난간은 로봇보다 앞에 선다', () => {
+  const plan = townPlan(TOWN, TC), at = plan.walls.filter(w => w.cells.some(c => c.join() === '12,17'));
+  ok(at.some(w => w.cells.some(c => c.join() === '12,19')), '담이 두 토막');
+  eq(at.filter(w => w.top.length).length, 1); eq(at.find(w => w.top.length).top.length, 1, '윗면이 끊김');
+  ok(!at.some(w => w.fronts.some(f => f[2] === 18 && f[0] < 12.75 && f[1] > 12.25)), '이음새에 앞면이 보임');
+  for (const b of plan.bridges.filter(q => q.flat)) for (const f of plan.rails.filter(q => q.kind === 'rope' && q.pts[0][1] > b.y + b.h && q.pts[0][1] < b.y + b.h + 0.2 && q.pts[0][0] >= b.x && q.pts[0][0] < b.x + b.w)) ok(f.front, `앞 난간 (${f.pts[0]})`);
+  ok(plan.rails.some(f => f.front), '앞 난간 없음');
 });
 test('마을의 오리는 물에서만, 비둘기와 고양이는 걷는 칸에서만 논다', () => {
   const fx = createFx({ rand: (() => { let n = 7; return () => (n = n * 16807 % 2147483647) / 2147483647; })() });

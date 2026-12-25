@@ -16,7 +16,7 @@
 // pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge). 크게 하면 보이는 가장자리가 막힌 칸과 어긋난다(0.35칸까지, tests/worldart). rimRocks: 그 바깥 모서리에 놓는 바위 부스러기 그림(장식. 규칙이 있는 r·b 칸의 기본 그림은 쓰지 않는다)
 // skins: 이어진 벽(#)·조리대(p)를 한 덩어리로 그리는 지역(식당. roomdraw.js). 어떤 벽인지는 variants로 고르고 이름은 sprite와 같다
 //   quad: 벽 그림에서 앞면의 네 귀 [왼쪽 x, 위 y, 아래 y, 오른쪽 x, 위 y, 아래 y](px). face: 앞면 높이(칸), lift: 윗면이 뒤로 올라간 만큼(0.25 아래: 뒤에 선 로봇 발을 안 가린다)
-//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop } 또는 도톰한 블록 { studs: 색 }, 긴 널빤지 { boards: 색 } 또는 한 칸짜리 판돌 { slab: 색 }(마을) = 바닥과 헷갈리지 않게), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
+//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop } 또는 도톰한 블록 { studs: 색 }, 긴 널빤지 { boards: 색 } 또는 한 칸짜리 판돌 { slab: 색 }, 기와 { tiles: 색 }(마을. 못 올라가는 지붕) = 바닥과 헷갈리지 않게), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
 // water: 강 무늬(마을. 땅·담·옥상을 townground.js가 그린다). sprite의 넷째 값: 그림에서 오려 쓸 자리 [x, y, 폭, 높이, 지울 네모들…](px)
 // slick: 미끄러운 바닥(~) 무늬. 이런 지역의 구역 경계는 곧은 문지방이다(wander 0)
 import { loadImages } from './loadimg.js';
@@ -139,8 +139,8 @@ export const WORLD_ART = {
       brickWall: { quad: [104, 70, 214, 336, 70, 214], face: 0.42, lift: 0.17, r: 0.14, top: { slab: '#ddd0b4' }, rim: 0.045, edge: '#cdb893', light: 'rgba(255,250,232,0.95)' },
       ivyWall: { quad: [12, 96, 312, 408, 96, 312], face: 0.42, lift: 0.17, r: 0.14, top: { slab: '#d3cda6' }, rim: 0.045, edge: '#b9b283', light: 'rgba(250,250,222,0.95)' },
       lowWall: { quad: [104, 150, 214, 336, 150, 214], face: 0.17, lift: 0.1, r: 0.14, top: { slab: '#ddd0b4' }, rim: 0.045, edge: '#cdb893', light: 'rgba(255,250,232,0.95)' },
-      ledge: { quad: [92, 176, 216, 350, 176, 216], face: 0.4, lift: 0.2, r: 0.2, top: { slab: '#ecd2a6' }, rim: 0.07, edge: '#c98f55', light: 'rgba(255,238,200,0.95)' },
-      facade: { quad: [92, 70, 216, 350, 70, 216], face: 0.86, lift: 0.2, r: 0.2, top: { slab: '#ecd2a6' }, rim: 0.07, edge: '#c98f55', light: 'rgba(255,238,200,0.95)' },
+      ledge: { quad: [92, 176, 216, 350, 176, 216], face: 0.4, lift: 0.2, r: 0.2, top: { tiles: '#4f6f8f' }, rim: 0.13, edge: '#f3e2c0', light: 'rgba(255,238,200,0.95)' },
+      facade: { quad: [92, 70, 216, 350, 70, 216], face: 0.86, lift: 0.2, r: 0.2, top: { tiles: '#4f6f8f' }, rim: 0.13, edge: '#f3e2c0', light: 'rgba(255,238,200,0.95)' },
       hedge: { quad: [20, 42, 345, 398, 48, 372], face: 0.6, lift: 0.2, r: 0.2, top: { crop: [182, 176, 128, 112], tile: 0.8 }, wash: 'rgba(190,240,90,0.2)', leafy: true, flower: [88, 76, 25] },
     },
     decor: {
@@ -156,7 +156,7 @@ export const WORLD_ART = {
       catTree: [T + 'catTree.webp'], tree: [T + 'tree.webp'], lampPost: [T + 'lampPost.webp'], bench: [T + 'bench.webp'],   // 볼거리(폭은 towndraw.js가 정한다)
       fountain: [K + 'fountain.webp', 1.9, 0.95], trampoline: [T + 'trampoline.webp', 1.35, 0.95], pigeons: [T + 'pigeons.webp', 1.05, 0.92],
       flowerbed: [T + 'flowerbed.webp', 1.15, 0.92], flowerbedOn: [T + 'flowerbedOn.webp', 1.15, 0.92], crate: [K + 'crate.webp', 0.88, 0.92],
-      ramp: [M + 'ramp.webp', 1.05, 0.95], wind: [T + 'windVent.webp', 0.84, 0.92], stones: [T + 'ledge.webp', 0.8, 0.82], current: [S + 'current.webp', 1.1, 0.95], peak: [M + 'dPad.webp', 1.2, 1.05],
+      ramp: [M + 'ramp.webp', 1.05, 0.95], wind: [T + 'windVent.webp', 0.84, 0.92], stones: [T + 'ledge.webp', 0.58, 0.8], current: [S + 'current.webp', 1.1, 0.95], peak: [M + 'dPad.webp', 1.2, 1.05],
       pigeon: [T + 'pigeons.webp', 0.46, 0.9, [0, 0, 214, 168, [0, 140, 60, 28], [204, 62, 10, 106]]], duck: [T + 'duck.webp', 0.66, 0.9, [0, 0, 354, 312]], car: [T + 'car.webp', 1.3, 0.9], cat: [T + 'cat.webp', 0.72, 0.9],   // 배경 생명(fx.js)
       dChalk: [T + 'dChalk.webp'], dCrosswalk: [T + 'dCrosswalk.webp'], dLeaves: [T + 'dLeaves.webp'], dMat: [T + 'dMat.webp'], dPetals: [T + 'dPetals.webp'], dPuddle: [T + 'dPuddle.webp'],   // 바닥 장식(decals)
     },

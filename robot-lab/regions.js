@@ -593,7 +593,7 @@ const town = {
     { kind: 'pigeon', area: 'street' },
     { kind: 'pigeon', area: 'park' },
     { kind: 'duck', area: 'river' },
-    { kind: 'car', area: 'street', path: [18.4, 36.4, 6.55] },   // 찻길만 오간다 [왼쪽 끝 x, 오른쪽 끝 x, y]
+    { kind: 'car', area: 'street', path: [22.2, 32.6, 6.55] },   // 찻길만 오간다 [왼쪽 끝 x, 오른쪽 끝 x, y]. 두 끝은 소방서·빵집에 드리는 자리에서 2칸 넘게 떨어졌다
     { kind: 'cat', area: 'alley' },
   ],
 };

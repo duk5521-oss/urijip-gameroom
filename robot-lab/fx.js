@@ -408,7 +408,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     for (const a of (r && r.ambient) || []) {
       const spec = AMBIENT[a.kind], area = (r.areas || []).find(z => z.id === a.area);
       if (!spec || !area) continue;
-      if (spec.road) { critters.push({ kind: a.kind, area: a.area, spec, box: area, path: a.path, x: a.path[0], y: a.path[2], z: 0, v: 0, wait: 0, face: 1, ph: 0, k: 1 }); continue; }
+      if (spec.road) { critters.push({ kind: a.kind, area: a.area, spec, box: area, path: a.path, x: a.path[0], y: a.path[2], z: 0, v: 0, wait: 0, face: 1, ph: 0, k: 1, a: 1, gone: false }); continue; }
       let lead = null;
       for (let i = 0; i < spec.n; i++) {
         let [x, y] = spot(spec, area), ox = R(-0.7, 0.7);
@@ -440,24 +440,30 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     }
     return [a.x + a.w / 2, a.y + a.h / 2];
   }
-  // 차: 길 위를 천천히 오간다. 앞에 로봇이나 상자가 있으면 2칸 앞에서 부드럽게 멈추고, 비키면 다시 간다. 바로 앞까지 다가오면 뒤로 돌아 비켜 준다
+  // 차: 길 위를 천천히 오간다. 앞에 로봇이나 상자가 있으면 2칸 앞에서 부드럽게 멈춘다. 잠깐 기다려도 안 비키면 돌아가고,
+  // 뒤도 막혔으면 스르르 사라졌다가 빈 쪽 길 끝에서 다시 나온다(로봇과 겹친 채 서 있거나 갇히지 않게). 로봇은 밀지 않는다
   function drive(c, dt, s) {
-    const [x0, x1] = c.path, half = 0.65, ahead = [];
-    let close = false;
-    if (s) for (const o of [s.alt > 1 ? null : { x: s.x, y: s.y }, ...(s.items || []).filter(i => i.type === 'crate').map(i => ({ x: i.x + 0.5, y: i.y + 0.5 }))]) {
-      if (!o || Math.abs(o.y - c.y) > 1.2) continue;
-      const d = (o.x - c.x) * c.face;
-      if (d > 0) ahead.push(d - half - 2);   // 2칸 앞까지 남은 거리
-      if (d > 0 && d < half + 1) close = true;
+    const [x0, x1] = c.path, half = 0.65, things = [];
+    if (s) for (const o of [s.alt > 1 ? null : { x: s.x, y: s.y }, ...(s.items || []).filter(i => i.type === 'crate' && !(s.carrying || []).includes(i)).map(i => ({ x: i.x + 0.5, y: i.y + 0.5 }))]) if (o && Math.abs(o.y - c.y) <= 1.2) things.push(o.x);
+    if (c.gone) {
+      c.a = Math.max(0, c.a - dt * 3); c.moving = false;
+      if (c.a) return;
+      const [x, face, clear] = [[x0, 1], [x1, -1]].map(([x, f]) => [x, f, Math.min(99, ...things.map(o => Math.abs(o - x)))]).sort((p, q) => q[2] - p[2])[0];
+      if (clear > half + 2.5) Object.assign(c, { x, face, v: 0, wait: 0, gone: false });
+      return;
     }
-    const room = Math.min(...ahead, (c.face > 0 ? x1 - c.x : c.x - x0));
+    c.a = Math.min(1, c.a + dt * 3);
+    const far = f => (f > 0 ? x1 - c.x : c.x - x0), gap = f => Math.min(far(f), ...things.filter(o => (o - c.x) * f > 0).map(o => (o - c.x) * f - half - 2));   // 그쪽으로 더 갈 수 있는 거리
+    const room = gap(c.face);
     c.v += (Math.max(0, Math.min(c.spec.speed, room * 1.6)) - c.v) * Math.min(1, dt * 8);
     if (room < 0.02) c.v = 0;
     c.x += c.face * Math.min(c.v * dt, Math.max(0, room));
     c.moving = c.v > 0.05; c.ph += dt * c.v * 5;
-    const end = (c.face > 0 ? x1 - c.x : c.x - x0) < 0.06, stay = end || (close && (c.face > 0 ? c.x - x0 : x1 - c.x) > 2);
-    if (!stay) c.wait = 0;
-    else if ((c.wait += dt) > (end ? 1.6 : 0.7)) { c.face = -c.face; c.wait = 0; c.v = 0; }   // 길 끝에서 쉬었다가 돌아온다
+    if (room >= 0.06) { c.wait = 0; return; }
+    const near = Math.min(99, ...things.map(o => Math.abs(o - c.x)));
+    if ((c.wait += dt) < (near < half + 1 ? 0.4 : far(c.face) < 0.06 ? 1.6 : 3)) return;   // 바짝 붙으면 바로, 길 끝에서는 조금, 앞이 막혔으면 3초
+    c.wait = c.v = 0;
+    if (gap(-c.face) > 1) c.face = -c.face; else c.gone = true;
   }
   function moveCritter(c, dt, s) {
     const sp = c.spec;
@@ -922,17 +928,19 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
   const sp = c.spec, s = Z * sp.size * c.k, bob = Math.sin(c.ph) * Z * (sp.swim ? 0.06 : sp.fly && c.z > 0 ? 0.08 : 0.02);
   const yy = y - c.z * Z * 0.8 - (sp.swim ? Z * 0.25 : 0) + bob;
   const art = cam && cam.art && cam.art[c.kind];
+  const seen = c.a ?? 1;   // 차가 스르르 사라지고 나타날 때
+  if (seen <= 0) return;
   if (!art && cam && cam.quiet) return;   // 마을: 그림이 없으면 그림 글자로 대신하지 않는다
   if (sp.float) {   // 물살 두 겹
     ctx.strokeStyle = 'rgb(240,255,255)'; ctx.lineWidth = Math.max(1.5, Z * 0.025);
     for (const q of [0, 0.5]) { const p = (c.ph * 0.12 + q) % 1; ctx.globalAlpha = 0.6 * (1 - p); ctx.beginPath(); ctx.ellipse(x, y + s * 0.34, Z * (0.24 + 0.16 * p), Z * (0.07 + 0.06 * p), 0, 0, TAU); ctx.stroke(); }
     ctx.globalAlpha = 0.25; ctx.fillStyle = 'rgb(0,50,80)'; ctx.beginPath(); ctx.ellipse(x, y + s * 0.38, Z * 0.24, Z * 0.06, 0, 0, TAU); ctx.fill();
   } else if (!sp.swim) {
-    ctx.globalAlpha = 0.3; ctx.fillStyle = 'rgb(0,0,0)';
+    ctx.globalAlpha = 0.3 * seen; ctx.fillStyle = 'rgb(0,0,0)';
     const rw = art ? art.w * Z * 0.42 : s * 0.4;
     ctx.beginPath(); ctx.ellipse(x, y + s * 0.35, rw, s * 0.12, 0, 0, TAU); ctx.fill();
   }
-  ctx.globalAlpha = sp.swim ? 0.85 : 1;
+  ctx.globalAlpha = (sp.swim ? 0.85 : 1) * seen;
   ctx.save();
   ctx.translate(x, yy);
   if (art) {

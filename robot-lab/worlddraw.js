@@ -9,7 +9,7 @@ import { TOWN_ART, townProps, townParts, drawSigns, drawMark, drawHeld, robotOrd
 import { drawStamp } from './stampart.js';
 import { drawArrow } from './guideui.js';
 import { roomPlan, roomSkins, roomFloor, roomWalls, roomAir, roomGround, roomShadow } from './roomdraw.js';
-import { townPrep, townFields, sandBanks, townFloor, townWalls, townFlow } from './townground.js';
+import { townPrep, townFields, sandBanks, townFloor, townWalls, townRails, townFlow } from './townground.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
 import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
 
@@ -1185,6 +1185,7 @@ export function drawWorld(ctx, s, v, images, now) {
     else list.push([c.y + (c.hide > 0.5 && c.prop ? -0.01 : 0.01 + (c.mode === 'roam' ? 0.5 : 0)), () => creature(c, 'body')]);
   }
   if (eatery) list.push(...kitchenParts(ctx, s, v, KITCHEN_ART, sx, sy, Z, now, dpr));
+  if (A && G.town) list.push(...townRails(ctx, G.town, A, { x0, x1, y0, y1 }, sx, sy, Z, dpr));
   if (town) list.push(...townParts(ctx, s, v, TOWN_ART, sx, sy, Z, now, dpr));
   // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
   const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h,
