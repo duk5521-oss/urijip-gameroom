@@ -32,6 +32,17 @@ REGIONS = {
         },
         "vine": "common/vine",
     },
+    "sea": {
+        "tiles": ["coral", "kelp", "wreck", "vent", "trench"],
+        "sheets": {
+            "coral": (3, 2, ["coral1", "coral2", "coral3", "coralwall", "boulder", "ledge"]),
+            "toys": (3, 3, ["jelly", "crab", "bubbler", "fishes", "clam", "anemone", "current", "stones", "peak"]),
+            "rocks": (3, 2, ["submarine", "chimney", "debris", "lavarock", "trenchrock", "basalt"]),
+            "kelp_magenta": (2, 2, ["kelp1", "kelp2", "kelp3", "seagrass"]),   # 초록 식물이라 자홍 배경
+        },
+        "blend": 90,   # 땅 무늬 끝 90px을 반대쪽 끝과 섞어 이음매를 없앤다
+        "singles": {"shipwreck": "rl-sea-shipwreck.png"},
+    },
 }
 
 # 세계는 로봇보다 채도 한 단계 낮게(설계서). 숨은 파츠 상자는 눈에 띄게 그대로
@@ -40,7 +51,7 @@ TILE_BRIGHT_BY = {"metal": 0.8}   # 밝은 금속 바닥은 흰 로봇이 묻혀
 SPRITE_COLOR = 0.85
 POP = {"common/box"}
 # 반투명 물체(먼지 회오리·김): 초록과 섞인 픽셀을 이 색과 초록 사이 어디쯤인지로 알파를 다시 잰다
-SOFT = {"dustDevil": (205, 120, 70), "geyserOn": (240, 246, 250), "windVent": (236, 242, 248), "tumbleweed": (205, 115, 60)}
+SOFT = {"dustDevil": (205, 120, 70), "geyserOn": (240, 246, 250), "windVent": (236, 242, 248), "tumbleweed": (205, 115, 60), "current": (225, 245, 255)}
 BG = np.array([4, 250, 3], float)
 
 
@@ -58,6 +69,7 @@ def soft_key(img, fg):
     out = np.dstack([rgb.clip(0, 255), a * 255]).astype(np.uint8)
     return Image.fromarray(out, "RGBA")
 MAX_SPRITE = 560   # 긴 변 상한(px). 큰 볼거리도 화면에서 이 정도면 충분
+MAX_BY = {"shipwreck": 1100}   # 9칸짜리 난파선은 크게
 
 
 def tone(img, color, bright=1.0):
@@ -91,6 +103,20 @@ def seam(a):
     return edge / inner
 
 
+def seamless(img, m):
+    """양끝 m px을 서로 겹쳐 섞어 이어 붙여도 줄이 안 보이게(그림은 m만큼 작아진다)"""
+    a = np.asarray(img.convert("RGB")).astype(float)
+    k = np.linspace(0, 1, m)
+    k = k * k * (3 - 2 * k)
+    for ax in (0, 1):
+        a = np.moveaxis(a, ax, 0)
+        n = len(a) - m
+        w = k[:, None, None]
+        head = a[:m] * w + a[n:] * (1 - w)
+        a = np.moveaxis(np.concatenate([head, a[m:n]]), 0, ax)
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
 def components(mask):
     """8방향으로 이어진 덩어리 번호(0은 빈 곳)와 덩어리 수. mask는 작은 bool 배열"""
     lab = np.zeros(mask.shape, int)
@@ -113,12 +139,12 @@ def components(mask):
     return lab, n
 
 
-def cut(sheet, box, fg=None, margin=64, step=4):
+def cut(sheet, box, fg=None, margin=64, step=4, bg="green"):
     """격자 칸(box)의 물체: 칸보다 넓게 잘라 키잉하고, 무게중심이 칸 안에 있는 덩어리만 남긴다
     (물체가 칸 끝을 살짝 넘어도 잘리지 않고, 옆 칸 물체 조각은 빠진다)"""
     x0, y0, x1, y1 = box
     ex = (max(0, x0 - margin), max(0, y0 - margin), min(sheet.width, x1 + margin), min(sheet.height, y1 + margin))
-    img = soft_key(sheet.crop(ex), fg) if fg else key(sheet.crop(ex), crop=False)
+    img = soft_key(sheet.crop(ex), fg) if fg else key(sheet.crop(ex), bg, crop=False)
     a = np.asarray(img.getchannel("A"))
     h, w = a.shape
     small = a[: h - h % step, : w - w % step].reshape(h // step, step, w // step, step).max(axis=(1, 3)) > 40
@@ -182,13 +208,15 @@ def sprite(img, name, region):
         img = RECOLOR[name](img)
     if name not in POP and name not in OWN_TONE:
         img = tone(img, SPRITE_COLOR)
-    save(fit(img, MAX_SPRITE), name, region)
+    save(fit(img, MAX_BY.get(name, MAX_SPRITE)), name, region)
 
 
 def main(region, raw):
     cfg = REGIONS[region]
     for t in cfg["tiles"]:
         img = Image.open(os.path.join(raw, f"rl-{region}-tile_{t}.png"))
+        if cfg.get("blend"):
+            img = seamless(img, cfg["blend"])
         print(f"  {t} 이음매 {seam(img):.2f}")
         save(tone(img, TILE_COLOR, TILE_BRIGHT_BY.get(t, TILE_BRIGHT)).resize((512, 512), Image.LANCZOS), t, region)
     for sheet, (cols, rows, names) in cfg["sheets"].items():
@@ -199,7 +227,9 @@ def main(region, raw):
                 continue
             c, r = i % cols, i // cols
             box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
-            sprite(cut(img, box, SOFT.get(name)), name, region)
+            sprite(cut(img, box, SOFT.get(name), bg="magenta" if sheet.endswith("_magenta") else "green"), name, region)
+    for name, file in cfg.get("singles", {}).items():
+        sprite(key(os.path.join(raw, file)), name, region)
     if cfg.get("vine"):
         sprite(key(os.path.join(raw, f"rl-{region}-vine_magenta.png"), "magenta"), cfg["vine"], region)
 
