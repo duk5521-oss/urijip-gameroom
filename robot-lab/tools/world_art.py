@@ -281,6 +281,18 @@ def sprite(img, name, region):
     save(fit(img, MAX_BY.get(name, MAX_SPRITE)), name, region)
 
 
+def red_carpet(img):
+    """청록 카펫을 붉은 카펫으로(금빛 무늬는 그대로)"""
+    hsv = np.asarray(img.convert("RGB").convert("HSV")).astype(float)
+    h = hsv[..., 0] * 360 / 255
+    teal = (h > 150) & (h < 260)
+    out = np.dstack([np.where(teal, 354, h) * 255 / 360, np.where(teal, hsv[..., 1] * 0.78, hsv[..., 1]), np.where(teal, hsv[..., 2] * 1.45, hsv[..., 2])])
+    return Image.fromarray(out.clip(0, 255).astype(np.uint8), "HSV").convert("RGB")
+
+
+TILE_RECOLOR = {"carpet": red_carpet}
+
+
 def main(region, raw):
     cfg = REGIONS[region]
     region = cfg.get("as", region)
@@ -290,6 +302,8 @@ def main(region, raw):
         if blend:
             img = seamless(img, blend)
         print(f"  {t} 이음매 {seam(img):.2f}")
+        if t in TILE_RECOLOR:
+            img = TILE_RECOLOR[t](img)
         color, bright = cfg.get("tone_by", {}).get(t, (TILE_COLOR, TILE_BRIGHT_BY.get(t, TILE_BRIGHT)))
         save(tone(img, color, bright).resize((512, 512), Image.LANCZOS), t, region)
     for sheet, (cols, rows, names) in cfg["sheets"].items():
