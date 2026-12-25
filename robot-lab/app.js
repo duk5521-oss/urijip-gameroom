@@ -14,6 +14,9 @@ import { loadPartImages } from './robotview.js';
 import { _setStall } from './loadimg.js';
 import { loadRegionArt } from './worldart.js';
 import { loadCreatureArt } from './creatureart.js';
+import { loadKitchenArt } from './kitchendraw.js';
+import { cooks, nextTarget } from './cook.js';
+import { DISHES } from './dishes.js';
 import { DEX } from './creatures.js';
 import { playFunny } from './fx.js';
 import { showCard } from './cards.js';
@@ -39,7 +42,7 @@ else _setTimeScale(0.05);   // 테스트에서는 노바 대사를 빨리 넘긴
 for (const ev of ['pointerdown', 'touchend', 'click']) window.addEventListener(ev, unlock, { capture: true, passive: true });
 // 버튼 "톡": 지역 고르기, 진열대 탭, 소리 켜기, 닫기, 경고창 버튼, [랩으로] (파츠·출동은 따로 소리가 있다)
 document.addEventListener('click', e => {
-  if (e.target.closest && e.target.closest('.rg:not(.soon), .tab, #sound, .real .close, #warn [data-act], .btn.back')) sfx('ui');
+  if (e.target.closest && e.target.closest('.rg:not(.soon), .tab, .order, #sound, .real .close, #warn [data-act], .btn.back')) sfx('ui');
 });
 
 const ui = createScreens();
@@ -102,10 +105,12 @@ async function openDex() {
 
 // ── 화면 바꾸기 ──
 let world = null, images = null, entering = 0, funnyStop = null;
-function show(name) {
+// keep: 탐험을 멈춘 채 남겨 둔다(식당 카드에서 [더 요리하기]로 이어 하게)
+function show(name, { keep = false } = {}) {
   dex.close();
   cut();
-  if (name !== 'world') stopWorld();
+  if (keep && world) world.pause(true);
+  else if (name !== 'world') stopWorld();
   if (name !== 'funny' && funnyStop) { funnyStop.abort(); funnyStop = null; }
   worldEl.classList.remove('ending');
   ui.show(name);
@@ -204,7 +209,7 @@ async function enterWorld(regionId, robot = progress.robot) {
   if (!region) return null;
   const my = ++entering;   // 여러 번 불리면 마지막 부름만 들어간다
   // 파츠 그림과 지역 그림(땅 무늬·물체)을 불러 온 뒤 연다. 6초 동안 아무 그림도 안 오면 그냥 연다(loadimg.js). 없는 그림은 도형으로 그린다
-  [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt()]);
+  [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt(), cooks(region) && loadKitchenArt()]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
   finale = false;
@@ -216,6 +221,8 @@ async function enterWorld(regionId, robot = progress.robot) {
     onAgain: metAgain,
     onExit: goBack,
     onDex: openDex,
+    onHint: whereIs,
+    busy: () => locked || busy(),
     // 헤드리스 테스트(가상 시간)에서는 requestAnimationFrame이 돌지 않아 setTimeout으로 돌린다
     nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
   });
@@ -229,10 +236,11 @@ function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
   if (e.type === 'complete') { missionDone(regionId); return; }
   if (e.type === 'photo') { photo(e.species, regionId); return; }
+  if (e.type === 'dish') { discover(e.dish); return; }
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
   else if (busy()) return;
-  else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${BLOCKED[e.tile]}`, { wait: false });
+  else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${e.tile === 'p' && cooks(REGIONS[regionId]) ? 'counter' : BLOCKED[e.tile]}`, { wait: false });   // 식당의 p는 조리대
   else if (e.type === 'goal' && e.done < e.total) say('goal.one', { wait: false });
 }
 
@@ -245,12 +253,15 @@ function foundBox(e) {
 // 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(바로 축하하러 가니까 설명할 틈이 없다. 다음에 만나면 찍힌다)
 let finale = false, praising = false;
 const isNew = id => !finale && !progress.dex.includes(id);
-// 생물이 찍혔다: 처음이면 바로 도감에 저장하고 설명한다(설명은 줄을 서서 하나씩. 미션이 끝나면 하던 설명만 마저 하고 나머지는 건너뛴다. 도감에서 다시 들을 수 있다)
+// 처음 본 생물·처음 만든 음식: 바로 도감에 저장하고 설명한다
+function discover(id) {
+  if (!isNew(id)) return;
+  progress = addDex(progress, id);
+  say(`dex.${id}`, { wait: false });
+}
+// 생물이 찍혔다(처음이면 저장하고 설명. 설명은 줄을 서서 하나씩. 미션이 끝나면 하던 설명만 마저 하고 나머지는 건너뛴다. 도감에서 다시 들을 수 있다)
 function photo(id, regionId) {
-  if (isNew(id)) {
-    progress = addDex(progress, id);
-    say(`dex.${id}`, { wait: false });
-  }
+  discover(id);
   // 이 지역 생물을 다 찾았으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 볼 때 다시
   const key = `dex.all.${regionId}`, all = DEX[regionId] || [];
   if (finale || praising || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
@@ -266,6 +277,17 @@ function metAgain(id) {
   if (tell) say(`dex.${id}`, { wait: false });
   progress = setMet(progress, id, tell ? 0 : n);
   return tell;
+}
+
+// 식당 주문표를 눌렀다: 가질러 갈 재료가 어디 있는지(반죽부터 부어야 하면 빈 팬으로) 말한다. 드리러 갈 차례 등은 화살표만.
+// 이미 하던 말은 끝까지 하고, 그동안 여러 번 누르면 마지막에 누른 것만 말한다
+let asked = null, telling = null;
+async function whereIs(dish) {
+  if (locked || !world) return;
+  const t = nextTarget(world.state, dish), key = t && (t.act === 'take' ? `where.${DISHES[dish].food}` : t.act === 'pour' ? 'where.plain' : null);
+  asked = key === telling ? null : key;
+  if (telling) return;
+  try { while (asked) { telling = asked; asked = null; if (!await say(telling)) break; } } finally { telling = asked = null; }
 }
 
 function stopWorld() {
@@ -286,13 +308,14 @@ function goBack() {
   });
 }
 
-// 미션 성공: 저장 → 축하 → done → 진짜 로봇 카드 → 랩(새 파츠 진열)
+// 미션 성공: 저장 → 축하 → done → 진짜 로봇 카드 → 랩(새 파츠 진열). 식당은 카드에서 [더 요리하기]도 고를 수 있다
 // 이미 성공한 지역을 또 해내면 카드는 다시 보여 주지 않고 짧게 칭찬만 하고 계속 탐험한다(남은 상자 찾기)
 function missionDone(regionId) {
   completes.push(regionId);
   const again = !!progress.missions[regionId];
   progress = finishMission(progress, regionId);   // 흐름이 막혀도 성공은 꼭 저장한다
-  if (again) { if (!locked) say('done.again', { wait: false }); return; }
+  const eatery = cooks(REGIONS[regionId]);
+  if (again) { if (!locked) say(eatery ? 'again.kitchen' : 'done.again', { wait: false }); return; }
   worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
     finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 붙어 축하가 밀리지 않게)
@@ -306,9 +329,16 @@ function missionDone(regionId) {
     cut();
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
     await say(`done.${regionId}`);
-    show('card');
+    show('card', { keep: eatery });
     // 장면은 탐험에서 불러 둔 파츠 그림을 쓴다. 헤드리스 테스트는 requestAnimationFrame이 안 돌아 setTimeout으로
-    await showCard(ui.el.card, regionId, { images, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined });
+    const pick = await showCard(ui.el.card, regionId, { images, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
+      actions: eatery ? [['more', '더 요리하기'], ['lab', '랩으로']] : undefined });
+    if (pick === 'more' && world) {   // 멈춰 둔 식당에서 그대로 이어 한다
+      finale = false;
+      show('world');
+      world.pause(false);
+      return;
+    }
     show('lab');
     await revealNew();
   });

@@ -1,10 +1,11 @@
-// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·도감(탐험 심해의 버튼, 목록, 카드 14장)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
+// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·도감(탐험 심해의 버튼, 목록, 카드 14장)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
 // 쓰는 법: http://localhost:8775/robot-lab/index.html?test=1&lock=1 을 원하는 창 크기로 열고,
 //   const { check } = await import('./tests/layoutcheck.js'); await check()
 // (test=1은 __rl 훅이 있어야 하고, lock=1은 잠긴 지역 카드를 보려고 붙인다.) 결과 problems가 []이면 통과.
 import { loadPartImages } from '../robotview.js';
 import { showCard } from '../cards.js';
 import { DEX } from '../creatures.js';
+import { say, hush } from '../nova.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const $ = s => document.querySelector(s);
@@ -57,7 +58,7 @@ export function spill(doc = document) {
   return [...out];
 }
 
-// stage: 'lab' | 'lock' | 'world' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
+// stage: 'lab' | 'lock' | 'world' | 'kitchen' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
 export async function check(stage) {
   const small = Math.min(innerWidth, innerHeight) < 500;   // 휴대폰
   const minH = small ? 44 : 56;
@@ -125,6 +126,46 @@ export async function check(stage) {
   for (const o of wov) bad('탐험', `겹침 ${o}`);
   for (const s of ['#world .stick', '#world .tool', '#world .sp', '#world .goal']) for (const e of document.querySelectorAll(s)) if (vis(e) && !insideView(box(e))) bad('탐험', `${s} 화면 밖`);
   out.world.nova = checkNova('탐험', bad);
+  }
+
+  // ── 식당: 주문표·할 일 그림·말풍선, 새 주문과 ✔, 버튼 둘인 카드 ──
+  if (want('kitchen')) {
+  if (RL.world) RL.world.stop();
+  await RL.enterWorld('kitchen', { body: 'core', move: 'wheel', left: 'claw', right: 'flipper' });
+  const s = RL.world.state, p = s.kitchen.pans[0];
+  Object.assign(p, { state: 'golden', t: 0 });
+  s.x = p.x + 0.5; s.y = p.y - 0.5; s.facing = [0, 1];
+  s.kitchen.seats[1].mood = 'eat'; s.kitchen.seats[1].t = -9;
+  await wait(900);
+  out.kitchen = { scroll: base('식당'), order: [...document.querySelectorAll('#world .order')].map(e => { const b = box(e); return [b.width, b.height].map(Math.round); }) };
+  if (out.kitchen.order.length !== 3) bad('식당', '주문표가 세 칸이 아님');
+  if ([...document.querySelectorAll('#world .todo')].filter(vis).length !== 2) bad('식당', '할 일 그림이 안 보임');
+  for (const [w, h] of out.kitchen.order) if (w < 56 || h < 56) bad('식당', `주문 칸이 작음 ${w}×${h}`);
+  for (const b of buttons('#world button')) if (b.h < minH) bad('식당', `버튼 낮음 ${b.name} ${b.h}px`);
+  const parts = ['#world .order', '#world .back', '#world .dexbtn', '#world .goal', '#world .stick', '#world .tool', '#world .sp', '#nova .orb'];
+  for (const o of overlaps(parts)) bad('식당', `겹침 ${o}`);
+  for (const q of [...parts, '#world .todo']) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad('식당', `${q} 화면 밖`);
+  for (const o of overlaps(['#world .todo', '#world .sp'])) bad('식당', `겹침 ${o}`);
+  const line = say('where.plain');   // 가장 긴 편인 길 안내. 말풍선이 주문표를 안 가린다
+  for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
+  if (!vis($('#nova .bubble'))) bad('식당', '말풍선이 안 뜸');
+  for (const an of $('#nova .bubble').getAnimations()) an.finish();   // 나오는 동안(0.25초)은 6px 위에서 내려온다. 다 나온 자리를 잰다
+  out.kitchen.nova = checkNova('식당', bad);
+  for (const o of overlaps(['#world .order', '#nova .bubble'])) bad('식당', `겹침 ${o}`);
+  await line; hush();
+  if (!stage) {
+    RL.world.stop();
+    $('#world').hidden = true; $('#card').hidden = false;
+    const done = showCard($('#card'), 'kitchen', { actions: [['more', '더 요리하기'], ['lab', '랩으로']] });
+    for (let i = 0; i < 60 && $('#card .acts').hidden; i++) await wait(100);
+    base('식당 카드');
+    const two = [...document.querySelectorAll('#card .acts .close')];
+    for (const b of two) { if (box(b).height < minH) bad('식당 카드', `버튼 낮음 ${b.textContent}`); if (!insideView(box(b))) bad('식당 카드', `${b.textContent} 화면 밖`); }
+    for (const o of overlaps(['#card .real .photo', '#card .real ul', '#card .real .like', '#card .acts .close'])) bad('식당 카드', `겹침 ${o}`);
+    for (const o of spill()) bad('식당 카드', `글자가 상자 밖 ${o}`);
+    two[1].click(); await done;
+    $('#card').hidden = true; $('#world').hidden = false;
+  }
   }
 
   // ── 도감: 심해 화면의 버튼 → 목록(0·14마리) → 카드 14장 ──

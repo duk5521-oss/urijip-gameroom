@@ -1,7 +1,7 @@
 // 탐험 화면: 그리기 고리(requestAnimationFrame), 카메라, 조종, 효과음.
 // 움직임 규칙은 play.js(순수), 그림은 worlddraw.js, 연출(알갱이·흔들림·배경 생명)은 fx.js에 있다.
 import { step, useTool, goalParts, sight, tileAt } from './play.js';
-import { calm } from './gridmove.js';
+import { calm, frontCell } from './gridmove.js';
 import { initInput } from './input.js';
 import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
@@ -11,6 +11,8 @@ import { newMotion, stepMotion, startGrab } from './robotview.js';
 import { createLife } from './sealife.js';
 import { DEX, SPECIES } from './creatures.js';
 import { drawCreature, creatureBox } from './creatureart.js';
+import { cooks } from './cook.js';
+import { createKitchenUi } from './kitchenui.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
@@ -26,7 +28,7 @@ const PAN_SOUND = { raw: 'pour', golden: 'chime', flipped: 'flip', done: 'chime'
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
   rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'whoosh', trampoline: 'pop',
-  crystal: 'chime', drone: 'drone', charger: 'charge',
+  crystal: 'chime', drone: 'drone', charger: 'charge', iceBlock: 'melt', beehive: 'drone',
 };
 
 // 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에 따로 낸다
@@ -69,6 +71,7 @@ export function sizzleLoop(pans, x, y, lp) {
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
 
 // hooks: onEvent(e), onExit(), onDex()(도감 버튼), onTool(side), isNew(생물 id)(도감에 없는 생물인가), onAgain(생물 id)(아는 생물을 또 만났다. 다시 설명하면 true), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
+// 식당: onHint(음식 id)(주문표를 눌렀다), busy()(노바가 말하는 중인가. 그동안은 길 안내가 안 뜬다)
 export function startWorld(canvas, state, images, hooks = {}) {
   const root = canvas.parentElement;
   const ctx = canvas.getContext('2d');
@@ -96,7 +99,10 @@ export function startWorld(canvas, state, images, hooks = {}) {
   goalEl.className = 'goal';
   root.append(goalEl);
   let goalHtml = null;
+  const kitchen = cooks(state.region) ? createKitchenUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); } }) : null;
+  if (kitchen) goalEl.hidden = true;
   function hud() {
+    if (kitchen) { kitchen.update(now, !!(hooks.busy && hooks.busy())); return; }   // 식당은 목표 글자 대신 주문표
     const parts = goalParts(state);
     const html = parts.map(p => {
       const [ic, name] = LABEL[p.key] || ['⭐', p.key], ok = p.done >= p.total;
@@ -133,7 +139,9 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // dpr: 기기 픽셀 배율(그리기 전에 매 프레임 변환을 이것으로 되돌린다), settled: 줌이 멈췄나
   // life: 도감 생물(sealife.js). worlddraw가 drawCreature로 그린다
   const life = state.region.life ? createLife(state.region) : null;
-  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
+  // 어두운 구역(식당 창고)이 있으면 조명 없이도 1.8칸은 보인다
+  const DIM = (state.region.areas || []).some(a => a.dark) ? 1.8 : 0, reach = () => Math.max(DIM, sight(state));
+  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: reach(), arrow: null, motion: newMotion(reduced) };
   let snap = true, alive = true, paused = false, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)
@@ -224,6 +232,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
+    else if (e.type === 'goal' && kitchen) kitchen.bump();
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
   }
 
@@ -264,6 +273,10 @@ export function startWorld(canvas, state, images, hooks = {}) {
     sliding = slid;
   }
 
+  // 식당의 팬·재료 통·식탁 앞에서 막힌 것은 쓰려고 다가선 것이다: 말도 소리도 없다(막히면 그쪽을 바라본다)
+  const stations = new Set((state.region.stations || []).map(o => `${o.x},${o.y}`));
+  const atStation = e => e.type === 'blocked' && stations.size > 0 && stations.has(frontCell(state).join());
+
   function frame(ts) {
     if (!alive) return;
     // 회전·창 크기 바뀜: resize 이벤트가 늦거나 안 와도 맞춘다
@@ -272,7 +285,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
     last = ts; now += dt;
     pre = null;
-    const evs = step(state, input.read(), dt);
+    const evs = step(state, input.read(), dt).filter(e => !atStation(e));
     // 손님이 먹기 시작한 음식: 새 음식(first)인지, 다시 설명할 차례(again)인지 생물과 같은 방법으로 적는다
     for (const e of evs) {
       if (e.type !== 'dish') continue;
@@ -293,10 +306,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
     safe(stepMotion, v.motion, { dx: ground ? dx : 0, dy: ground ? dy : 0, spin: fly, light: state.lampOn ? 1 : state.region.dark ? 0.35 : 0 }, dt);
     safe(sounds, dt, ground ? Math.hypot(dx, dy) : 0, fly);
     px = state.x; py = state.y;
-    v.light += (sight(state) - v.light) * Math.min(1, dt * 6);   // 조명을 켜고 끌 때 부드럽게
+    v.light += (reach() - v.light) * Math.min(1, dt * 6);   // 조명을 켜고 끌 때 부드럽게
     v.pose = safe(() => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
     const o = safe(() => fx.offset()) || { x: 0, y: 0 };
     v.shakeX = o.x; v.shakeY = o.y;
+    v.arrow = kitchen && (safe(kitchen.arrow) || null);
     aimCamera(dt);
     draw();
     nextFrame(frame);
@@ -331,6 +345,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       back.remove();
       if (dexBtn) dexBtn.remove();
       goalEl.remove();
+      if (kitchen) kitchen.destroy();
       root.classList.remove('port');
     },
     // 로봇 발밑의 화면 좌표(CSS px): 테스트·연출용

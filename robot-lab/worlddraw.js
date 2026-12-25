@@ -3,6 +3,8 @@
 import { drawRobot, layoutRobot, robotBounds, armPose } from './robotview.js';
 import { sight, COOK } from './play.js';
 import { regionArt, variantOf } from './worldart.js';
+import { cooks } from './cook.js';
+import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawDish, drawArrow, areaDark } from './kitchendraw.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
 import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
 
@@ -31,14 +33,14 @@ const LANDMARK = {
 const TOY = {
   jelly: '🦑', bubbler: '🫧', crab: '🦀', fishes: '🐟', pot: '🍲', tomato: '🍅', toaster: '🍞', dishes: '🍽️',
   rollingRock: '🪨', dustDevil: '🌪️', oldProbe: '🛰️', geyser: '♨️', fountain: '⛲', flowerbed: '🌱', pigeons: '🕊️', trampoline: '🎪',
-  crystal: '💎', drone: '🚁', charger: '🔌',
+  crystal: '💎', drone: '🚁', charger: '🔌', iceBlock: '🧊', beehive: '🍯',
 };
 // 놀거리 반응 움직임(0.7초): 깡충, 숨기, 부풀기, 구르기, 빙글, 흔들
 const REACT = {
   jelly: 'hop', toaster: 'hop', trampoline: 'squash', pigeons: 'fly', crab: 'hide', bubbler: 'puff', pot: 'puff',
   geyser: 'puff', fountain: 'puff', tomato: 'roll', rollingRock: 'roll', dustDevil: 'spin', fishes: 'spin',
   dishes: 'wobble', oldProbe: 'wobble', flowerbed: 'wobble',
-  crystal: 'squash', charger: 'squash',
+  crystal: 'squash', charger: 'squash', iceBlock: 'wobble', beehive: 'wobble',
 };
 const REACT_T = 0.7;
 // 드론: 건드리면 0.35초에 떠올라 떠 있다가 1.4초에 내려앉는다. age초 → 높이(칸)
@@ -80,6 +82,7 @@ function prep(region) {
     }
   }
   for (const l of region.landmarks || []) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) covered.add(`${x},${y}`);
+  for (const o of region.stations || []) covered.add(`${o.x},${o.y}`);   // 식당의 팬·재료 통·식탁: 벽 대신 kitchendraw.js가 그린다
   c = { W, H, color, covered };
   cache.set(region, c);
   return c;
@@ -363,7 +366,7 @@ function exactCopy(img, w, h, flip) {
   return c;
 }
 // 그림을 바닥 가운데(cx, by)에 세운다. w: 폭(px)
-function stand(ctx, img, cx, by, w, dpr, flip, hk = 1) {
+export function stand(ctx, img, cx, by, w, dpr, flip, hk = 1) {
   const h = w * img.height / img.width * hk;
   const m = ctx.getTransform && ctx.getTransform();
   if (m && !m.b && !m.c && m.d > 0) {   // 회전 없음: 기기 픽셀로 바꿔 딱 맞는 사본을 쓴다
@@ -1013,6 +1016,7 @@ function robot(ctx, s, v, images, sx, sy, Z, now, A, dpr) {
     drawRobot(ctx, s.robot, 0, 0, scale, images, { tilt: v.tilt, motion: v.motion, pose: armPose(v.motion) });   // 움직이는 조각·집게 쥐기
   } finally { ctx.restore(); }
   if (s.carrying.length) carried(ctx, s, gx, foot, scale, Z, now, A, dpr);
+  if (s.kitchen) drawHold(ctx, s, gx, foot, Z, now);
   if (s.alt > 0.3 && !s.air) {
     ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = Math.max(2, Z * 0.025); ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
@@ -1086,6 +1090,8 @@ export function drawWorld(ctx, s, v, images, now) {
     }
   }
   ctx.setLineDash([]);
+  const eatery = cooks(s.region);   // 로봇 식당
+  if (eatery) drawFront(ctx, s, sx, sy, Z, now);
 
   // 2) 세운 것들: 아래쪽(y가 큰 것)일수록 나중에 그린다
   // glows: 어둠 위에 다시 그릴 빛 [칸 x, 칸 y, 그리기, 빛 번짐 반지름(칸, 0이면 없음)]
@@ -1146,13 +1152,14 @@ export function drawWorld(ctx, s, v, images, now) {
     if (c.mode === 'pass') creature(c, 'body');   // 고래는 해구 속 깊은 곳을 지나가서 로봇·바위보다 아래
     else list.push([c.y + (c.hide > 0.5 && c.prop ? -0.01 : 0.01 + (c.mode === 'roam' ? 0.5 : 0)), () => creature(c, 'body')]);
   }
+  if (eatery) list.push(...kitchenParts(ctx, s, v, KITCHEN_ART, sx, sy, Z, now, dpr));
   list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
   // 배경 생명·흙먼지(물빛·어둠 아래)
   // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
   const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h,
-    robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas) };   // 생물 이름표가 피할 자리
+    robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas), dish: drawDish };   // 생물 이름표가 피할 자리
   fxDraw(ctx, v, cam, 'under');
 
   // 3) 물속은 파랗게 일렁이고(빛 줄기가 천천히 흐른다), 깜깜한 곳은 로봇 둘레만 보인다
@@ -1201,6 +1208,7 @@ export function drawWorld(ctx, s, v, images, now) {
       }
     } finally { ctx.restore(); }
   }
+  if (eatery) areaDark(ctx, s, v, sx, sy, Z);   // 창고만 어둡다
   // 스스로 빛나는 생물은 어둠 위에서도 빛난다. 막 찍힌 생물은 섬광을 받아 잠깐 환하다(로봇 뒤에 있으면 로봇을 덮어서 뺀다)
   for (const c of seen) {
     ctx.save();
@@ -1215,6 +1223,7 @@ export function drawWorld(ctx, s, v, images, now) {
   }
   // 빛나는 연출(빛줄기·불꽃·빛 기둥·글자)은 어둠 위에
   fxDraw(ctx, v, cam, 'over');
+  if (eatery && v.arrow) drawArrow(ctx, s, v, v.arrow, sx, sy, Z, now, uiRects(ctx.canvas).rects);
 }
 
 // 화면에 걸치는 생물만 그린다(빛 번짐까지 넉넉히)
@@ -1228,11 +1237,11 @@ function creatureInView(c, sx, sy, Z, v) {
 function uiRects(canvas) {
   const root = canvas.parentElement, o = canvas.getBoundingClientRect(), rects = [];
   let top = 6;
-  for (const e of (root ? root.querySelectorAll('.goal, .back, .dexbtn, .stick, .btns button, #nova .orb') : [])) {
+  for (const e of (root ? root.querySelectorAll('.goal, .orders, .back, .dexbtn, .stick, .btns button, #nova .orb' + (root.classList.contains('cooking') ? ', #nova .bubble' : '')) : [])) {
     const b = e.getBoundingClientRect();
     if (!b.width) continue;
     rects.push([b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]);
-    if (e.classList.contains('goal')) top = b.bottom - o.top + 6;
+    if (e.matches('.goal, .orders')) top = b.bottom - o.top + 6;
   }
   return { top, rects };
 }

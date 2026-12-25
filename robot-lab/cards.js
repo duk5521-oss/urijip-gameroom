@@ -45,7 +45,8 @@ export const REAL = {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // root(보이는 화면 칸)에 카드를 그리고, 노바가 다 읽으면 [닫기]를 보여 준다. [닫기]를 누르면 장면을 멈추고 끝난다.
-// opts: images(파츠 그림 Map), nextFrame(cb)(테스트용) — 장면(startAnim)에 그대로 넘긴다
+// opts: images(파츠 그림 Map), nextFrame(cb)(테스트용) — 장면(startAnim)에 그대로 넘긴다.
+//       actions: [[값, 글자], …]이면 [닫기] 대신 그 버튼들이 나오고, 누른 버튼의 값으로 끝난다
 export function showCard(root, regionId, opts = {}) {
   const c = REAL[regionId];
   if (!c) return Promise.resolve();
@@ -61,7 +62,7 @@ export function showCard(root, regionId, opts = {}) {
 <div class="anim"><canvas aria-hidden="true"></canvas></div>
 <ul>${c.text.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
 <p class="like">${icons ? `<span class="ic">${icons}</span>` : ''}<span>${esc(c.likeOurs)}</span></p>
-<button class="close" hidden>닫기</button>`;
+${opts.actions ? `<div class="acts" hidden>${opts.actions.map(([v, t]) => `<button class="close" data-pick="${esc(v)}">${esc(t)}</button>`).join('')}</div>` : '<button class="close" hidden>닫기</button>'}`;
   root.querySelector('.real')?.remove();
   root.append(box);
   // 사진 틀은 사진 비율대로(불러오기 전에는 4:3)
@@ -69,20 +70,20 @@ export function showCard(root, regionId, opts = {}) {
   const setAr = () => { if (img.naturalWidth) frame.style.setProperty('--ar', img.naturalWidth / img.naturalHeight); };
   if (img.complete) setAr(); else img.addEventListener('load', setAr, { once: true });
   const anim = startAnim(box.querySelector('.anim canvas'), c.anim, opts);
-  const close = box.querySelector('.close');
+  const close = box.querySelector(opts.actions ? '.acts' : '.close');
   return new Promise(resolve => {
     let ended = false;
-    const end = () => {
+    const end = pick => {
       if (ended) return;
       ended = true;
       anim.stop();
       box.remove();
-      resolve();
+      resolve(pick);
     };
     say(`real.${regionId}`).then(() => {
       if (!box.isConnected) { end(); return; }
       close.hidden = false;
-      close.addEventListener('click', end, { once: true });
+      close.addEventListener('click', e => { const b = e.target.closest('.close'); if (b) end(b.dataset.pick); });
     });
   });
 }

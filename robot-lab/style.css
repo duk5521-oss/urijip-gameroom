@@ -373,6 +373,44 @@ img { -webkit-user-drag: none; }
 @media (max-width: 600px) { #world .goal { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
   #world .dexbtn { top: max(12px, env(safe-area-inset-top)); left: calc(var(--sl) + 76px); } }
 
+/* 로봇 식당 주문표: 위쪽 가운데 큰 카드 셋(손님 얼굴 + 음식). 높이는 노바 빛 고리와 같아서 말풍선이 바로 아래에 온다 */
+#world .orders { --oh: clamp(56px, 8.5vmin, 92px); position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: flex; gap: clamp(8px, 1.2vmin, 14px); touch-action: none; }
+#world .order { position: relative; display: flex; align-items: center; height: var(--oh); width: calc(var(--oh) * 1.75); padding: 0; border-radius: calc(var(--oh) * .24); overflow: hidden;
+  touch-action: none; background: linear-gradient(#fffdf6, #ffe9bd); border: 3px solid #ffb52e; box-shadow: 0 3px 0 #9a5b10, 0 0 16px #ffb52e66; }
+#world .order:active { transform: scale(.94); }
+#world .order .face { flex: 0 0 42%; height: 100%; overflow: hidden; background: #ffd98a; }
+#world .order .face img { display: block; width: 108%; margin: 6% -4% 0; }
+#world .order .dish { flex: 1; height: 100%; min-width: 0; display: grid; place-items: center; }
+#world .order .dish img { width: 92%; height: 92%; object-fit: contain; }
+#world .order img { pointer-events: none; }
+#world .order img.none { visibility: hidden; }
+#world .order .ok { position: absolute; inset: 0; display: none; place-items: center; font-style: normal; font-size: calc(var(--oh) * .72); line-height: 1; color: #18a548; background: #f2fff2a6;
+  text-shadow: 0 0 6px #fff, 0 0 3px #fff, 0 2px 0 #fff; }
+#world .order.done { border-color: #3fd07a; box-shadow: 0 3px 0 #1a7a44, 0 0 16px #3fd07a88; }
+#world .order.done .ok { display: grid; }
+#world .order.new { animation: orderIn .5s cubic-bezier(.2, .9, .3, 1.35); }
+#world .orders.bump { animation: ordersBump .5s ease-out; }
+@keyframes orderIn { from { transform: translateY(-60%) scale(.4); opacity: 0; } }
+@keyframes ordersBump { 30% { transform: translateX(-50%) scale(1.06); } }
+/* 도구 버튼 왼쪽 위 귀퉁이: 지금 누르면 할 일 */
+#world .tool { position: relative; }
+#world .tool .todo { position: absolute; left: -12%; top: -12%; width: 50%; height: 50%; border-radius: 50%; display: grid; place-items: center; pointer-events: none;
+  background: #fff6da; border: 3px solid #ffb52e; box-shadow: 0 2px 8px #000a; animation: todoIn .22s ease-out; }
+#world .tool .todo > :is(img, svg) { width: 82%; height: 82%; object-fit: contain; transform: none; }
+#world .tool .todo .mk { position: absolute; right: -14%; bottom: -14%; width: 52%; height: 52%; }
+#world .tool .todo .mk svg { display: block; width: 100%; height: 100%; }
+#world .tool .todo[data-act="refuse"] { filter: grayscale(1); opacity: .75; }
+@keyframes todoIn { from { transform: scale(.3); } }
+/* 좁은 화면: 주문표는 [랩으로]·노바 아래 한 줄을 다 쓰고, 말풍선은 그 아래 */
+@media (max-width: 600px) {
+  #world .orders { top: calc(max(12px, env(safe-area-inset-top)) + 60px); width: calc(100% - var(--sl) - var(--sr)); }
+  #world .order { flex: 1; width: 0; }
+  #world.cooking #nova .bubble { top: calc(60px + 56px + 10px); }
+}
+/* 낮은 화면(휴대폰 가로): 주문표를 살짝 올려 말풍선 위에 맞춘다 */
+@media (max-height: 520px) and (min-width: 601px) { #world .orders { top: max(8px, env(safe-area-inset-top)); } }
+
 /* 조종: 가로 화면은 왼쪽 아래 조이스틱, 오른쪽 아래 버튼 */
 #world .ctl { position: absolute; inset: auto 0 0 0; height: 0; z-index: 4; pointer-events: none; }
 #world .stick {
@@ -528,6 +566,11 @@ body.flowing #lab { pointer-events: none; }
   font-size: clamp(22px, 3.8vmin, 42px); color: #032131; background: linear-gradient(#8ff7ff, #1fb7e0 60%, #0f8fbf);
   box-shadow: 0 0 30px #36e6ffaa, inset 0 3px 0 #ffffffaa; animation: warnIn .35s cubic-bezier(.2, .9, .3, 1.3); }
 #card .close[hidden] { display: block !important; visibility: hidden; }   /* 자리는 미리 잡아 둔다(나올 때 화면이 안 흔들리게) */
+/* 버튼이 둘일 때([더 요리하기]·[랩으로]): 한 줄에 나란히 */
+#card .acts { grid-area: close; display: flex; gap: clamp(10px, 2vmin, 20px); }
+#card .acts[hidden] { display: flex !important; visibility: hidden; }
+#card .acts .close { min-width: 0; padding: 0 .9em; white-space: nowrap; }
+#card .acts .close + .close { color: #fff; background: #0b1d33; border: 3px solid var(--cy); box-shadow: none; }
 #card .close:active { transform: scale(.95); }
 /* 가로: 왼쪽에 큰 사진, 오른쪽에 장면·글·[닫기]. 제목은 왼쪽(오른쪽 위는 노바 자리) */
 @media (min-aspect-ratio: 11/10) {

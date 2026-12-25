@@ -4,6 +4,7 @@
 // playFunny는 웃긴 실패 장면(5초)을 canvas에 따로 보여 준다.
 import { drawRobot, layoutRobot, robotBounds } from './robotview.js';
 import { PARTS } from './parts.js';
+import { DISHES } from './dishes.js';
 
 export const CAP = 400;   // 살아 있는 알갱이 상한(아이패드가 버벅이지 않게). 넘치면 오래된 것부터 뺀다
 const FONT = 'Ssurround, system-ui, sans-serif';
@@ -19,7 +20,7 @@ const C = {
   dust: '225,205,165', sand: '230,190,120', dirt: '150,100,60', white: '255,255,255', gold: '255,210,63', yellow: '255,235,120',
   pink: '255,120,200', cyan: '140,255,240', sky: '150,215,255', blue: '110,190,255', red: '255,80,80', orange: '255,150,40',
   fire: '255,110,30', green: '110,220,90', leaf: '80,170,60', ice: '200,245,255', rock: '160,120,85', smoke: '170,170,180',
-  steam: '240,240,245', violet: '190,120,255', flour: '245,240,225',
+  steam: '240,240,245', violet: '190,120,255', flour: '245,240,225', batter: '250,232,180', honey: '255,178,40',
 };
 const PARTY = [C.red, C.gold, C.sky, C.violet, C.green, C.pink];
 
@@ -32,6 +33,7 @@ export const AMBIENT = {
   miniRover: { ch: '🚙', n: 1, speed: 0.6, size: 0.4, tiles: '.sr' },
   bird: { ch: '🐦', n: 3, speed: 0.9, size: 0.32, fly: true, school: true, tiles: '.sgr' },
   duck: { ch: '🦆', n: 2, speed: 0.5, size: 0.38, tiles: 'w' },
+  bee: { ch: '🐝', n: 3, speed: 0.8, size: 0.26, fly: true, hover: 0.55, visits: 'flowerbed' },   // hover: 늘 떠 있는 높이, visits: 이 놀거리 사이를 오간다
 };
 
 export function createFx({ rand = Math.random, reduced = false } = {}) {
@@ -84,6 +86,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
   const sparkle = (x, y, n, o = {}) => dots(x, y, n, { glow: true, spd: [0.3, 1.2], up: [1, 2.5], life: [0.5, 0.9], r: 0.06, z: 0.4, c: C.gold, ...o });
   const confetti = (x, y, n, o = {}) => dots(x, y, n, { k: 'chip', c: PARTY, spd: [0.5, 2.5], up: [3, 6], g: 7, life: [0.9, 1.3], r: 0.07, z: 0.5, a: 1, glow: true, ...o });
   const bubbles = (x, y, n, o = {}) => dots(x, y, n, { k: 'bubble', c: C.sky, spd: [0.1, 0.5], up: [1.2, 2.4], life: [0.6, 1.1], r: 0.07, jit: 0.25, a: 0.9, glow: true, ...o });
+  // 빙글빙글 도는 팬케이크 한 장
+  const pancake = (x, y, o) => { const p = add({ k: 'cake', x, y, z: 0.3, vx: 0, vy: 0, ...o }); p.over = true; };
   // 하늘에서 터지는 불꽃 한 송이
   function burst(x, y, z, n, delay, cs = PARTY) {
     add({ k: 'dot', x, y, z, dur: 0.35, r: 1, c: cs[0], a: 0.55, glow: true, grow: 0.3, delay });   // 터지는 순간 번쩍
@@ -189,15 +193,46 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       if (o.on) sparkle(o.x, o.y, 12, { c: ['255,240,170', C.white], spd: [1.5, 3], up: [0.5, 2] });
     },
     funny(o) {   // 집게로 뒤집다가 팬케이크가 천장까지 휙
-      pop(o.x, o.y, '🥞', { size: 0.75, rise: 4, dur: 1.2 });
+      pancake(o.x, o.y, { r: 0.34, vz: 5, g: 2.5, dur: 1.2 });
       lines(o.x, o.y, 6, { c: C.white, up: [3, 5], spd: [0.3, 1], z: 0.6, life: [0.2, 0.35] });
       shake(5, 220);
     },
-    plated(o) { pop(o.x, o.y, '🥞', { size: 0.6, rise: 0.6, dur: 0.8 }); sparkle(o.x, o.y, 8); },
+    plated(o) {
+      ring(o.x, o.y, { r1: 1, dur: 0.45, c: C.gold, glow: true, w: 0.06 });
+      sparkle(o.x, o.y, 10);
+    },
     pan(o) {
       ring(o.x, o.y + 0.1, { r1: 0.9, dur: 0.5, c: '255,210,120', glow: true, w: 0.05 });
       dots(o.x, o.y, 6, { c: C.steam, spd: [0.1, 0.4], up: [0.8, 1.5], grow: 2.4, r: 0.08, life: [0.6, 0.9], z: 0.3, a: 0.5 });
-      if (o.state === 'flipped') pop(o.x, o.y - 0.2, '🥞', { size: 0.45, rise: 1, dur: 0.6 });
+      if (o.state === 'raw') dots(o.x, o.y, 8, { c: C.batter, spd: [0.3, 0.9], up: [1, 2], g: 9, r: 0.05, z: 0.3, life: [0.35, 0.5] });   // 반죽이 톡톡
+      else if (o.state !== 'flipped') sparkle(o.x, o.y, 8, { c: [C.gold, C.white] });
+    },
+    // 식당: 재료 꺼내기(통에서 로봇에게 휙), 돌려보내기, 바꾸기, 팬에 올리기, 손이 꽉 차 고개 젓기
+    take(o) {
+      const [fx, fy] = o.from || [o.x, o.y];
+      for (let i = 0; i <= 6; i++) { const q = i / 6; add({ k: 'dot', x: fx + (o.x - fx) * q, y: fy + (o.y - fy) * q, z: 0.4 + Math.sin(q * Math.PI) * 0.4, dur: 0.35, r: 0.09, c: C.gold, a: 0.95, glow: true, grow: 0.5, delay: q * 0.14 }); }
+      ring(fx, fy, { r1: 0.9, dur: 0.4, c: C.gold, glow: true });
+      sparkle(fx, fy, 6);
+    },
+    putback(o) { ring(o.x, o.y, { r1: 0.9, dur: 0.4, c: C.white, glow: true }); dots(o.x, o.y + 0.2, 6, { spd: [0.6, 1.2], grow: 1.8, r: 0.08, drag: 2 }); },
+    swap(o) { RECIPES.take(o); },
+    top(o) { sparkle(o.x, o.y, 10, { c: [C.gold, C.white] }); ring(o.x, o.y, { r1: 0.8, dur: 0.35, c: C.white, glow: true, w: 0.05 }); },
+    refuse(o) { dots(o.x, o.y + 0.25, 3, { spd: [0.3, 0.7], grow: 1.5, r: 0.07, life: [0.3, 0.4] }); poseSet('nudge', { dur: 0.35, dx: 1, dy: 0 }); },
+    // 손님이 앉는다
+    guest(o) { ring(o.x, o.y + 0.2, { r1: 1.2, dur: 0.5, c: C.white, glow: true, w: 0.06 }); sparkle(o.x, o.y, 8, { c: [C.sky, C.white] }); },
+    // 음식을 드린다: 주문과 같으면 폭죽, 다르면 갸웃한 뒤(0.6초) 작게 반짝
+    serve(o) {
+      if (!o.match) { sparkle(o.x, o.y, 8, { delay: 0.6, c: [C.pink, C.white] }); return; }
+      for (const [dx, d, cs] of [[-0.8, 0, [C.gold, C.red, C.white]], [0.8, 0.14, [C.sky, C.green, C.white]]]) {
+        lines(o.x + dx, o.y, 12, { z: 1.1, c: cs, spd: [2, 3.6], up: [-1.5, 3], g: 3, life: [0.45, 0.7], delay: d, r: 0.05, head: true });
+        ring(o.x + dx, o.y, { z: 1.1, r0: 0.1, r1: 1.2, dur: 0.4, c: cs[0], glow: true, delay: d });
+      }
+      confetti(o.x, o.y, 22, { life: [0.8, 1.2] });
+    },
+    // 새 음식(또는 다시 설명하는 음식)의 이름: 접시 그림 + 이름표 1.8초(생물 사진틀과 같은 자리 고르기)
+    dish(o) {
+      if (o.name) add({ k: 'frame', dish: o.dish, x: o.x, y: o.y, w: 1.7, h: 1.45, up: 1.15, name: o.name, above: true, dur: 1.8, delay: 0.08 });   // 노바 말풍선이 뜬 다음에 자리를 고르게 잠깐 뒤에
+      sparkle(o.x, o.y, o.name ? 14 : 4, { z: 1, c: [C.gold, C.white, C.yellow], life: [0.5, 0.8] });
     },
     tooHeavy(o) {
       pop(o.x, o.y, '💦', { size: 0.5, rise: 0.8, dur: 0.8 });
@@ -354,7 +389,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       for (let i = 0; i < spec.n; i++) {
         let [x, y] = spot(spec, area), ox = R(-0.7, 0.7);
         if (spec.gap && lead) { ox = (i % 2 ? 1 : -1) * R(spec.gap, spec.gap + 0.3); x = lead.x + ox; y = lead.y; }
-        const c = { kind: a.kind, area: a.area, spec, box: area, x, y, z: spec.fly ? 0 : spec.swim ? 0.3 : 0, tx: x, ty: y, wait: R(0, 1.5), flee: 0, fvx: 0, fvy: 0, face: rand() < 0.5 ? -1 : 1, ph: R(0, TAU), lead: spec.school ? lead : null, ox, oy: R(-0.5, 0.5), k: spec.gap && lead ? 0.72 : 1 };   // k: 크기 배율
+        const c = { kind: a.kind, area: a.area, spec, box: area, x, y, z: spec.hover ? spec.hover : spec.fly ? 0 : spec.swim ? 0.3 : 0, tx: x, ty: y, wait: R(0, 1.5), flee: 0, fvx: 0, fvy: 0, face: rand() < 0.5 ? -1 : 1, ph: R(0, TAU), lead: spec.school ? lead : null, ox, oy: R(-0.5, 0.5), k: spec.gap && lead ? 0.72 : 1 };   // k: 크기 배율
         if (spec.school && !lead) lead = c;
         critters.push(c);
       }
@@ -362,6 +397,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
   }
   // 구역 안에서 그 생물이 설 수 있는 자리
   function spot(spec, a) {
+    const stops = spec.visits ? (region.toys || []).filter(o => o.kind === spec.visits && o.x >= a.x && o.x < a.x + a.w && o.y >= a.y && o.y < a.y + a.h) : [];
+    if (stops.length) { const o = pick(stops); return [o.x + 0.5 + R(-0.35, 0.35), o.y + 0.6 + R(-0.1, 0.3)]; }
     for (let k = 0; k < 12; k++) {
       const m = 0.5 + (spec.gap || 0) * 1.3, x = a.x + R(m, a.w - m), y = a.y + R(0.5, a.h - 0.5);
       if (!spec.tiles) return [x, y];
@@ -386,7 +423,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       if (sp.fly) c.z = Math.min(1.6, c.z + dt * 4);
       if (c.flee <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = 0; }
     } else {
-      if (sp.fly) c.z = Math.max(0, c.z - dt * 1.2);
+      if (sp.fly) c.z = Math.max(sp.hover || 0, c.z - dt * 1.2);
       let tx = c.tx, ty = c.ty;
       if (c.lead) { tx = c.lead.x + c.ox; ty = c.lead.y + c.oy; }
       const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
@@ -481,7 +518,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         for (const p of parts) if (p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
         ctx.globalCompositeOperation = 'source-over';
         const frames = parts.filter(p => p.k === 'frame' && p.t >= 0), tags = [];
-        for (const p of frames) drawFrame(ctx, p, sx, sy, cam, reduced);
+        for (const p of frames) (p.dish ? drawPlate : drawFrame)(ctx, p, sx, sy, cam, reduced);
         for (const p of frames) if (p.name && p.t >= SNAP) drawTag(ctx, p, sx, sy, cam, tags);   // 이름표는 틀 위에, 먼저 놓인 이름표를 피해
         for (const f of flashes) {
           ctx.globalAlpha = f.a * (1 - f.t / f.dur);
@@ -524,7 +561,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
 // 연출 종류 이름(테스트용. createFx의 RECIPES와 같아야 한다 — fx.test.js가 확인)
 export const KINDS = ['takeoff', 'land', 'jump', 'rocket', 'dive', 'dash', 'blocked', 'bounceBack', 'noDrop', 'link', 'grab', 'drop', 'bat',
   'deliver', 'found', 'box', 'lamp', 'funny', 'plated', 'pan', 'tooHeavy', 'push', 'dig', 'goal', 'complete', 'tool', 'open', 'firework',
-  'toy', 'fun', 'sandJet', 'sandShed', 'burble', 'photo', 'ink', 'bubble'];
+  'toy', 'fun', 'sandJet', 'sandShed', 'burble', 'photo', 'ink', 'bubble', 'take', 'putback', 'swap', 'top', 'refuse', 'guest', 'serve', 'dish'];
 
 const SHADE = 'rgb(25,15,5)';   // 빛 알갱이 밑 테두리 색
 
@@ -614,6 +651,30 @@ function drawPart(ctx, p, sx, sy, Z, sh) {
       ctx.fillText(p.ch, x, y - Z * (0.4 + f * p.rise));
       break;
     }
+    case 'bee': {   // 꿀벌 한 마리: 노란 몸에 까만 줄, 파닥이는 날개
+      if (sh) break;
+      const r = Z * p.r, face = Math.cos(p.ang + Math.PI / 2) < 0 ? -1 : 1;
+      ctx.save();
+      ctx.translate(x, y + Math.sin(p.t * 14 + p.ang) * r * 0.4); ctx.scale(face, 1);
+      ctx.globalAlpha = f < 0.8 ? 0.85 : (1 - f) / 0.2 * 0.85;
+      ctx.fillStyle = 'rgb(235,250,255)';
+      ctx.beginPath(); ctx.ellipse(-r * 0.1, -r * 0.95, r * 0.45, r * (0.5 + 0.25 * Math.sin(p.t * 60)), 0.3, 0, TAU); ctx.fill();
+      ctx.globalAlpha = f < 0.8 ? 1 : (1 - f) / 0.2;
+      ctx.fillStyle = 'rgb(255,205,50)'; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.68, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgb(60,36,16)';
+      for (const u of [-0.45, 0.05]) ctx.fillRect(u * r, -r * 0.6, r * 0.26, r * 1.2);
+      ctx.beginPath(); ctx.arc(r * 0.68, -r * 0.08, r * 0.14, 0, TAU); ctx.fill();
+      ctx.restore();
+      break;
+    }
+    case 'cake': {   // 공중에서 빙글 도는 팬케이크
+      if (sh) break;
+      const r = Z * p.r, k = Math.max(0.2, Math.abs(Math.cos(p.t * 9)));
+      ctx.globalAlpha = f < 0.8 ? 1 : (1 - f) / 0.2;
+      ctx.fillStyle = 'rgb(168,101,28)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.1, r, r * k, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgb(240,180,70)'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.94, r * k * 0.9, 0, 0, TAU); ctx.fill();
+      break;
+    }
     case 'pillar': {   // 상자 빛 기둥: 땅에서 화면 위까지
       if (sh) break;
       const a = p.a * (f < 0.15 ? f / 0.15 : f > 0.6 ? (1 - f) / 0.4 : 1);
@@ -662,6 +723,39 @@ function drawFrame(ctx, p, sx, sy, cam, reduced) {
     for (const i of [-1, 1]) for (const j of [-1, 1]) { ctx.moveTo(cx + i * (X - L), cy + j * Y); ctx.lineTo(cx + i * X, cy + j * Y); ctx.lineTo(cx + i * X, cy + j * (Y - L)); }
     ctx.stroke();
   }
+}
+
+// 새 음식: 큰 접시가 통 튀어나와 햇살을 두르고 떠 있다(그리기는 cam.dish = kitchendraw.js drawDish)
+// 먹는 손님 위가 단추나 노바 말풍선에 가리면 그 둘레에서 가장 덜 가리는 곳에 뜬다(한 번만 고른다)
+function plateSpot(p, sx, sy, { Z, w, h, bottom }) {
+  const cost = ([dx, dy]) => {
+    const x = sx(p.x + dx), y = sy(p.y + dy - p.up), a = [x - p.w / 2 * Z, y - p.h / 2 * Z, x + p.w / 2 * Z, y + p.h / 2 * Z];
+    const cover = (x0, y0, x1, y1) => Math.max(0, Math.min(a[2], x1) - Math.max(a[0], x0)) * Math.max(0, Math.min(a[3], y1) - Math.max(a[1], y0)) / (p.w * p.h * Z * Z);
+    return (1 - cover(6, 6, w - 6, (bottom || h) - 6)) * 3 + p.ui.rects.reduce((n, r) => n + cover(...r) * 3, 0) + Math.hypot(dx, dy) * 0.12;
+  };
+  const [dx, dy] = [[0, 0], [-1.9, 0.2], [1.9, 0.2], [0, 2.4], [-1.9, 1.5], [1.9, 1.5]].map(o => [o, cost(o)]).sort((a, b) => a[1] - b[1])[0][0];
+  return { x: p.x + dx, y: p.y + dy };
+}
+function drawPlate(ctx, p, sx, sy, cam, reduced) {
+  if (!p.ui) p.ui = cam.ui ? cam.ui() : { top: 6, rects: [] };
+  if (!p.follow) p.follow = plateSpot(p, sx, sy, cam);
+  const { cx, cy, hw, hh } = frameBox(p, sx, sy, cam), q = Math.min(1, p.t / SNAP), pop = q < 1 ? q * (1 + 0.5 * Math.sin(q * Math.PI)) : 1, R = Math.max(hw, hh) * 1.15 * pop;
+  if (R < 1) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = frameFade(p) * 0.9;
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+  g.addColorStop(0, 'rgba(255,246,190,1)'); g.addColorStop(0.55, 'rgba(255,214,90,0.75)'); g.addColorStop(1, 'rgba(255,190,40,0)');
+  ctx.fillStyle = g;
+  ctx.save();
+  ctx.rotate(reduced ? 0 : p.t * 0.6);
+  ctx.beginPath();
+  for (let i = 0; i < 24; i++) { const a = i * TAU / 24, r = i % 2 ? R : R * 0.7; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  ctx.fill();
+  ctx.restore();
+  ctx.globalAlpha = frameFade(p);
+  if (cam.dish) cam.dish(ctx, p.dish, 0, 0, hw * 1.65 * pop);
+  ctx.restore();
 }
 
 // 이름표 자리(가운데 x, y) 고르기. box: 사진틀 {cx, cy, hw, hh}, tw·th: 이름표 반쪽 크기, area: { w, top, bottom } 놓을 수 있는 범위,
@@ -849,6 +943,17 @@ export const TOY_FX = {
     f.pop(x, y - 0.5, '⚡', { size: 0.7, rise: 1, dur: 1, delay: 0.2 });
     if (o.by === 'touch') f.poseSet('hop', { dur: 0.7 });
   },
+  iceBlock(o, f) {      // 얼음 덩어리: 얼음 조각이 튀고, 속의 물고기가 파닥파닥(물방울 두 번)
+    f.dots(o.x, o.y, 14, { k: 'chip', c: [f.C.ice, f.C.white, f.C.sky], spd: [1, 2.6], up: [2, 4.5], g: 10, r: 0.08, z: 0.5, life: [0.6, 0.9], glow: true, floor: true });
+    for (const [side, d] of [[-1, 0.05], [1, 0.28], [-1, 0.5]]) f.lines(o.x + side * 0.12, o.y, 4, { c: ['255,170,80', f.C.white], z: 0.45, dir: side > 0 ? 0 : Math.PI, cone: 0.7, spd: [1, 2], up: [0.5, 1.5], life: [0.2, 0.3], delay: d });
+    f.dots(o.x, o.y, 6, { c: f.C.steam, spd: [0.2, 0.6], grow: 2.6, r: 0.1, z: 0.3, life: [0.7, 1], a: 0.5 });
+  },
+  beehive(o, f) {       // 벌집: 꿀벌들이 나와 빙글빙글 맴돌고, 꿀이 뚝뚝
+    for (let i = 0; i < f.N(9); i++) {
+      f.add({ k: 'bee', swirl: true, cx: o.x, cy: o.y, ang: f.R(0, TAU), rad: f.R(0.25, 0.5), av: f.R(5, 8), dr: f.R(0.2, 0.45), x: o.x, y: o.y, z: f.R(0.4, 0.9), vz: f.R(0, 0.5), dur: f.R(1.1, 1.4), r: 0.085, c: f.C.yellow, a: 1 }).over = true;
+    }
+    f.dots(o.x, o.y + 0.1, 7, { c: [f.C.honey, f.C.gold], spd: [0.1, 0.5], up: [0, 1], g: 7, r: 0.07, z: 0.5, life: [0.6, 0.9], floor: true, stagger: 0.3 });
+  },
   generic(o, f) { f.sparkle(o.x, o.y, 8, { c: f.C.white }); f.ring(o.x, o.y, { r1: 1, c: f.C.white, glow: true }); },
 };
 
@@ -895,6 +1000,7 @@ export function fxEvent(fx, e, s, pre) {
   const at = { x: s.x, y: s.y, dir: s.facing };
   const item = id => s.items.find(i => i.id === id);
   const mid = it => (it ? { x: it.x + 0.5, y: it.y + 0.5 } : { x: s.x, y: s.y });
+  const cook = (kind, ok) => ((s.kitchen && s.kitchen[kind]) || []).find(ok);
   switch (e.type) {
     case 'tool': return fx.spawn('tool', { ...at, part: e.part, to: e.to });
     case 'open': return fx.spawn('open', { x: e.x + 0.5, y: e.y + 0.5, tile: e.tile, by: e.by });
@@ -909,7 +1015,17 @@ export function fxEvent(fx, e, s, pre) {
     case 'drop': case 'deliver': case 'dig': case 'tooHeavy': return fx.spawn(e.type, mid(item(e.id)));
     case 'bat': return fx.spawn('bat', { ...mid(item(e.id)), dir: s.facing });
     case 'found': { const p = mid(item(e.id)); return fx.spawn('found', { x: p.x, y: p.y - 0.1 }); }
-    case 'pan': return fx.spawn('pan', { ...mid(item(e.id)), state: e.state });
+    // 식당: 팬·재료 통·식탁 자리에서
+    case 'pan': return fx.spawn('pan', { ...mid(cook('pans', o => o.id === e.id) || item(e.id)), state: e.state });
+    case 'plated': case 'top': return fx.spawn(e.type, mid(cook('pans', o => o.id === e.id)));
+    case 'funny': return fx.spawn('funny', e.kind === 'flipfail' ? mid(cook('pans', o => o.x === s.x - 0.5 + s.facing[0] && o.y === s.y - 0.5 + s.facing[1])) : at);
+    case 'take': case 'swap': { const p = mid(cook('bins', o => o.food === e.food)); return fx.spawn(e.type, { ...at, from: [p.x, p.y] }); }
+    case 'guest': return fx.spawn('guest', mid(cook('seats', o => o.id === e.seat)));
+    case 'serve': return fx.spawn('serve', { ...mid(cook('seats', o => o.id === e.seat)), match: e.match });
+    case 'dish': {   // 막 먹기 시작한 자리
+      const eating = ((s.kitchen && s.kitchen.seats) || []).filter(o => o.ate === e.dish).sort((a, b) => a.t - b.t)[0];
+      return fx.spawn('dish', { ...mid(eating), dish: e.dish, name: e.first || e.again ? DISHES[e.dish].name : undefined });
+    }
     case 'push': { const p = mid(item(e.id)); return fx.spawn('push', { x: p.x, y: p.y, dir: s.facing }); }
     default: return fx.spawn(e.type, at);
   }
