@@ -579,6 +579,26 @@ test('흐름: 물속에 바퀴(출동 두 번 톡) → 웃긴 장면 → 대사 
   eq(w.__rl.entered, []);
 });
 
+// 이 이름이 들어간 그림은 영영 오지 않는다(404가 아니라 멈춤)
+function hang(w, name) {
+  const src = Object.getOwnPropertyDescriptor(w.HTMLImageElement.prototype, 'src');
+  Object.defineProperty(w.HTMLImageElement.prototype, 'src', { ...src, set(v) { if (!String(v).includes(name)) src.set.call(this, v); } });
+}
+
+test('느린 그림: 로봇 파츠 그림 하나가 끝없이 안 와도 웃긴 장면과 탐험이 열린다', async () => {
+  const w = await open({ body: 'core', move: 'wheel', left: null, right: 'claw' });
+  w.__rl.skipSay(true);
+  hang(w, 'propeller');
+  w.__rl.stall(300);
+  w.document.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'funny', 3000, '웃긴 장면이 안 나옴');
+  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 8000, '랩으로 안 돌아옴');
+  cell(w, 'screw').click(); cell(w, 'lamp').click();
+  hang(w, 'img/');   // 심해 땅과 생물 그림도 모두
+  w.document.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'world' && w.__rl.world, 4000, '탐험이 안 열림');
+});
+
 test('흐름: 화성에 스크루 → 착지 때 모래 분수 대사 한 번, 탐험은 계속', async () => {
   const w = await open({ body: 'core', move: 'screw', left: null, right: 'claw' });
   w.__rl.skipSay(true);
@@ -820,37 +840,36 @@ test('촬영: 걸어가다 미션 생물을 만나도 생물 설명이 먼저 �
   eq(said.filter(t => t !== LINES['dex.tubeworm'] && t !== LINES['dex.dumbo'])[0], LINES['dex.vampire']);
 });
 
-test('촬영: 설명 중에 미션이 끝나면 설명을 끝까지 말한 뒤 축하한다', async () => {
+test('촬영: 설명 중에 미션이 끝나면 하던 설명만 끝까지 하고, 줄 선 설명은 건너뛰고 바로 축하한다', async () => {
   const w = await openWorld('sea', 'core,screw,claw,claw');
   w.__rl.skipSay(false);
+  await noRoamers(w);
   const said = [], b = w.document.querySelector('#nova .bubble');
   // 말풍선이 뜬 때를 적는다. 설명이 끝까지 나왔는지는 떠 있던 시간으로 본다
   new w.MutationObserver(() => { if (b.textContent) said.push([b.textContent, performance.now()]); }).observe(b, { childList: true, characterData: true, subtree: true });
-  const s = w.__rl.world.state, x = (seaLife(w, 'seahorse').x + seaLife(w, 'octopus').x) / 2;
-  seaLife(w, 'octopus').by = seaLife(w, 'seahorse').by + 1;   // 두 생물이 한꺼번에 보이게
-  s.x = x; s.y = 18; s.lampOn = true;
-  await waitFor(() => progressNow().dex.length >= 2, 1000, '둘 다 안 찍힘');
+  const ids = ['turtle', 'manta', 'clownfish', 'seahorse', 'octopus', 'nautilus', 'spidercrab'];
+  w.__rl.world.fire(ids.map(species => ({ type: 'photo', species })));   // 일곱을 잇달아
+  await waitFor(() => said.length, 1000, '설명이 안 나옴');
+  await sleep(20);
   w.__rl.world.fire([{ type: 'complete' }]);
   await waitFor(() => w.__rl.screen() === 'card', 6000, '카드 화면이 안 나옴');
-  const order = said.map(x => x[0]), at = k => order.indexOf(LINES[k]);
-  ok(at('dex.seahorse') >= 0 && at('dex.octopus') >= 0, `설명이 빠짐 ${JSON.stringify(order)}`);
-  ok(at('done.sea') > at('dex.seahorse') && at('done.sea') > at('dex.octopus'), '축하가 설명보다 먼저');
-  for (const k of ['dex.seahorse', 'dex.octopus']) {
-    const i = at(k), shown = said[i + 1][1] - said[i][1], want = LINES[k].length * 120 * 0.05;
-    ok(shown >= want - 5, `${k} 설명이 끊김 ${shown | 0}ms < ${want | 0}ms`);
-  }
+  const first = said[0][0];   // 들어가자마자 지나가던 생물이 먼저 찍혔을 수도 있다
+  ok(Object.keys(LINES).some(k => k.startsWith('dex.') && LINES[k] === first), `첫 말 ${first}`);
+  eq(said[1][0], LINES['done.sea'], '줄 선 설명이 나왔거나 축하가 늦음');
+  const shown = said[1][1] - said[0][1], want = first.length * 120 * 0.05;
+  ok(shown >= want - 5, `하던 설명이 끊김 ${shown | 0}ms < ${want | 0}ms`);
+  for (const id of ids) ok(progressNow().dex.includes(id), `${id}이 도감에 없음`);
   eq(progressNow().missions.sea, true);
 });
 
-test('촬영: 미션이 끝난 뒤에는 새 생물을 찍지 않고, 줄 선 설명만 마저 한 다음 팡파르와 함께 축하한다', async () => {
+test('촬영: 미션이 끝난 뒤에는 새 생물을 찍지 않고, 하던 설명이 길었으면 팡파르를 다시 울린다', async () => {
   const w = await openWorld('sea', 'core,screw,claw,claw');
   await noRoamers(w);
-  const said = record(w), s = w.__rl.world.state, had = progressNow().dex.length;
+  const said = record(w), s = w.__rl.world.state;
   const kinds = [], fx = w.__rl.world.fx, spawn = fx.spawn;
   fx.spawn = (k, o) => { kinds.push(k); return spawn(k, o); };
-  seaLife(w, 'octopus').by = seaLife(w, 'seahorse').by + 1;   // 두 생물이 한꺼번에 보이게
-  s.x = (seaLife(w, 'seahorse').x + seaLife(w, 'octopus').x) / 2; s.y = 18; s.lampOn = true;
-  await waitFor(() => progressNow().dex.length >= had + 2, 1000, '둘 다 안 찍힘');
+  beside(w, 'seahorse');
+  await waitFor(() => said.includes(LINES['dex.seahorse']), 1000, '설명이 없음');
   const dex = progressNow().dex;
   w.__rl.world.fire([{ type: 'complete' }]);
   eq(kinds.filter(k => k === 'complete').length, 1);
@@ -859,8 +878,28 @@ test('촬영: 미션이 끝난 뒤에는 새 생물을 찍지 않고, 줄 선 �
   ok(w.__rl.world && !said.includes(LINES['done.sea']), '설명을 듣는 중이어야 함');
   await waitFor(() => said.includes(LINES['done.sea']), 4000, '축하가 없음');
   eq(progressNow().dex, dex, '새 생물이 도감에 더해짐');
-  eq(said.filter(t => t !== LINES['done.sea']), dex.slice(had).map(k => LINES[`dex.${k}`]), '대사가 늘어남');
   eq(kinds.filter(k => k === 'complete').length, 2, '오래 기다렸는데 불꽃을 다시 안 터뜨림');
+});
+
+test('촬영: 다 찾은 축하 말이 줄만 서 있다가 미션이 끝나 빠지면 기억하지 않고, 다음에 다시 나온다', async () => {
+  const { DEX } = await import('../creatures.js');
+  let w = await open(SEA_OK, { patch: { dex: DEX.sea.filter(k => k !== 'octopus') } });
+  await w.__rl.enterWorld('sea', SEA_OK);
+  await noRoamers(w);
+  let said = record(w);
+  w.__rl.world.fire([{ type: 'photo', species: 'octopus' }]);
+  await waitFor(() => said.includes(LINES['dex.octopus']), 1000, '설명이 없음');
+  w.__rl.world.fire([{ type: 'complete' }]);
+  await waitFor(() => w.__rl.screen() === 'card', 6000, '카드 화면이 안 나옴');
+  ok(!said.includes(LINES['dex.all']) && !progressNow().seen.includes('dex.all.sea'), '안 한 말을 들은 것으로 저장');
+  const close = w.document.querySelector('#card .close');
+  await waitFor(() => !close.hidden, 3000, '[닫기]가 안 나옴');
+  close.click();
+  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 4000, '랩으로 안 돌아옴');
+  await w.__rl.enterWorld('sea', SEA_OK);
+  w.__rl.world.fire([{ type: 'photo', species: 'octopus' }]);
+  await waitFor(() => progressNow().seen.includes('dex.all.sea'), 4000, '다음에 다시 안 나옴');
+  ok(said.includes(LINES['dex.all']));
 });
 
 test('촬영: 여섯 화면 모두 고래에게 실제로 보이는 칸 범위를 넘긴다(세로는 조종 띠 위까지)', async () => {

@@ -4,6 +4,7 @@
 import { SPECIES } from './creatures.js';
 import { sized } from './worlddraw.js';
 import { reducedMotion } from './fx.js';
+import { loadImages } from './loadimg.js';
 
 const TAU = Math.PI * 2, REACT = 1.2;
 const FONT = 'Ssurround, system-ui, sans-serif';
@@ -12,22 +13,10 @@ const calm = reducedMotion() ? 1 / 3 : 1;   // 동작 줄이기: 흔들림을 1/
 
 // ── 불러오기 ──
 const ART = new Map();    // 그림 경로(SPECIES의 img·glow·hide) → 그림
-const loading = new Map();
-const loadImg = src => new Promise(res => {
-  const img = new Image(), timer = setTimeout(() => res(null), 15000);
-  const done = v => { clearTimeout(timer); res(v); };
-  img.onload = () => { if (img.decode) img.decode().catch(() => {}); done(img); };
-  img.onerror = () => done(null);
-  img.src = src;
-});
-// 생물 그림을 모두 불러온다. 못 불러온 그림은 빠지고(그 생물은 이모지로), 다음에 부르면 다시 해 본다
+// 생물 그림을 모두 불러온다. 못 불러온 그림은 빠지고(그 생물은 이모지로), 늦게라도 오면 바로 쓰인다. 다시 부르면 빠진 것만 다시 받는다
 export async function loadCreatureArt(base = '') {
   const srcs = Object.values(SPECIES).flatMap(s => [s.img, s.glow, s.hide]).filter(Boolean);
-  await Promise.all(srcs.map(src => {
-    if (ART.has(src)) return null;
-    if (!loading.has(src)) loading.set(src, loadImg(base + src).then(img => { if (img) ART.set(src, img); loading.delete(src); }));
-    return loading.get(src);
-  }));
+  await loadImages(srcs.map(s => base + s), (src, img) => ART.set(src.slice(base.length), img)).ready;
   return ART;
 }
 

@@ -14,6 +14,7 @@
 // glow: 어둠 속에서도 빛나는 그림 이름(용암 틈). pit: 이어진 구덩이 바위·그늘 색('r,g,b'). 있으면 층층이 깊은 골짜기로 그린다(없으면 화성 크레이터 분지).
 //   wall: 골짜기 안 바위 무늬(ground 이름), rocks: 절벽 가장자리에 늘어놓을 바위 그림(sprite 이름)
 // pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge). 크게 하면 보이는 가장자리가 막힌 칸과 어긋난다(0.35칸까지, tests/worldart). rimRocks: 그 바깥 모서리에 놓는 바위 부스러기 그림(장식. 규칙이 있는 r·b 칸의 기본 그림은 쓰지 않는다)
+import { loadImages } from './loadimg.js';
 const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/';
 // 지역마다 같이 쓰는 물체(숨은 상자, 덩굴, 기름때)
 const COMMON = {
@@ -111,34 +112,30 @@ export function artFiles() {
   return [...out];
 }
 
-const loaded = new Map(), loading = new Map();
-// 불러오자마자 미리 풀기(decode)를 시작한다: 순간이동 연출 동안 풀려서 첫 프레임에 몰리지 않게. 15초 넘게 안 오면 없는 셈 친다
-const loadImg = src => new Promise(res => {
-  const img = new Image();
-  const timer = setTimeout(() => res(null), 15000);
-  const done = v => { clearTimeout(timer); res(v); };
-  img.onload = () => { if (img.decode) img.decode().catch(() => {}); done(img); };   // 풀기는 기다리지 않는다(헤드리스에서 안 끝나기도 함)
-  img.onerror = () => done(null);
-  img.src = src;
-});
+const loaded = new Map(), files = new Map();   // 지역 → 쓰는 그림 모음 / 지역 → { have: 주소 → 온 그림, used: 모음에 넣은 그림 수 }
 
-// 지역 그림을 모두 불러온다(그림이 없는 지역은 null). 못 불러온 그림은 빠지고, 그 물체는 도형으로 그린다.
+// 지역 그림을 모두 불러온다(그림이 없는 지역은 null). 못 불러온 그림은 빠지고, 그 물체는 도형으로 그린다(다음에 들어올 때 다시 받는다).
+// 기다리다 포기한 그림이 늦게 다 오면 그때 한꺼번에 바꿔 끼운다(하나 올 때마다 땅을 새로 그리면 버벅인다).
 // base: 그림 경로 앞에 붙일 경로(게임 폴더 밖 페이지에서 부를 때)
-export function loadRegionArt(id, base = '') {
+export async function loadRegionArt(id, base = '') {
   const cfg = WORLD_ART[id];
-  if (!cfg) return Promise.resolve(null);
-  if (!loading.has(id)) {
-    const pick = async table => Object.fromEntries((await Promise.all(Object.entries(table).map(async ([k, [src, ...rest]]) => [k, await loadImg(base + src), rest])))
-      .filter(([, img]) => img).map(([k, img, rest]) => [k, { img, w: rest[0], foot: rest[1], tile: rest[0] }]));
-    loading.set(id, Promise.all([pick(cfg.ground), pick(cfg.sprite)]).then(([ground, sprite]) => {
-      const art = { ...cfg, ground, sprite };
-      loaded.set(id, art);
-      // 하나라도 못 불러왔으면 다음에 들어올 때 다시 해 본다(그동안은 불러온 것만 쓴다)
-      if (Object.keys(ground).length < Object.keys(cfg.ground).length || Object.keys(sprite).length < Object.keys(cfg.sprite).length) loading.delete(id);
-      return art;
-    }));
-  }
-  return loading.get(id);
+  if (!cfg) return null;
+  if (!files.has(id)) files.set(id, { have: new Map(), used: -1 });
+  const f = files.get(id), { have } = f;
+  const pick = table => Object.fromEntries(Object.entries(table).filter(([, [src]]) => have.has(src))
+    .map(([k, [src, w, foot]]) => [k, { img: have.get(src), w, foot, tile: w }]));
+  // 새로 온 그림이 있을 때만 모음을 새로 만든다(그대로면 만들어 둔 땅 그림을 계속 쓴다)
+  const build = () => {
+    if (f.used === have.size) return;
+    f.used = have.size;
+    loaded.set(id, { ...cfg, ground: pick(cfg.ground), sprite: pick(cfg.sprite) });
+  };
+  const srcs = [...Object.values(cfg.ground), ...Object.values(cfg.sprite)].map(([src]) => base + src);
+  const { ready, all } = loadImages(srcs, (src, img) => have.set(src.slice(base.length), img));
+  const whole = await ready;
+  build();
+  if (!whole) all.then(build);
+  return loaded.get(id);
 }
 
 // 불러 둔 지역 그림(아직 없으면 null)

@@ -299,3 +299,24 @@ test('어둠은 필요한 자리만 나눠 칠해도 화면 전체를 한 번에
     ok(worst <= 3, `배율 ${dpr}, 불빛 ${cx},${cy}: 색 차이 ${worst}`);
   }
 });
+
+test('지역 그림: 몇 장이 멈춰도 온 것만으로 열고, 늦게 다 오면 한꺼번에 바꿔 끼운다. 새것이 없으면 같은 모음을 쓴다', async () => {
+  const { loadRegionArt, regionArt } = await import('../worldart.js');
+  const { _setStall } = await import('../loadimg.js');
+  const Real = window.Image, held = [], id = '_시험';
+  WORLD_ART[id] = { base: 'a', ground: { a: ['_a.webp', 4] }, sprite: { b: ['_b.webp', 1, 0.5], c: ['_c.webp', 2, 0.9] } };
+  window.Image = class { set src(v) { this.url = v; if (v.includes('_a')) setTimeout(() => this.onload(), 5); else held.push(this); } };
+  _setStall(80);
+  try {
+    const first = await loadRegionArt(id);
+    eq([Object.keys(first.ground), Object.keys(first.sprite)], [['a'], []]);
+    held[0].onload();
+    await new Promise(r => setTimeout(r, 20));
+    ok(regionArt(id) === first, '하나 올 때마다 바꿔 끼움');
+    held[1].onload();
+    await new Promise(r => setTimeout(r, 20));
+    const late = regionArt(id);
+    eq([late.sprite.b.img.url, late.sprite.b.w, late.sprite.c.foot], ['_b.webp', 1, 0.9]);
+    ok(await loadRegionArt(id) === late, '다 있는데 새로 만듦');
+  } finally { window.Image = Real; _setStall(); delete WORLD_ART[id]; }
+});

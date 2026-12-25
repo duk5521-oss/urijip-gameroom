@@ -229,9 +229,9 @@ function enqueue(key, { variant } = {}) {
   const k = pick(key, variant);
   if (!k) return Promise.resolve(false);
   const g = gen;
-  const line = { k, begins: queue };
+  const line = { k, begins: queue, off: false };   // off: 말하기 전에 줄에서 빠졌다
   lineup.push(line);
-  queue = line.ends = queue.then(() => speak(k, g)).catch(() => false).finally(() => { if (g === gen) lineup.shift(); });
+  queue = line.ends = queue.then(() => !line.off && speak(k, g)).catch(() => false).finally(() => { lineup = lineup.filter(l => l !== line); });
   return queue;
 }
 
@@ -249,6 +249,13 @@ export async function sayOnce(key, getProgress, setProgress) {
     if (p) setProgress(markSeen(p, key));
     return true;
   } finally { onceBusy.delete(key); }
+}
+
+// 차례를 기다리는 대사를 줄에서 모두 뺀다(빠진 대사의 say는 false로 끝난다). 지금 하는 말은 끝까지 한다.
+// 맨 앞 대사는 차례가 온 것이라 아직 말풍선이 안 떴어도(방금 줄 섰거나, 앞말이 막 끝났거나, 목소리를 기다리는 중) 남긴다
+export function dropWaiting() {
+  for (const l of lineup.slice(1)) l.off = true;
+  lineup = lineup.slice(0, 1);
 }
 
 // 줄에 선 대사가 모두 끝나면 이행한다(기다리는 사이 더 줄 선 것까지). hush로 끊겨도 바로 끝난다

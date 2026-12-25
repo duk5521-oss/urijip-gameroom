@@ -1,6 +1,6 @@
 // 노바 대사와 말하기 줄 세우기 테스트. 음성 파일 없이(말풍선 + 글자 길이 시간) 확인한다.
 import { test, eq, ok, near } from './harness.js';
-import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, busy, coming, saying, _setTimeScale } from '../nova.js';
+import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, dropWaiting, busy, coming, saying, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
 import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
@@ -176,6 +176,51 @@ test('coming: 말하는 중이거나 줄에 선 대사만 알려 주고, 끝나�
   ok(coming('dex.octopus') && busy(), '새 대사가 목록에서 빠짐');
   eq(await p, true);
   ok(!coming('dex.octopus') && !busy());
+  _setTimeScale(1);
+});
+
+test('dropWaiting: 하던 말은 끝까지, 줄만 선 말은 안 하고 목록에서도 바로 빠진다. 그 뒤의 말은 제대로 나온다', async () => {
+  hush();
+  const nova = fakeNova(), b = nova.querySelector('.bubble'), shown = [];
+  const mo = new MutationObserver(() => { const t = b.textContent; if (t && t !== shown[shown.length - 1]) shown.push(t); });
+  mo.observe(b, { childList: true, characterData: true, subtree: true });
+  _setTimeScale(0.05);
+  const mem = {};
+  _setBackend({ getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } });
+  let p = { ...fresh(), seen: [] };
+  const first = say('dex.turtle'), second = say('dex.manta'), once = sayOnce('part.lamp', () => p, v => { p = v; });
+  await sleep(20);
+  const line = coming('dex.manta');
+  dropWaiting();
+  ok(coming('dex.turtle') && !coming('dex.manta') && !coming('part.lamp') && busy(), '목록이 어긋남');
+  await drain();
+  eq([await first, await second, await once], [true, false, false]);
+  await Promise.all([line.begins, line.ends]);   // 빠진 말을 기다리던 쪽도 풀린다
+  ok(!busy() && !p.seen.includes('part.lamp'), '안 한 말을 들은 것으로 저장');
+  eq(await say('dex.octopus'), true);
+  eq(await sayOnce('part.lamp', () => p, v => { p = v; }), true, '빠진 말은 다음에 다시');
+  await sleep(0);
+  eq(shown, ['dex.turtle', 'dex.octopus', 'part.lamp'].map(k => LINES[k]));
+  // 빼자마자 새로 줄을 세워도 목록이 맞다(빠진 줄이 늦게 정리되면서 새 줄을 지우지 않게)
+  say('dex.turtle'); say('dex.manta'); dropWaiting();
+  const next = say('dex.octopus');
+  await coming('dex.octopus').begins; await sleep(0);
+  ok(coming('dex.octopus') && saying('dex.octopus') && busy(), '새 말이 목록에서 빠짐');
+  eq(await next, true);
+  ok(!busy());
+  dropWaiting();   // 빈 줄이어도 괜찮다
+  mo.disconnect(); _setBackend(null); _setTimeScale(1); hush(); nova.remove();
+});
+
+test('dropWaiting: 앞말이 막 끝난 틈에 불러도 차례가 온 말 하나만 하고 나머지는 뺀다', async () => {
+  hush();
+  _setTimeScale(0.02);
+  const log = [], add = k => v => log.push([k, v]);
+  say('dex.turtle').then(() => { log.push(['틈', !saying('dex.turtle') && !saying('dex.manta')]); dropWaiting(); });
+  say('dex.manta').then(add('manta')); say('dex.octopus').then(add('octopus'));
+  await drain(); await sleep(0);
+  eq(log, [['틈', true], ['manta', true], ['octopus', false]]);
+  ok(!busy() && !coming('dex.octopus'));
   _setTimeScale(1);
 });
 

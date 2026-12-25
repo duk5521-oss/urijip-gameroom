@@ -1,6 +1,7 @@
 // 로봇 그리기 배치. 단위는 몸통 폭 = 1, 원점은 몸통 왼쪽 위.
 // 랩 화면(DOM)과 탐험(canvas)이 같은 배치를 쓴다.
 import { PARTS, PIECES } from './parts.js';
+import { loadImages } from './loadimg.js';
 
 const TAU = Math.PI * 2;
 
@@ -263,13 +264,11 @@ export function partPoint(robot, key, u, v, cx, footY, scale, opts = {}) {
   return [cx + px, footY + py];
 }
 
-// 파츠 그림과 움직이는 조각 그림 전부 불러오기(파츠 id·조각 이름 → 그림). 못 불러온 그림은 Map에서 빠진다.
-export function loadPartImages(base = '') {
-  const srcs = [...Object.values(PARTS).map(p => [p.id, p.img]), ...Object.entries(PIECES)];
-  return Promise.all(srcs.map(([id, src]) => new Promise(res => {
-    const img = new Image();
-    img.onload = () => res([id, img]);
-    img.onerror = () => res(null);
-    img.src = base + src;
-  }))).then(rows => new Map(rows.filter(Boolean)));
+// 파츠 그림과 움직이는 조각 그림 전부 불러오기(파츠 id·조각 이름 → 그림). 못 불러온 그림은 Map에서 빠지고,
+// 늦게라도 오면 같은 Map에 들어가 바로 쓰인다. 다시 부르면 빠진 것만 다시 받는다
+const partArt = new Map();
+export async function loadPartImages(base = '') {
+  const ids = new Map([...Object.values(PARTS).map(p => [base + p.img, p.id]), ...Object.entries(PIECES).map(([id, src]) => [base + src, id])]);
+  await loadImages([...ids.keys()], (src, img) => partArt.set(ids.get(src), img)).ready;
+  return partArt;
 }

@@ -4,13 +4,14 @@
 import { load, save, setRobot, openBox, finishMission, addDex, markSeen } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
-import { say, sayOnce, busy, saying, hush, drain, _setTimeScale, LINES } from './nova.js';
+import { say, sayOnce, busy, saying, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
 import { launchCheck } from './rules.js';
 import { createPlay } from './play.js';
 import { startWorld } from './world.js';
 import { loadPartImages } from './robotview.js';
+import { _setStall } from './loadimg.js';
 import { loadRegionArt } from './worldart.js';
 import { loadCreatureArt } from './creatureart.js';
 import { DEX } from './creatures.js';
@@ -175,7 +176,7 @@ async function launchTo(id, robot) {
 // 웃긴 실패: 지역에 착지하자마자 웃긴 장면(5초) → 노바 한마디 → 랩으로. 로봇은 그대로
 async function funnyFail(id, robot) {
   await beamUp();
-  images = images || await loadPartImages();
+  images = await loadPartImages();   // 이미 받았으면 바로. 지난번에 못 받은 그림이 있으면 그것만 다시
   show('funny');
   ui.pillarDown();
   ui.where(REGIONS[id]);
@@ -201,8 +202,8 @@ async function enterWorld(regionId, robot = progress.robot) {
   const region = REGIONS[regionId];
   if (!region) return null;
   const my = ++entering;   // 여러 번 불리면 마지막 부름만 들어간다
-  // 파츠 그림과 지역 그림(땅 무늬·물체)을 다 불러 온 뒤 연다. 지역 그림이 없거나 못 불러오면 도형으로 그린다
-  [images] = await Promise.all([images || loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt()]);
+  // 파츠 그림과 지역 그림(땅 무늬·물체)을 불러 온 뒤 연다. 6초 동안 아무 그림도 안 오면 그냥 연다(loadimg.js). 없는 그림은 도형으로 그린다
+  [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt()]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
   finale = false;
@@ -239,10 +240,10 @@ function foundBox(e) {
   if (!locked) say('box.found', { variant: e.hidden ? 1 : 0, wait: false });
 }
 
-// 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(설명을 못 듣고 지나가지 않게. 다음에 만나면 찍힌다)
+// 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(바로 축하하러 가니까 설명할 틈이 없다. 다음에 만나면 찍힌다)
 let finale = false, praising = false;
 const isNew = id => !finale && !progress.dex.includes(id);
-// 생물이 찍혔다: 처음이면 바로 도감에 저장하고 설명한다(설명은 줄을 서서 하나씩 끝까지)
+// 생물이 찍혔다: 처음이면 바로 도감에 저장하고 설명한다(설명은 줄을 서서 하나씩. 미션이 끝나면 하던 설명만 마저 하고 나머지는 건너뛴다. 도감에서 다시 들을 수 있다)
 function photo(id, regionId) {
   if (isNew(id)) {
     progress = addDex(progress, id);
@@ -280,9 +281,10 @@ function missionDone(regionId) {
   if (again) { if (!locked) say('done.again', { wait: false }); return; }
   worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
-    finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 자꾸 붙어 축하가 밀리지 않게)
+    finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 붙어 축하가 밀리지 않게)
     const t0 = performance.now(), w = world;
-    await drain();   // 이미 줄 선 생물 설명은 끝까지 듣는다
+    dropWaiting();
+    await drain();   // 하던 말만 마저 듣고 바로 축하한다. 줄만 서 있던 말은 뺐다
     if (performance.now() - t0 > 1500 * pace && w) {   // 듣는 사이 불꽃과 팡파르가 끝났으면 다시 터뜨린다
       sfx('fanfare');
       try { w.fx.spawn('complete', { x: w.state.x, y: w.state.y }); } catch (err) { console.error(err); }
@@ -410,6 +412,7 @@ if (TEST) {
     idle: () => started && !locked && !busy() && !introRunning && !greeting,
     tapStart: begin,
     skipSay(on) { pace = on ? 0 : 0.05; _setTimeScale(pace); },
+    stall: _setStall,   // 그림을 얼마나 기다리나(ms)
     sound: soundState,   // 고리·배경 소리 상태(테스트용)
   };
 }
