@@ -491,6 +491,25 @@ const town = {
     { id: 'alley', name: '골목', theme: 'brick', x: 0, y: 14, w: 15, h: 14 },
     { id: 'hill', name: '언덕 옥상', theme: 'roof', x: 30, y: 14, w: 14, h: 12 },
   ],
+  // 그림만(townground.js): 다리 상판 [x, y, 폭, 높이], 징검다리 칸, 흰 울타리 [x, y, 길이], 찻길, 옥상(위층·아래층의 한 칸, 비탈, 앞 난간 줄, 그림 범위, 아래층 잔디밭, 위층 그림자 [x, y, 길이], 난간 [x0, x1, 바닥 y])
+  bridges: [[12, 1, 6, 2], [16, 12, 4, 2], [14, 17, 5, 2], [17, 24, 5, 2], [19, 9, 2, 3], [26, 15, 2, 2], [23, 21, 2, 3], [33, 9, 2, 2], [11, 9, 2, 2], [13, 20, 2, 2], [9, 23, 2, 2]],
+  decals: [
+    { kind: 'dCrosswalk', x: 29.5, y: 6.45, w: 1.1 }, { kind: 'dCrosswalk', x: 20.6, y: 6.45, w: 1.1 }, { kind: 'dCrosswalk', x: 35.5, y: 6.45, w: 1.1 },
+    // 공원 왼쪽 위: 돗자리와 꽃, 나무 밑 낙엽
+    { kind: 'dMat', x: 8.4, y: 1.2, w: 1.6 }, { kind: 'dPetals', x: 6.2, y: 0.8, w: 1.7, rot: 0.4 }, { kind: 'dPetals', x: 3.3, y: 0.7, w: 1.4, rot: -0.5 }, { kind: 'dPetals', x: 9.7, y: 2.6, w: 1.3, rot: 1.8 }, { kind: 'dLeaves', x: 1, y: 1.1, w: 1.3 },
+    { kind: 'dLeaves', x: 2.2, y: 14.5, w: 1.8 }, { kind: 'dPetals', x: 1, y: 6.9, w: 1.2 }, { kind: 'dPetals', x: 12.6, y: 12.9, w: 1.7, a: 0.9 },
+    // 큰길과 강가
+    { kind: 'dLeaves', x: 24.4, y: 1.7, w: 1.5 }, { kind: 'dLeaves', x: 33.5, y: 2, w: 1.7, rot: 0.8 }, { kind: 'dPuddle', x: 40.4, y: 6.6, w: 1.2 }, { kind: 'dLeaves', x: 42.8, y: 6, w: 1.2, rot: 2 }, { kind: 'dPetals', x: 25.5, y: 25.3, w: 1.6 }, { kind: 'dLeaves', x: 28.8, y: 25.2, w: 1.2 },
+    { kind: 'dMat', x: 22.6, y: 17, w: 1.2 }, { kind: 'dPetals', x: 22.2, y: 20.7, w: 1.4 },
+    // 골목: 바닥 그림, 웅덩이
+    { kind: 'dChalk', x: 8, y: 24.1, w: 1.5, a: 0.95 }, { kind: 'dChalk', x: 4.7, y: 15.6, w: 1.5, rot: 0.2, a: 0.9 }, { kind: 'dPuddle', x: 4.8, y: 24.9, w: 1.5 }, { kind: 'dPuddle', x: 4.2, y: 18.1, w: 1 }, { kind: 'dLeaves', x: 14.4, y: 26.8, w: 1.5 },
+    // 옥상
+    { kind: 'dMat', x: 34.6, y: 19.4, w: 1.2 }, { kind: 'dPetals', x: 41.6, y: 26.9, w: 1.9 },
+  ],
+  fords: [[13, 6], [14, 6], [15, 6]],
+  fences: [[10, 5, 3]],
+  road: { pts: [[17.7, 6.45], [37.2, 6.45]], w: 0.86 },
+  roof: { up: [33, 18], down: [38, 18], slope: [36, 22, 2, 2], front: 24, box: [30, 14, 14, 11], lawn: [38.35, 19.85, 3.2, 1.75], step: [[38, 16, 6]], rails: [[30, 44, 24.42]] },
   floors: [   // 구역을 넘나드는 산책길과 풀밭
     { theme: 'paving', x: 31, y: 10, w: 13, h: 4 },
     { theme: 'grass', x: 38, y: 17, w: 6, h: 7 },
@@ -504,6 +523,7 @@ const town = {
     { theme: 'paving', x: 20, y: 14, w: 6, h: 4 },
     { theme: 'sand', x: 30, y: 26, w: 9, h: 2 },
     { theme: 'sand', x: 28, y: 14, w: 2, h: 12 },
+    { theme: 'sand', x: 30, y: 25, w: 14, h: 1 },
   ],
   landmarks: [
     { id: 'post', kind: 'post', x: 24, y: 3, w: 4, h: 2 },
@@ -570,8 +590,10 @@ const town = {
     { move: 'rocket', kind: 'peak', x: 33, y: 20 },
   ],
   ambient: [
-    { kind: 'bird', area: 'park' },
+    { kind: 'pigeon', area: 'street' },
+    { kind: 'pigeon', area: 'park' },
     { kind: 'duck', area: 'river' },
+    { kind: 'car', area: 'street', path: [18.4, 36.4, 6.55] },   // 찻길만 오간다 [왼쪽 끝 x, 오른쪽 끝 x, y]
     { kind: 'cat', area: 'alley' },
   ],
 };

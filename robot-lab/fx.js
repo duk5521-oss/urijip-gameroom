@@ -32,8 +32,9 @@ export const AMBIENT = {
   cat: { ch: '🐈', n: 1, speed: 0.7, size: 0.45, tiles: '.s' },
   tumbleweed: { draw: 'weed', n: 2, speed: 1.2, size: 0.42, tiles: '.sr', roll: true },
   miniRover: { ch: '🚙', n: 1, speed: 0.6, size: 0.4, tiles: '.sr' },
-  bird: { ch: '🐦', n: 3, speed: 0.9, size: 0.32, fly: true, school: true, tiles: '.sgr' },
-  duck: { ch: '🦆', n: 2, speed: 0.5, size: 0.38, tiles: 'w' },
+  pigeon: { ch: '🕊️', n: 3, speed: 0.55, size: 0.3, fly: true, school: true, tiles: '.', right: true },   // right: 그림이 오른쪽을 본다
+  duck: { ch: '🦆', n: 3, speed: 0.4, size: 0.34, tiles: 'w', float: true, right: true },               // float: 물 위에 떠 있다(발은 물속, 둘레에 물살)
+  car: { ch: '🚗', n: 1, speed: 1.1, size: 0.5, road: true },   // road: 정해진 길(ambient의 path)만 오간다. 로봇 2칸 앞에서 멈춘다
   bee: { ch: '🐝', n: 3, speed: 0.8, size: 0.26, fly: true, hover: 0.55, visits: 'flowerbed' },   // hover: 늘 떠 있는 높이, visits: 이 놀거리 사이를 오간다
 };
 
@@ -407,6 +408,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     for (const a of (r && r.ambient) || []) {
       const spec = AMBIENT[a.kind], area = (r.areas || []).find(z => z.id === a.area);
       if (!spec || !area) continue;
+      if (spec.road) { critters.push({ kind: a.kind, area: a.area, spec, box: area, path: a.path, x: a.path[0], y: a.path[2], z: 0, v: 0, wait: 0, face: 1, ph: 0, k: 1 }); continue; }
       let lead = null;
       for (let i = 0; i < spec.n; i++) {
         let [x, y] = spot(spec, area), ox = R(-0.7, 0.7);
@@ -419,24 +421,47 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       }
     }
   }
+  // 물건 둘레를 따지고 발 자리 순서로 그리는 지역(식당·마을)
+  const tidy = () => !!region && !!(region.grid || region.post);
   // (x, y)에 설 수 있나. 식당은 벽 윗면이 북쪽 칸으로 조금 올라오니까 몸 둘레까지 본다(선반 위에 올라앉아 보이지 않게)
   function fits(spec, x, y) {
     const on = (u, v) => { const t = (region.map[Math.floor(v)] || '')[Math.floor(u)]; return !!t && spec.tiles.includes(t); };
-    return region.grid ? [-0.2, 0.2].every(d => on(x + d, y) && on(x + d, y + 0.34)) : on(x, y);
+    if (spec.float) return [-0.5, 0.5].every(d => on(x + d, y - 0.3) && on(x + d, y + 0.3));   // 물가와 다리에서 떨어져서
+    return tidy() ? [-0.2, 0.2].every(d => on(x + d, y) && on(x + d, y + 0.34)) : on(x, y);
   }
   // 구역 안에서 그 생물이 설 수 있는 자리
   function spot(spec, a) {
     const stops = spec.visits ? (region.toys || []).filter(o => o.kind === spec.visits && o.x >= a.x && o.x < a.x + a.w && o.y >= a.y && o.y < a.y + a.h) : [];
     if (stops.length) { const o = pick(stops); return [o.x + 0.5 + R(-0.35, 0.35), o.y + 0.6 + R(-0.1, 0.3)]; }
-    for (let k = 0; k < 12; k++) {
+    for (let k = 0; k < (spec.float ? 200 : 12); k++) {   // 물은 좁아서 더 찾아본다
       const m = 0.5 + (spec.gap || 0) * 1.3, x = a.x + R(m, a.w - m), y = a.y + R(0.5, a.h - 0.5);
       if (!spec.tiles) return [x, y];
       if (fits(spec, x, y)) return [x, y];
     }
     return [a.x + a.w / 2, a.y + a.h / 2];
   }
+  // 차: 길 위를 천천히 오간다. 앞에 로봇이나 상자가 있으면 2칸 앞에서 부드럽게 멈추고, 비키면 다시 간다. 바로 앞까지 다가오면 뒤로 돌아 비켜 준다
+  function drive(c, dt, s) {
+    const [x0, x1] = c.path, half = 0.65, ahead = [];
+    let close = false;
+    if (s) for (const o of [s.alt > 1 ? null : { x: s.x, y: s.y }, ...(s.items || []).filter(i => i.type === 'crate').map(i => ({ x: i.x + 0.5, y: i.y + 0.5 }))]) {
+      if (!o || Math.abs(o.y - c.y) > 1.2) continue;
+      const d = (o.x - c.x) * c.face;
+      if (d > 0) ahead.push(d - half - 2);   // 2칸 앞까지 남은 거리
+      if (d > 0 && d < half + 1) close = true;
+    }
+    const room = Math.min(...ahead, (c.face > 0 ? x1 - c.x : c.x - x0));
+    c.v += (Math.max(0, Math.min(c.spec.speed, room * 1.6)) - c.v) * Math.min(1, dt * 8);
+    if (room < 0.02) c.v = 0;
+    c.x += c.face * Math.min(c.v * dt, Math.max(0, room));
+    c.moving = c.v > 0.05; c.ph += dt * c.v * 5;
+    const end = (c.face > 0 ? x1 - c.x : c.x - x0) < 0.06, stay = end || (close && (c.face > 0 ? c.x - x0 : x1 - c.x) > 2);
+    if (!stay) c.wait = 0;
+    else if ((c.wait += dt) > (end ? 1.6 : 0.7)) { c.face = -c.face; c.wait = 0; c.v = 0; }   // 길 끝에서 쉬었다가 돌아온다
+  }
   function moveCritter(c, dt, s) {
     const sp = c.spec;
+    if (sp.road) { drive(c, dt, s); return; }
     if (c.nap) { c.ph += dt * 1.8; return; }   // 새근새근
     c.ph += dt * (2 + sp.speed * 3);
     if (s && c.flee <= 0 && Math.hypot(c.x - s.x, c.y - s.y) < 1.6 && s.alt < 2) {
@@ -452,20 +477,21 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       if (sp.fly) c.z = Math.min(1.6, c.z + dt * 4);
       if (c.flee <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = 0; }
     } else {
-      if (sp.fly) c.z = Math.max(sp.hover || 0, c.z - dt * 1.2);
+      const up = sp.fly && sp.tiles && tidy() && !fits(sp, c.x, c.y) ? 0.9 : 0;   // 지붕이나 물 위에는 내려앉지 않는다
+      if (sp.fly) c.z = Math.max(sp.hover || 0, up, c.z - dt * 1.2);
       let tx = c.tx, ty = c.ty;
       if (c.lead) { tx = c.lead.x + c.ox; ty = c.lead.y + c.oy; }
       const dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy);
       if (!c.lead && d < 0.1) {
         if ((c.wait -= dt) <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = R(0.4, 2); }
       } else if (d > 0.05) {
-        const v = Math.min(d / dt, sp.speed * (c.lead ? Math.min(2, 0.6 + d) : 1));
+        const v = Math.min(d / dt, sp.speed * (up ? 4 : c.lead ? Math.min(2, 0.6 + d) : 1));
         vx = dx / d * v; vy = dy / d * v;
       }
     }
     const ox = c.x, oy = c.y, free = () => fits(sp, c.x, c.y);
     c.x += vx * dt; c.y += vy * dt;
-    if (region.grid && sp.tiles && !free()) {   // 식당: 벽을 넘지 않는다. 벽을 따라 미끄러지거나, 막히면 다른 곳으로
+    if (tidy() && sp.tiles && !(sp.fly && c.z > 0.3) && !free()) {   // 식당·마을: 벽을 넘지 않는다. 벽을 따라 미끄러지거나, 막히면 다른 곳으로
       c.x = ox; if (!free()) { c.x = ox + vx * dt; c.y = oy; if (!free()) c.x = ox; }
       if (c.flee <= 0) { [c.tx, c.ty] = spot(sp, c.box); c.wait = 0; }
     }
@@ -568,8 +594,8 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     }
   }
 
-  // 식당(grid)의 땅에 있는 배경 생명은 물건·로봇과 함께 발 자리 순서로 그린다: [발 y(칸) + 0.3, 그리기]. 0.3은 로봇 줄 세우기(s.y + 0.55 = 발 + 0.3)와 같은 기준
-  const onFloor = c => !!(region && region.grid) && !c.spec.fly && !c.spec.swim;
+  // 식당·마을의 땅에 있는 배경 생명은 물건·로봇과 함께 발 자리 순서로 그린다: [발 y(칸) + 0.3, 그리기]. 0.3은 로봇 줄 세우기(s.y + 0.55 = 발 + 0.3)와 같은 기준
+  const onFloor = c => tidy() && !(c.spec.fly && (region.grid || c.z > 0.3)) && !c.spec.swim;
   function grounded(ctx, cam) {
     return critters.filter(onFloor).map(c => [c.y + c.spec.size * 0.4 + 0.3, () => {
       try { drawCritter(ctx, c, c.x * cam.Z + cam.ox, c.y * cam.Z + cam.oy, cam.Z, cam.w, cam.h, cam); } catch (err) { console.error(err); }
@@ -897,7 +923,11 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
   const yy = y - c.z * Z * 0.8 - (sp.swim ? Z * 0.25 : 0) + bob;
   const art = cam && cam.art && cam.art[c.kind];
   if (!art && cam && cam.quiet) return;   // 마을: 그림이 없으면 그림 글자로 대신하지 않는다
-  if (!sp.swim) {
+  if (sp.float) {   // 물살 두 겹
+    ctx.strokeStyle = 'rgb(240,255,255)'; ctx.lineWidth = Math.max(1.5, Z * 0.025);
+    for (const q of [0, 0.5]) { const p = (c.ph * 0.12 + q) % 1; ctx.globalAlpha = 0.6 * (1 - p); ctx.beginPath(); ctx.ellipse(x, y + s * 0.34, Z * (0.24 + 0.16 * p), Z * (0.07 + 0.06 * p), 0, 0, TAU); ctx.stroke(); }
+    ctx.globalAlpha = 0.25; ctx.fillStyle = 'rgb(0,50,80)'; ctx.beginPath(); ctx.ellipse(x, y + s * 0.38, Z * 0.24, Z * 0.06, 0, 0, TAU); ctx.fill();
+  } else if (!sp.swim) {
     ctx.globalAlpha = 0.3; ctx.fillStyle = 'rgb(0,0,0)';
     const rw = art ? art.w * Z * 0.42 : s * 0.4;
     ctx.beginPath(); ctx.ellipse(x, y + s * 0.35, rw, s * 0.12, 0, 0, TAU); ctx.fill();
@@ -914,8 +944,8 @@ function drawCritter(ctx, c, x, y, Z, w, h, cam) {
       ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
     } else {
       if (c.nap) { ctx.translate(0, s * 0.4); ctx.scale(1, 1 + 0.035 * Math.sin(c.ph)); ctx.translate(0, -s * 0.4); }   // 숨 쉴 때마다 배가 오르내린다
-      if (c.face > 0) ctx.scale(-1, 1);
-      const hop = c.moving ? -Math.abs(Math.sin(c.ph * 1.5)) * s * 0.05 : 0;
+      if (c.face > 0 !== !!sp.right) ctx.scale(-1, 1);
+      const hop = c.moving && !sp.float ? -Math.abs(Math.sin(c.ph * 1.5)) * s * (sp.road ? 0.02 : 0.05) : 0;
       ctx.drawImage(img, -iw / 2, s * 0.4 - ih + hop, iw, ih);
     }
   } else if (sp.draw === 'weed') {   // 회전초: 굴러가는 갈색 덤불

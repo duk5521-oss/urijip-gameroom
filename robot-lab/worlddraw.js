@@ -9,6 +9,7 @@ import { TOWN_ART, townProps, townParts, drawSigns, drawMark, drawHeld, robotOrd
 import { drawStamp } from './stampart.js';
 import { drawArrow } from './guideui.js';
 import { roomPlan, roomSkins, roomFloor, roomWalls, roomAir, roomGround, roomShadow } from './roomdraw.js';
+import { townPrep, townFields, sandBanks, townFloor, townWalls, townFlow } from './townground.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
 import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
 
@@ -400,15 +401,16 @@ function artPrep(region, A) {
   if (c && c.region === region) return c.G;
   let G = null;
   try {
-    if (A.skins) return (G = roomPrep(region, A));   // 방은 못 온 땅 무늬를 단색으로 채운다
+    if (A.skins && !A.water) return (G = roomPrep(region, A));   // 방은 못 온 땅 무늬를 단색으로 채운다
     if (!A.ground[A.base]) throw new Error('지역 그림: 기본 땅 무늬가 없음');
     const areaAt = (x, y) => (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
     // 땅 무늬 경계는 칸당 MP점으로(매끈하게 구불구불). keys: 칸 가운데의 무늬(장식 고르기용)
-    const gm = groundMap(region, A, MP);
+    const town = A.water && townPrep(region, A);   // 마을: 강·담·옥상 모양은 townground.js
+    const gm = town ? sandBanks(groundMap(townFields(region), A, MP), town.plan, MP) : groundMap(region, A, MP);
     const keys = region.map.map((row, y) => [...row].map((_, x) => gm.names[gm.at[(y * MP + MP / 2) * gm.w + x * MP + MP / 2]]));
     const themes = region.map.map((row, y) => [...row].map((_, x) => (areaAt(x, y) || {}).theme));
     // 구덩이: 이어진 것은 둥근 테두리의 깊은 분지로(모양을 한 번 계산), 홀로 있는 것은 구덩이 그림으로
-    const pits = pitShapes(region.map, undefined, ...(A.pitRound || []));
+    const pits = town ? { holes: [], lone: [] } : pitShapes(region.map, undefined, ...(A.pitRound || []));
     for (const h of pits.holes) {
       h.key = themes[h.cells[0][1]][h.cells[0][0]];
       if (A.pit) Object.assign(h, chasmPrep(h, A));   // 심해 해구
@@ -418,7 +420,8 @@ function artPrep(region, A) {
         h.rim = art.length ? cornerRocks(h).map(([x, y, w, k, flip]) => [art[k % art.length].img, x, y, w, flip]) : [];
       }
     }
-    G = { themes, decor: decorPlan(region, A, keys, pits.holes), decals: (region.decals || []).filter(d => A.sprite[d.kind]), keys, ...blendPlan(gm), ...pits };
+    if (town) for (const k of town.plan.deck.keys()) { const [x, y] = k.split(','); keys[y][x] = 'roof'; }
+    G = { town, themes, decor: decorPlan(region, A, keys, town ? town.plan.shore : pits.holes), decals: (region.decals || []).filter(d => A.sprite[d.kind]), keys, ...blendPlan(gm), ...pits };
   } catch (err) { console.error(err); } finally { artCache.set(A, { region, G }); }
   return G;
 }
@@ -444,6 +447,12 @@ export function decorPlan(region, A, keys, holes = []) {
   const onDecal = (x, y) => (region.decals || []).some(d => Math.hypot(x + 0.5 - d.x, y + 0.5 - d.y) < d.w / 2 + 0.3);
   // 붉은 샘플 둘레 두 칸은 비워 둔다(붉은 자갈과 헷갈리지 않게)
   for (const o of region.items) if (o.type === 'sample') for (let y = o.y - 2; y <= o.y + 2; y++) for (let x = o.x - 2; x <= o.x + 2; x++) used.add(`${x},${y}`);
+  // 마을: 다리 위, 이웃 앞, 깜짝 사건 자리, 엘리베이터 앞은 비워 둔다
+  for (const [x, y, w, h] of region.bridges || []) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) used.add(`${i},${j}`);
+  for (const h of region.homes || []) for (const d of [-1, 0, 1]) used.add(`${h.host[0] + d},${h.host[1] + 1}`);
+  for (const e of Object.values(region.events || {})) for (const p of [e.at, e.to, e.tree, e.bell]) if (p) for (const d of [0, 1]) used.add(`${p[0]},${p[1] + d}`);
+  for (const l of region.links || []) used.add(l.from.join());
+  if (region.road) for (let x = Math.floor(region.road.pts[0][0]); x <= region.road.pts[1][0]; x++) used.add(`${x},${Math.floor(region.road.pts[0][1])}`);
   for (const z of Object.values(region.zones)) for (let y = z.y; y < z.y + z.h; y++) for (let x = z.x; x < z.x + z.w; x++) used.add(`${x},${y}`);
   region.map.forEach((row, y) => [...row].forEach((t, x) => {
     const list = (A.decor[keys[y][x]] || []).filter(([n]) => A.sprite[n]), h = hash(x * 2.7 + 1, y * 3.3);
@@ -571,6 +580,7 @@ function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
     if (b) blendKey(ctx, G, A, k, { x0: Math.max(0, b.x0 - 1), x1: Math.min(W - 1, b.x1 + 1), y0: Math.max(0, b.y0 - 1), y1: Math.min(H - 1, b.y1 + 1) }, sx, sy, Z, ox, oy, dpr);
   }
   if (G.room) roomFloor(ctx, G.room, G.region, A, r, sx, sy, Z, ox, oy, dpr);
+  if (G.town) townFloor(ctx, G.town, A, r, sx, sy, Z, ox, oy, dpr);
   for (const d of G.decals) if (!d.top) decal(ctx, d, A.sprite[d.kind].img, r, sx, sy, Z, dpr);
   for (const h of G.holes) {
     const [hx0, hy0, hx1, hy1] = h.box;
@@ -583,6 +593,7 @@ function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
     const d = G.decor.get(y * 4096 + x);
     if (d) prop(ctx, sized(d[0], d[3] * Z * dpr), sx(d[1]), sy(d[2]), d[3] * Z, d[4], d[5] ? 0 : 0.25);
   }
+  if (G.town) townWalls(ctx, G.town, A, r, sx, sy, Z, ox, oy, dpr);
   if (G.room) {
     roomWalls(ctx, G.room, G.skins, G.shade, r, sx, sy, Z, ox, oy, dpr);
     for (const d of G.decals) if (d.top) decal(ctx, d, A.sprite[d.kind].img, r, sx, sy, Z, dpr);   // 벽 윗면의 서리·꽃잎
@@ -680,10 +691,11 @@ function groundArt(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr, zoom, vw, vh, water,
     ctx.restore();
   }
   // 매 프레임 바뀌는 땅: 물결, 기름때(물로 닦으면 사라짐)
+  if (G.town) townFlow(ctx, G.town, r, sx, sy, Z, now);
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
     const t = s.tiles[y][x];
     if (t === 'x' && A.sprite.x) spriteAt(ctx, A.sprite.x, sx(x), sy(y), Z, dpr);
-    else if (t === 'w') ground(ctx, t, '#2f7fd0', x, y, sx(x), sy(y), Z, water, now);
+    else if (t === 'w' && !G.town) ground(ctx, t, '#2f7fd0', x, y, sx(x), sy(y), Z, water, now);
   }
 }
 
@@ -1111,7 +1123,7 @@ export function drawWorld(ctx, s, v, images, now) {
   const list = [], glows = [], dark = s.region.dark;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const t = s.tiles[y][x], spec = raised[eatery && t === 'p' ? '#' : (town && LOW[t]) || t];   // 식당의 p는 구덩이가 아니라 조리대, 마을의 p는 낮은 지붕(그림이 없을 때도 솟아 보이게)
-    if (P.covered.has(`${x},${y}`) || (A && G.room && (t === '#' || t === 'p'))) continue;   // 방의 벽·조리대는 땅 조각에 있다
+    if (P.covered.has(`${x},${y}`) || (A && G.room && (t === '#' || t === 'p')) || (A && G.town && G.town.plan.baked.has(`${x},${y}`))) continue;   // 방의 벽·조리대는 땅 조각에 있다
     const name = A && variantOf(A, t, G.themes[y][x], x, y), sp = spr(name || t);   // 구역마다 다른 그림(심해 산호·해초·용암 바위)
     if (sp && t !== 'p' && t !== 'x') {
       list.push([t === 'r' ? y + 0.5 : y + 1, () => {

@@ -16,10 +16,11 @@
 // pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge). 크게 하면 보이는 가장자리가 막힌 칸과 어긋난다(0.35칸까지, tests/worldart). rimRocks: 그 바깥 모서리에 놓는 바위 부스러기 그림(장식. 규칙이 있는 r·b 칸의 기본 그림은 쓰지 않는다)
 // skins: 이어진 벽(#)·조리대(p)를 한 덩어리로 그리는 지역(식당. roomdraw.js). 어떤 벽인지는 variants로 고르고 이름은 sprite와 같다
 //   quad: 벽 그림에서 앞면의 네 귀 [왼쪽 x, 위 y, 아래 y, 오른쪽 x, 위 y, 아래 y](px). face: 앞면 높이(칸), lift: 윗면이 뒤로 올라간 만큼(0.25 아래: 뒤에 선 로봇 발을 안 가린다)
-//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop } 또는 도톰한 블록 { studs: 색 }, 긴 널빤지 { boards: 색 } = 바닥과 헷갈리지 않게), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
+//   top: 윗면 무늬({ ground } 또는 벽 그림 조각 { crop } 또는 도톰한 블록 { studs: 색 }, 긴 널빤지 { boards: 색 } 또는 한 칸짜리 판돌 { slab: 색 }(마을) = 바닥과 헷갈리지 않게), wash: 그 위에 입히는 색, rim·edge·light: 테두리 폭·색·빛, r: 모서리 둥글기, leafy: 잎 뭉치(flower: 벽 그림 속 꽃 한 송이 [x, y, 반지름](px))
+// water: 강 무늬(마을. 땅·담·옥상을 townground.js가 그린다). sprite의 넷째 값: 그림에서 오려 쓸 자리 [x, y, 폭, 높이, 지울 네모들…](px)
 // slick: 미끄러운 바닥(~) 무늬. 이런 지역의 구역 경계는 곧은 문지방이다(wander 0)
 import { loadImages } from './loadimg.js';
-const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/', K = 'img/world/kitchen/';
+const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/', K = 'img/world/kitchen/', T = 'img/world/town/';
 // 지역마다 같이 쓰는 물체(숨은 상자, 덩굴, 기름때)
 const COMMON = {
   box: [C + 'box.webp', 0.8, 0.86],
@@ -129,6 +130,37 @@ export const WORLD_ART = {
       dRug: [K + 'dRug.webp'], dFlour: [K + 'dFlour.webp'], dPaws: [K + 'dPaws.webp'], dMat: [K + 'dMat.webp'], dFrost: [K + 'dFrost.webp'], dPetals: [K + 'dPetals.webp'],   // 바닥 장식(decals)
     },
   },
+  town: {
+    base: 'paving', water: true, wander: 1.7, decorRate: 0.16, blockShade: 0.2,
+    ground: {
+      paving: [T + 'paving.webp', 2.6], sand: [T + 'sand.webp', 3], grass: [K + 'grass.webp', 3], brick: [T + 'brick.webp', 2.4], roof: [T + 'roof.webp', 2], water: [T + 'water.webp', 3.5],
+    },
+    skins: {
+      brickWall: { quad: [104, 70, 214, 336, 70, 214], face: 0.42, lift: 0.17, r: 0.14, top: { slab: '#ddd0b4' }, rim: 0.045, edge: '#cdb893', light: 'rgba(255,250,232,0.95)' },
+      ivyWall: { quad: [12, 96, 312, 408, 96, 312], face: 0.42, lift: 0.17, r: 0.14, top: { slab: '#d3cda6' }, rim: 0.045, edge: '#b9b283', light: 'rgba(250,250,222,0.95)' },
+      lowWall: { quad: [104, 150, 214, 336, 150, 214], face: 0.17, lift: 0.1, r: 0.14, top: { slab: '#ddd0b4' }, rim: 0.045, edge: '#cdb893', light: 'rgba(255,250,232,0.95)' },
+      ledge: { quad: [92, 176, 216, 350, 176, 216], face: 0.4, lift: 0.2, r: 0.2, top: { slab: '#ecd2a6' }, rim: 0.07, edge: '#c98f55', light: 'rgba(255,238,200,0.95)' },
+      facade: { quad: [92, 70, 216, 350, 70, 216], face: 0.86, lift: 0.2, r: 0.2, top: { slab: '#ecd2a6' }, rim: 0.07, edge: '#c98f55', light: 'rgba(255,238,200,0.95)' },
+      hedge: { quad: [20, 42, 345, 398, 48, 372], face: 0.6, lift: 0.2, r: 0.2, top: { crop: [182, 176, 128, 112], tile: 0.8 }, wash: 'rgba(190,240,90,0.2)', leafy: true, flower: [88, 76, 25] },
+    },
+    decor: {
+      grass: [['dPetals', 0.75, true], ['dLeaves', 0.55, true], ['dPetals', 0.55, true]], brick: [['dLeaves', 0.5, true]],
+    },
+    sprite: {
+      ...COMMON,
+      brickWall: [T + 'wall.webp', 1], ivyWall: [T + 'wallIvy.webp', 1], lowWall: [T + 'wall.webp', 1], ledge: [T + 'wall.webp', 1], facade: [T + 'wall.webp', 1], hedge: [K + 'hedge.webp', 1],
+      bridgeRail: [T + 'bridgeRail.webp', 1], fence: [T + 'fence.webp', 1], railing: [T + 'railing.webp', 1], r: [T + 'reeds.webp', 1.05, 0.98], g: [T + 'ledge.webp', 1, 0.95],
+      post: [T + 'post.webp'], bakery: [T + 'bakery.webp'], fire: [T + 'fire.webp'], diving: [T + 'diving.webp'], star: [T + 'star.webp'], camp: [T + 'camp.webp'], farm: [T + 'farm.webp'],
+      taekwondo: [T + 'taekwondo.webp'], library: [T + 'library.webp'], vet: [T + 'vet.webp'], clock: [T + 'clock.webp'], bell: [T + 'bell.webp'], boat: [T + 'boat.webp'], pinwheel: [T + 'pinwheel.webp'],
+      bigTree: [T + 'bigTree.webp'], greenhouse: [K + 'greenhouse.webp'], statue: [T + 'statue.webp'], planter: [T + 'planter.webp'], laundry: [T + 'laundry.webp'], elevator: [T + 'elevator.webp'],
+      catTree: [T + 'catTree.webp'], tree: [T + 'tree.webp'], lampPost: [T + 'lampPost.webp'], bench: [T + 'bench.webp'],   // 볼거리(폭은 towndraw.js가 정한다)
+      fountain: [K + 'fountain.webp', 1.9, 0.95], trampoline: [T + 'trampoline.webp', 1.35, 0.95], pigeons: [T + 'pigeons.webp', 1.05, 0.92],
+      flowerbed: [T + 'flowerbed.webp', 1.15, 0.92], flowerbedOn: [T + 'flowerbedOn.webp', 1.15, 0.92], crate: [K + 'crate.webp', 0.88, 0.92],
+      ramp: [M + 'ramp.webp', 1.05, 0.95], wind: [T + 'windVent.webp', 0.84, 0.92], stones: [T + 'ledge.webp', 0.8, 0.82], current: [S + 'current.webp', 1.1, 0.95], peak: [M + 'dPad.webp', 1.2, 1.05],
+      pigeon: [T + 'pigeons.webp', 0.46, 0.9, [0, 0, 214, 168, [0, 140, 60, 28], [204, 62, 10, 106]]], duck: [T + 'duck.webp', 0.66, 0.9, [0, 0, 354, 312]], car: [T + 'car.webp', 1.3, 0.9], cat: [T + 'cat.webp', 0.72, 0.9],   // 배경 생명(fx.js)
+      dChalk: [T + 'dChalk.webp'], dCrosswalk: [T + 'dCrosswalk.webp'], dLeaves: [T + 'dLeaves.webp'], dMat: [T + 'dMat.webp'], dPetals: [T + 'dPetals.webp'], dPuddle: [T + 'dPuddle.webp'],   // 바닥 장식(decals)
+    },
+  },
 };
 
 // 구역마다 다른 물체 그림: 칸 글자와 구역 theme에 맞는 그림 이름 하나(없으면 null). 같은 칸은 늘 같은 그림
@@ -149,6 +181,17 @@ export function artFiles() {
   return [...out];
 }
 
+// 그림의 한 자리만 오린다. 못 오리면(캔버스 메모리) 그림 전체를 쓴다
+function cutOut(img, [x, y, w, h, ...wipe]) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return img;
+  g.drawImage(img, x, y, w, h, 0, 0, w, h);
+  for (const r of wipe) g.clearRect(...r);
+  return c;
+}
+
 const loaded = new Map(), files = new Map();   // 지역 → 쓰는 그림 모음 / 지역 → { have: 주소 → 온 그림, used: 모음에 넣은 그림 수 }
 
 // 지역 그림을 모두 불러온다(그림이 없는 지역은 null). 못 불러온 그림은 빠지고, 그 물체는 도형으로 그린다(다음에 들어올 때 다시 받는다).
@@ -160,7 +203,7 @@ export async function loadRegionArt(id, base = '') {
   if (!files.has(id)) files.set(id, { have: new Map(), used: -1 });
   const f = files.get(id), { have } = f;
   const pick = table => Object.fromEntries(Object.entries(table).filter(([, [src]]) => have.has(src))
-    .map(([k, [src, w, foot]]) => [k, { img: have.get(src), w, foot, tile: w }]));
+    .map(([k, [src, w, foot, cut]]) => [k, { img: cut ? cutOut(have.get(src), cut) : have.get(src), w, foot, tile: w }]));
   // 새로 온 그림이 있을 때만 모음을 새로 만든다(그대로면 만들어 둔 땅 그림을 계속 쓴다)
   const build = () => {
     if (f.used === have.size) return;
