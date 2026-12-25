@@ -70,6 +70,12 @@ REGIONS = {
         "soft_off": {"windVent"},
         "tone_by": {"tile": (0.55, 0.88), "grass": (0.62, 0.86), "carpet": (0.8, 1.05), "slick": (0.9, 0.98)},
     },
+    # 식당에 나중에 더한 소품(낮은 턱, 조리대 두 가지, 홀·창고·텃밭 꾸미기)
+    "kitchen2": {
+        "as": "kitchen",
+        "tiles": [],
+        "sheets": {"extras_magenta": (3, 3, ["ledge", "counterSink", "counterBread", "palm", "lamp", "iceCream", "barrels", "fountain", "wheelbarrow"])},
+    },
 }
 
 # 세계는 로봇보다 채도 한 단계 낮게(설계서). 숨은 파츠 상자는 눈에 띄게 그대로
