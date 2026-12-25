@@ -125,7 +125,7 @@ export const LINES = {
   'dex.all': '바다 생물을 모두 찾았습니다. 정말 대단하십니다, 대장님!',
   'dex.all.kitchen': '열두 가지 요리를 모두 만드셨습니다. 최고의 요리사십니다, 대장님!',
   'dex.dish-strawberry': '딸기 팬케이크입니다. 딸기 겉에 콕콕 박힌 것이 진짜 열매입니다.',
-  'dex.dish-kimchi': '김치전입니다. 김치는 소금에 절인 배추를 익혀 만듭니다.',
+  'dex.dish-kimchi': '김치전입니다. 김치는 소금에 절인 배추로 만듭니다.',
   'dex.dish-berrymilk': '딸기 우유입니다. 믹서 날이 돌며 회오리를 만듭니다.',
   'dex.dish-bananamilk': '바나나 우유입니다. 바나나 나무는 사실 커다란 풀입니다.',
   'dex.dish-tomatosoup': '토마토 수프입니다. 빨간색은 토마토 속 색소 덕분입니다.',
