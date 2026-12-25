@@ -204,7 +204,7 @@ test('고르기: 처음 셋, 그다음 우표 없는 집 먼저, 멀고 가까�
   const pick = (dex, move = 'wheel', seed = 1) => newTown(TOWN, bot(null, 'claw', move), stamps(dex), seeded(seed)).parcels.map(p => p.home);
   const far = ids => ids.map(id => TOWN.homes.find(h => h.id === id).far).sort();
   eq([pick([]), pick([], 'screw')], [FIRST, FIRST]);
-  eq(newTown(TOWN, bot(null, 'claw'), ['turtle', 'dish-plain']).parcels.map(p => p.home), FIRST, '생물·음식은 우표가 아니다');
+  eq(newTown(TOWN, bot(null, 'claw'), ['turtle', 'dish-kimchi']).parcels.map(p => p.home), FIRST, '생물·음식은 우표가 아니다');
   const seen = new Set();
   for (let seed = 1; seed < 60; seed++) {
     const a = pick(['bakery'], 'wheel', seed);

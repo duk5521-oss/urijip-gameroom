@@ -119,7 +119,7 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
 <div class="cells">${ids.map((id, i) => {
     const c = KINDS[kind].cell(id), on = has.has(id);
     return `<button class="cell ${on ? 'found' : 'unknown'}${c.cls}" data-id="${id}" style="--i:${i}" aria-label="${on ? c.name : c.unknown}">
-  <span class="pic"><canvas aria-hidden="true"></canvas>${on ? '' : '<i class="ask">?</i>'}</span><span class="nm">${on ? c.name : `${c.pin || '<i>📍</i>'}${c.place}`}</span></button>`;
+  <span class="pic"><canvas aria-hidden="true"></canvas>${on ? '' : '<i class="ask">?</i>'}</span>${on || c.place ? `<span class="nm">${on ? c.name : `${c.pin || '<i>📍</i>'}${c.place}`}</span>` : ''}</button>`;
   }).join('')}</div>`;
     swap(v);
     for (const c of v.querySelectorAll('.cell')) c.addEventListener('click', () => {

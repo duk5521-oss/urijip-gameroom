@@ -510,7 +510,7 @@ test('식당 화면: 새 음식·다시 들려주는 음식은 yum에 chime을 �
     const played = more => {
       _setContext(new OfflineAudioContext(1, SR, SR));   // 겹침 막기 기록을 비운다
       const s = _state().played;
-      w.h.fire([{ type: 'dish', dish: 'dish-plain', ...more }]);
+      w.h.fire([{ type: 'dish', dish: 'dish-kimchi', ...more }]);
       return _state().played - s;
     };
     eq([played({}), played({ first: true }), played({ again: true })], [1, 2, 2]);

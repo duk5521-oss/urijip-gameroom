@@ -41,7 +41,7 @@ export function createPlay(region, robot, progress) {
     boxesLeft: (region.boxes || []).filter(b => !opened.has(b.id)).map(b => ({ ...b })),
     carrying: [], lampOn: false, found: new Set(), delivered: 0, events: [],
     // 로봇 식당의 팬·손님·든 것(cook.js). 다른 지역은 null
-    kitchen: cooks(region) ? newKitchen(region, progress && progress.dex) : null,
+    kitchen: cooks(region) ? newKitchen(region, progress) : null,
     // 마을의 택배·이웃·깜짝 사건(mail.js). 다른 지역은 null
     town: mails(region) ? newTown(region, robot, progress && progress.dex) : null,
     // 안에서만 쓰는 값

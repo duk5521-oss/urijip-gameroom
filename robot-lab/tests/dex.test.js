@@ -2,7 +2,7 @@
 import { test, eq, ok } from './harness.js';
 import { createDex } from '../dex.js';
 import { DEX, SPECIES } from '../creatures.js';
-import { DISHES } from '../dishes.js';
+import { DISHES, FOODS, TOOLS } from '../dishes.js';
 import { STAMPS, STAMP_IDS, HOME_IDS } from '../neighbors.js';
 import { drawStamp, loadStampArt, STAMP_H, _stampCache } from '../stampart.js';
 import { LINES, say, hush, busy, _setTimeScale } from '../nova.js';
@@ -253,42 +253,45 @@ test('다시 듣기: 앞 대사를 기다리는 동안 표시가 있고, 닫으�
 // ── 요리 탭 ──
 const tab = (t, id) => t.root.querySelector(`[role="tab"][data-tab="${id}"]`);
 
-test('요리 탭: 9칸, 못 만든 것은 그림자와 ?와 재료 있는 곳, 이름은 숨김', async () => {
+test('요리 탭: 12칸, 못 만든 것은 그림자와 ?만', async () => {
   const t = setup(['turtle', 'dish-kimchi']);
   t.dex.open('kitchen');
   eq(t.root.getAttribute('aria-label'), '요리 도감');
   eq([...t.root.querySelectorAll('[role="tab"]')].map(b => [b.textContent.trim(), b.getAttribute('aria-selected')]), [['바다 생물', 'false'], ['요리', 'true'], ['우표', 'false']]);
-  eq(t.root.querySelectorAll('.cell').length, 9);
+  eq(t.root.querySelectorAll('.cell').length, 12);
   eq([...t.root.querySelectorAll('.cell')].map(c => c.dataset.id), DEX.kitchen);
   eq([...t.root.querySelectorAll('.cell.found')].map(c => c.dataset.id), ['dish-kimchi']);
   const head = t.root.querySelector('.head').textContent;
-  ok(head.includes('요리 도감') && head.includes('1/9') && !head.includes('완성'), head);
+  ok(head.includes('요리 도감') && head.includes('1/12') && !head.includes('완성'), head);
   ok(t.cell('dish-kimchi').textContent.includes('김치전'));
-  ok(t.cell('dish-plain').textContent.includes('주방'), '기본 팬케이크의 곳');
   for (const id of DEX.kitchen.filter(x => x !== 'dish-kimchi')) {
     const c = t.cell(id), d = DISHES[id], label = c.getAttribute('aria-label');
-    ok(c.textContent.includes('?') && c.textContent.includes(d.area || '주방'), `${id}: 물음표·곳 ${c.textContent}`);
-    ok(!c.textContent.includes(d.name) && !label.includes(d.name), `${id}: 이름이 보임`);
+    eq([c.textContent.trim(), !!c.querySelector('.nm'), label.includes(d.name)], ['?', false, false], id);
   }
   await waitFor(() => ink(t.cell('dish-pajeon').querySelector('canvas'))[0] > 50, 5000, '그림자가 안 그려짐');
   ok(ink(t.cell('dish-pajeon').querySelector('canvas'))[1] < 60, '그림자가 검지 않음');
   ok(ink(t.cell('dish-kimchi').querySelector('canvas'))[1] > 150, '만든 음식이 어두움');
   await sleep(LATER);
-  t.cell('dish-plain').click();
+  t.cell('dish-pizza').click();
   await sleep(50);
   ok(!t.root.querySelector('.dcard') && !busy(), '못 만든 음식의 카드가 열림');
   t.end();
 });
 
 test('음식 카드: 이름·한 줄·다시 듣기, 김이 오르는 그림이 움직인다', async () => {
-  const t = setup(['dish-honey']);
+  const t = setup(['dish-pizza']);
   t.dex.open('kitchen');
   await sleep(LATER);
-  t.cell('dish-honey').click();
+  t.cell('dish-pizza').click();
   const card = t.root.querySelector('.dcard');
   ok(card, '카드가 안 열림');
-  for (const s of ['꿀 팬케이크', DISHES['dish-honey'].fact, '텃밭', '다시 듣기']) ok(card.textContent.includes(s), `${s} 없음: ${card.textContent}`);
-  await waitFor(() => t.lines().includes(LINES['dex.dish-honey']), 1000, '설명을 안 읽음');
+  for (const s of ['치즈 피자', DISHES['dish-pizza'].fact, '다시 듣기']) ok(card.textContent.includes(s), `${s} 없음: ${card.textContent}`);
+  // 재료 있는 곳 대신 재료들과 기구의 그림
+  const { foods, tool } = DISHES['dish-pizza'], pics = [...card.querySelectorAll('.tags img')].map(i => i.getAttribute('src'));
+  eq(pics, [...foods.map(f => FOODS[f].img), TOOLS[tool].img]);
+  eq(card.querySelector('.tags [role="img"]').getAttribute('aria-label'), '재료는 반죽, 토마토, 치즈, 기구는 오븐');
+  ok(!card.textContent.includes('undefined') && !card.querySelector('.tags .area'), card.textContent);
+  await waitFor(() => t.lines().includes(LINES['dex.dish-pizza']), 1000, '설명을 안 읽음');
   const cv = card.querySelector('canvas');
   cv.style.cssText = 'width:300px;height:200px';
   await sleep(500);
@@ -299,13 +302,13 @@ test('음식 카드: 이름·한 줄·다시 듣기, 김이 오르는 그림이 
 
 test('음식 카드: 만지면 통 튀고, 다 튀면 제자리로', async () => {
   let next = null, ts = 1000;
-  const t = setup(['dish-honey'], cb => { next = cb; });   // 프레임을 손으로 넘겨 같은 때의 그림끼리 견준다
+  const t = setup(['dish-pizza'], cb => { next = cb; });   // 프레임을 손으로 넘겨 같은 때의 그림끼리 견준다
   t.dex.open('kitchen');
-  await waitFor(() => ink(t.cell('dish-honey').querySelector('canvas'))[0] > 50, 5000, '음식 그림이 안 옴');
+  await waitFor(() => ink(t.cell('dish-pizza').querySelector('canvas'))[0] > 50, 5000, '음식 그림이 안 옴');
   // 카드를 새로 열어 frames번 넘긴(한 번에 0.05초) 그림. tap: 첫 프레임 뒤에 만진다
   const shot = async (frames, tap) => {
     await sleep(LATER);
-    t.cell('dish-honey').click();
+    t.cell('dish-pizza').click();
     const card = t.root.querySelector('.dcard'), cv = card.querySelector('canvas');
     cv.style.cssText = 'width:300px;height:200px';
     for (let i = 0; i <= frames; i++) {
@@ -326,7 +329,7 @@ test('음식 카드: 만지면 통 튀고, 다 튀면 제자리로', async () =>
 });
 
 test('카드를 읽다가 목록으로 나오면 대사가 멈추고, 탭을 바꾸면 목록·제목·개수가 바뀐다', async () => {
-  const t = setup(['turtle', 'dish-plain']);
+  const t = setup(['turtle', 'dish-pajeon']);
   t.dex.open('sea');
   await sleep(LATER);
   t.cell('turtle').click();
@@ -337,7 +340,7 @@ test('카드를 읽다가 목록으로 나오면 대사가 멈추고, 탭을 바
   await sleep(LATER);
   tab(t, 'kitchen').click();
   ok(!busy(), '목록으로 나와 탭을 바꿨는데 계속 말함');
-  eq([t.root.getAttribute('aria-label'), t.root.querySelectorAll('.cell').length, tab(t, 'kitchen').getAttribute('aria-selected')], ['요리 도감', 9, 'true']);
+  eq([t.root.getAttribute('aria-label'), t.root.querySelectorAll('.cell').length, tab(t, 'kitchen').getAttribute('aria-selected')], ['요리 도감', 12, 'true']);
   await sleep(LATER);
   tab(t, 'sea').click();
   eq([t.root.getAttribute('aria-label'), t.root.querySelectorAll('.cell').length], ['바다 생물 도감', 14]);
@@ -614,12 +617,12 @@ test('식당·심해에서는 그 지역 탭부터, 랩에서는 가장 최근�
   w.document.querySelector('#world .dexbtn').click();
   eq(label(w), '요리 도감', '식당');
   w.__rl.dex.close();
-  w = await sea({ dex: ['turtle', 'dish-plain'] });
+  w = await sea({ dex: ['turtle', 'dish-pajeon'] });
   w.document.querySelector('#world .dexbtn').click();
   eq(label(w), '바다 생물 도감', '심해');
   w.__rl.dex.close();
   // 랩: 마지막으로 도감에 넣은 쪽(아무것도 없으면 바다 생물)
-  for (const [dex, want] of [[[], '바다 생물 도감'], [['turtle', 'dish-plain'], '요리 도감'], [['dish-plain', 'turtle'], '바다 생물 도감']]) {
+  for (const [dex, want] of [[[], '바다 생물 도감'], [['turtle', 'dish-pajeon'], '요리 도감'], [['dish-pajeon', 'turtle'], '바다 생물 도감']]) {
     w = await lab({ dex });
     w.document.querySelector('#dexBtn').click();
     eq(label(w), want, `랩 ${dex}`);
@@ -627,17 +630,17 @@ test('식당·심해에서는 그 지역 탭부터, 랩에서는 가장 최근�
   }
 });
 
-test('아홉 가지를 다 모으면 dex.all.kitchen을 한 번만', async () => {
-  const w = await eatery({ dex: DEX.kitchen.slice(0, 7) }), out = record(w), all = () => out.filter(t => t === LINES['dex.all.kitchen']).length;
+test('열두 가지를 다 모으면 dex.all.kitchen을 한 번만', async () => {
+  const w = await eatery({ dex: DEX.kitchen.slice(0, 10) }), out = record(w), all = () => out.filter(t => t === LINES['dex.all.kitchen']).length;
   const serve = dish => w.__rl.world.fire([{ type: 'dish', dish }]);
   await waitFor(() => w.__rl.idle(), 5000);
-  serve(DEX.kitchen[7]);
+  serve(DEX.kitchen[10]);
   await waitFor(() => w.__rl.idle(), 5000);
-  eq(all(), 0, '여덟 가지에 축하');
-  serve(DEX.kitchen[8]);
+  eq(all(), 0, '열한 가지에 축하');
+  serve(DEX.kitchen[11]);
   await waitFor(() => w.__rl.getProgress().seen.includes('dex.all.kitchen'), 5000, '축하를 안 하거나 기억 안 함');
-  ok(out.indexOf(LINES['dex.all.kitchen']) > out.indexOf(LINES[`dex.${DEX.kitchen[8]}`]), '설명보다 먼저 축하');
-  serve(DEX.kitchen[8]);
+  ok(out.indexOf(LINES['dex.all.kitchen']) > out.indexOf(LINES[`dex.${DEX.kitchen[11]}`]), '설명보다 먼저 축하');
+  serve(DEX.kitchen[11]);
   await sleep(300);
   await waitFor(() => w.__rl.idle(), 5000);
   eq(all(), 1);
@@ -649,7 +652,7 @@ test('마을에서 열면 우표부터, 랩에서는 마지막에 모은 쪽부�
   w.document.querySelector('#world .dexbtn').click();
   eq(label(w), '우표 모음', '마을');
   w.__rl.dex.close();
-  for (const [dex, want] of [[['turtle', 'dish-plain', 'stamp-duck'], '우표 모음'], [['stamp-duck', 'dish-plain'], '요리 도감'], [['stamp-duck', 'turtle'], '바다 생물 도감']]) {
+  for (const [dex, want] of [[['turtle', 'dish-pajeon', 'stamp-duck'], '우표 모음'], [['stamp-duck', 'dish-pajeon'], '요리 도감'], [['stamp-duck', 'turtle'], '바다 생물 도감']]) {
     w = await lab({ dex });
     w.document.querySelector('#dexBtn').click();
     eq(label(w), want, `랩 ${dex}`);

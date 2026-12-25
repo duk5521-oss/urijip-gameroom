@@ -162,7 +162,7 @@ export async function check(stage) {
   for (const o of spill()) bad('식당', `글자가 상자 밖 ${o}`);
   for (const q of [...parts, '#world .todo']) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad('식당', `${q} 화면 밖`);
   for (const o of overlaps(['#world .todo', '#world .sp'])) bad('식당', `겹침 ${o}`);
-  const line = say(Object.keys(LINES).filter(q => /^(where|dish|kitchen)\./.test(q)).sort((a, b) => String(LINES[b].text || LINES[b]).length - String(LINES[a].text || LINES[a]).length)[0]);   // 가장 긴 안내. 말풍선이 주문표를 안 가린다
+  const line = say(Object.keys(LINES).filter(q => /^(order|cook|trash|menu)\./.test(q)).sort((a, b) => String(LINES[b].text || LINES[b]).length - String(LINES[a].text || LINES[a]).length)[0]);   // 가장 긴 안내. 말풍선이 주문표를 안 가린다
   for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
   if (!vis($('#nova .bubble'))) bad('식당', '말풍선이 안 뜸');
   for (const an of $('#nova .bubble').getAnimations()) an.finish();   // 나오는 동안(0.25초)은 6px 위에서 내려온다. 다 나온 자리를 잰다
@@ -287,7 +287,7 @@ export async function check(stage) {
     for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
     await press($('#dex .exit'));
   }
-  // 요리 탭: 목록(0·9가지)과 카드 9장
+  // 요리 탭: 목록(0·12가지)과 카드 12장
   const food = () => $('#dex [role="tab"][data-tab="kitchen"]');
   for (const ids of [[], DEX.kitchen]) {
     fill(ids);
@@ -297,7 +297,7 @@ export async function check(stage) {
     const scr = `요리 목록 ${ids.length}`;
     tidy(scr, ['#dex .exit', '#dex .tabs', '#dex .head h1', '#dex .cell', '#nova .orb']);
     for (const c of clipped(['#dex .cell .nm', '#dex .head h1'])) bad(scr, `글자가 잘림 ${c}`);
-    if (document.querySelectorAll('#dex .cell').length !== 9) bad(scr, '9칸이 아님');
+    if (document.querySelectorAll('#dex .cell').length !== 12) bad(scr, '12칸이 아님');
   }
   for (const id of DEX.kitchen) {
     await press($(`#dex .cell[data-id="${id}"]`));

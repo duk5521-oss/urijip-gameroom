@@ -1,12 +1,14 @@
-// 도감의 요리 탭: 음식 칸(못 만든 것은 검은 그림자)과 카드 그림(나무 식탁 위에서 김이 오르고, 만지면 통 튄다).
+// 도감의 요리 탭: 음식 칸(못 만든 것은 검은 그림자)과 카드 그림(나무 식탁 위에서 김이 오르고, 만지면 통 튄다. 재료와 기구 그림도 보인다).
 // 창·탭·읽어 주기는 dex.js가 한다.
-import { DISHES } from './dishes.js';
+import { DISHES, FOODS, TOOLS } from './dishes.js';
 import { drawDish, loadKitchenArt } from './kitchendraw.js';
 import { sfx } from './sound.js';
 import { reducedMotion } from './fx.js';
 
 const HOP = 0.7;                        // 통 튀는 시간(초)
-const place = d => d.area || '주방';    // 재료가 있는 곳(기본 팬케이크는 반죽만 있으면 된다)
+// 무엇으로 만드나: 재료 그림들 → 기구 그림
+const img = o => `<img src="${o.img}" alt="" draggable="false">`;
+const recipe = d => `<span class="recipe" role="img" aria-label="재료는 ${d.foods.map(f => FOODS[f].name).join(', ')}, 기구는 ${TOOLS[d.tool].name}">${d.foods.map(f => img(FOODS[f])).join('')}<i class="to"></i>${img(TOOLS[d.tool])}</span>`;
 const ratio = (art, id) => { const img = art.get(DISHES[id].img); return img ? img.height / img.width : 0.8; };
 
 // 그림자: 음식 그림 모양을 한 번만 검게 칠해 두고 다시 쓴다(그림을 못 받아 도형으로 그린 것은 남기지 않는다)
@@ -25,10 +27,7 @@ function shadow(art, id) {
 
 export const DISH_KIND = {
   title: '요리 도감', tab: '요리', load: () => loadKitchenArt(),
-  cell(id) {
-    const d = DISHES[id];
-    return { name: d.name, place: place(d), cls: '', unknown: `아직 못 만든 음식, ${place(d)}` };
-  },
+  cell: id => ({ name: DISHES[id].name, cls: '', unknown: '아직 못 만든 음식' }),   // 못 만든 것은 그림자와 ?만
   paint(ctx, w, h, id, on, art) {
     const r = ratio(art, id), wide = Math.min(w * 0.82, h * 0.8 / r);
     if (on) drawDish(ctx, id, w / 2, h / 2, wide, null, art);
@@ -36,7 +35,7 @@ export const DISH_KIND = {
   },
   card(id) {
     const d = DISHES[id];
-    return { name: d.name, fact: d.fact, cls: 'food', tags: `<span class="area">📍 ${place(d)}</span>` };
+    return { name: d.name, fact: d.fact, cls: 'food', tags: recipe(d) };
   },
   scene: startTable,
 };
@@ -99,7 +98,7 @@ function startTable(cv, id, getArt, nextFrame, fit) {
     ctx.beginPath(); ctx.ellipse(w / 2, cy + wide * r * 0.4, wide * (0.47 - up / h), wide * r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
     drawDish(ctx, id, w / 2, cy - up, wide, null, art);   // 폭은 그대로 두고 위치만 옮긴다(크기별 사본을 늘리지 않게)
     const top = cy - up - wide * r / 2;
-    steam(ctx, w / 2, top + wide * r * 0.2, wide, Math.min(wide * 0.6, top + wide * r * 0.2 - h * 0.03), t);
+    if (DISHES[id].tool !== 'mixer') steam(ctx, w / 2, top + wide * r * 0.2, wide, Math.min(wide * 0.6, top + wide * r * 0.2 - h * 0.03), t);
   }
 
   function frame(ts) {

@@ -1,7 +1,7 @@
 // 로봇랩 시작과 화면 흐름: 랩(조립) → 지도에서 미션 고르기 → [출동!] 점검 → 탐험 → 성공 → 진짜 로봇 카드 → 랩.
 // 노바 대사는 늘 다 끝난 뒤에(await say) 다음 화면으로 넘어간다. 화면을 바꿀 때마다 대사를 멈추고(hush),
 // 탐험을 멈추고, 웃긴 장면을 끊는다.
-import { load, save, setRobot, openBox, finishMission, addDex, markSeen, setMet, AGAIN } from './storage.js';
+import { load, save, setRobot, openBox, finishMission, addDex, addServed, markSeen, setMet, AGAIN } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
 import { say, sayOnce, busy, saying, coming, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
@@ -17,9 +17,9 @@ import { loadCreatureArt } from './creatureart.js';
 import { loadKitchenArt } from './kitchendraw.js';
 import { loadTownArt } from './towndraw.js';
 import { loadStampArt, forgetStamps } from './stampart.js';
-import { cooks, nextTarget } from './cook.js';
+import { capacity, cooks, nextTarget, openStage } from './cook.js';
 import { mails } from './mail.js';
-import { DISHES } from './dishes.js';
+import { DISHES, STAGES } from './dishes.js';
 import { STAMPS } from './neighbors.js';
 import { DEX } from './creatures.js';
 import { playFunny, HIT } from './fx.js';
@@ -62,6 +62,7 @@ async function run(fn) {
   document.body.classList.add('flowing');   // 흐름 중에는 랩을 만져도 반응하지 않는다(style.css)
   try { await fn(); } catch (err) { console.error(err); show('lab'); }   // 고장 나도 아이가 갇히지 않게 랩으로
   finally { locked = false; document.body.classList.remove('flowing'); }
+  giftTime();   // 흐름에 밀린 손님 선물이 있으면 지금
   return true;
 }
 // 지금 대사를 끊고 새로 시작한다. 첫 안내는 flow가 바뀌면 멈춘다
@@ -182,6 +183,7 @@ async function launchTo(id, robot) {
   // 지도를 안 누르고 바로 출동해서(또는 브리핑이 끊겨서) 할 일을 못 들었으면, 내린 뒤 한 번 알려 준다.
   // 이미 깬 곳이나 끝까지 들은 곳은 다시 말하지 않는다
   if (!progress.missions[id] && !briefed.has(id)) brief(id);
+  if (cooks(REGIONS[id])) { await wait(900); uncover(); }   // 지난번에 천을 걷기 전에 나갔으면, 내려선 다음에 걷는다
 }
 
 // 웃긴 실패: 지역에 착지하자마자 웃긴 장면(5초) → 노바 한마디 → 랩으로. 로봇은 그대로
@@ -223,7 +225,7 @@ async function enterWorld(regionId, robot = progress.robot) {
   [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt(), cooks(region) && loadKitchenArt(), ...(mails(region) ? [loadTownArt(), loadStampArt()] : [])]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
-  finale = false; served = later = surprise = null; wrongs = 0;
+  finale = false; served = later = surprise = gift = null; wrongs = shorts = nos = 0; star = false; made.clear();
   const state = createPlay(region, robot, progress);
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) { worldEvent(e, regionId); },
@@ -246,6 +248,8 @@ async function enterWorld(regionId, robot = progress.robot) {
 
 function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
+  if (e.type === 'serve') { saveServed(e.dish, regionId); return; }
+  if (e.type === 'reward') { gift = { ...e, first: gifted === e.part }; if (e.at !== REGIONS[regionId].goal.count) giftTime(); return; }   // 첫 선물은 바로 뒤에 오는 complete의 축하에서
   if (e.type === 'complete') { missionDone(regionId); return; }
   if (e.type === 'photo') { photo(e.species, regionId); return; }
   if (e.type === 'dish' || e.type === 'stamp') { served = e.dish || e.stamp; discover(served); praise(regionId); tellSurprise(); return; }
@@ -253,9 +257,14 @@ function worldEvent(e, regionId) {
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'pick') say(`clue.${e.home}`, { wait: false, when: () => carrying(e.home) });   // 막 집은 택배의 단서. 하던 말이 있으면 그다음에(그때까지 들고 있으면)
   else if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
+  else if (e.type === 'mystery') { const k = e.why === 'tool' ? 'cook.wrongTool' : 'cook.wrongFood'; if (!coming(k)) say(k, { wait: false }); }
+  else if (e.type === 'plated' || e.type === 'refuse') trashHint();
+  else if (e.type === 'goal' && regionId === 'kitchen' && e.done === e.total) { if (e.done > STAGES.at(-1).at) say('again.kitchen', { wait: false }); }   // 파츠를 다 받은 뒤로 다섯 명마다
   else if (busy()) return;
   else if (e.type === 'blocked' && BLOCKED[e.tile]) say(`blocked.${(e.tile === 'p' && LOW[regionId]) || BLOCKED[e.tile]}`, { wait: false });
   else if (e.type === 'wrong') { if (wrongs++ % 3 === 0) say('wrong.home', { wait: false }); }   // 세 번에 한 번만. 나머지는 이웃의 몸짓으로
+  else if (e.type === 'short') { if (shorts++ % 3 === 0) say('cook.short', { wait: false }); }   // 모자란 재료는 카드에서 튄다
+  else if (e.type === 'no') { if (nos++ % 3 === 0) say('serve.no', { wait: false }); }
   else if (e.type === 'goal' && e.done < e.total) say('goal.one', { wait: false });
 }
 
@@ -267,16 +276,80 @@ function foundBox(e) {
   if (!locked) say('box.found', { variant: e.hidden ? 1 : 0, wait: false });
 }
 
+// ── 식당 손님 ──
+// 드리는 순간 손님 수·도감·보상 파츠·별을 한 번에 저장한다. 축하와 설명은 다음 프레임의 이벤트에서 하므로, 그 사이에 나가도 잃지 않는다
+const made = new Set();     // 저장은 했지만 아직 새 음식이라고 알리지 않은 것
+let gifted = null, star = false;   // gifted: 이번에 처음 받은 파츠, star: 이번에 처음 끝낸 임무
+let gift = null;            // 아직 안 보여 준 선물 { at, part, first: 처음 받은 파츠인가 }
+let shorts = 0, nos = 0;    // 모자람·안 받음 횟수(노바가 조용할 때만)
+function saveServed(dish, regionId) {
+  const n = progress.served + 1, prize = STAGES.find(o => o.at === n), mission = n >= REGIONS[regionId].goal.count ? regionId : null;
+  if (!progress.dex.includes(dish)) made.add(dish);
+  if (prize) gifted = progress.owned.includes(prize.part) ? null : prize.part;
+  star = !!mission && !progress.missions[mission];
+  progress = addServed(progress, { dish, prize, mission });
+}
+
+// 은쟁반: 식당을 멈추고 새 파츠를 보여 준다(노바의 말까지 끝나야 끝난다). 이미 가진 파츠면 false
+async function showGift(line) {
+  const g = gift, w = world;
+  gift = null;
+  if (!g || !w || !g.first) return false;
+  w.pause(true);
+  sfx('newpart');
+  await w.ui.reward({ part: g.part, dishes: Object.keys(DISHES).filter(id => DISHES[id].open === g.at), hold: say(line) });
+  return true;
+}
+// 7·12명째: 음식 설명 → 은쟁반(이미 가진 파츠면 칭찬만) → 천 걷기. 흐름이 도는 중이면 그 흐름이 끝난 뒤에(run)
+function giftTime() {
+  if (!gift || locked) return;
+  if (!world) { gift = null; return; }
+  const id = world.state.region.id;
+  worldEl.classList.add('ending');
+  run(async () => {
+    finale = true;
+    await lastWords();
+    await wait(900);   // 손님이 먹는 모습을 잠깐 본다
+    if (!await showGift('reward.more')) { sfx('fanfare'); await say('again.kitchen'); }
+    worldEl.classList.remove('ending');
+    goOn(id);
+  });
+}
+// 멈춰 둔 식당·마을에서 그대로 이어 한다: 새 메뉴의 천부터 걷고, 축하하는 동안 받은 새 음식·우표 이야기를 한다
+function goOn(regionId) {
+  finale = false;
+  world.pause(false);
+  uncover();
+  if (later) say(`dex.${later}`, { wait: false });
+  later = null;
+  praise(regionId);
+  setTimeout(tellSurprise);   // 흐름이 풀린 다음에
+}
+// 천 걷기: 손님 수만큼 새 메뉴를 연다. 새로 열 것이 없으면 아무 일 없다
+function uncover() {
+  const evs = world && cooks(world.state.region) ? openStage(world.state) : [];
+  if (!evs.length) return;
+  world.fire(evs);
+  say('menu.open', { wait: false });
+}
+// 드릴 데 없는 음식으로 손이 꽉 찼다: 먹보 통을 처음 한 번만 말로 알려 준다(그 뒤로는 화살표와 벌린 입만)
+function trashHint() {
+  const s = world && world.state, stuck = () => s.kitchen.hold.length >= capacity(s) && nextTarget(s)?.act === 'gulp';
+  if (!s || progress.seen.includes('trash.hint') || coming('trash.hint') || !stuck()) return;
+  say('trash.hint', { when: stuck }).then(done => { if (done) progress = markSeen(progress, 'trash.hint'); });
+}
+
 // 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(바로 축하하러 가니까 설명할 틈이 없다. 다음에 만나면 찍힌다)
 // 음식과 우표는 축하하는 동안 받아도 새 것이다: 바로 저장하고 이름표(우표는 쾅)도 띄운다. 설명만 이어 할 때로 미룬다(later)
 let finale = false, praising = false;
 let served = null, later = null;   // served: 막 드린 음식·막 받은 우표, later: 설명을 미룬 것(마지막 것만. 나머지는 도감에서 듣는다)
 // 도감 설명. 우표는 쾅 찍히고 0.5초 뒤에 시작한다(바로 말하면 쾅 소리가 작아진다)
 const tell = id => say(`dex.${id}`, { wait: false, after: id in STAMPS ? (HIT + 0.5) * 1000 : 0 });
-const isNew = id => (!finale || earned(id)) && !progress.dex.includes(id);
+const isNew = id => (!finale || earned(id)) && (made.has(id) || !progress.dex.includes(id));
 // 처음 본 생물·처음 만든 음식·처음 받은 우표: 바로 도감에 저장하고 설명한다
 function discover(id) {
   if (!isNew(id)) return;
+  made.delete(id);
   progress = addDex(progress, id);
   if (finale) later = id;
   else tell(id);
@@ -316,12 +389,12 @@ function tellSurprise() {
 }
 
 // 마을 주소 카드를 눌렀다: 그 집 단서를 다시 읽어 준다.
-// 식당 주문표를 눌렀다: 가질러 갈 재료가 어디 있는지(반죽부터 부어야 하면 빈 팬으로) 말한다. 드리러 갈 차례 등은 화살표만.
+// 식당 주문표를 눌렀다: 주문을 읽어 준다(어디로 갈지는 화살표와 반짝이는 선반이 알려 준다).
 // 이미 하던 말은 끝까지 하고, 그동안 여러 번 누르면 마지막에 누른 것만 말한다(그 사이 미션이 끝났으면 말하지 않고 잊는다)
 let asked = null, telling = null;
 async function whereIs(id) {
   if (locked || !world) return;
-  const t = id in DISHES && nextTarget(world.state, id), key = id in DISHES ? t && (t.act === 'take' ? `where.${DISHES[id].food}` : t.act === 'pour' ? 'where.plain' : null) : `clue.${id}`;
+  const key = `${id in DISHES ? 'order' : 'clue'}.${id}`;
   asked = key === telling ? null : key;
   if (telling) return;
   try { while (asked && !locked) { telling = asked; asked = null; if (!await say(telling)) break; } } finally { telling = asked = null; }
@@ -348,23 +421,29 @@ function goBack() {
   });
 }
 
-// 미션 성공: 저장 → 축하 → done → 진짜 로봇 카드 → 랩(새 파츠 진열). 식당과 마을은 카드에서 이어 하기도 고를 수 있다
+// 하던 말만 마저 듣는다(바로 축하하게). 줄만 서 있던 말은 빼되, 막 드린 음식·막 받은 우표의 설명은 남긴다
+async function lastWords() {
+  const last = `dex.${served}`, due = coming(last);
+  dropWaiting();
+  if (due && !coming(last)) tell(served);
+  await drain();
+}
+
+// 미션 성공: 저장 → 축하 → done → (식당은 은쟁반) → 진짜 로봇 카드 → 랩(새 파츠 진열). 식당과 마을은 카드에서 이어 하기도 고를 수 있다
 // 이미 성공한 지역을 또 해내면 카드는 다시 보여 주지 않고 짧게 칭찬만 하고 계속 탐험한다(남은 상자 찾기)
 function missionDone(regionId) {
   completes.push(regionId);
-  const again = !!progress.missions[regionId];
+  const again = !!progress.missions[regionId] && !star;   // 식당은 드릴 때 이미 저장했다
+  star = false;
   progress = finishMission(progress, regionId);   // 흐름이 막혀도 성공은 꼭 저장한다
   const goesOn = endless(REGIONS[regionId]);
+  if (again && gift) { giftTime(); return; }
   if (again) { if (!locked) say(goesOn ? `again.${regionId}` : 'done.again', { wait: false }); return; }
   worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
     finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 붙어 축하가 밀리지 않게)
     const t0 = performance.now(), w = world;
-    // 하던 말만 마저 듣고 바로 축하한다. 줄만 서 있던 말은 빼되, 막 드린 음식·막 받은 우표의 설명은 남긴다
-    const last = `dex.${served}`, due = coming(last);
-    dropWaiting();
-    if (due && !coming(last)) tell(served);
-    await drain();
+    await lastWords();
     if (performance.now() - t0 > 1500 * pace && w) {   // 듣는 사이 불꽃과 팡파르가 끝났으면 다시 터뜨린다
       sfx('fanfare');
       try { w.fx.spawn('complete', { x: w.state.x, y: w.state.y }); } catch (err) { console.error(err); }
@@ -372,18 +451,14 @@ function missionDone(regionId) {
     cut();
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
     await say(`done.${regionId}`);
+    await showGift('reward.first');
     show('card', { keep: goesOn });
     // 장면은 탐험에서 불러 둔 파츠 그림을 쓴다. 헤드리스 테스트는 requestAnimationFrame이 안 돌아 setTimeout으로
     const pick = await showCard(ui.el.card, regionId, { images, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
       actions: goesOn ? [['more', cooks(REGIONS[regionId]) ? '더 요리하기' : '더 배달하기'], ['lab', '랩으로']] : undefined });
     if (pick === 'more' && world) {   // 멈춰 둔 식당·마을에서 그대로 이어 한다
-      finale = false;
       show('world');
-      if (later) say(`dex.${later}`, { wait: false });   // 축하하는 동안 받은 새 음식·우표 이야기부터
-      later = null;
-      praise(regionId);
-      world.pause(false);
-      setTimeout(tellSurprise);   // 흐름이 풀린 다음에
+      goOn(regionId);
       return;
     }
     show('lab');
@@ -513,5 +588,5 @@ if (TEST && q.get('world')) {
   const robot = q.get('robot') ? { body: body || 'core', move: move || null, left: left || null, right: right || null } : progress.robot;
   started = true;
   startEl.hidden = true;
-  enterWorld(q.get('world'), robot);
+  enterWorld(q.get('world'), robot).then(w => w && uncover());
 }

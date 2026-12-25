@@ -2,6 +2,7 @@
 import { test, eq, ok, near } from './harness.js';
 import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, dropWaiting, busy, coming, saying, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
+import { DISHES, DISH_IDS, FOODS, TOOLS } from '../dishes.js';
 import { fresh, _setBackend } from '../storage.js';
 import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
 
@@ -17,6 +18,8 @@ function expectedKeys() {
   for (const b of ['water', 'pit', 'gap', 'rock', 'wall', 'ice', 'ice2', 'boulder', 'vine', 'grease']) k.push(`blocked.${b}`);
   k.push('funny.sea.wheel', 'funny.sea.propeller', 'scene.mars.screw', 'scene.kitchen.screw', 'scene.kitchen.flipfail');
   k.push('box.found', 'goal.one', 'goal.one.1', 'back');
+  for (const id of DISH_IDS) k.push(`order.${id}`, `dex.${id}`);
+  k.push('cook.short', 'cook.wrongFood', 'cook.wrongTool', 'serve.no', 'trash.hint', 'reward.first', 'reward.more', 'menu.open', 'again.kitchen', 'dex.all.kitchen');
   return k;
 }
 
@@ -43,6 +46,18 @@ test('대사 키가 모두 있음', () => {
 test('대사 길이 <= 40', () => {
   const long = Object.entries(LINES).filter(([, t]) => t.length > 40).map(([k, t]) => `${k}(${t.length})`);
   eq(long, []);
+});
+
+test('주문 읽기에는 음식·재료·기구 이름이 그대로 들어가고, 첫 판 식당의 대사는 없다', () => {
+  for (const id of DISH_IDS) {
+    const d = DISHES[id], line = LINES[`order.${id}`];
+    ok(line.startsWith(`${d.name}입니다. `), line);
+    // 재료는 적힌 차례대로, 그다음에 기구
+    const at = [...d.foods.map(f => FOODS[f].name), `${TOOLS[d.tool].name}에`].map(n => line.indexOf(n, d.name.length + 3));
+    ok(at.every((v, i) => v > 0 && (!i || v > at[i - 1])), `${line} ${at}`);
+    ok(LINES[`dex.${id}`].startsWith(`${d.name}입니다. `), LINES[`dex.${id}`]);
+  }
+  eq(Object.keys(LINES).filter(k => k.startsWith('where.') || (k.startsWith('dex.dish-') && !DISH_IDS.includes(k.slice(4)))), []);
 });
 
 test('"대장님"이 hello와 done.*에 들어감', () => {

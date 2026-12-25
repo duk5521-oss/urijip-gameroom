@@ -46,7 +46,7 @@ function markup(isOpen) {
   const regions = REGION_ORDER.map(id => {
     const r = REGIONS[id];
     if (!isOpen(id)) return `<button class="rg soon" data-region="${id}" aria-disabled="true"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="cs"><i class="lk" aria-hidden="true">🔒</i>준비 중</span></span><i class="tip" aria-hidden="true">곧 열려요!</i></button>`;
-    return `<button class="rg" data-region="${id}"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="bx"><span class="w">찾은 상자 </span><b></b></span></span><span class="star">★</span></button>`;
+    return `<button class="rg" data-region="${id}"><span class="em">${r.emoji}</span><span class="tx"><span class="nm">${r.name}</span><span class="bx"><span class="w">${r.rewards ? '받은 파츠' : '찾은 상자'} </span><b></b></span></span><span class="star">★</span></button>`;
   }).join('');
   const shelves = SHELVES.map(s =>
     `<section class="shelf" id="shelf-${s.kind}" data-kind="${s.kind}"><h2>${s.title}</h2><div class="grid">${s.ids.map(cellHTML).join('')}</div></section>`).join('');

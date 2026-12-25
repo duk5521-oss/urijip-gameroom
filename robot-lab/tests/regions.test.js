@@ -530,6 +530,7 @@ test('랩 지역 버튼은 식당 보상도 상자처럼 받은 수/3으로 센�
     eq(REGION_ORDER.map(count), ['0/3', '0/3', '0/3', '0/2']);
     boxes = ['kitchen-ladle', 'kitchen-hook', 'sea-laser']; lab.refresh();
     eq(REGION_ORDER.map(count), ['1/3', '2/3', '0/3', '0/2']);
+    eq(REGION_ORDER.map((id) => el.querySelector(`.rg[data-region="${id}"] .bx`).textContent), ['찾은 상자 1/3', '받은 파츠 2/3', '찾은 상자 0/3', '찾은 상자 0/2']);
   } finally { box.remove(); }
 });
 
