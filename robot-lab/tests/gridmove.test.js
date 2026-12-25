@@ -1,10 +1,13 @@
 // 한 칸씩 움직이기(gridmove.js) 검사: 작은 시험 지도에서 칸 이동, 방향, 막힘, 날기, 뜀, 얼음, 나무 상자, 연결을 본다.
 import { test, eq, ok, near } from './harness.js';
 import { createPlay, step, useTool } from '../play.js';
-import { gridDir, frontCell } from '../gridmove.js';
+import * as grid from '../gridmove.js';
 import { REGIONS } from '../regions.js';
 import { speedOn, reachable, SPEED } from '../rules.js';
 import { initInput } from '../input.js';
+import { startWorld } from '../world.js';
+
+const { gridDir, frontCell } = grid;
 
 const bot = (move, body = 'core') => ({ body, move, left: null, right: null });
 const mk = (map, start, robot, extra = {}) => createPlay({ id: 'test', medium: 'land', grid: true, map, start, items: [], boxes: [], ...extra }, robot);
@@ -193,23 +196,28 @@ test('다리 2칸, 로켓 3칸, 못 내리면 출발 칸으로', () => {
   eq(hop('.......', 1, 'rocket', 'light'), [3, ['rocket', 'land']]);
   eq(hop('..pp...', 1, 'rocket'), [3, ['rocket', 'land']]);
   eq(hop('..p.#..', 1, 'rocket'), [2, ['rocket', 'land']], '3칸째가 막히면 2칸째');
+  // 멀리 못 내리면 한 칸씩 줄여 처음 내릴 수 있는 칸에
+  eq(hop('...#...', 1, 'legs'), [1, ['jump', 'land']]);
+  eq(hop('...pp..', 1, 'legs'), [1, ['jump', 'land']]);
+  eq(hop('...#...', 1, 'rocket'), [1, ['rocket', 'land']]);
+  eq(hop('...ppp.', 1, 'rocket'), [1, ['rocket', 'land']]);
+  eq(hop('.......', 1, 'legs', 'core', { items: [{ id: 'c', type: 'crate', x: 3, y: 1 }] }), [1, ['jump', 'land']], '나무 상자 위에는 못 내린다');
   const back = m => [0, [m, 'bounceBack', 'land']];
   eq(hop('..pp...', 1, 'legs'), back('jump'));
-  eq(hop('...#...', 1, 'legs'), back('jump'));
   eq(hop('..#....', 1, 'legs'), back('jump'));
   eq(hop('..ppp..', 1, 'rocket'), back('rocket'));
   eq(hop('..', 1, 'rocket'), back('rocket'));
-  eq(hop('.......', 1, 'legs', 'core', { items: [{ id: 'c', type: 'crate', x: 3, y: 1 }] }), back('jump'), '나무 상자 위에는 못 내린다');
 });
 
 test('칸 사이에서 뛰어도 가운데에 내리고, 돌아올 때도 가운데로', () => {
-  for (const [row, move, far] of [['..........', 'legs', 2], ['...pppppp.', 'rocket', 0]]) {
+  // 두 번째 지도: 1번 칸에서는 한 칸 덜 뛰어 2번 칸, 2번 칸에서는 못 내려 제자리
+  for (const [row, move, land] of [['..........', 'legs', c => c + 2], ['...pppppp.', 'rocket', () => 2]]) {
     for (let k = 1; k < 12; k++) {
       const s = lane(row, 1, bot(move));
       run(s, R, k * 0.05);
       const c = Math.floor(s.x);
       step(s, { ...R, special: true }, 0.05); run(s, N, 2);
-      at(s, c + far, 1, `${move} ${k}`);
+      at(s, land(c), 1, `${move} ${k}`);
     }
   }
 });
@@ -322,6 +330,83 @@ test('움직이다 입력이 끊기고 0.1초마다 5초 → 늘 칸 가운데�
     ok(speedOn(s.ab.move, t, 'land') > 0 ? s.alt === 0 || s.crates.some(c => c.x === x && c.y === y) : s.alt >= 0.5, `${who} ${t} alt=${s.alt}`);
     ok(s.crates.every(c => Number.isInteger(c.x) && Number.isInteger(c.y)), who);
   }
+});
+
+test('큰 쪽이 막혔으면 절반 넘게 민 다른 쪽으로 간다', () => {
+  const push = (rx, ry) => ({ dx: Math.SQRT1_2, dy: Math.SQRT1_2 * Math.sign(ry), rx, ry, special: false });
+  const wall = ['..#', '..#', '..#', '...', '###'];
+  let s = mk(wall, [1, 0], bot('wheel'));
+  eq(run(s, push(0.8, 0.5), 0.5), [], '막힘 알림 없이');
+  eq(s.x, 1.5); near(s.y, 2.1, 1e-6); eq(s.facing, [0, 1]);
+  run(s, push(0.8, 0.5), 1);
+  at(s, 2, 3, '오른쪽이 열리면 다시 오른쪽');
+  s = mk(wall, [1, 0], bot('wheel'));
+  run(s, push(0.8, 0.2), 1);
+  at(s, 1, 0); eq(s.facing, [1, 0]);
+  s = mk(wall, [1, 1], bot('wheel'));
+  run(s, { dx: Math.SQRT1_2, dy: Math.SQRT1_2, special: false }, 0.2);   // 자판 대각선
+  eq([s.x, s.facing], [1.5, [0, 1]]);
+  // 톡 비스듬히 밀어도 한 칸
+  s = mk(wall, [1, 0], bot('wheel'));
+  step(s, push(0.8, 0.5), 0.016); run(s, N, 1);
+  at(s, 1, 1);
+  // 둘 다 막히면 큰 쪽을 보고 가만히
+  s = mk(['..#', '.##'], [1, 0], bot('wheel'));
+  for (let i = 0; i < 60; i++) { step(s, push(0.8, 0.6 + (i % 2) * 0.1), 0.016); at(s, 1, 0); eq(s.facing, [1, 0], `${i}번째 프레임`); }
+  // 뛸 때도: 오른쪽에 못 내리면 아래로
+  s = mk(['..#', '..#', '..#'], [1, 0], bot('legs'));
+  step(s, { ...push(0.8, 0.5), special: true }, 0.05); run(s, N, 2);
+  at(s, 1, 2);
+});
+
+test('멈췄다 돌아오면(calm) 가던 칸 가운데까지만 간다', () => {
+  const s = lane('..........', 1, bot('wheel'));
+  step(s, R, 0.05); step(s, N, 0.05); step(s, R, 0.05);
+  grid.calm(s);
+  run(s, N, 2);
+  at(s, 2, 1);
+});
+
+test('world.pause가 기억해 둔 톡 밀기를 지운다', () => {
+  const root = document.createElement('div');
+  root.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:480px';
+  const canvas = document.createElement('canvas');
+  root.append(canvas); document.body.append(root);
+  const s = createPlay({ ...REGIONS.kitchen, grid: true }, bot('wheel'));
+  const h = startWorld(canvas, s, {}, { nextFrame: () => {} });
+  try {
+    s.next = [[1, 0]]; s.stick = [1, 0];
+    h.pause(true);
+    eq([s.next, s.stick], [null, [0, 0]]);
+  } finally { h.stop(); root.remove(); }
+});
+
+test('조이스틱을 누른 채 연결 칸에 뛰어내리거나 튀어 내려도 먼저 탄다', () => {
+  let s = lane('....#...', 1, bot('legs'), { links: [{ from: [3, 1], to: [6, 1] }] });
+  let evs = step(s, RS, 0.05);
+  while (!count(evs, 'land')) evs.push(...step(s, R, 0.05));
+  evs.push(...step(s, R, 0.05));
+  eq(types(evs), ['jump', 'land', 'link']);
+  ok(s.x >= 6.5, `x=${s.x}`);
+  s = lane('......#...', 1, bot('wheel'), { links: [{ from: [3, 1], to: [7, 1] }], fun: [{ move: 'wheel', kind: 'ramp', x: 3, y: 1 }] });
+  evs = [];
+  for (let i = 0; i < 40; i++) evs.push(...step(s, R, 0.05));
+  eq(types(evs).slice(0, 3), ['fun', 'land', 'link']);
+  ok(s.x >= 7.5, `x=${s.x}`);
+});
+
+test('나무 상자를 미는 중에 튀어 올라도 그대로 튀고 칸에 맞게 내린다', () => {
+  const s = lane('.........', 2, bot('wheel', 'tough'), {
+    items: [{ id: 'c', type: 'crate', x: 3, y: 1 }], fun: [{ move: 'wheel', kind: 'ramp', x: 3, y: 1 }],
+  });
+  const evs = [];
+  while (!s.air) evs.push(...step(s, R, 0.05));
+  eq(types(evs), ['push', 'fun']);
+  step(s, N, 0.05);
+  ok(s.air && s.air.kind === 'bounce' && s.alt > 0, '튀어 오르기가 취소됨');
+  eq(types(run(s, N, 2)), ['land']);
+  at(s, 3, 1);
+  eq([s.crates[0].x, s.crates[0].y], [4, 1]);
 });
 
 // 격자가 아닌 곳: 격자 이동을 넣기 전 play.js로 잰 값

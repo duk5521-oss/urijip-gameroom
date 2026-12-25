@@ -1,6 +1,7 @@
 // 탐험 화면: 그리기 고리(requestAnimationFrame), 카메라, 조종, 효과음.
 // 움직임 규칙은 play.js(순수), 그림은 worlddraw.js, 연출(알갱이·흔들림·배경 생명)은 fx.js에 있다.
 import { step, useTool, goalParts, sight, tileAt } from './play.js';
+import { calm } from './gridmove.js';
 import { initInput } from './input.js';
 import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
@@ -318,7 +319,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       if (!alive) return;
       paused = !!on;
       input.pause(paused);
-      if (paused) stopLoops();
+      if (paused) { stopLoops(); calm(state); }   // 식당에서 기억해 둔 톡 밀기도 놓은 것으로
     },
     stop() {
       alive = false;

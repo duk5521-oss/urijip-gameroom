@@ -43,7 +43,7 @@ export function createPlay(region, robot, progress) {
     // 안에서만 쓰는 값
     t: 0, boost: 0, held: false, lastBlock: {}, linkLock: null,
     crates: items.filter(i => i.type === 'crate'), pushT: 0,
-    // 격자 이동(gridmove.js): 가는 칸 { from, to, t, dur, slide, push }(칸 번호, 초), 밀고 있는 방향, 기억해 둔 톡 밀기
+    // 격자 이동(gridmove.js): 가는 칸 { from, to, t, dur, slide, push }(칸 번호, 초), 밀고 있는 방향, 기억해 둔 톡 밀기(갈 방향들)
     go: null, stick: [0, 0], next: null,
     ...toolState(),
   };

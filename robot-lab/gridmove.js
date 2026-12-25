@@ -8,6 +8,7 @@ import {
 } from './play.js';
 
 const KEEP = 0.7;      // 지금 방향의 크기가 다른 축의 이만큼이면 방향을 지킨다(45도 언저리에서 떨지 않게)
+const ASIDE = 0.5;     // 가려는 쪽이 막혔을 때 다른 축을 이만큼은 밀고 있어야 그쪽으로 간다
 const SLIDE = 1.5;     // 얼음 위에서 미끄러지는 빠르기
 const ICE = '~';
 const PUSH_MAX = 1;    // 나무 상자는 처음 자리에서 1칸까지만 밀린다
@@ -29,6 +30,18 @@ export function gridDir(input, prev) {
   return Math.abs(x) >= Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
 }
 
+// 갈 방향들: 먼저 갈 쪽, 그쪽이 막혔을 때 갈 다른 축(절반 넘게 밀고 있을 때만). 안 밀면 []
+function wants(input, dir) {
+  if (!pushed(dir)) return [];
+  const x = input.rx ?? input.dx ?? 0, y = input.ry ?? input.dy ?? 0;
+  const [main, side] = dir[0] ? [x, y] : [y, x];
+  if (!side || Math.abs(side) < ASIDE * Math.abs(main)) return [dir];
+  return [dir, dir[0] ? [0, Math.sign(side)] : [Math.sign(side), 0]];
+}
+
+// 화면을 멈출 때(world.pause): 기억해 둔 톡 밀기를 지운다. 가던 칸만 마저 가고, 돌아와서 혼자 걷지 않게
+export function calm(s) { s.next = null; s.stick = [0, 0]; }
+
 // 바라보는 칸 [x, y]
 export const frontCell = s => ahead(cellOf(s), s.facing);
 
@@ -37,21 +50,20 @@ export function gridStep(s, input, dt) {
   s.t += dt;
   const hold = !!input.special, press = hold && !s.held;
   s.held = hold;
-  const was = s.stick, dir = s.stick = gridDir(input, was);
+  const was = s.stick, dirs = wants(input, s.stick = gridDir(input, was));
   // 칸 사이에서 새로 톡 민 것은 기억해 두었다가 칸 가운데에서 한 칸 간다(누르고 있던 것은 떼면 그만)
-  if (pushed(dir) && s.go && !s.go.slide && (s.next || !pushed(was))) s.next = dir;
+  if (dirs.length && s.go && !s.go.slide && (s.next || !pushed(was))) s.next = dirs;
   const sp = special(s);
 
-  if (!s.air && press) { if (HOP[sp]) startHop(s, sp, dir, ev); else startSpecial(s, sp, ev); }
+  if (!s.air && press) { if (HOP[sp]) startHop(s, sp, dirs, ev); else startSpecial(s, sp, ev); }
   if (s.air && s.air.kind === 'bounce') landInCell(s);
   if (s.air) {
     const { kind } = s.air;
     hop(s, dt, ev);
-    if (!s.air && HOP[kind]) slideOn(s);
+    if (!s.air && !link(s, ev) && HOP[kind]) slideOn(s);
   } else {
     if (sp === 'fly') flyGrid(s, hold, dt, ev);
-    walk(s, dir, dt, ev);
-    if (s.alt === 0 && !s.go) link(s, ev);
+    if (s.alt > 0 || s.go || !link(s, ev)) walk(s, dirs, dt, ev);   // 연결 칸에 서 있으면 걷기보다 먼저 탄다
     s.boost = Math.max(0, s.boost - dt);
   }
   tick(s, dt, ev);   // 팬, 보이는 것, 상자, 놀거리, 목표(playtools.js)
@@ -61,16 +73,16 @@ export function gridStep(s, input, dt) {
 
 // ── 걷기 ──
 // 칸 가운데에 닿으면 남은 시간을 다음 칸으로 넘겨 멈칫하지 않는다
-function walk(s, dir, dt, ev) {
+function walk(s, dirs, dt, ev) {
   let left = dt;
   for (;;) {
-    const g = s.go, want = pushed(dir) ? dir : s.next;
+    const g = s.go, want = dirs.length ? dirs : s.next;
     if (!g) {
       s.next = null;
       if (!want || !setOff(s, want, ev)) return;
-    } else if (want && !g.slide && !g.push && want[0] === g.from[0] - g.to[0] && want[1] === g.from[1] - g.to[1]) {
+    } else if (want && !g.slide && !g.push && want[0][0] === g.from[0] - g.to[0] && want[0][1] === g.from[1] - g.to[1]) {
       s.go = { ...g, from: g.to, to: g.from, t: g.dur - g.t };   // 반대쪽: 떠나온 칸으로 바로 돌아선다
-      s.facing = want;
+      s.facing = want[0];
       s.next = null;
     }
     left = advance(s, left);
@@ -82,12 +94,17 @@ function walk(s, dir, dt, ev) {
   }
 }
 
-// 그쪽을 보고 옆 칸으로 출발한다. 막혔으면 보기만 한다
-function setOff(s, dir, ev) {
+// 그쪽을 보고 옆 칸으로 출발한다. 막혔으면 다른 축으로, 그쪽도 안 되면 보기만 한다
+function setOff(s, [dir, side], ev) {
+  const high = s.alt >= 0.5;
+  let to = ahead(cellOf(s), dir);
+  const hit = hitAt(s, to, high), push = hit === 'crate' ? pushCrate(s, to, dir, ev) : null;
   s.facing = dir;
-  const to = ahead(cellOf(s), dir), hit = hitAt(s, to, s.alt >= 0.5);
-  const push = hit === 'crate' ? pushCrate(s, to, dir, ev) : null;
-  if (hit && !push) { blocked(s, hit, ev); return false; }
+  if (hit && !push) {
+    if (!side || hitAt(s, ahead(cellOf(s), side), high)) { blocked(s, hit, ev); return false; }
+    s.facing = side;
+    to = ahead(cellOf(s), side);
+  }
   leave(s, to, push);
   return true;
 }
@@ -151,35 +168,37 @@ function flyGrid(s, hold, dt, ev) {
   if (s.alt > 0 && !hitAt(s, s.go.from, false) && !hitAt(s, s.go.to, false)) s.alt = Math.max(SKIM, s.alt - dt / RISE);
 }
 
-// 점프·로켓: 지금 선 칸에서 온 칸 수만큼 앞 칸 가운데로. 못 내리면 그 칸 가운데로 돌아온다
-function startHop(s, kind, dir, ev) {
+// 점프·로켓: 지금 선 칸에서 온 칸 수만큼 앞 칸 가운데로. 못 내리면 한 칸씩 줄이고, 내릴 데가 없으면 그 칸 가운데로 돌아온다
+function startHop(s, kind, dirs, ev) {
   const h = HOP[kind], base = cellOf(s);
-  if (pushed(dir)) s.facing = dir;
   dropGo(s);
-  let p = planHop(s, base, h.dist);
-  if (!p.ok && kind === 'rocket') { const q = planHop(s, base, h.dist - 1); if (q.ok) p = q; }   // 3칸째가 막히면 2칸째
+  if (!dirs.length) dirs = [s.facing];
+  const dir = dirs.find(d => planHop(s, base, d, h.dist).ok) || dirs[0];
+  const p = planHop(s, base, dir, h.dist);
+  s.facing = dir;
   s.air = { kind, t: 0, dur: h.dur, from: [s.x, s.y], to: mid(p.to), home: mid(base), peak: h.peak * (light(s) ? 1.25 : 1), bad: !p.ok };
   ev.push({ type: kind });
 }
 
-// n칸 앞에 내릴 수 있나. 높은 것(벽)이 있으면 그 앞 칸까지만 날아갔다가 돌아온다
-function planHop(s, base, n) {
-  let to = base, ok = true;
+// n칸 안에서 내릴 수 있는 가장 먼 칸. 없으면 ok: false이고, to는 돌아오기 전까지 날아갈 칸(높은 것 앞)
+function planHop(s, base, dir, n) {
+  let to = base, land = null, over = true;   // over: 여기까지 모두 넘을 수 있는 칸이었나
   for (let i = 1; i <= n; i++) {
-    const c = ahead(base, s.facing, i), t = tileAt(s, ...c);
+    const c = ahead(base, dir, i), t = tileAt(s, ...c);
     if (!passable(s, t, false) && !airTiles(s).includes(t)) {
-      ok = false;
+      over = false;
       if (!LOW.includes(t)) break;
     }
+    if (over && !hitAt(s, c, false)) land = c;
     to = c;
   }
-  return { to, ok: ok && !hitAt(s, to, false) };
+  return { to: land || to, ok: !!land };
 }
 
 // 놀거리가 띄워 올린 로봇(playtools bounce)은 지금 선 칸 가운데에 내린다. 내릴 수 없는 칸 위였으면 그냥 떠서 간다
 function landInCell(s) {
-  const c = cellOf(s);
-  if (hitAt(s, c, false)) { s.air = null; return; }
+  const c = cellOf(s), hit = hitAt(s, c, false);
+  if (hit && !(hit === 'crate' && s.go && s.go.push)) { s.air = null; return; }   // 지금 밀고 있는 상자는 dropGo가 비켜 놓는다
   dropGo(s);
   s.air.to = mid(c);
 }
