@@ -1,7 +1,7 @@
 // 노바(AI 비서): 대사 목록과 말하기.
 // 대사는 늘 말풍선(#nova .bubble)에 글자로 뜨고, 녹음이 있으면 목소리도 낸다.
 // 한 번에 한 대사만 말하고, 다음 대사는 앞 대사가 끝날 때까지 줄을 선다.
-import { canPlay, playVoice, stopVoice, voiceReady } from './sound.js';
+import { canPlay, playVoice, stopVoice, voiceReady, isMuted } from './sound.js';
 import { markSeen } from './storage.js';
 
 // 키 → 문장. 같은 상황의 다른 말은 key.1, key.2로 둔다(say가 차례로 돌려 쓴다).
@@ -134,6 +134,7 @@ let queue = Promise.resolve();   // 대사 줄
 let gen = 0;            // hush 할 때마다 올라간다. 줄에 선 대사는 자기 gen이 지나면 말하지 않는다
 let lineup = [];        // 말하는 중이거나 줄에 선 대사 { k: 대사 키, begins: 차례가 되면 끝나는 약속, ends: 다 말하면 끝나는 약속 }
 let finish = null;      // 지금 대사를 바로 끝내는 함수
+let now = '';           // 지금 말풍선에 떠서 말하는 중인 대사 키
 let hideTimer = 0;
 const turn = {};        // 변형 돌려 쓰기 차례
 
@@ -142,6 +143,8 @@ export function _setTimeScale(k) { timeScale = k; }
 export const busy = () => lineup.length > 0;
 // 이 대사가 나오는 중이거나 줄 서 있으면 { begins, ends }, 아니면 null(같은 말을 두 번 하지 않을 때 쓴다)
 export const coming = key => lineup.find(l => l.k === key) || null;
+// 이 대사를 지금 말하는 중인가(줄만 서 있으면 아니다)
+export const saying = key => now === key;
 
 const els = () => {
   const n = document.getElementById('nova');
@@ -190,18 +193,27 @@ async function speak(k, g) {
     if (g !== gen) return false;
   }
   try {
+    now = k;
     show(text);
     await new Promise(res => {
       let t = 0;
+      const t0 = performance.now();
       const done = () => { if (finish !== done) return; finish = null; clearTimeout(t); res(); };
       finish = done;
       // 제한 시간: 목소리가 이상해도(구간 정보가 깨졌거나 promise가 안 끝나도) 말풍선이 남지 않게
       const ms = Math.max(1500, text.length * 120) * timeScale;
-      if (canPlay(k)) { playVoice(k).then(done, done); t = setTimeout(done, ms + 15000); }
+      // 말하는 도중에 소리를 끄면 목소리는 바로 멎지만, 글자는 읽을 시간만큼 남긴다(안 들은 말이 지나가 버리지 않게)
+      const voiced = () => {
+        const left = isMuted() ? ms - (performance.now() - t0) : 0;
+        if (left <= 0) done();
+        else if (finish === done) { clearTimeout(t); t = setTimeout(done, left); }
+      };
+      if (canPlay(k)) { t = setTimeout(done, ms + 15000); playVoice(k).then(voiced, done); }
       else t = setTimeout(done, ms);
     });
   } catch { /* 화면 문제는 무시하고 끝낸다 */ }
   if (g !== gen) return false;
+  now = '';
   try { quiet(false); } catch { /* 무시 */ }
   return true;
 }
@@ -247,7 +259,7 @@ export async function drain() {
 // 줄과 지금 대사를 멈춘다(화면을 떠날 때)
 export function hush() {
   gen++;
-  lineup = [];
+  lineup = []; now = '';
   queue = Promise.resolve();
   stopVoice();
   if (finish) finish();

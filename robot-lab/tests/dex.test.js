@@ -188,6 +188,28 @@ test('방금 찍은 생물의 카드: 이미 나오는 대사는 다시 말하�
   t.end();
 });
 
+test('이미 나오는 대사를 따라가는 중 [다시 듣기]: 그 대사가 끝날 때까지 강조하고, 끝나면 처음부터 다시 읽는다', async () => {
+  const t = setup(['turtle']), on = c => t.root.classList.contains(c), times = () => t.lines().filter(x => x === LINES['dex.turtle']).length;
+  _setTimeScale(0.5);
+  let told = null;
+  say('dex.turtle').then(v => { told = v; });
+  t.dex.open();
+  await sleep(LATER);
+  t.cell('turtle').click();
+  await sleep(LATER);
+  ok(on('telling') && told === null, '따라가는 중이어야 함');
+  t.root.querySelector('.again').click();
+  await sleep(0);
+  while (told === null) { ok(on('telling') && !on('waiting'), '강조가 사라짐'); await sleep(10); }
+  eq(told, true, '하던 말이 끊김');
+  await waitFor(() => times() === 2, 1000, '다시 안 읽음');
+  ok(on('telling'), '다시 읽는데 강조가 없음');
+  await waitFor(() => !busy(), 3000);
+  await sleep(50);
+  eq([times(), on('telling'), on('waiting')], [2, false, false]);
+  t.end();
+});
+
 test('줄 서 있는 대사의 카드: 차례가 되면 강조하고, 카드를 닫아도 그 대사는 끊기지 않는다', async () => {
   const t = setup(['turtle', 'manta']), on = c => t.root.classList.contains(c);
   _setTimeScale(0.2);

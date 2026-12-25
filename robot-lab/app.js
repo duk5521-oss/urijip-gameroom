@@ -4,7 +4,7 @@
 import { load, save, setRobot, openBox, finishMission, addDex, markSeen } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
-import { say, sayOnce, busy, hush, drain, _setTimeScale, LINES } from './nova.js';
+import { say, sayOnce, busy, saying, hush, drain, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
 import { launchCheck } from './rules.js';
@@ -58,7 +58,7 @@ async function run(fn) {
 }
 // 지금 대사를 끊고 새로 시작한다. 첫 안내는 flow가 바뀌면 멈춘다
 let flow = 0;
-function cut() { flow++; if (introStep === 'intro.3') seeIntro(); hush(); }   // 마지막 안내("미션을 골라요")는 듣다가 바로 해 봐도 본 것이다
+function cut() { flow++; if (introStep === 'intro.3' && saying('intro.3')) seeIntro(); hush(); }   // 마지막 안내("미션을 골라요")는 듣다가 바로 해 봐도 본 것이다(줄만 서 있었으면 아니다)
 
 // 지도에서 고를 수 있는 지역. 테스트는 ?lock=1을 붙일 때만 잠금이 적용된다(?test=1&world=<id> 바로가기도 그대로)
 const regionOpen = id => (TEST && !new URLSearchParams(location.search).has('lock')) || isOpen(id);
@@ -140,7 +140,7 @@ document.getElementById('warn').addEventListener('click', e => {
   if (!b || locked || !ui.warnOpen()) return;
   ui.closeWarn();
   if (b.dataset.act === 'anyway') run(() => launchTo(warnRegion, progress.robot));
-  else cut();   // 다시 조립: 랩 그대로
+  else { cut(); revealSoon(); }   // 다시 조립: 랩 그대로
 });
 
 // 빛 기둥을 타고 출동한다(대사가 끝난 뒤 0.8초)
@@ -190,6 +190,7 @@ async function funnyFail(id, robot) {
   if (stop.signal.aborted) return;
   await say(`funny.${id}.${robot.move}`);
   show('lab');
+  await revealNew();
 }
 
 // ── 탐험 화면 ──
@@ -314,6 +315,13 @@ async function revealNew() {
   if (screen === 'lab') lab.refresh();
 }
 
+// 랩에서 하던 말과 도감이 끝나는 대로 소개한다(기다리는 동안 랩은 잠그지 않는다). 안내나 인사가 도중에 끊겨도
+// 새 파츠가 다음 탐험을 다녀올 때까지 잠겨 있지 않게. 그 사이 출동했거나 경고 창이 떴으면 그쪽이 끝날 때 소개한다
+async function revealSoon() {
+  do { await drain(); await dexShut; } while (busy() || dex.isOpen());
+  if (screen === 'lab' && !ui.warnOpen() && pending().length) run(revealNew);
+}
+
 // ── 처음 켤 때: 랩 불이 켜지며 인사하고, 조립을 손가락으로 한 번 안내한다 ──
 // 끝까지 들은 안내만 seen에 저장한다. 도중에 끊기면(지도를 누르는 등) 다음에 켤 때 남은 것만 한다
 let introRunning = false, introStep = '';   // introStep: 지금 말하는 안내
@@ -350,8 +358,8 @@ async function intro() {
   } finally {
     ui.clearHints();
     introRunning = false; introStep = '';
+    revealSoon();
   }
-  if (pending().length) run(revealNew);
 }
 
 function seeIntro() {
@@ -364,8 +372,7 @@ function seeIntro() {
 let greeting = false;
 async function greetBack() {
   greeting = true;
-  try { await say('hello.back'); await dexShut; } finally { greeting = false; }   // 도감을 보고 있으면 새 파츠는 닫은 뒤에
-  if (pending().length) run(revealNew);
+  try { await say('hello.back'); await revealSoon(); } finally { greeting = false; }   // 도감을 보고 있으면 새 파츠는 닫은 뒤에
 }
 
 // ── 시작: 어두운 랩에 [랩 불 켜기] 버튼 하나. 누르면 소리 잠금을 풀고(아이패드) 불이 켜지며 인사한다 ──

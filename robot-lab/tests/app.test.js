@@ -699,6 +699,70 @@ test('흐름: 이미 성공한 지역을 또 해내면 카드 없이 짧게 칭�
   eq(w.getComputedStyle(d.querySelector('#world .back')).pointerEvents, 'auto');
 });
 
+// ── 첫 안내가 끊긴 채 남은 새 파츠 ──
+// 첫 안내를 다 안 듣고 탐험하다 상자를 얻고 앱을 닫은 아이: 다시 켜면 안내가 남아 있고 새 파츠는 아직 소개 전
+const GOT_TOUGH = { owned: [...START_PARTS, 'tough'], boxes: ['sea-tough'] };
+const told = (w, said) => waitFor(() => said.includes(LINES['newpart.tough']) && w.__rl.idle() && !cell(w, 'tough').classList.contains('locked'), 5000,
+  `새 파츠가 잠긴 채 남음 ${JSON.stringify(said)}`);
+
+test('새 파츠: 첫 안내를 지도 단추로 끊어도 브리핑이 끝나면 소개하고 쓸 수 있다, 그동안 랩은 잠기지 않는다', async () => {
+  const w = await open(null, { intro: true, patch: GOT_TOUGH }), said = record(w);
+  w.__rl.tapStart();
+  await waitFor(() => said.includes(LINES['intro.1']), 4000, '안내가 없음');
+  ok(cell(w, 'tough').classList.contains('locked'));
+  w.document.querySelector('.rg[data-region="mars"]').click();
+  await waitFor(() => said.includes(LINES['brief.mars']), 2000, '브리핑이 없음');
+  ok(!w.document.body.classList.contains('flowing'), '브리핑을 듣는 동안 랩이 잠김');
+  await told(w, said);
+  ok(said.indexOf(LINES['newpart.tough']) > said.indexOf(LINES['brief.mars']), '브리핑보다 먼저 소개');
+  ok(!progressNow().introSeen, '안 들은 안내를 본 것으로 저장');
+  cell(w, 'tough').click();
+  eq(saved().body, 'tough');
+});
+
+test('새 파츠: 안내·인사를 출동으로 끊고 경고 창에서 [다시 조립]을 누르면 그때 소개한다', async () => {
+  for (const intro of [true, false]) {
+    const w = await open(SEA_NO_HAND, { intro: true, patch: GOT_TOUGH });
+    if (!intro) { localStorage.setItem(KEY, JSON.stringify({ ...progressNow(), introSeen: true })); await reopen({ start: false }); }
+    const v = frame.contentWindow, said = record(v), warn = v.document.querySelector('#warn');
+    v.__rl.tapStart();
+    await waitFor(() => said.length, 2000, '인사가 없음');
+    v.document.querySelector('.rg[data-region="sea"]').click();
+    v.document.querySelector('#go').click();
+    await waitFor(() => !warn.hidden && !warn.querySelector('.acts').hidden, 3000, '경고 창이 안 뜸');
+    await sleep(100);
+    ok(!said.includes(LINES['newpart.tough']), '경고 창 뒤에서 소개함');
+    warn.querySelector('[data-act="rebuild"]').click();
+    await told(v, said);
+  }
+});
+
+test('새 파츠: 안내를 출동으로 끊고 웃긴 실패로 랩에 돌아와도 소개한다', async () => {
+  const w = await open({ body: 'core', move: 'wheel', left: null, right: 'claw' }, { intro: true, patch: GOT_TOUGH }), said = record(w);
+  w.__rl.tapStart();
+  await waitFor(() => said.includes(LINES['intro.1']), 4000, '안내가 없음');
+  w.__rl.skipSay(true);
+  w.document.querySelector('.rg[data-region="sea"]').click();
+  w.document.querySelector('#go').click();
+  await waitFor(() => w.__rl.screen() === 'funny', 3000, '웃긴 장면이 안 나옴');
+  await waitFor(() => w.__rl.screen() === 'lab', 8000, '랩으로 안 돌아옴');
+  await told(w, said);
+  ok(said.indexOf(LINES['newpart.tough']) > said.indexOf(LINES['funny.sea.wheel']), '소개 순서');
+});
+
+test('흐름: intro.3이 줄만 서 있을 때(파츠 설명 중) 지도를 누르면 본 것으로 치지 않는다', async () => {
+  const w = await open(null, { intro: true }), said = record(w);
+  w.__rl.tapStart();
+  await waitFor(() => said.includes(LINES['intro.2']), 4000, 'intro.2가 없음');
+  cell(w, 'lamp').click();   // 조명 설명이 intro.2 다음에, intro.3은 그 뒤에 줄을 선다
+  await waitFor(() => said.includes(LINES['part.lamp']), 2000, '파츠 설명이 없음');
+  await sleep(20);
+  w.document.querySelector('.rg[data-region="mars"]').click();
+  await waitFor(() => said.includes(LINES['brief.mars']), 2000, '브리핑이 없음');
+  ok(!said.includes(LINES['intro.3']), 'intro.3을 이미 말함(테스트 준비가 어긋남)');
+  ok(!progressNow().introSeen, '듣지 않은 intro.3을 본 것으로 저장');
+});
+
 // ── 바다 생물 촬영 ──
 const seaLife = (w, id) => w.__rl.world.life.list.find(c => c.species === id);
 const beside = (w, id) => { const c = seaLife(w, id), s = w.__rl.world.state; s.x = c.x; s.y = c.y + 1; };

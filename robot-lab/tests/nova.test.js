@@ -1,6 +1,6 @@
 // 노바 대사와 말하기 줄 세우기 테스트. 음성 파일 없이(말풍선 + 글자 길이 시간) 확인한다.
 import { test, eq, ok, near } from './harness.js';
-import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, busy, coming, _setTimeScale } from '../nova.js';
+import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, busy, coming, saying, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
 import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
@@ -179,6 +179,23 @@ test('coming: 말하는 중이거나 줄에 선 대사만 알려 주고, 끝나�
   _setTimeScale(1);
 });
 
+test('saying: 말풍선에 떠 있는 대사만 참(줄만 선 대사는 아님)', async () => {
+  hush();
+  _setTimeScale(0.02);
+  say('dex.turtle');
+  const p = say('dex.manta');
+  await sleep(0);
+  eq(['dex.turtle', 'dex.manta'].map(saying), [true, false]);
+  await coming('dex.manta').begins; await sleep(0);
+  eq(['dex.turtle', 'dex.manta'].map(saying), [false, true]);
+  await p; await sleep(0);
+  ok(!saying('dex.manta'), '다 말했는데 남음');
+  say('dex.turtle'); await sleep(0);
+  hush();
+  ok(!saying('dex.turtle'), 'hush했는데 남음');
+  _setTimeScale(1);
+});
+
 test('sayOnce는 처음 한 번만 말하고 seen에 저장', async () => {
   hush();
   _setTimeScale(0);
@@ -235,7 +252,7 @@ test('목소리 길: 녹음이 있으면 구간 길이 + 0.15초 뒤 끝남', as
   } finally { realAudio(); }
 });
 
-test('목소리 길: hush와 소리 끄기는 바로 멈춤', async () => {
+test('목소리 길: hush는 바로 멈춤, 소리를 끄면 목소리만 바로 멎고 글자는 읽을 시간만큼 남음', async () => {
   hush();
   const nova = fakeNova();
   const log = fakeAudio();
@@ -249,14 +266,24 @@ test('목소리 길: hush와 소리 끄기는 바로 멈춤', async () => {
     ok(performance.now() - t0 < 80, `hush가 늦음 ${performance.now() - t0}`);
     ok(log.some(e => e[0] === 'stop'), '소리를 멈추지 않음');
     ok(!nova.classList.contains('talking'));
-    t0 = performance.now();
-    p = say('hello');
-    await sleep(20);
-    setMuted(true);
-    await p;
-    ok(performance.now() - t0 < 80, `소리 끄기가 늦음 ${performance.now() - t0}`);
+    _setTimeScale(0.1);
+    const read = LINES.hello.length * 120 * 0.1, stops = () => log.filter(e => e[0] === 'stop').length, n = stops();
+    const mute = async () => { setMuted(false); t0 = performance.now(); p = say('hello'); await sleep(20); setMuted(true); };
+    await mute();
+    eq(stops(), n + 1, '소리를 껐는데 목소리가 남음');
+    const next = say('blocked.wall');
+    await sleep(50);
+    eq(nova.querySelector('.bubble').textContent, LINES.hello, '읽기 전에 다음 글자로 넘어감');
+    eq(await p, true);
+    near(performance.now() - t0, read, 60, '글자가 남은 시간');
+    await next;
     ok(!nova.classList.contains('talking'), '빛 고리가 계속 출렁임');
-  } finally { realAudio(); hush(); nova.remove(); }
+    // 읽는 동안 hush하면 바로 끝난다
+    await mute();
+    hush();
+    eq(await p, false);
+    ok(performance.now() - t0 < 80, `음소거 뒤 hush가 늦음 ${performance.now() - t0}`);
+  } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
 test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async () => {

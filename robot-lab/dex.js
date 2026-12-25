@@ -34,19 +34,28 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
 
   // ── 카드 읽어 주기 ──
   // 노바가 하던 말이 있으면 끝까지 듣고 나서 읽는다. 하던 말(줄 선 말)이 바로 이 카드의 대사면(방금 찍은 생물)
-  // 새로 말하지 않고 그 대사에 맞춰 글만 강조한다. again: [다시 듣기]는 늘 새로 읽는다
+  // 새로 말하지 않고 그 대사에 맞춰 글만 강조한다. again: [다시 듣기]는 (따라가던 대사가 있으면 그 뒤에) 늘 새로 읽는다
   // 카드를 닫으면 카드가 시킨 대사(mine)만 멈춘다
   let turn = 0, mine = false;
   const mark = now => { for (const c of ['waiting', 'telling']) root.classList.toggle(c, c === now); };   // 기다리는 중 / 읽는 중
   async function tell(id, again) {
     quiet();
-    const my = turn, key = `dex.${id}`, line = again ? null : coming(key);
+    const my = turn, key = `dex.${id}`, line = coming(key);
     mark('waiting');
-    await (line ? line.begins : drain());
+    if (line) {
+      await line.begins;
+      if (my !== turn) return;
+      mark('telling');
+      await line.ends;
+      if (my !== turn) return;
+      if (!again) { mark(''); return; }
+      mark('waiting');
+    }
+    await drain();
     if (my !== turn) return;
     mark('telling');
-    mine = !line;
-    await (line ? line.ends : say(key));
+    mine = true;
+    await say(key);
     if (my !== turn) return;
     mine = false;
     mark('');

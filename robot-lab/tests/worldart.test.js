@@ -146,6 +146,12 @@ test('화성 바위·절벽은 구역마다 두 가지 넘게, 같은 칸은 늘
   eq([...cliffs].sort(), ['#', 'cliffStripe']);
   for (let y = 0; y < 14; y++) for (let x = 30; x < 44; x++) eq(variantOf(c, '#', 'ice', x, y), null, '얼음 상자 둘레는 높은 절벽만');
 });
+test('구덩이 모서리 바위(장식)는 울퉁불퉁 바위·바위벽 칸의 기본 그림을 쓰지 않는다', () => {
+  for (const [id, a] of Object.entries(WORLD_ART)) for (const n of a.rimRocks || []) {
+    ok(a.sprite[n], `${id} ${n} 그림 없음`);
+    for (const t of ['r', 'b']) if (a.sprite[t]) ok(a.sprite[n][0] !== a.sprite[t][0], `${id} 모서리 바위 ${n}이 '${t}' 칸과 같은 그림`);
+  }
+});
 test('variants에 적힌 그림은 모두 sprite에 있다', () => { for (const a of Object.values(WORLD_ART)) for (const l of Object.values(a.variants || {})) for (const n of l) ok(a.sprite[n], n); });
 
 test('화성에 나오는 것은 모두 그림이 있다. 붉은 바닥 장식은 샘플 곁에 없다', async () => {
