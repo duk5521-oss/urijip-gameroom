@@ -1,4 +1,5 @@
 // 스테이지 4 관문: 위에서 내려다본 동굴 바닥. 거울을 톡톡 돌려 등불 빛을 보석에 맞히면 돌문이 열림(3판)
+import { heroActor } from '../hero-svg.js';
 // 빛은 곧게 가고, 거울에 부딪히면 들어온 각과 같은 각으로 튕긴다.
 
 export const ORIENT = ['/', '|', '\\', '—'];   // 톡 할 때마다 다음으로(45도씩)
@@ -78,7 +79,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   let st = initLight(), alive = true, busy = false, idle = 0, missSaid = false, beamOn = 0;
   const W = 7 * CELL, H = 5 * CELL;
   el.innerHTML = `
-  <div class="gate light">
+  <div class="gate light" style="--bg:url(${img('bgt-4')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="거울 돌리기 관문">
       <image href="${img('bg-4')}" x="0" y="0" width="800" height="450" preserveAspectRatio="xMidYMid slice"/>
       <rect x="0" y="0" width="800" height="450" fill="#0b0820" opacity="0.45"/>
@@ -97,7 +98,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
   </div>`;
   const $ = s => el.querySelector(s);
-  const heroImg = $('.hero-img');
+  const heroImg = $('.hero-img'), actor = heroActor(heroImg, img);
 
   function drawLevel() {
     const lv = LEVELS[st.level];
@@ -143,13 +144,13 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     sfx('beam');
     const glow = $('.gem-glow');
     glow.style.transition = 'opacity .3s'; glow.setAttribute('opacity', 0.85); $('.gem-g').classList.add('lit');
-    heroImg.setAttribute('href', img('hero-cheer'));
+    actor.pose('hero-cheer');
     const sock = el.querySelector(`.sock[data-k="${st.level}"]`); sock.style.transition = 'opacity .4s'; sock.setAttribute('opacity', 1);
     if (r.result === 'level') {
       sfx('pop');
       await wait(1500); if (!alive) return;
       st = reduceLight(st, { type: 'next' }).state; missSaid = false;
-      heroImg.setAttribute('href', img('hero-stand'));
+      actor.pose('hero-stand');
       drawLevel(); busy = false;
       return;
     }
@@ -169,7 +170,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     $('.door').setAttribute('href', img('cave-door-open'));
     const said = say('s4-win');
     await wait(900);
-    heroImg.setAttribute('href', img('hero-run1'));
+    actor.run();
     const g = $('.hero-g'), x0 = DOOR.x - 40, x1 = DOOR.x + DOOR.w / 2;
     const t0 = performance.now();
     await new Promise(done => { const f = now => { const k = Math.min(1, (now - t0) / 1100); g.setAttribute('transform', `translate(${x0 + (x1 - x0) * k} 430) scale(${1 - 0.35 * k})`); g.style.opacity = 1 - Math.max(0, k - 0.6) * 2.5; k < 1 ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); });

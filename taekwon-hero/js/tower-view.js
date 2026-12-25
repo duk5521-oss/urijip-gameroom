@@ -20,9 +20,15 @@ export function createTower(g, img) {
     }
     g.restore();
   }
-  function beam(x0, y0, x1, y1, unit) {        // 나무 기둥, 들보
-    g.save(); g.fillStyle = '#9c6a3a'; g.strokeStyle = '#3a2410'; g.lineWidth = Math.max(2, unit * 0.006);
-    g.beginPath(); g.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); g.fill(); g.stroke(); g.restore();
+  // 나무 기둥(세로)과 들보(가로): 양끝 밧줄과 쇠테는 그대로, 가운데 나무만 늘림
+  function beam(xa, ya, xb, yb) {
+    const im = img['g-post']; if (!im?.complete || !im.naturalWidth) return;
+    const x = Math.min(xa, xb), y = Math.min(ya, yb), w = Math.abs(xb - xa), h = Math.abs(yb - ya), iw = im.naturalWidth, ih = im.naturalHeight, cap = ih * 0.225;
+    const flat = w > h, T = (flat ? h : w) * 1.35, L = flat ? w : h, ch = Math.min(L * 0.4, cap * T / iw);
+    g.save(); g.translate(x + w / 2, y + h / 2); if (flat) g.rotate(-Math.PI / 2);
+    g.drawImage(im, 0, cap, iw, ih - cap * 2, -T / 2, -L / 2 + ch - 1, T, L - ch * 2 + 2);
+    g.drawImage(im, 0, 0, iw, cap, -T / 2, -L / 2, T, ch); g.drawImage(im, 0, ih - cap, iw, cap, -T / 2, L / 2 - ch, T, ch);
+    g.restore();
   }
   const pulley = (x, y, unit) => draw('pulley', x, y - unit * 0.2 * 0.63, unit * 0.2);   // 그림 속 바퀴 가운데(위에서 63%)를 (x, y)에
 
@@ -64,9 +70,9 @@ export function createTower(g, img) {
       drawW('portcullis', gx0, yOf(base + rise + 0.62), gx1 - gx0, unit * 0.64);
       g.restore();
       // 돌 문틀과 들보
-      g.save(); g.fillStyle = '#9a9cab'; g.strokeStyle = '#2b2d3a'; g.lineWidth = Math.max(2, unit * 0.006);
-      for (const [x, y, w, hh] of [[gx0 - pil, lintel, pil, yOf(base) - lintel], [gx1, lintel, pil, yOf(base) - lintel], [gx0 - pil, lintel - unit * 0.08, gx1 - gx0 + 2 * pil, unit * 0.08]]) { g.fillRect(x, y, w, hh); g.strokeRect(x, y, w, hh); }
-      g.restore();
+      const ph = yOf(base) - lintel + unit * 0.02;
+      drawW('g-pillar', gx0 - pil * 1.35, lintel, pil * 1.7, ph); drawW('g-pillar', gx1 - pil * 0.35, lintel, pil * 1.7, ph);
+      beam(gx0 - pil * 1.6, lintel - unit * 0.075, gx1 + pil * 1.6, lintel);
       beam(px - unit * 0.05, lintel - unit * 0.07, gx0 - pil + 2, lintel - unit * 0.035, unit);
       // 줄: 손잡이 → 도르래 → 들보 따라 → 문 위
       const hy = hd.top - (hd.top - hd.bot) * s.k, hx = (sx0 + sx1) / 2;

@@ -1,26 +1,32 @@
 // 메인 지도: 정류장을 누르면 태권 번개가 길을 따라 달려가고, 도착하면 "출발!" 카드가 뜬다.
-import { MAP_W, MAP_H, MAP_PATH, NODE_AT, route, pointAt, routeLength } from './map-path.js';
-import { isUnlocked } from './progress.js';
+import { MAP_W, MAP_H, PATHS, route, pointAt, routeLength } from './map-path.js';
+import { isUnlocked as unlocked } from './progress.js';
+import { heroActor } from './hero-svg.js';
 
 const SPEED = 420;        // 지도 좌표(px)/초
-const FRAMES = ['hero-run1', 'hero-run2', 'hero-run3', 'hero-run4'];
 
-export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${n}.webp`, sfx = () => {}, onEnter, onMove = () => {} }) {
+export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${n}.webp`, sfx = () => {}, onEnter, onMove = () => {}, chapter = 0, chapters = [{ from: 0, to: stages.length - 1, map: 'bg-map', path: 0 }], onChapter = () => {}, openAll = false }) {
+  const isUnlocked = (p, i) => openAll || unlocked(p, i);
+  const C = chapters[chapter], MAP_PATH = PATHS[C.path].path, nodeOf = i => PATHS[C.path].nodes[i - C.from];
+  const firstNew = stages.findIndex((s, i) => i >= C.from && i <= C.to && s.gate && !progress.stars[i]);   // 아직 별이 없는 첫 스테이지만 반짝
   const pct = ([x, y]) => `left:${x / MAP_W * 100}%;top:${y / MAP_H * 100}%`;
   el.innerHTML = `<div class="world">
     <div class="world-box">
-      <img class="world-map" src="${img('bg-map')}" alt="">
+      <img class="world-map" src="${img(C.map)}" alt="">
       ${stages.map((s, i) => {
+        if (i < C.from || i > C.to) return '';
         const open = isUnlocked(progress, i), star = progress.stars[i], b = progress.bolts?.[i] || 0;
-        const next = i === progress.stars.findIndex(x => !x);   // 아직 별이 없는 첫 스테이지만 반짝
-        return `<button class="node${open ? '' : ' locked'}${star ? ' done' : ''}${next ? ' next' : ''}" type="button" data-i="${i}" style="${pct(MAP_PATH[NODE_AT[i]])}"
+        const next = i === firstNew, soon = !s.gate;
+        return `<button class="node${open ? '' : ' locked'}${star ? ' done' : ''}${next ? ' next' : ''}${soon ? ' soon' : ''}" type="button" data-i="${i}" style="${pct(MAP_PATH[nodeOf(i)])}"
           aria-label="${s.id}번 ${s.name}, ${s.principle}${star ? ', 별 받음' : open ? '' : ', 잠김'}">
           <span class="n-dot">${open ? s.id : '🔒'}</span>
           <span class="n-name">${s.name}</span>
           ${star ? `<span class="n-badge"><b>★</b><i></i>${b}/10</span>` : ''}
         </button>`;
       }).join('')}
-      <img class="world-hero" src="${img('hero-stand')}" alt="태권 번개">
+      <svg class="world-hero" viewBox="0 0 480 480" role="img" aria-label="태권 번개"><image class="hero-img" href="${img('hero-stand')}" x="80" y="25" width="320" height="420"/></svg>
+      ${chapter > 0 ? `<button class="ch-go prev" type="button" aria-label="앞 지도로"><i></i><span>첫 번째 모험</span></button>` : ''}
+      ${chapter < chapters.length - 1 ? `<button class="ch-go nxt" type="button" aria-label="다음 지도로"><span>바다로!</span><i></i></button>` : ''}
     </div>
     <div class="world-card" hidden>
       <span class="wc-num"></span>
@@ -29,12 +35,13 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
     </div>
   </div>`;
   const hero = el.querySelector('.world-hero'), card = el.querySelector('.world-card');
+  const actor = heroActor(hero.querySelector('.hero-img'), img);
   let walking = false, raf = 0, alive = true;
 
   function place(p, dx = 0, pose = 'hero-stand') {
     hero.style.left = `${p[0] / MAP_W * 100}%`; hero.style.top = `${p[1] / MAP_H * 100}%`;
     hero.style.transform = `translate(-50%,-92%) scaleX(${dx < 0 ? -1 : 1})`;
-    const src = img(pose); if (!hero.src.endsWith(src)) hero.src = src;
+    if (pose) actor.pose(pose);
     hero.classList.toggle('idle', pose === 'hero-stand');
     follow(p);
   }
@@ -54,15 +61,15 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
     card.querySelector('.wc-go').onclick = () => { if (!walking) onEnter(i); };
   }
   function walkTo(i) {
-    const r = route(NODE_AT[at], NODE_AT[i]), L = routeLength(r);
-    walking = true; card.hidden = true;
+    const r = route(nodeOf(at), nodeOf(i), MAP_PATH), L = routeLength(r);
+    walking = true; card.hidden = true; actor.run(520);
     const t0 = performance.now();
     const step = now => {
       if (!alive) return;
       const d = (now - t0) / 1000 * SPEED, { p, dx } = pointAt(r, d);
-      place(p, dx, FRAMES[Math.floor(now / 90) % 4]);
+      place(p, dx, null);
       if (d < L) raf = requestAnimationFrame(step);
-      else { at = i; walking = false; place(MAP_PATH[NODE_AT[i]]); onMove(i); showCard(i); }
+      else { at = i; walking = false; place(MAP_PATH[nodeOf(i)]); onMove(i); showCard(i); }
     };
     raf = requestAnimationFrame(step);
   }
@@ -73,7 +80,9 @@ export function mountWorld(el, { stages, progress, at, img = n => `assets/img/${
     if (i === at) { showCard(i); return; }
     walkTo(i);
   }));
-  place(MAP_PATH[NODE_AT[at]]);
+  el.querySelector('.ch-go.prev')?.addEventListener('click', () => { if (!walking) onChapter(chapter - 1); });
+  el.querySelector('.ch-go.nxt')?.addEventListener('click', () => { if (!walking) onChapter(chapter + 1); });
+  place(MAP_PATH[nodeOf(at)]);
   showCard(at);
-  return { destroy() { alive = false; cancelAnimationFrame(raf); el.innerHTML = ''; } };
+  return { destroy() { alive = false; actor.stop(); cancelAnimationFrame(raf); el.innerHTML = ''; } };
 }

@@ -1,14 +1,15 @@
 // 도르래 과학 카드 장면 3개 (SVG 800x450). 이름표: 쉬운 말 크게 + 교과서 용어 작게
 // 움직이는 것은 바깥 <g transform>로 자리를 잡고, 안쪽 <g class>에만 CSS 애니메이션을 건다.
 // 줄은 세로 막대로 그리고, 위쪽을 고정한 채 길이(scaleY)만 바꿔서 짐이 올라간 만큼 줄어든 것처럼 보이게 한다.
+import { cardBg, plank } from '../gates/scenery.js';
 const label = (x, y, big, small, cls = '', w = 210) => `
   <g transform="translate(${x} ${y})"><g class="lbl ${cls}">
     <rect x="${-w / 2}" y="-34" width="${w}" height="62" rx="16" fill="#fff" stroke="#1f2a5c" stroke-width="4"/>
     <text y="-4" text-anchor="middle" class="lbl-big">${big}</text>
     <text y="19" text-anchor="middle" class="lbl-small">${small}</text>
   </g></g>`;
-const sky = `<rect width="800" height="450" fill="#d9f0ff"/><rect y="400" width="800" height="50" fill="#7cc46a"/>`;
-const beamTop = (x0, x1) => `<rect x="${x0}" y="44" width="${x1 - x0}" height="20" rx="4" fill="#9c6a3a" stroke="#3a2410" stroke-width="4"/>`;
+const sky = img => cardBg(img, 3, 'tower', 400);
+const beamTop = (img, x0, x1) => plank(img, x0 - 6, 40, x1 - x0 + 12, 28);
 // 세로 줄: (x, y0)에서 아래로 len. cls가 있으면 위를 고정하고 길이가 바뀜
 const rope = (x, y0, len, cls = '') => `<g transform="translate(${x} ${y0})"><g class="rp ${cls}"><rect x="-4" y="0" width="8" height="${len}" rx="3" fill="#d9a35b" stroke="#3a2410" stroke-width="2.5"/></g></g>`;
 const wheel = (img, name, x, y, w = 70) => `<image href="${img(name)}" x="${x - w / 2}" y="${y - w * 0.82}" width="${w}" height="${w * 1.2}"/>`;
@@ -22,7 +23,7 @@ export const PULLEY_SCENES = [
   { // 1. 고정도르래: 아래로 당기면 짐이 위로. 방향만 바뀌고 힘은 그대로
     voice: 's3-learn1',
     text: '고정도르래는 줄을 아래로 당기면 짐이 위로 올라가. 방향을 바꿔 주지만, 힘은 그대로야.',
-    svg: img => `<svg viewBox="0 0 800 450" class="ls lp-fix">${sky}${beamTop(250, 560)}
+    svg: img => `<svg viewBox="0 0 800 450" class="ls lp-fix">${sky(img)}${beamTop(img, 250, 560)}
       ${rope(370, 100, 190, 'shrink1')}
       ${rope(430, 100, 200)}
       <g transform="translate(430 300)"><g class="rp tail1"><rect x="-4" y="0" width="8" height="90" rx="3" fill="#d9a35b" stroke="#3a2410" stroke-width="2.5"/></g></g>
@@ -38,7 +39,7 @@ export const PULLEY_SCENES = [
   { // 2. 움직도르래: 두 줄이 나눠 들어서 힘이 반
     voice: 's3-learn2',
     text: '움직도르래를 걸면 두 줄이 짐을 나눠 들어서, 당기는 힘이 절반이 돼!',
-    svg: img => `<svg viewBox="0 0 800 450" class="ls lp-move">${sky}${beamTop(250, 560)}
+    svg: img => `<svg viewBox="0 0 800 450" class="ls lp-move">${sky(img)}${beamTop(img, 250, 560)}
       <circle cx="314" cy="70" r="9" fill="none" stroke="#5b5d6b" stroke-width="5"/>
       <g class="glow">${rope(314, 74, 176, 'shrinkA')}${rope(366, 100, 150, 'shrinkB')}</g>
       ${rope(418, 100, 200)}
@@ -57,7 +58,7 @@ export const PULLEY_SCENES = [
   { // 3. 대신 줄은 두 배로: 짐 1칸 올리려면 줄 2칸. 국기 게양대, 크레인
     voice: 's3-learn3',
     text: '대신 줄은 두 배로 길게 당겨야 해. 국기 게양대랑 공사장 크레인도 도르래를 써!',
-    svg: img => `<svg viewBox="0 0 800 450" class="ls lp-len">${sky}${beamTop(250, 470)}
+    svg: img => `<svg viewBox="0 0 800 450" class="ls lp-len">${sky(img)}${beamTop(img, 250, 470)}
       <circle cx="314" cy="70" r="9" fill="none" stroke="#5b5d6b" stroke-width="5"/>
       ${rope(314, 74, 176, 'shrinkA')}${rope(366, 100, 150, 'shrinkB')}
       ${rope(418, 100, 200)}

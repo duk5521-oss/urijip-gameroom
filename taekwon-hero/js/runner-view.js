@@ -1,10 +1,15 @@
 // 달리기 구간 그리기와 입력. 물리는 runner.js, 화면 맞춤은 layout.js가 맡는다.
-import { createRun, stepRun, HERO_X, HAZARD, runPose, WATER_Y, boltY, swingAngle } from './runner.js';
+import { createRun, stepRun, HERO_X, HAZARD, WATER_Y, boltY, swingAngle, trampTop } from './runner.js';
 import { createRiver } from './river-view.js';
 import { createTower } from './tower-view.js';
 import { createCave } from './cave-view.js';
 import { createCastle } from './castle-view.js';
-import { portBottom, drawbridgeLift } from './runner.js';
+import { createWind } from './wind-view.js';
+import { createBand } from './band-view.js';
+import { SKINS } from './wind-art.js';
+import { createLand } from './land-view.js';
+import { createHeroAnim, slopeAt } from './hero-anim.js';
+import { portBottom, drawbridgeLift, groundH, groundHAt } from './runner.js';
 
 const ease = k => k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
 import { fitStage } from './layout.js';
@@ -28,6 +33,12 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   const tower = (c.lifts?.length || c.handles?.length || c.swings?.length) ? createTower(g, img) : null;
   const cave = (c.beams?.length || c.cart) ? createCave(g, img) : null;
   const castle = (c.ceils?.length || c.chase) ? createCastle(g, img) : null;
+  const wind = SKINS[c.theme] ? createWind(g, img, c, SKINS[c.theme]) : null;
+  const band = c.theme === 'band' ? createBand(g, img, c) : null;
+  const land = wind ? null : createLand(g, img, c, c.land || 'trail');
+  let held = false, windSaid = {}, landed = 0;
+  const hero = createHeroAnim();
+  let zk = 1, zv = 0;            // 화면 멀어지기(바람섬)
   let stompT = 0, saidWood = false, portPrev = [];
   let rumbleT = 0, lookedUp = false, heroOff = null, liftSaid = false;
 
@@ -38,8 +49,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     fit = fitStage(w, h);
   }
-  const onDown = e => { if (e.isPrimary !== false) { jumpQueued = true; e.preventDefault(); } };
+  const onDown = e => { if (e.isPrimary !== false) { jumpQueued = true; held = true; e.preventDefault(); } };
+  const onUp = e => { if (e.isPrimary !== false) held = false; };
   el.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
   const ro = new ResizeObserver(resize); ro.observe(el);
   window.addEventListener('orientationchange', resize);
   resize();
@@ -49,17 +62,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     raf = requestAnimationFrame(frame);
     if (document.hidden) { last = 0; return; }
     const dt = last ? (ts - last) / 1000 : 0; last = ts;
-    const r = stepRun(st, dt, { jump: jumpQueued }); jumpQueued = false; st = r.state;
+    const r = stepRun(st, dt, { jump: jumpQueued, hold: held }); jumpQueued = false; st = r.state;
     for (const ev of r.events) {
       if (ev === 'jump') audio?.sfx('jump');
-      if (ev === 'bump') { audio?.sfx('bump'); audio?.say('retry'); onEvent('bump', st); }
+      if (ev === 'bump') { audio?.sfx('bump'); if (!r.events.includes('slingmiss')) audio?.say('retry'); onEvent('bump', st); }
       if (ev === 'bolt') { audio?.sfx('bolt'); hudBump = 1; burst(); onEvent('bolt', st); }
       if (ev === 'gate') onEvent('gate', st);
       if (ev === 'seesaw') { audio?.sfx('bump'); if (!st.seesaw.strong) setTimeout(() => audio?.say('neol-weak'), 400); }
       if (ev === 'launch') { audio?.sfx('jump'); audio?.say('neol-ok'); }
       if (ev === 'boxbreak') { audio?.sfx('smash'); chips(c.seesaw.box); }
       if (ev === 'lever') { audio?.sfx('open'); audio?.say('bridge-ok'); }
-      if (ev === 'splash') { audio?.sfx('splash'); river?.splash(st.x); }
+      if (ev === 'splash') { audio?.sfx('splash'); river?.splash(st.x); wind?.splash(st.x); }
       if (ev === 'lily') { audio?.sfx('drip'); river?.ring(st.x, 0.5); river?.splash(st.x, 4, 0.35); }
       if (ev === 'raft') { audio?.sfx('drip'); river?.ring(st.x, 0.7); }
       if (ev === 'buoy') { audio?.sfx('pop'); river?.splash(st.x, 10, 0.8); }
@@ -78,11 +91,25 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'boulder') { audio?.sfx('rumble'); setTimeout(() => audio?.say('boulder'), 500); rumbleT = 0.9; }
       if (ev === 'cartend') { audio?.sfx('smash'); audio?.say('cart-end'); }
       if (ev === 'boulderstop') { audio?.sfx('crash'); cave?.puff(c.cart.x1 - 0.2, 0.3, 30); }
-      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; audio?.say('look-up'); } }
+      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; audio?.say(wind ? 'cone' : 'look-up'); } }
+      if (ev === 'glide') { audio?.sfx('flap'); wind?.whoosh(st.x, st.y); }
+      if (ev === 'windin') audio?.sfx('whoosh');
+      if (ev === 'mill') { audio?.sfx('millcreak'); wind?.whoosh(st.x, st.y); }
+      if (ev === 'millout') { audio?.sfx('whoosh'); audio?.say('mill-ok'); }
       if (ev === 'drop') audio?.sfx('drop');
       if (ev === 'swoop') audio?.sfx('drop');
       if (ev === 'spiderdrop') audio?.sfx('pop');
-      if (ev === 'crash') { audio?.sfx('smash'); const h = st.hazards.find(z => z.kind === 'stalactite' && z.state === 'down' && !z.puffed); if (h) { h.puffed = true; cave?.puff(h.x, h.base + 0.02, 12); } }
+      if (ev === 'crash') { audio?.sfx('smash'); const h = st.hazards.find(z => z.kind === 'stalactite' && z.state === 'down' && !z.puffed); if (h) { h.puffed = true; cave?.puff(h.x, h.base + 0.02, 12); wind?.dust(h.x, h.base + 0.02); } }
+      if (band) {
+        if (ev === 'bounce' || ev === 'bouncehi') audio?.sfx('boing');
+        if (ev === 'bouncehi' && !windSaid.hi) { windSaid.hi = true; audio?.say('tramp-ok'); }
+        if (ev === 'bandland' || ev === 'ballhit') audio?.sfx('ballpop');
+        if (ev === 'sling') audio?.sfx('creak');
+        if (ev === 'stretch') audio?.sfx('stretch');
+        if (ev === 'launchhero') { audio?.sfx('twang'); audio?.say('sling-go'); }
+        if (ev === 'slingmiss') audio?.say('sling-weak');
+        if (ev === 'slingland' && !windSaid.sling) { windSaid.sling = true; audio?.say('sling-ok'); }
+      }
       castle?.event(ev, st);
       if (ev === 'cling') audio?.sfx('cling');
       if (ev === 'pad') audio?.sfx('boing');
@@ -93,12 +120,25 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'fishsplash') { const h = st.hazards.find(z => z.kind === 'fish' && z.gone && !z.splashed); if (h) { h.splashed = true; river?.splash(h.x, 8, 0.6); } }
     }
     for (const p of c.prompts) if (!prompted.has(p) && st.x > p.x - PROMPT_AHEAD) { prompted.add(p); audio?.say(p.voice); }
+    // 바람 기둥을 처음 넘었을 때, 바람 속에서 망토를 안 펴고 머뭇거릴 때 한마디씩
+    if (wind && !band) {
+      if (st.lastUp !== undefined && st.upI < 0 && st.onGround && !windSaid.ok && st.y > c.winds[st.lastUp].base + 0.5) { windSaid.ok = true; audio?.say('wind-ok'); }
+      if (st.upI >= 0 && !st.onGround && st.glideT <= 0 && st.vy < 0) windSaid.shut = (windSaid.shut || 0) + dt; else if (st.onGround && st.upI < 0) windSaid.shut = 0;
+      if (windSaid.shut > 0.8 && !windSaid.weak) { windSaid.weak = true; audio?.say('wind-weak'); }
+      landed = st.onGround ? Math.max(0, landed - dt * 6) : 1;
+    }
+    const wasAir = hero.state.wasAir; hero.step(dt, st, slopeAt(c, st));
+    if (wasAir && st.onGround && hero.state.landT > 0 && !st.cart?.on) puffs(st.x, st.y, hero.state.big ? 8 : 5);
     hudBump = Math.max(0, hudBump - dt * 3);
     if (st.onGround) footY = st.y;
+    const ahead = wind || !st.onGround ? undefined : groundHAt(c, st.x + 0.55);     // 내리막에서는 화면이 조금 먼저 내려가 앞길이 보임
+    if (ahead !== undefined && ahead < footY) footY += (ahead - footY) * 0.6;
     let camT = Math.max(0, footY - 0.05);                                   // 딛은 땅이 화면 아래쪽에 오게
-    if (st.y + 0.34 > camT + visTop - 0.04) camT = st.y + 0.34 - visTop + 0.04;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
-    camY += (camT - camY) * Math.min(1, dt * 4);
-    river?.step(dt); cave?.step(dt); castle?.step(dt);
+    const head = wind ? 0.14 : 0.04, over = st.y + 0.34 > camT + visTop - head;
+    if (over) camT = st.y + 0.34 - visTop + head;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
+    if (wind) { const zt = st.sling || st.fly?.sling !== undefined ? (fit.portrait ? 0.7 : 0.78) : st.mill ? (fit.portrait ? 0.75 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
+    camY += (camT - camY) * Math.min(1, dt * (wind ? (over ? 6 : 3.2) : 4));
+    wind?.step(dt, st); band?.step(dt, st); river?.step(dt); cave?.step(dt); castle?.step(dt);
     if (st.knight && !st.knight.stop) { stompT -= dt; if (stompT <= 0) { audio?.sfx('stomp'); stompT = 0.32; } }
     (c.portcullis || []).forEach((p, i) => { const b = portBottom(p, st.t); if (Math.abs(p.x - st.x) < 1.6 && portPrev[i] > 0.1 && b <= 0.1) audio?.sfx('clang'); portPrev[i] = b; });
     if (st.boulder && !st.boulder.stop && st.cart?.on) { rumbleT -= dt; if (rumbleT <= 0) { audio?.sfx('rumble'); rumbleT = 0.9; } }
@@ -107,6 +147,9 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     draw();
   }
 
+  const rrect = (x, y, w, h, r) => { if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); };
+  // 착지할 때 발밑에 살짝 이는 먼지
+  function puffs(x, y, n) { for (let k = 0; k < n; k++) { const d = k % 2 ? 1 : -1; fx.push({ x: x + d * 0.03, y: y + 0.012, vx: d * (0.1 + 0.05 * k), vy: 0.1 + 0.03 * (k % 3), t: 0.15, puff: 0.018 + 0.006 * (k % 3) }); } }
   function chips(at) {
     for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; fx.push({ x: at.x, y: at.y, vx: Math.cos(a) * 0.4, vy: Math.sin(a) * 0.4 + 0.4, t: 0, chip: true }); }
   }
@@ -135,69 +178,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     return 0;   // 그림이 아직 없으면 아무것도 안 그림(빨간 네모 방지)
   }
 
-  // 땅 색: 기본은 풀밭, 동굴은 돌바닥과 작은 수정
-  const PAL = c.theme === 'castle'
-    ? { d0: '#6b6f85', d1: '#4f5266', d2: '#2c2e3d', peb: ['#3c3f50', '#8d91a8'], wall: 'rgba(10,10,25,.45)', top0: '#4a4d61', top1: '#a3a7bd', bump: '#a3a7bd', deco: ['#ffcf5a', '#ff6b6b'], hill: ['#2a2c45', '#151628'], pit: '#0d0f1e' }
-    : c.theme === 'cave'
-    ? { d0: '#5a5280', d1: '#3d365e', d2: '#1d1933', peb: ['#2c2647', '#7a72a8'], wall: 'rgba(10,6,25,.5)', top0: '#3a3358', top1: '#8f88c4', bump: '#8f88c4', deco: ['#7fe7ff', '#d58bff'], hill: ['#3a3358', '#1d1933'], pit: '#120f22' }
-    : { d0: '#a06a3a', d1: '#7d4f2a', d2: '#4e2f18', peb: ['#6b4425', '#b07c4a'], wall: 'rgba(40,20,8,.45)', top0: '#3f8a32', top1: '#5fbf45', bump: '#5fbf45', deco: ['#ffd24a', '#ff7aa8'], hill: ['#4f8f3a', '#2e5426'], pit: '#2a180c' };
-  const hash = i => { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); };
-
-  // 땅 한 구간: 풀 띠, 흙, 자갈, 양옆 절벽 면
-  function drawSeg(s, sx0, sx1, top, H, unit, toX) {
-    if (sx1 < -20 || sx0 > canvas.width / dpr + 20) return;
-    const grassH = Math.max(8, unit * 0.04);
-    const dirt = g.createLinearGradient(0, top, 0, H);
-    dirt.addColorStop(0, PAL.d0); dirt.addColorStop(0.3, PAL.d1); dirt.addColorStop(1, PAL.d2);
-    g.fillStyle = dirt; g.fillRect(sx0, top, sx1 - sx0, H - top);
-    g.save(); g.beginPath(); g.rect(sx0, top, sx1 - sx0, H - top); g.clip();
-    if (c.theme === 'castle') {   // 성: 돌 벽돌 무늬
-      const bh = unit * 0.11, bw = unit * 0.22;
-      g.strokeStyle = 'rgba(20,20,40,.35)'; g.lineWidth = Math.max(1.5, unit * 0.004);
-      for (let row = 0, y = top + grassH; y < H; row++, y += bh) {
-        g.beginPath(); g.moveTo(sx0, y); g.lineTo(sx1, y); g.stroke();
-        const off = (row % 2) * bw / 2, base = toX(0) % bw;
-        for (let x = base + off - bw; x < sx1; x += bw) if (x > sx0) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + bh); g.stroke(); }
-      }
-    }
-    const step = 0.09;
-    for (let i = Math.floor(s.x0 / step); i < s.x1 / step; i++) {
-      const x = toX(i * step), r = hash(i);
-      g.fillStyle = r > 0.5 ? PAL.peb[0] : PAL.peb[1];
-      g.beginPath(); g.ellipse(x + r * unit * step, top + grassH + (0.04 + r * 0.07) * unit, unit * (0.008 + r * 0.01), unit * (0.006 + r * 0.006), 0, 0, 7); g.fill();
-      g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(x, top + (0.13 + hash(i + 9) * 0.02) * unit, unit * step + 1, unit * 0.012);
-    }
-    g.restore();
-    // 절벽 면 그늘
-    const wall = Math.max(5, unit * 0.02);
-    g.fillStyle = PAL.wall; g.fillRect(sx0, top, wall, H - top); g.fillRect(sx1 - wall, top, wall, H - top);
-    // 풀
-    g.fillStyle = PAL.top0; g.fillRect(sx0, top, sx1 - sx0, grassH + 3);
-    g.fillStyle = PAL.top1; g.fillRect(sx0, top, sx1 - sx0, grassH);
-    for (let i = Math.floor(s.x0 / step); i <= s.x1 / step; i++) {
-      const x = toX(i * step); if (x < sx0 || x > sx1) continue;
-      const r = hash(i + 3);
-      g.fillStyle = PAL.bump; g.beginPath(); g.arc(x, top + 1, unit * (0.012 + r * 0.012), Math.PI, 0); g.fill();
-      if (r > 0.78) {
-        g.fillStyle = r > 0.9 ? PAL.deco[0] : PAL.deco[1];
-        if (c.theme === 'cave') { const cx = x + unit * 0.02, ch = unit * (0.02 + r * 0.015); g.beginPath(); g.moveTo(cx - unit * 0.007, top + 1); g.lineTo(cx, top - ch); g.lineTo(cx + unit * 0.007, top + 1); g.fill(); }
-        else { g.beginPath(); g.arc(x + unit * 0.02, top - unit * 0.012, unit * 0.007, 0, 7); g.fill(); }
-      }
-    }
-    // 가장자리 둥근 풀
-    g.fillStyle = PAL.top1;
-    for (const ex of [sx0, sx1]) { g.beginPath(); g.ellipse(ex, top + grassH * 0.5, grassH * 0.9, grassH * 0.6, 0, 0, 7); g.fill(); }
-  }
-
+  // 떠 있는 발판: 풀 덮인 통나무
   function drawPlatform(s, toX, yOf, unit) {
-    const x0 = toX(s.x0), x1 = toX(s.x1), top = yOf(s.h), th = unit * 0.06;
-    const wood = g.createLinearGradient(0, top, 0, top + th);
-    wood.addColorStop(0, '#c99258'); wood.addColorStop(1, '#8a5a2e');
-    g.fillStyle = wood; g.beginPath(); g.roundRect?.(x0, top, x1 - x0, th, th * 0.4) ?? g.rect(x0, top, x1 - x0, th); g.fill();
-    g.strokeStyle = '#5b3a16'; g.lineWidth = 3; g.stroke();
-    g.fillStyle = '#5fbf45'; g.fillRect(x0 + 2, top - 2, x1 - x0 - 4, Math.max(6, unit * 0.018));
-    g.strokeStyle = '#3f8a32'; g.lineWidth = 3;
-    for (const vx of [x0 + (x1 - x0) * 0.2, x0 + (x1 - x0) * 0.7]) { g.beginPath(); g.moveTo(vx, top + th); g.quadraticCurveTo(vx + 6, top + th + unit * 0.05, vx, top + th + unit * 0.09); g.stroke(); }
+    const im = img['g-deck'], x0 = toX(s.x0) - unit * 0.03, w = toX(s.x1) - toX(s.x0) + unit * 0.06; if (!im?.naturalWidth) return;
+    const h = w * im.naturalHeight / im.naturalWidth; g.drawImage(im, x0, yOf(s.h) - h * 0.2, w, h);
   }
 
   // 번개 조각: 번쩍이는 빛 + 도는 반짝임 + 둥실둥실
@@ -218,18 +202,18 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   }
 
 
-  function plank(xa, ya, xb, yb, th, fill = '#c99258') {
-    g.save(); g.translate(xa, ya); g.rotate(Math.atan2(yb - ya, xb - xa));
-    const L = Math.hypot(xb - xa, yb - ya);
-    g.fillStyle = fill; g.strokeStyle = '#5b3a16'; g.lineWidth = 3;
-    g.beginPath(); g.roundRect?.(0, -th, L, th, th * 0.4) ?? g.rect(0, -th, L, th); g.fill(); g.stroke();
-    g.strokeStyle = 'rgba(91,58,22,.35)'; g.lineWidth = 2;
-    for (let x = L * 0.15; x < L; x += L * 0.2) { g.beginPath(); g.moveTo(x, -th + 3); g.lineTo(x, -3); g.stroke(); }
+  // 판자: 양끝 쇠테는 그대로 두고 가운데 나무만 늘림. 윗면이 밟는 높이
+  function plank(xa, ya, xb, yb, th) {
+    const im = img['g-plank']; if (!im?.naturalWidth) return;
+    const L = Math.hypot(xb - xa, yb - ya), iw = im.naturalWidth, ih = im.naturalHeight, cap = iw * 0.17, hh = th * 1.35, cw = Math.min(L * 0.3, cap * hh / ih);
+    g.save(); g.translate(xa, ya); g.rotate(Math.atan2(yb - ya, xb - xa)); g.translate(0, -th);
+    g.drawImage(im, cap, 0, iw - cap * 2, ih, cw - 1, 0, L - cw * 2 + 2, hh);
+    g.drawImage(im, 0, 0, cap, ih, 0, 0, cw, hh); g.drawImage(im, iw - cap, 0, cap, ih, L - cw, 0, cw, hh);
     g.restore();
   }
   function wedge(x, yTop, yBot, w) {
-    g.fillStyle = '#ffd267'; g.strokeStyle = '#1f2a5c'; g.lineWidth = 4; g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(x - w, yBot); g.lineTo(x + w, yBot); g.lineTo(x, yTop); g.closePath(); g.fill(); g.stroke();
+    const im = img['g-wedge']; if (!im?.naturalWidth) return;
+    g.drawImage(im, x - w * 1.15, yTop - (yBot - yTop) * 0.06, w * 2.3, (yBot - yTop) * 1.1);
   }
   // 널뛰기: 받침 가운데, 밟으면 판이 뒤집히고 바위가 날아가 번개 상자를 깸
   function drawSeesaw(toX, yOf, unit) {
@@ -241,11 +225,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 번개 상자
     if (!sw.box) {
       const bx = toX(k.box.x), by = yOf(k.box.y), bs = unit * 0.13;
-      g.fillStyle = '#d9a05a'; g.strokeStyle = '#6b3d16'; g.lineWidth = 4;
-      g.fillRect(bx - bs / 2, by - bs / 2, bs, bs); g.strokeRect(bx - bs / 2, by - bs / 2, bs, bs);
-      g.beginPath(); g.moveTo(bx - bs / 2, by - bs / 2); g.lineTo(bx + bs / 2, by + bs / 2); g.moveTo(bx + bs / 2, by - bs / 2); g.lineTo(bx - bs / 2, by + bs / 2); g.stroke();
-      drawBolt(bx, by, bs * 0.42, st.t);
+      const halo = g.createRadialGradient(bx, by, 0, bx, by, bs * 1.1); halo.addColorStop(0, `rgba(255,235,120,${0.6 + 0.2 * Math.sin(st.t * 5)})`); halo.addColorStop(1, 'rgba(255,220,80,0)');
+      g.fillStyle = halo; g.fillRect(bx - bs * 1.1, by - bs * 1.1, bs * 2.2, bs * 2.2);
       g.strokeStyle = 'rgba(255,255,255,.5)'; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(bx, by - bs / 2); g.lineTo(bx, yOf(k.box.y + 0.3)); g.stroke(); g.setLineDash([]);
+      sprite('g-crate', bx, by + bs * 0.55, 0.145, unit);
     }
     // 바위: 처음엔 낮은 쪽(오른쪽) 끝. 세게 밟으면 위로 날아가 상자를 치고 뒤로 떨어짐, 약하면 살짝 들썩
     let rx = k.x1 - 0.06, ry = hr + 0.0, rot = 0;
@@ -262,7 +245,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const rise = b.rise * (1 - d), L = b.x1 - (b.x0 - b.tip), S = 0.24;
     const hTip = b.h + rise, hShort = b.h - rise * S / L;
     wedge(toX(b.x1), yOf(b.h) + 2, yOf(b.h - 0.0) + unit * 0.06, unit * 0.045);
-    plank(toX(b.x0 - b.tip), yOf(hTip), toX(b.x1 + S), yOf(hShort), unit * 0.04, '#b9824a');
+    plank(toX(b.x0 - b.tip), yOf(hTip), toX(b.x1 + S), yOf(hShort), unit * 0.04);
     sprite('rock', toX(b.x1 + S - 0.07), yOf(hShort + 0.03), 0.17, unit);
     // 손잡이(밟는 곳) 표시
     if (!st.bridge.down) {
@@ -272,16 +255,39 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     }
   }
 
+  // 바람섬 영웅: 풍차에서는 손이 날개 끝을 잡고 매달려 흔들림
+  function drawWindHero(sx, yOf, unit) {
+    const im = img['hero-hang'];
+    if (!st.mill || !im?.naturalWidth) { const p = st.tramp && c.tramps[st.tramp.i], top = p && trampTop(p); hero.draw(g, img, sx, yOf(p ? top - (top - st.y) * 0.62 : st.y), unit); return; }   // 북 속에 눌렸을 때 발이 북 밖으로 안 나오게
+    const k = (0.34 / 420) * unit, w = im.naturalWidth * k, h = im.naturalHeight * k;
+    g.save(); g.translate(sx, yOf(st.y + 0.33)); g.rotate(Math.cos(st.mill.a) * 0.45); g.drawImage(im, -w / 2, -h * 0.05, w, h); g.restore();
+  }
+  // 발밑 그림자: 높이 뛸수록 작고 옅어져서 어디에 내릴지 보임
+  function heroShadow(toX, yOf, unit) {
+    let top = null; for (const s of c.ground) if (st.x >= s.x0 && st.x <= s.x1) { const h = groundH(s, st.x); if (h <= st.y + 0.03 && (top === null || h > top)) top = h; }
+    for (const s of c.platforms) if (st.x >= s.x0 && st.x <= s.x1 && s.h <= st.y + 0.03 && (top === null || s.h > top)) top = s.h;
+    if (top === null || st.mill || st.cart?.on) return;
+    const d = Math.min(1, Math.max(0, st.y - top) / 0.9), r = unit * 0.085 * (1 - 0.55 * d);
+    g.globalAlpha = 0.28 * (1 - 0.7 * d); g.fillStyle = '#10204a'; g.beginPath(); g.ellipse(toX(st.x), yOf(top) + unit * 0.004, r, r * 0.22, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+  }
+
+  // 손가락 힌트
+  function tip(word, x, y, unit) {
+    const dx = Math.max(34, unit * 0.08), dy = unit * 0.04; g.textAlign = 'center'; g.font = `${Math.round(Math.max(34, unit * 0.09))}px system-ui,sans-serif`; g.fillText('👆', x, y);
+    g.textAlign = 'left'; g.font = `900 ${Math.round(Math.max(22, unit * 0.055))}px system-ui,sans-serif`; g.lineWidth = 6; g.strokeStyle = '#1f2a5c'; g.strokeText(word, x + dx * 0.55, y - dy); g.fillStyle = '#fff'; g.fillText(word, x + dx * 0.55, y - dy); g.textAlign = 'center';
+  }
+
   function draw() {
     const W = canvas.width / dpr, H = canvas.height / dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#2fa6f0'; g.fillRect(0, 0, W, H);   // 지난 화면이 남지 않게
+    if (W < 40 || H < 40) return;      // 화면이 접혀 크기가 0일 때는 그리지 않음
     const { stage, zoom } = fit;
-    const unit = stage.h / zoom;
-    const groundY = stage.y + stage.h - 0.14 * unit * zoom;
+    const unit0 = stage.h / (wind && fit.portrait ? 1.1 : zoom), unit = unit0 * zk;                        // 바람섬에서 높이 오르면 화면이 살짝 멀어져 주변이 다 보임
+    const groundY = fit.portrait ? H * (wind ? 0.7 : 0.74) : stage.y + stage.h - 0.14 * unit0 * zoom;   // 세로 화면은 하늘을 넓게
     const chase = (st.cart?.on && st.boulder && !st.boulder.stop) || (st.knight && !st.knight.stop);
     if (heroOff === null) heroOff = HERO_X * stage.w;
-    const heroTarget = chase ? Math.max(HERO_X * stage.w, Math.min(stage.w * 0.62, unit * 1.2)) : HERO_X * stage.w;
+    const heroTarget = chase ? Math.max(HERO_X * stage.w, Math.min(stage.w * (fit.portrait ? 0.5 : 0.62), unit * 1.2)) : HERO_X * stage.w;
     heroOff += (heroTarget - heroOff) * Math.min(1, (chase ? 0.06 : 0.04));
     const heroSX = stage.x + heroOff;
     const toX = wx => heroSX + (wx - st.x) * unit;
@@ -291,41 +297,21 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const quake = ((cave ? cave.shake(st) : 0) + (castle ? castle.shake(st) : 0)) * unit;
     g.save(); if (quake) g.translate((Math.random() - 0.5) * quake, (Math.random() - 0.5) * quake);
     // 배경: 아래끝을 땅에 맞추고, 한 장씩 좌우를 뒤집어 이어 붙임. 화면이 위로 따라가면 배경도 같이 내려감(아래끝이 늘 땅에 붙음)
-    const bg = img.bg;
-    if (bg && bg.complete && bg.naturalWidth) {
-      const s = groundY / bg.naturalHeight;
-      const bw = bg.naturalWidth * s, bh = bg.naturalHeight * s, by = groundY - bh + (c.bgFixed ? 0 : camY * unit), off = -((st.x * unit * 0.3) % bw);
-      if (by > 0) { g.fillStyle = '#2fa6f0'; g.fillRect(0, 0, W, by + 2); }
-      const first = Math.floor(st.x * unit * 0.3 / bw);
-      for (let x = off, i = first; x < W; x += bw, i++) {
-        if (i % 2) { g.save(); g.translate(x + bw, by); g.scale(-1, 1); g.drawImage(bg, 0, 0, bw, bh); g.restore(); }
-        else g.drawImage(bg, x, by, bw, bh);
-      }
-    } else { g.fillStyle = '#9fd3f5'; g.fillRect(0, 0, W, H); }
-    // 구덩이 바닥(어둠) 위에 땅 구간을 덮어 그림
-    if (river) river.back(v, c, st);
+    const v2 = wind && Object.assign(v, { unit0, camY, groundY, heroSX, heroOff: heroSX, horizon: groundY - 0.2 * unit + camY * 0.16 * unit });
+    if (wind) { wind.back(v2, st, dpr); band?.back(v2, st); }
     else {
-      const deep = g.createLinearGradient(0, groundY, 0, H);
-      deep.addColorStop(0, '#2a180c'); deep.addColorStop(1, '#000');
-      if (!c.bgFixed) { g.fillStyle = deep; g.fillRect(0, yOf(0), W, H - yOf(0)); }
-      else {
-        // 고정 배경(탑): 배경 그림 아래는 먼 산 색으로 채우고, 구덩이만 어둡게
-        const hill = g.createLinearGradient(0, groundY, 0, H);
-        hill.addColorStop(0, PAL.hill[0]); hill.addColorStop(1, PAL.hill[1]);
-        g.fillStyle = hill; g.fillRect(0, groundY - 1, W, H - groundY + 1);
-        const segs = c.ground.slice().sort((a, b) => a.x0 - b.x0);
-        for (let k = 0; k + 1 < segs.length; k++) {
-          const a = segs[k], b = segs[k + 1];
-          if (b.x0 - a.x1 < 0.01) continue;
-          const top = yOf(Math.min(a.h, b.h)) - 2, x0 = toX(a.x1), x1 = toX(b.x0);
-          if (x1 < 0 || x0 > W) continue;
-          const pit = g.createLinearGradient(0, top, 0, H); pit.addColorStop(0, PAL.pit); pit.addColorStop(1, '#000');
-          g.fillStyle = pit; g.fillRect(x0, top, x1 - x0, H - top);
-        }
-      }
+    const bottom = land.back(v, st, groundY, camY, !!c.bgFixed);
+    if (river) river.back(v, c, st, bottom);
+    else {
+      // 배경 아래끝은 골짜기 안개로 부드럽게 녹임
+      const [f0, f1] = c.theme === 'castle' ? ['20,24,72', '6,10,30'] : c.theme === 'cave' ? ['24,34,92', '8,8,30'] : ['86,176,176', '14,52,58'], fy = bottom - unit * 0.2;
+      const far = g.createLinearGradient(0, fy, 0, bottom + unit * 0.45);
+      far.addColorStop(0, `rgba(${f0},0)`); far.addColorStop(0.3, `rgba(${f0},1)`); far.addColorStop(1, `rgba(${f1},1)`); g.fillStyle = far; g.fillRect(0, fy, W, H - fy);
+      land.pits(v, H, c.moats || []);
     }
     if (castle) castle.moat(v, c, st);
-    for (const s of c.ground) drawSeg(s, toX(s.x0), toX(s.x1), yOf(s.h), H, unit, toX);
+    land.ground(v, st, dpr, H);
+    }
     for (const s of c.platforms) drawPlatform(s, toX, yOf, unit);
     if (c.seesaw) drawSeesaw(toX, yOf, unit);
     if (c.bridge) drawBridge(toX, yOf, unit);
@@ -337,7 +323,9 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     st.hazards.forEach((h, i) => {
       const sx = toX(h.x); if (sx < -unit || sx > W + unit) return;
       g.globalAlpha = st.cleared[i] && h.x > st.x - 0.3 && h.x < st.x + 0.3 ? 0.45 : 1;
-      if (river && river.hazard(v, c, st, h, i)) { /* 강 함정 */ }
+      if (band && band.hazard(v, st, h)) { /* 고무공 */ }
+      else if (wind && wind.hazard(v, st, h)) { /* 바람섬 함정 */ }
+      else if (river && river.hazard(v, c, st, h, i)) { /* 강 함정 */ }
       else if (tower && tower.hazard(v, c, st, h, i)) { /* 탑 함정 */ }
       else if (cave && cave.hazard(v, c, st, h, i)) { /* 동굴 함정 */ }
       else if (h.kind === 'barrel') sprite('barrel', sx, yOf(h.base), 0.13, unit, -(h.roll || 0) / 0.065);
@@ -350,10 +338,18 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 번개 조각
     c.bolts.forEach((b, i) => { if (!st.got[i] && !b.box && !b.bottle && !b.basket) { const sx = toX(b.x); if (sx > -unit && sx < W + unit) drawBolt(sx, yOf(b.y), unit * 0.095, st.t); } });
     // 히어로
-    const { pose, bob } = runPose(st);
+    const bob = 0;
     const blink = st.bumpT > 0 && Math.floor(st.t * 12) % 2;
     if (cave) cave.cart(v, c, st, st.y + bob);
-    if (!blink) sprite(st.hang !== null && st.hang !== undefined ? 'hero-cheer' : st.cart?.on && st.onGround ? 'hero-stand' : pose, heroSX, yOf(st.y + bob) - (st.cart?.on ? unit * 0.06 : 0), 0.34, unit);
+    if (!blink) heroShadow(toX, yOf, unit);
+    if (wind && !blink) drawWindHero(heroSX, yOf, unit);
+    else if (!blink) {
+      const hang = st.hang !== null && st.hang !== undefined, ride = st.cart?.on && st.onGround, sw = st.swing !== null && st.swing !== undefined;
+      const still = hang ? 'hero-cheer' : ride ? 'hero-stand' : undefined;
+      hero.draw(g, img, heroSX, yOf(st.y) - (st.cart?.on ? unit * 0.06 : 0), unit, still ? { pose: still, still: true } : sw ? { rot: -swingAngle(st.swings[st.swing], st.t) * 0.7 } : {});
+    }
+    band?.front(v2, st);
+    if (wind) wind.front(v2, st);
     if (river) river.front(v, c, st);
     if (cave) cave.front(v, c, st);
     if (castle) castle.front(v, c, st);
@@ -364,6 +360,8 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (p.plus) {
         g.font = `900 ${Math.round(unit * 0.075)}px system-ui,sans-serif`; g.textAlign = 'center';
         g.lineWidth = 6; g.strokeStyle = '#b5560c'; g.strokeText('+1', px, py); g.fillStyle = '#fff3a0'; g.fillText('+1', px, py);
+      } else if (p.puff) {
+        g.globalAlpha = a * 0.75; g.fillStyle = '#fff7e0'; g.beginPath(); g.arc(px, py, unit * p.puff * (0.6 + p.t * 1.6), 0, 7); g.fill();
       } else if (p.chip) {
         g.fillStyle = '#c98a4a'; g.save(); g.translate(px, py); g.rotate(p.t * 9); g.fillRect(-unit * 0.012, -unit * 0.008, unit * 0.024, unit * 0.016); g.restore();
       } else {
@@ -378,16 +376,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     const mirrorNear = c.beams?.some((b, i) => b.mirrors.some((m, k) => !st.beams[i].lit[k] && m.x - st.x > 0.25 && m.x - st.x < 0.75));
     const ceilNear = st.onGround && (c.ceils || []).some(ce => ce.kind === 'iron' && st.x > ce.x0 - 0.15 && st.x < ce.x0 + 0.25);
     const bridgeNear = c.chase && drawbridgeLift(c, st) > 0.05 && c.chase.bridge.x0 - st.x > 0.08 && c.chase.bridge.x0 - st.x < 0.6;
-    if (st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
-      const hy = yOf(st.y + 0.45) + Math.sin(st.t * 8) * unit * 0.02;
-      g.font = `${Math.round(unit * 0.09)}px system-ui,sans-serif`; g.textAlign = 'center'; g.fillText('👆', heroSX, hy);
-      g.font = `900 ${Math.round(unit * 0.05)}px system-ui,sans-serif`; g.lineWidth = 5; g.strokeStyle = '#1f2a5c'; g.strokeText('톡!', heroSX + unit * 0.08, hy - unit * 0.04); g.fillStyle = '#fff'; g.fillText('톡!', heroSX + unit * 0.08, hy - unit * 0.04);
+    const openNow = wind && st.upI >= 0 && !st.onGround && st.glideT <= 0 && st.vy < 0.1;   // 바람 속: 지금 톡 하면 망토가 펴짐
+    if (st.sling) {                                                                        // 새총: 꾹 누르고, 다 당겨지면 손 떼기
+      const full = st.sling.k > 0.96, w = full ? '손 떼!' : '꾹~'; if (!st.sling.held || full) tip(w, heroSX, yOf(st.y + 0.45) + Math.sin(st.t * (full ? 14 : 8)) * unit * 0.02, unit);
+    } else if (openNow || (wind && st.upI >= 0 && st.blockedT > 0.6) || st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
+      tip('톡!', heroSX, yOf(st.y + 0.45) + Math.sin(st.t * 8) * unit * 0.02, unit);
     }
     g.restore();   // 화면 흔들림 끝
     // 번개 조각 개수 (왼쪽 위)
-    const n = st.got.filter(Boolean).length, sc = 1 + hudBump * 0.35, hx = Math.max(16, stage.x + 16), hy0 = Math.max(16, stage.y + 14);
+    const n = st.got.filter(Boolean).length, sc = 1 + hudBump * 0.35, hx = Math.max(16, stage.x + 16), hy0 = 16;
     g.save(); g.translate(hx + 26, hy0 + 26); g.scale(sc, sc);
-    g.fillStyle = 'rgba(31,42,92,.75)'; g.beginPath(); g.roundRect?.(-26, -24, 130, 48, 24) ?? g.rect(-26, -24, 130, 48); g.fill();
+    g.fillStyle = 'rgba(31,42,92,.75)'; g.beginPath(); rrect(-26, -24, 130, 48, 24); g.fill();
     drawBolt(0, 0, 22, st.t);
     g.font = '900 24px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
     g.fillText(`${n} / ${c.bolts.length}`, 26, 1); g.textBaseline = 'alphabetic';
@@ -395,13 +394,13 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     // 세로 화면 힌트
     if (fit.portrait && fit.tapZones.length) {
       g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '700 18px system-ui,sans-serif'; g.textAlign = 'center';
-      g.fillText('여기를 눌러도 점프!', W / 2, stage.y + stage.h + Math.min(60, (H - stage.y - stage.h) / 2));
+      g.fillText('여기를 눌러도 점프!', W / 2, H * 0.92);
     }
   }
 
   raf = requestAnimationFrame(frame);
   return {
     state: () => st,
-    destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); el.removeEventListener('pointerdown', onDown); window.removeEventListener('orientationchange', resize); canvas.remove(); },
+    destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); el.removeEventListener('pointerdown', onDown); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('orientationchange', resize); canvas.remove(); },
   };
 }
