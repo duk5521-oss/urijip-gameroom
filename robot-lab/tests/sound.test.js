@@ -5,6 +5,7 @@ import {
   sfx, SFX_NAMES, SAMPLE_FAMILIES, LOOP_NAMES, setLoop, stopLoops, ambient, setMuted, playVoice, stopVoice,
   _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden,
 } from '../sound.js';
+import { moveLoop } from '../world.js';
 
 const SR = 44100;
 // 헤드리스 테스트는 가상 시간이라, 다른 스레드 일(디코딩·렌더)을 기다리는 동안 아무 할 일이 없으면 시간이 끝까지 건너뛴다.
@@ -280,4 +281,47 @@ test('목소리가 나오는 동안 효과음을 줄이고(-8dB), 끝나면 되�
     stopVoice();
     ok(!_state().ducked);
   } finally { _reset(); done(); ac.close(); }
+});
+
+test('물속 스크루는 물속 소리, 땅 위는 부르르륵', () => {
+  const lp = {};
+  eq(moveLoop('screw', 1, 0, '.', lp, 'water'), 'screwWater');
+  ok(lp.gain > 0.3 && lp.rate <= 1.25);
+  moveLoop('screw', 4.8, 0, '.', lp, 'water');   // 물속 최고 빠르기(3칸/초 × 1.6)
+  eq([lp.gain, lp.rate], [1, 1]);
+  eq(moveLoop('screw', 0.5, 0, '.', lp, 'land'), 'screw');
+  eq(moveLoop('screw', 0.5, 0, '.', lp), 'screw');
+  eq(moveLoop('tread', 1, 0, '.', lp, 'water'), 'tread');
+});
+
+test('심해 배경 소리와 새 효과음', async () => {
+  try {
+    for (const n of ['shutter', 'page', 'whale']) ok(SFX_NAMES.includes(n), `${n} 없음`);
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    ambient('sea');
+    eq(_state().ambient, 'sea');
+    const s0 = _state();
+    for (const n of ['shutter', 'page', 'whale']) sfx(n);
+    eq(_state().played - s0.played, 3);
+    ambient(null);
+    eq(_state().ambient, null);
+  } finally { done(); }
+});
+
+test('심해 배경: 매 프레임 불러 주면 4~9초마다 보글거리고, 꼭짓점은 작게', async () => {
+  const rnd = Math.random;
+  try {
+    const peak = async frames => {
+      const off = new OfflineAudioContext(1, SR * 12, SR);
+      _setContext(off);
+      ambient('sea');
+      if (frames) for (let i = 1; i < 120; i++) off.suspend(i / 10).then(() => { ambient('sea'); off.resume(); });
+      const out = await hold(off.startRendering());
+      ambient(null);
+      return level(out, 3, 12)[0];
+    };
+    const quiet = await peak(false), bubbly = await peak(true);
+    ok(bubbly > quiet * 1.3, `보글거림이 안 남 ${quiet} → ${bubbly}`);
+    ok(bubbly < 0.3, `배경이 너무 큼 ${bubbly}`);
+  } finally { Math.random = rnd; done(); }
 });

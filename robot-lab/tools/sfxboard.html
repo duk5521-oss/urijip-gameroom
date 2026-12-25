@@ -45,6 +45,9 @@ button small { display: block; font-size: 12px; color: #9fb3c8; font-family: ui-
 <h2>화성 탐사 — 한 번 나는 소리</h2>
 <div class="grid" id="mars"></div>
 
+<h2>심해 탐사 — 한 번 나는 소리</h2>
+<div class="grid" id="sea"></div>
+
 <h2>계속 나는 소리(움직임에 따라)</h2>
 <p class="note">켜고 막대를 움직여 보세요. 게임에서는 로봇이 움직이는 빠르기로 이 막대가 정해집니다.</p>
 <div id="loops"></div>
@@ -63,8 +66,9 @@ const MARS = [['land', '착지 쿵'], ['bump', '벽에 콩'], ['claw', '집게 �
   ['boxopen', '상자 열기'], ['fanfare', '미션 성공'], ['laser', '레이저'], ['melt', '얼음 녹아 깨짐'], ['drill', '드릴'], ['crumble', '바위벽 무너짐'],
   ['rocketgun', '로켓포 발사'], ['firework', '로켓포 펑'], ['rocket', '로켓 뛰기'], ['geyser', '간헐천'], ['switch', '조명 딸깍'],
   ['whoosh', '이륙·대시'], ['step', '다리 한 걸음']];
-const used = new Set([...LAB, ...MARS].map(r => r[0]));
-const ETC = S.SFX_NAMES.filter(n => !used.has(n)).map(n => [n, { clack: '철컥(작게)', pop: '뽁', chime: '띠링', splash: '첨벙', funny: '뿌우웅', sizzle: '치이익' }[n] || n]);
+const SEA = [['shutter', '사진 찰칵'], ['page', '도감 넘기기'], ['whale', '고래 울음'], ['splash', '첨벙']];
+const used = new Set([...LAB, ...MARS, ...SEA].map(r => r[0]));
+const ETC = S.SFX_NAMES.filter(n => !used.has(n)).map(n => [n, { clack: '철컥(작게)', pop: '뽁', chime: '띠링', funny: '뿌우웅', sizzle: '치이익' }[n] || n]);
 const pick = id => $(`#${id} .on`).dataset.v;
 function buttons(el, rows) {
   for (const [n, label] of rows) {
@@ -74,7 +78,7 @@ function buttons(el, rows) {
     el.append(b);
   }
 }
-buttons($('#lab'), LAB); buttons($('#mars'), MARS); buttons($('#etc'), ETC);
+buttons($('#lab'), LAB); buttons($('#mars'), MARS); buttons($('#etc'), ETC); buttons($('#sea'), SEA);
 for (const id of ['slot', 'body']) {
   $(`#${id}`).addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -87,10 +91,12 @@ const LOOPS = [
   ['wheel', '바퀴', '빠르기(칸/초)', 4.8, 3, 'sand'], ['tread', '무한궤도', '빠르기(칸/초)', 3, 2],
   ['propeller', '프로펠러', '날개(0.6 = 떠 있기)', 1, 0.6], ['legs', '다리', '빠르기(칸/초)', 3, 2],
   ['screw', '스크루(땅)', '빠르기(칸/초)', 0.75, 0.5], ['rocket', '로켓(땅)', '빠르기(칸/초)', 3, 2],
-  ['hum', '끄는 홀로그램', '끄는 빠르기', 1, 0.5, 'hot'], ['devil', '먼지 회오리', '가까움', 1, 0.7], ['wind', '화성 바람(배경)', '', 0, 0],
+  ['hum', '끄는 홀로그램', '끄는 빠르기', 1, 0.5, 'hot'], ['devil', '먼지 회오리', '가까움', 1, 0.7], ['screwWater', '스크루(물속)', '빠르기(칸/초)', 4.8, 3],
+  ['mars', '화성 바람(배경)', '', 0, 0], ['sea', '바다 속(배경)', '', 0, 0],
 ];
+const BG = ['mars', 'sea'];   // 배경 소리는 한 번에 하나만
 const on = {}, lp = { gain: 0, rate: 0, soft: false, hot: false };
-let wind = false;
+let bg = null;
 for (const [n, label, what, max, v0, extra] of LOOPS) {
   const row = document.createElement('div');
   row.className = 'loop';
@@ -102,7 +108,11 @@ for (const [n, label, what, max, v0, extra] of LOOPS) {
   row.querySelector('button').addEventListener('click', e => {
     const b = e.currentTarget, now = !b.classList.contains('on');
     b.classList.toggle('on', now);
-    if (n === 'wind') { wind = now; S.ambient(now ? 'mars' : null); return; }
+    if (BG.includes(n)) {
+      bg = now ? n : null; S.ambient(bg);
+      for (const k of BG) if (k !== n) $(`[data-loop="${k}"]`).classList.remove('on');
+      return;
+    }
     on[n] = now ? { r, c: row.querySelector('input[type=checkbox]') } : null;
     if (!now) S.stopLoop(n);
   });
@@ -110,13 +120,14 @@ for (const [n, label, what, max, v0, extra] of LOOPS) {
 }
 // 게임의 그리기 고리처럼 1/30초마다 값을 준다(게임 world.js와 같은 moveLoop로 크기·음높이를 정한다)
 setInterval(() => {
-  if (wind) S.ambient('mars');   // 잠금이 늦게 풀려도 이어서 켠다
+  if (bg) S.ambient(bg);   // 잠금이 늦게 풀려도 이어서 켠다(바다 보글거림도 여기서 난다)
   for (const [n, o] of Object.entries(on)) {
     if (!o) continue;
     const v = o.r ? +o.r.value : 1, c = !!(o.c && o.c.checked);
     if (n === 'hum') { lp.gain = 1; lp.rate = v; lp.hot = c; S.setLoop(n, lp); }
     else if (n === 'devil') { lp.gain = v * v; S.setLoop(n, lp); }
     else if (n === 'propeller') { S.setLoop(moveLoop(n, 0, v, '.', lp), lp); }
+    else if (n === 'screwWater') { S.setLoop(moveLoop('screw', v, 0, '.', lp, 'water'), lp); }
     else { S.setLoop(moveLoop(n, v, 0, c ? 's' : '.', lp), lp); }
   }
 }, 33);
@@ -125,7 +136,7 @@ $('#opts').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const k = b.dataset.opt;
   if (k === 'stop') {
-    S.stopLoops(); S.ambient(null); wind = false;
+    S.stopLoops(); S.ambient(null); bg = null;
     for (const x of document.querySelectorAll('[data-loop].on')) x.classList.remove('on');
     for (const n in on) on[n] = null;
     return;
@@ -137,7 +148,7 @@ $('#opts').addEventListener('click', e => {
 
 function status() {
   const s = S._state();
-  $('#status').textContent = `녹음: ${s.sprite ? `불러옴(${s.families.length}묶음, 맞춤 ${Math.round(s.shift * 1000)}ms)` : '없음 → 합성으로'} · 고리: ${s.loops.join(', ') || '없음'} · 바람: ${s.ambient || '꺼짐'}`;
+  $('#status').textContent = `녹음: ${s.sprite ? `불러옴(${s.families.length}묶음, 맞춤 ${Math.round(s.shift * 1000)}ms)` : '없음 → 합성으로'} · 고리: ${s.loops.join(', ') || '없음'} · 배경: ${s.ambient || '꺼짐'}`;
 }
 setInterval(status, 500);
 

@@ -37,15 +37,16 @@ export function eventSound(e) {
 // 이동 파츠의 계속 나는 소리: 땅에서 간 빠르기(칸/초)로 크기·음높이를 정해 lp에 적는다(매 프레임 같은 lp를 다시 쓴다).
 // top: 그 파츠가 가장 빨리 가는 빠르기. 프로펠러는 날개 도는 정도(fly 0~1, 떠 있기만 하면 0.6)를 그대로 쓴다.
 // 돌려주는 값: 고리 이름(없으면 null)
-const TOP = { wheel: 4.8, tread: 3, legs: 3, rocket: 3, screw: 0.75 };
-export function moveLoop(move, speed, fly, tile, lp) {
+const TOP = { wheel: 4.8, tread: 3, legs: 3, rocket: 3, screw: 0.75, screwWater: 4.8 };
+export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
   if (move === 'propeller') { lp.gain = fly; lp.rate = fly; lp.soft = false; return 'propeller'; }
   if (!TOP[move]) return null;
-  const r = speed / TOP[move];
+  const name = move === 'screw' && medium === 'water' ? 'screwWater' : move;   // 물속 스크루만 소리가 다르다
+  const r = speed / TOP[name];
   lp.gain = speed > 0.05 ? Math.min(1, 0.3 + 0.7 * r) : 0;
   lp.rate = Math.min(1.25, r);
   lp.soft = tile === 's';
-  return move;
+  return name;
 }
 // 목표 글자: key → [그림, 이름]
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
@@ -183,7 +184,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   function sounds(dt, dist, fly) {
     ambient(state.region.id);
     const spd = dt ? dist / dt : 0;
-    const name = moveLoop(state.robot.move, spd, fly, tileAt(state, Math.floor(state.x), Math.floor(state.y)), lp);
+    const name = moveLoop(state.robot.move, spd, fly, tileAt(state, Math.floor(state.x), Math.floor(state.y)), lp, state.region.medium);
     if (name) setLoop(name, lp);
     if (devils.length) {
       let d = Infinity;
