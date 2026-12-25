@@ -192,8 +192,9 @@ export function nextTarget(s, dish) {
   const holds = (kind, id) => k.hold.some(h => h.kind === kind && h.id === id);
   const pan = ok => k.pans.filter(ok).sort(near(s))[0], bin = food => k.bins.find(b => b.food === food);
   const batter = p => p.state !== 'empty' && p.food === null;
-  // 든 재료를 올릴 팬: 반죽이 있는 팬, 없으면 빈 팬에 붓기부터
-  const toTop = () => go(pan(batter), 'top') || go(pan(p => p.state === 'empty'), 'pour');
+  const empty = p => p.state === 'empty', batters = k.pans.filter(batter).length;
+  // 든 재료를 올릴 팬: 반죽이 있는 팬, 없으면 빈 팬에 붓기부터. keep: 재료 없이 구울 몫으로 남겨 둘 반죽 수(빈 팬이 없으면 그것이라도)
+  const toTop = (keep = 0) => go(batters > keep && pan(batter), 'top') || go(pan(empty), 'pour') || go(pan(batter), 'top');
   const waiting = k.seats.filter(o => o.mood === 'wait').sort(near(s));
   if (dish) {
     const { food } = DISHES[dish];
@@ -209,17 +210,21 @@ export function nextTarget(s, dish) {
     return holds('food', food) ? toTop() || use(pan(() => true)) : go(bin(food), 'take');
   }
   if (firstOf(k, 'dish') >= 0 && waiting.length) return go(waiting.find(o => holds('dish', o.dish)) || waiting[0], 'serve');
-  if (firstOf(k, 'food') >= 0 && k.pans.some(p => p.food === null)) return toTop();
+  // 아직 손에 없는 주문. 오래 기다린 것부터(t는 그 몸짓으로 있은 시간이라, 막 들어오는 손님은 기다리는 손님 뒤)
+  const need = k.seats.filter(o => ordering(o) && !holds('dish', o.dish))
+    .sort((a, b) => (a.mood === 'enter') - (b.mood === 'enter') || b.t - a.t).map(o => DISHES[o.dish].food);
+  const plain = need.includes(null), keep = plain ? 1 : 0;
+  if (firstOf(k, 'food') >= 0 && k.pans.some(p => p.food === null)) return toTop(keep);
   const golden = pan(p => p.state === 'golden');
   if (golden) return go(golden, 'flip');
-  // 아직 손에도 팬에도 없는 주문
-  const need = k.seats.filter(o => ordering(o) && !holds('dish', o.dish)).map(o => DISHES[o.dish].food);
-  const plain = need.includes(null), free = k.hold.length < capacity(s);
+  const free = k.hold.length < capacity(s);
   const plate = free || firstOf(k, 'food') >= 0;   // 재료를 들고 있으면 돌려보내고 담을 수 있다
   const done = plate && pan(p => p.state === 'done' && (p.food || plain));
   if (done) return go(done, 'plate');
-  const food = free && need.find(f => f && bin(f) && !holds('food', f) && !k.pans.some(p => p.food === f));
-  if (food) return go(bin(food), 'take');
-  if (plain && !pan(batter)) { const p = pan(q => q.state === 'empty'); if (p) return go(p, 'pour'); }
+  // 새로 시작할 일: 아직 굽지 않는 주문 가운데 가장 오래 기다린 것. 구울 팬이 있을 때만(남의 반죽을 쓰거나 재료를 도로 넣지 않게)
+  if (pan(empty) || batters > keep) {
+    const todo = need.find(f => (f ? free && bin(f) && !holds('food', f) && !k.pans.some(p => p.food === f) : !batters));
+    if (todo !== undefined) return todo ? go(bin(todo), 'take') : go(pan(empty), 'pour');
+  }
   return plate ? go(pan(p => p.state === 'done'), 'plate') : null;
 }

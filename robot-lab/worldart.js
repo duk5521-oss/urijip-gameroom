@@ -109,7 +109,7 @@ export const WORLD_ART = {
       wallTile: { quad: [57, 43, 349, 320, 62, 372], face: 0.72, lift: 0.2, r: 0.17, top: { crop: [70, 125, 230, 190], tile: 1.4 }, wash: 'rgba(248,238,216,0.72)', rim: 0.085, edge: '#c9922f', light: 'rgba(255,240,180,0.95)' },
       wallFrost: { quad: [62, 45, 346, 325, 63, 367], face: 0.72, lift: 0.2, r: 0.2, top: { studs: '#4f86b3' }, rim: 0.085, edge: '#a9cbe2', light: 'rgba(240,250,255,0.95)' },
       wallShelf: { quad: [40, 52, 346, 346, 74, 370], face: 0.8, lift: 0.2, r: 0.12, top: { boards: '#565f6b' }, rim: 0.08, edge: '#8b8478', light: 'rgba(236,230,214,0.8)' },
-      wallHall: { quad: [36, 55, 319, 360, 72, 346], face: 0.72, lift: 0.2, r: 0.17, top: { studs: '#5e2422' }, rim: 0.095, edge: '#cf9a30', light: 'rgba(255,240,170,0.95)' },
+      wallHall: { quad: [36, 55, 319, 360, 72, 346], face: 0.72, lift: 0.2, r: 0.17, top: { boards: '#8a3f2a' }, rim: 0.095, edge: '#cf9a30', light: 'rgba(255,240,170,0.95)' },
       hedge: { quad: [20, 42, 345, 398, 48, 372], face: 0.66, lift: 0.2, r: 0.2, top: { crop: [182, 176, 128, 112], tile: 0.8 }, wash: 'rgba(190,240,90,0.2)', leafy: true, flower: [88, 76, 25] },
       counter: { quad: [14, 62, 270, 378, 92, 300], face: 0.52, lift: 0.06, r: 0.14, top: { ground: 'plank', tile: 3 }, wash: 'rgba(246,190,112,0.62)', rim: 0.05, edge: '#d99a4c', light: 'rgba(255,232,180,0.9)' },
       counterFrost: { quad: [14, 62, 270, 378, 92, 300], face: 0.6, lift: 0.1, r: 0.14, top: { ground: 'frost', tile: 4 }, wash: 'rgba(206,218,228,0.78)', rim: 0.07, edge: '#b9c6d2', light: 'rgba(255,255,255,0.95)' },

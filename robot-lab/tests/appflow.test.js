@@ -455,7 +455,7 @@ test('잠금: 화성은 고를 수 있다(브리핑 + 선택)', async () => {
 });
 
 test('잠금: 처음 고른 곳은 열린 곳 가운데 아직 못 깬 곳, 다 깼어도 닫힌 곳은 아니다', async () => {
-  for (const [missions, want] of [[{ mars: true }, 'sea'], [{ sea: true, mars: true }, 'kitchen'], [{ sea: true, kitchen: true }, 'mars'], [{ sea: true, kitchen: true, mars: true }, 'sea']]) {
+  for (const [missions, want] of [[{ mars: true }, 'sea'], [{ sea: true }, 'kitchen'], [{ sea: true, mars: true }, 'kitchen'], [{ sea: true, kitchen: true }, 'mars'], [{ sea: true, kitchen: true, mars: true }, 'sea']]) {
     const w = await open(null, { lock: true, patch: { missions } });
     eq([...w.document.querySelectorAll('.rg.sel')].map(b => b.dataset.region), [want], JSON.stringify(missions));
   }
