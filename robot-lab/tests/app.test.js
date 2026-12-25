@@ -1226,7 +1226,8 @@ async function openKitchen(patch = {}, opts = {}) {
 // 손님 자리 옆에 서서, 들고 있는 음식을 버튼으로 드린다(음식은 손에 쥐여 준다)
 async function serve(w, i, dish) {
   const s = w.__rl.world.state, seat = s.kitchen.seats[i];
-  await waitFor(() => seat.mood === 'wait', 9000, `${i}번 손님이 안 앉음`);
+  // 먹고·나가고·새로 앉는 시간은 빨리 감는다(차례는 그대로 거친다)
+  await waitFor(() => { if (seat.mood !== 'wait') seat.t = 99; return seat.mood === 'wait'; }, 9000, `${i}번 손님이 안 앉음`);
   const [dx, dy] = [[0, -1], [0, 1], [-1, 0], [1, 0]].find(([x, y]) => s.tiles[seat.y + y][seat.x + x] === '.');
   s.go = null; s.next = null;
   s.x = seat.x + dx + 0.5; s.y = seat.y + dy + 0.5; s.facing = [-dx, -dy];
@@ -1247,6 +1248,7 @@ test('식당 첫 성공: 설명을 끝까지 → 축하 → 카드 → [더 요�
   eq(d.querySelectorAll('#world .order.done').length, 3, '축하 전에 주문표가 되돌아감');
   await waitFor(() => w.__rl.screen() === 'card', 9000, '카드가 안 나옴');
   ok(said.includes(LINES['dex.' + ids[0]]) && said.indexOf(LINES['done.kitchen']) > said.indexOf(LINES['dex.' + ids[0]]), '설명 → 축하 순서');
+  ok(said.includes(LINES['dex.' + ids[2]]) && said.indexOf(LINES['done.kitchen']) > said.indexOf(LINES['dex.' + ids[2]]), '세 번째 음식 설명이 빠짐');
   eq(progressNow().missions, { kitchen: true });
   ok(w.__rl.world && w.__rl.world.state === s, '탐험이 사라짐');
   const t = s.t;
@@ -1262,6 +1264,65 @@ test('식당 첫 성공: 설명을 끝까지 → 축하 → 카드 → [더 요�
   const more = ALL_DISHES.find(id => !progressNow().dex.includes(id));
   await serve(w, 0, more);
   ok(progressNow().dex.includes(more), '이어서 만든 새 음식이 도감에 없음');
+});
+
+// 노바를 느리게(배율 k) 해서 말하는 동안·축하하는 동안 음식을 드릴 틈을 만든다
+const novaPace = async (w, k) => (await w.eval(`import(${JSON.stringify(new URL('../nova.js', import.meta.url).href)})`))._setTimeScale(k);
+// 세 분을 다 드려 축하가 시작된 뒤, 카드가 뜨기 전에 dishes(드린 음식들)를 한 자리씩 더 드린다
+async function serveInFinale(w, dishes) {
+  const s = w.__rl.world.state;
+  w.__rl.skipSay(false);
+  const ids = [await serve(w, 0), await serve(w, 1)];
+  await novaPace(w, 0.4);
+  ids.push(await serve(w, 2));
+  const tags = [];
+  for (const [i, dish] of dishes(ids).entries()) {
+    Object.assign(s.kitchen.seats[i], { mood: 'wait', dish: 'dish-honey', ate: null, t: 0 });   // 손님이 금방 다시 앉은 셈
+    await serve(w, i, dish);
+    ok(w.document.querySelector('#world').classList.contains('ending') && w.__rl.screen() === 'world', '축하 중이 아님');
+    tags.push(w.__rl.world.fx.list().some(p => p.name && p.dish === dish));
+  }
+  await novaPace(w, 0.05);
+  return { ids, tags };
+}
+
+test('식당: 2·3번째를 잇달아 드려도 하던 설명 → 3번째 설명 → 축하 순서로 말한다', async () => {
+  const w = await openKitchen(), said = record(w);
+  w.__rl.skipSay(false);
+  const ids = [await serve(w, 0)];
+  await waitFor(() => said.includes(LINES['dex.' + ids[0]]) && w.__rl.idle(), 4000);
+  await novaPace(w, 0.3);
+  ids.push(await serve(w, 1), await serve(w, 2));
+  await waitFor(() => said.includes(LINES['done.kitchen']), 9000, '축하가 없음');
+  eq(said.filter(t => t !== LINES['goal.one']), [...ids.map(id => LINES['dex.' + id]), LINES['done.kitchen']]);
+});
+
+test('식당: 축하하는 동안 드린 새 음식도 도감에 들어가고, 설명은 [더 요리하기] 뒤 맨 먼저(마지막 것만) 한다', async () => {
+  const w = await openKitchen(), said = record(w), d = w.document, more = ['dish-kimchi', 'dish-pajeon'];
+  const { ids, tags } = await serveInFinale(w, ids => [...more, ids[0]]);
+  ok(more.every(id => progressNow().dex.includes(id)), `도감 ${progressNow().dex}`);
+  eq(tags, [true, true, false], '이름표');
+  eq(progressNow().met[ids[0]], 1, '또 드린 횟수');
+  await waitFor(() => w.__rl.screen() === 'card' && !d.querySelector('#card .acts').hidden, 9000, '카드가 안 나옴');
+  ok(!more.some(id => said.includes(LINES['dex.' + id])), '축하 중에 설명이 끼어듦');
+  const n = said.length;
+  d.querySelector('#card .acts [data-pick="more"]').click();
+  await waitFor(() => said.length > n, 3000, '설명이 없음');
+  eq(said[n], LINES['dex.dish-pajeon']);
+  await waitFor(() => w.__rl.idle(), 4000);
+  ok(!said.includes(LINES['dex.dish-kimchi']), '밀린 설명을 다 함');
+});
+
+test('식당: 축하하는 동안 드린 새 음식은 [랩으로] 가도 저장되고, 다음에 가서 뒤늦게 설명하지 않는다', async () => {
+  const w = await openKitchen(), said = record(w), d = w.document;
+  await serveInFinale(w, () => ['dish-kimchi']);
+  await waitFor(() => w.__rl.screen() === 'card' && !d.querySelector('#card .acts').hidden, 9000, '카드가 안 나옴');
+  d.querySelector('#card .acts [data-pick="lab"]').click();
+  await waitFor(() => w.__rl.screen() === 'lab' && w.__rl.idle(), 3000, '랩으로 안 감');
+  ok(progressNow().dex.includes('dish-kimchi'), '도감에 없음');
+  await w.__rl.enterWorld('kitchen', COOK_BOT);
+  await sleep(200);
+  ok(!said.includes(LINES['dex.dish-kimchi']), '뒤늦게 설명함');
 });
 
 test('식당 카드에서 [랩으로]면 랩으로 가고 새 파츠를 소개한다', async () => {

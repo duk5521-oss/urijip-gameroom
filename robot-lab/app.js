@@ -4,7 +4,7 @@
 import { load, save, setRobot, openBox, finishMission, addDex, markSeen, setMet, AGAIN } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
-import { say, sayOnce, busy, saying, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
+import { say, sayOnce, busy, saying, coming, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
 import { launchCheck, goodMoves } from './rules.js';
@@ -214,7 +214,7 @@ async function enterWorld(regionId, robot = progress.robot) {
   [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt(), cooks(region) && loadKitchenArt()]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
-  finale = false;
+  finale = false; served = later = null;
   const state = createPlay(region, robot, progress);
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) { worldEvent(e, regionId); },
@@ -238,7 +238,7 @@ function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
   if (e.type === 'complete') { missionDone(regionId); return; }
   if (e.type === 'photo') { photo(e.species, regionId); return; }
-  if (e.type === 'dish') { discover(e.dish); praise(regionId); return; }
+  if (e.type === 'dish') { served = e.dish; discover(e.dish); praise(regionId); return; }
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
   else if (busy()) return;
@@ -253,13 +253,16 @@ function foundBox(e) {
 }
 
 // 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(바로 축하하러 가니까 설명할 틈이 없다. 다음에 만나면 찍힌다)
+// 음식은 축하하는 동안 드려도 새 음식이다: 바로 저장하고 이름표도 띄운다. 설명만 [더 요리하기] 뒤로 미룬다(later)
 let finale = false, praising = false;
-const isNew = id => !finale && !progress.dex.includes(id);
+let served = null, later = null;   // served: 막 드린 음식, later: 설명을 미룬 음식(마지막 것만. 나머지는 도감에서 듣는다)
+const isNew = id => (!finale || id in DISHES) && !progress.dex.includes(id);
 // 처음 본 생물·처음 만든 음식: 바로 도감에 저장하고 설명한다
 function discover(id) {
   if (!isNew(id)) return;
   progress = addDex(progress, id);
-  say(`dex.${id}`, { wait: false });
+  if (finale) later = id;
+  else say(`dex.${id}`, { wait: false });
 }
 // 생물이 찍혔다(처음이면 저장하고 설명. 설명은 줄을 서서 하나씩. 미션이 끝나면 하던 설명만 마저 하고 나머지는 건너뛴다. 도감에서 다시 들을 수 있다)
 function photo(id, regionId) {
@@ -277,7 +280,7 @@ function praise(regionId) {
 // 도감에 있는 생물을 또 만났다: 세 번(AGAIN)에 한 번 설명을 다시 들려준다(true면 사진틀·이름도 나온다).
 // 노바가 말하는 중이면 끼어들지 않고 세어만 두었다가, 다음에 만날 때 들려준다. 횟수는 기기에 저장해 껐다 켜도 이어진다
 function metAgain(id) {
-  if (finale || !progress.dex.includes(id)) return false;
+  if ((finale && !(id in DISHES)) || !progress.dex.includes(id)) return false;   // 음식은 축하 중에도 센다(locked라 설명은 다음에)
   const n = Math.min(AGAIN, (progress.met[id] || 0) + 1), tell = n >= AGAIN && !locked && !busy();
   if (tell) say(`dex.${id}`, { wait: false });
   progress = setMet(progress, id, tell ? 0 : n);
@@ -297,6 +300,7 @@ async function whereIs(dish) {
 
 function stopWorld() {
   if (!world) return;
+  for (const id of world.state.kitchen?.news || []) progress = addDex(progress, id);   // 드리자마자 떠나서 아직 못 전한 음식도 저장한다
   world.stop();
   world = null;
   if (window.__rl) window.__rl.world = null;
@@ -325,8 +329,11 @@ function missionDone(regionId) {
   run(async () => {
     finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 붙어 축하가 밀리지 않게)
     const t0 = performance.now(), w = world;
+    // 하던 말만 마저 듣고 바로 축하한다. 줄만 서 있던 말은 빼되, 막 드린 음식의 설명은 남긴다
+    const last = `dex.${served}`, due = coming(last);
     dropWaiting();
-    await drain();   // 하던 말만 마저 듣고 바로 축하한다. 줄만 서 있던 말은 뺐다
+    if (due && !coming(last)) say(last, { wait: false });
+    await drain();
     if (performance.now() - t0 > 1500 * pace && w) {   // 듣는 사이 불꽃과 팡파르가 끝났으면 다시 터뜨린다
       sfx('fanfare');
       try { w.fx.spawn('complete', { x: w.state.x, y: w.state.y }); } catch (err) { console.error(err); }
@@ -341,6 +348,9 @@ function missionDone(regionId) {
     if (pick === 'more' && world) {   // 멈춰 둔 식당에서 그대로 이어 한다
       finale = false;
       show('world');
+      if (later) say(`dex.${later}`, { wait: false });   // 축하하는 동안 드린 새 음식 이야기부터
+      later = null;
+      praise(regionId);
       world.pause(false);
       return;
     }

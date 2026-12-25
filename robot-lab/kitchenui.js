@@ -2,6 +2,7 @@
 // 규칙은 cook.js, 화살표 그리기는 kitchendraw.js. 여기는 어디를 가리킬지만 정한다.
 import { actionAt, nextTarget } from './cook.js';
 import { DISHES, FOODS, GUESTS, dishOf } from './dishes.js';
+import { COLOR } from './kitchendraw.js';
 
 const SHOW = 4;      // 주문표를 누르면 화살표가 뜨는 시간(초)
 const REST = 10;     // 이만큼 쉬면 다음 할 일을 알려 준다(초)
@@ -13,7 +14,22 @@ const FLIP = svg('<ellipse cx="24" cy="36" rx="17" ry="8" fill="#e8a93a" stroke=
 const DOWN = '<i class="mk">' + svg('<path d="M24 44L6 24h11V5h14v19h11Z" fill="#ffc21a" stroke="#4a2600" stroke-width="4" stroke-linejoin="round"/>') + '</i>';
 const TURN = '<i class="mk">' + svg('<path d="M8 20A17 17 0 0 1 39 15M40 28A17 17 0 0 1 9 33" fill="none" stroke="#ffc21a" stroke-width="7" stroke-linecap="round"/><path d="M45 6v15H31ZM3 42V27h14Z" fill="#ffc21a"/>') + '</i>';
 const HEART = '<i class="mk">' + svg('<path d="M24 42C-4 22 10 4 24 15 38 4 52 22 24 42Z" fill="#ff5d86" stroke="#fff" stroke-width="4"/>') + '</i>';
-const pic = src => `<img src="${src}" alt="" draggable="false">`;
+// 그림 하나. 못 불러오면 색 동그라미와 이름으로 바꾼다(fill)
+const pic = (src, name, color) => `<img src="${src}" alt="" draggable="false" data-name="${name}" data-c="${color}">`;
+const foodPic = id => pic(FOODS[id].img, FOODS[id].name, COLOR[id]);
+const dishPic = id => pic(DISHES[id].img, DISHES[id].name, COLOR[DISHES[id].food] || '#e8a93a');
+const guestPic = (g, src) => pic(src, g.name.split(' ').pop(), '#c98a4b');   // 얼굴 칸은 좁아서 '곰'처럼 짧게
+function fill(el, html) {
+  el.innerHTML = html;
+  for (const img of el.querySelectorAll('img')) img.addEventListener('error', () => {
+    const p = document.createElement('span'), b = document.createElement('b');
+    p.className = 'plain';
+    p.style.setProperty('--c', img.dataset.c);
+    b.textContent = img.dataset.name;
+    p.append(b);
+    img.replaceWith(p);
+  }, { once: true });
+}
 
 // 할 일 a(cook.js actionAt) → 그림
 function todoArt(s, a) {
@@ -21,15 +37,15 @@ function todoArt(s, a) {
   switch (a.act) {
     case 'pour': return POUR;
     case 'flip': return FLIP;
-    case 'plate': return pic(DISHES[dishOf(o.food)].img);
-    case 'top': return pic(FOODS[held.id].img) + DOWN;
-    case 'putback': return pic(FOODS[held.id].img) + TURN;
-    case 'swap': return pic(FOODS[o.food].img) + TURN;
-    case 'serve': return pic(DISHES[held.id].img) + HEART;
-    case 'take': return pic(FOODS[o.food].img);
+    case 'plate': return dishPic(dishOf(o.food));
+    case 'top': return foodPic(held.id) + DOWN;
+    case 'putback': return foodPic(held.id) + TURN;
+    case 'swap': return foodPic(o.food) + TURN;
+    case 'serve': return dishPic(held.id) + HEART;
+    case 'take': return foodPic(o.food);
     default: {   // refuse: 손이 꽉 찼다. 든 것을 흐리게 보여 준다
       const h = s.kitchen.hold[0];
-      return h ? pic((h.kind === 'dish' ? DISHES : FOODS)[h.id].img) : '';
+      return h ? (h.kind === 'dish' ? dishPic : foodPic)(h.id) : '';
     }
   }
 }
@@ -72,9 +88,8 @@ export function createKitchenUi(root, state, { onHint } = {}) {
     const fresh = wait && c.key !== '';
     c.key = key;
     b.classList.toggle('done', !wait);
-    b.innerHTML = `<span class="face">${pic(wait ? g.wait : g.happy)}</span><span class="dish">${pic(d.img)}</span><i class="ok" aria-hidden="true">✔</i>`;
+    fill(b, `<span class="face">${guestPic(g, wait ? g.wait : g.happy)}</span><span class="dish">${dishPic(d.id)}</span><i class="ok" aria-hidden="true">✔</i>`);
     b.setAttribute('aria-label', wait ? `${g.name}, ${d.name} 주문. 재료가 어디 있는지 듣기` : `${g.name}, 다 드렸어요`);
-    for (const img of b.querySelectorAll('img')) img.addEventListener('error', () => img.classList.add('none'), { once: true });
     b.classList.remove('new');
     if (fresh) { void b.offsetWidth; b.classList.add('new'); }   // 새 주문은 통 튀어나온다
   }
@@ -95,7 +110,7 @@ export function createKitchenUi(root, state, { onHint } = {}) {
     t.el.hidden = !a;
     if (!a) { delete t.el.dataset.act; t.el.innerHTML = ''; return; }
     t.el.dataset.act = a.act;
-    t.el.innerHTML = todoArt(state, a);
+    fill(t.el, todoArt(state, a));
   }
 
   root.addEventListener('pointerdown', touch, true);

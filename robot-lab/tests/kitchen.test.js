@@ -63,6 +63,30 @@ test('주문표: 세 칸에 손님과 음식, 드리면 바뀐다', () => {
   } finally { v.end(); }
 });
 
+test('그림을 못 불러오면 주문표와 도구 그림에 색 동그라미와 이름이 나온다', () => {
+  const v = stage();
+  try {
+    v.ui.update(0, false);
+    const seat = v.s.kitchen.seats[1], card = v.$$('.orders button.order')[1];
+    const fail = el => el.querySelectorAll('img').forEach(i => i.dispatchEvent(new Event('error')));
+    const seen = el => [...el.querySelectorAll('.plain')].map(p => [p.textContent, !!p.style.getPropertyValue('--c')]);
+    fail(card);
+    eq(seen(card), [[GUESTS[seat.guest].name.split(' ').pop(), true], [DISHES[seat.dish].name, true]]);
+    eq(card.querySelectorAll('img').length, 0);
+    // 드릴 음식, 꺼낼 재료
+    v.s.kitchen.hold.push({ kind: 'dish', id: seat.dish });
+    standBy(v.s, seat);
+    v.ui.update(0.1, false);
+    fail(v.todo('left'));
+    eq(seen(v.todo('left')), [[DISHES[seat.dish].name, true]]);
+    v.s.kitchen.hold.length = 0;
+    standBy(v.s, stationOf(o => o.food === 'choco'));
+    v.ui.update(0.2, false);
+    fail(v.todo('left'));
+    eq(seen(v.todo('left')), [['초콜릿', true]]);
+  } finally { v.end(); }
+});
+
 test('주문표를 누르면 onHint를 부르고 화살표가 4초 동안 재료 통(기본은 빈 팬)을 가리킨다', () => {
   const v = stage();
   try {

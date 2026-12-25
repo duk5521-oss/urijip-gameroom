@@ -11,7 +11,7 @@ import { reducedMotion } from './fx.js';
 const TAU = Math.PI * 2, sin = Math.sin;
 const PAN = Object.fromEntries(['empty', 'raw', 'golden', 'done'].map(k => [k, `img/kitchen/pan-${k}.webp`]));
 const STOVE = 'img/world/kitchen/stove.webp', TABLE = 'img/world/kitchen/table.webp';
-const COLOR = { strawberry: '#e8343f', blueberry: '#3f5fc4', cheese: '#ffd23f', banana: '#ffe066', choco: '#6b3a1e', kimchi: '#e0572a', honey: '#f5a81c', pajeon: '#5fae3f' };
+export const COLOR = { strawberry: '#e8343f', blueberry: '#3f5fc4', cheese: '#ffd23f', banana: '#ffe066', choco: '#6b3a1e', kimchi: '#e0572a', honey: '#f5a81c', pajeon: '#5fae3f' };
 const HEAD = 0.66;       // 손님 머리 꼭대기: 식탁 칸 위로(칸)
 const calm = reducedMotion() ? 0.3 : 1;   // 동작 줄이기: 흔들림을 줄인다
 
