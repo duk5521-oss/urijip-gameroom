@@ -4,7 +4,7 @@ import { step, useTool, goalParts, sight, tileAt } from './play.js';
 import { initInput } from './input.js';
 import { drawWorld, releaseWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
-import { sfx, setLoop, stopLoops, ambient } from './sound.js';
+import { sfx, setLoop, stopLoop, stopLoops, ambient } from './sound.js';
 import { createFx, fxEvent, reducedMotion } from './fx.js';
 import { newMotion, stepMotion, startGrab } from './robotview.js';
 import { createLife } from './sealife.js';
@@ -15,12 +15,12 @@ const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
   grab: 'pickup', drop: 'clack', deliver: 'goal', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
-  funny: 'funny', plated: 'pop', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
+  funny: 'funny', plated: 'plate', guest: 'doorbell', dish: 'yum', take: 'pickup', putback: 'clack', swap: 'clack', top: 'clack', refuse: 'bump', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
 };
 const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'rocketgun', claw: 'claw', hook: 'claw' };
 // 도구로 연 땅: 얼음은 녹아 깨지고, 바위벽은 무너지고, 덩굴은 타고, 기름때는 씻긴다
 const OPEN_SOUND = { i: 'melt', I: 'melt', b: 'crumble', v: 'sizzle', x: 'splash' };
-const PAN_SOUND = { raw: 'splash', golden: 'chime', flipped: 'whoosh', done: 'chime' };
+const PAN_SOUND = { raw: 'pour', golden: 'chime', flipped: 'flip', done: 'chime' };
 // 놀거리 효과음(꽃이 피면 chime)
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
@@ -53,6 +53,16 @@ export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
   lp.rate = Math.min(1.25, r);
   lp.soft = tile === 's';
   return name;
+}
+// 지글지글: 굽는 팬(raw·flipped) 가운데 가장 가까운 것까지의 거리(칸)로 크기를 lp에 적는다. 1칸 안은 가장 크게, 7칸부터는 없음.
+// pans: state.kitchen.pans({x, y, state}, x·y는 칸 번호). 식당이 아니면 pans가 없다. 돌려주는 값: 고리 이름(없으면 null)
+export function sizzleLoop(pans, x, y, lp) {
+  let d = Infinity;
+  for (const p of pans || []) if (p.state === 'raw' || p.state === 'flipped') d = Math.min(d, Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y));
+  const k = Math.min(1, (7 - d) / 6);
+  if (!(k > 0)) return null;
+  lp.gain = k * k;
+  return 'sizzle';
 }
 // 목표 글자: key → [그림, 이름]
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
@@ -209,6 +219,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     const name = eventSound(e);
     if (name) sfx(name, e.note != null ? { note: e.note } : undefined);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
+    if (e.type === 'dish' && (e.first || e.again)) sfx('chime');   // 새 음식·다시 설명하는 음식
     if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
@@ -230,7 +241,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
   }
 
   // 계속 나는 소리: 이동 파츠(빠르기에 따라), 지역 바람, 가까운 먼지 회오리. lp·dp는 매 프레임 다시 쓴다(새로 만들지 않음)
-  const lp = { gain: 0, rate: 0, soft: false }, dp = { gain: 0 };
+  const lp = { gain: 0, rate: 0, soft: false }, dp = { gain: 0 }, zp = { gain: 0 };
+  let sliding = false;   // 얼음에서 미끄러지는 중(시작할 때 한 번만 소리)
   const devils = (state.region.toys || []).filter(o => o.kind === 'dustDevil');
   function sounds(dt, dist, fly) {
     ambient(state.region.id);
@@ -244,6 +256,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
       dp.gain = k * k;
       setLoop('devil', dp);
     }
+    if (sizzleLoop(state.kitchen && state.kitchen.pans, state.x, state.y, zp)) setLoop('sizzle', zp);
+    else stopLoop('sizzle');
+    const slid = !!(state.go && state.go.slide);
+    if (slid && !sliding) sfx('slide');
+    sliding = slid;
   }
 
   function frame(ts) {
@@ -255,6 +272,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
     last = ts; now += dt;
     pre = null;
     const evs = step(state, input.read(), dt);
+    // 손님이 먹기 시작한 음식: 새 음식(first)인지, 다시 설명할 차례(again)인지 생물과 같은 방법으로 적는다
+    for (const e of evs) {
+      if (e.type !== 'dish') continue;
+      e.first = !hooks.isNew || hooks.isNew(e.dish);
+      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, e.dish);
+    }
     handle(living(dt));   // 찍힌 생물 설명이 '빛나는 생물을 찾았다'는 말보다 먼저 줄을 서게, step의 이벤트보다 먼저 전한다
     handle(evs);
     safe(() => fx.update(dt, state));

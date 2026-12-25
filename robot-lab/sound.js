@@ -676,6 +676,57 @@ const SFX = {
     tone(ac, 1046.5, t + 0.56, 0.4, 'sine', 0.12); tone(ac, 1568, t + 0.6, 0.35, 'sine', 0.05);
     return 1;
   },
+
+  // ── 로봇 식당 ──
+  // 반죽 붓기: 걸쭉하게 "쪼르르륵" 내려가고 끝에 "퐁"
+  pour(ac, t) {
+    hiss(ac, t, 0.45, 'lowpass', 1500, 600, 0.3, 1.5);
+    slide(ac, 620, 300, t, 0.4, 'sine', 0.14);
+    for (let i = 0; i < 4; i++) slide(ac, 260 + i * 40, 520 + i * 60, t + 0.06 + i * 0.08, 0.05, 'sine', 0.12);
+    slide(ac, 240, 520, t + 0.42, 0.09, 'sine', 0.22);
+    return 0.55;
+  },
+  // 휙 뒤집기: 올라가는 바람 + 떨어져 "톡" + 짧게 "치익"
+  flip(ac, t) {
+    hiss(ac, t, 0.28, 'bandpass', 500, 3000, 0.4, 1.2);
+    slide(ac, 280, 900, t, 0.22, 'triangle', 0.14);
+    slide(ac, 260, 110, t + 0.36, 0.09, 'sine', 0.3);
+    hiss(ac, t + 0.37, 0.18, 'highpass', 3200, 2600, 0.1, 0.7);
+    return 0.58;
+  },
+  // 접시 "달그락": 도자기 울림 두 번
+  plate(ac, t) {
+    for (const [at, f, v] of [[0, 2100, 0.2], [0.09, 1760, 0.16]]) {
+      tick(ac, t + at, f * 1.6, 0.35);
+      tone(ac, f, t + at, 0.14, 'sine', v);
+      tone(ac, f * 1.58, t + at, 0.07, 'sine', v * 0.45);
+    }
+    return 0.3;
+  },
+  // 문에 달린 종 "딸랑딸랑"
+  doorbell(ac, t) {
+    for (const [at, f, v] of [[0, 2093, 0.16], [0.12, 1760, 0.13], [0.26, 2093, 0.1]]) {
+      tick(ac, t + at, 5200, 0.12);
+      tone(ac, f, t + at, 0.5, 'sine', v);
+      tone(ac, f * 1.34, t + at, 0.3, 'sine', v * 0.45);
+      tone(ac, f * 2.01, t + at, 0.16, 'sine', v * 0.2);
+    }
+    return 0.8;
+  },
+  // 손님이 기뻐함: "음~ 냠!" 하고 통통 올라가는 소리 + 반짝
+  yum(ac, t) {
+    slide(ac, 330, 494, t, 0.16, 'triangle', 0.18);
+    slide(ac, 494, 392, t + 0.14, 0.1, 'triangle', 0.12);
+    slide(ac, 523, 988, t + 0.27, 0.22, 'triangle', 0.2);
+    tone(ac, 1319, t + 0.42, 0.22, 'sine', 0.08); tone(ac, 1568, t + 0.5, 0.25, 'sine', 0.07);
+    return 0.75;
+  },
+  // 얼음에서 "쭈우욱" 미끄러짐
+  slide(ac, t) {
+    hiss(ac, t, 0.55, 'bandpass', 3400, 1400, 0.3, 1.8);
+    slide(ac, 1100, 520, t, 0.45, 'sine', 0.09);
+    return 0.55;
+  },
 };
 export const SFX_NAMES = Object.keys(SFX);
 // 녹음 조각을 쓰는 묶음(sfx.json에 있어야 한다)
@@ -691,6 +742,7 @@ const LEVEL = {
   newpart: [-3.3, 10.4], beam: [-0.9, 11.6], claw: [-0.5, 16.2], pickup: [11.1, 12.3], goal: [1.6, 5.1], switch: [-3.6, 16.2],
   rocket: [4.4, 5.7], rocketgun: [4.4, 7.3], melt: [-0.7, 16.9], sizzle: [13.9, 14.6], crumble: [3.2, 9.6], geyser: [3.7, 5.7],
   step: [9.4, 9.9], shutter: [6, 6], page: [7, 7], whale: [-4, -4], drone: [3, 3], charge: [3, 3],
+  pour: [3, 3], flip: [2, 2], plate: [5, 5], doorbell: [4, 4], yum: [5, 5], slide: [6, 6],
 };
 const dB = v => Math.pow(10, v / 20);
 
@@ -938,6 +990,22 @@ const LOOPS = {
     L.set = (p, t) => L.level(p.gain, t);
     return L;
   },
+  // 지글지글(가까운 팬이 굽는 동안): 기름 "치이" + 톡톡 튀는 알갱이. 가까울수록 크게(gain)
+  sizzle(ac, out) {
+    const L = rig(ac, out, 0.3);
+    const am = gainNode(ac, 0.7, L.amp);
+    noiseLoop(L, filt(ac, 'bandpass', 3400, 0.8, gainNode(ac, 0.45, am)));
+    noiseLoop(L, filt(ac, 'bandpass', 1500, 1.2, gainNode(ac, 0.2, am)));   // 작은 스피커에서도 들리는 "자글"
+    lfo(L, 7.3, 0.2, am.gain);
+    L.set = (p, t, dt) => {
+      L.level(p.gain, t);
+      L.acc += dt * 20;
+      for (; L.acc >= 1; L.acc--) {
+        if (L.g > 0.01) grain(ac, L.amp, t + Math.random() * 0.05, 2600, 1.2, 0.25 + Math.random() * 0.55, 0.012 + Math.random() * 0.015);
+      }
+    };
+    return L;
+  },
 };
 export const LOOP_NAMES = Object.keys(LOOPS);
 
@@ -996,6 +1064,30 @@ const AMB = {
       next = t + gap();
       const n = 3 + Math.floor(Math.random() * 4);
       for (let i = 0; i < n; i++) bubble(ac, L.amp, t + 0.02 + i * 0.11 + Math.random() * 0.05, 0.3 + Math.random() * 0.25);
+    };
+    return L;
+  },
+  // 식당: 낮은 환풍기 + 4~10초마다 멀리서 그릇 달그락
+  kitchen(ac, out) {
+    const L = rig(ac, out, 1);
+    const g1 = gainNode(ac, 0.55, L.amp);
+    noiseLoop(L, filt(ac, 'lowpass', 260, 0.7, g1));
+    lfo(L, 5.2, 0.05, g1.gain);                                  // 날개가 도는 느낌
+    noiseLoop(L, filt(ac, 'bandpass', 520, 2, gainNode(ac, 0.2, L.amp)));   // 작은 스피커에서도 들리는 "우웅"
+    osc(L, 'sine', 118, gainNode(ac, 0.05, L.amp));
+    L.amp.gain.setTargetAtTime(0.32, ac.currentTime, 0.5);
+    const gap = () => 4 + Math.random() * 6;
+    let next = ac.currentTime + gap();
+    L.tick = t => {
+      if (t < next) return;
+      next = t + gap();
+      const n = 2 + Math.floor(Math.random() * 3);
+      dst = L.amp;
+      for (let i = 0; i < n; i++) {
+        const at = t + 0.02 + i * 0.13 + Math.random() * 0.06, f = 1300 + Math.random() * 1200;
+        tone(ac, f, at, 0.12, 'sine', 0.3 + Math.random() * 0.15);
+        tone(ac, f * 1.53, at, 0.06, 'sine', 0.12);
+      }
     };
     return L;
   },
