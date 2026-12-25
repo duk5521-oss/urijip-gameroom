@@ -1,4 +1,4 @@
-// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·도감(탐험 심해의 버튼, 목록, 카드 14장)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
+// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·도감(탐험 심해의 버튼, 바다 생물·요리·우표 목록과 카드)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
 // 쓰는 법: http://localhost:8775/robot-lab/index.html?test=1&lock=1 을 원하는 창 크기로 열고,
 //   const { check } = await import('./tests/layoutcheck.js'); await check()
 // (test=1은 __rl 훅이 있어야 하고, lock=1은 잠긴 지역 카드를 보려고 붙인다.) 결과 problems가 []이면 통과.
@@ -172,8 +172,8 @@ export async function check(stage) {
   if (want('dex')) {
   const had = [...RL.getProgress().dex];
   const fill = ids => RL.getProgress().dex.splice(0, 99, ...ids);   // 화면만 보려고 잠깐 바꾼다(저장하지 않는다)
-  // 목록 칸이 나오는 동안(cellIn)은 아래에서 올라온다. 다 나온 자리를 잰다
-  const press = async b => { b.click(); await wait(450); for (const c of document.querySelectorAll('#dex .cell')) for (const a of c.getAnimations()) if (a.animationName === 'cellIn') a.finish(); };
+  // 창(dexIn)은 조금 작게, 목록 칸(cellIn)은 아래에서 나온다. 다 나온 자리를 잰다
+  const press = async b => { b.click(); await wait(450); for (const c of document.querySelectorAll('#dex .view, #dex .cell')) for (const a of c.getAnimations()) if (/^(cell|dex)In$/.test(a.animationName)) a.finish(); };
   const tidy = (scr, sels) => {
     base(scr);
     for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
@@ -218,6 +218,24 @@ export async function check(stage) {
   for (const id of DEX.kitchen) {
     await press($(`#dex .cell[data-id="${id}"]`));
     const scr = `요리 카드 ${id}`;
+    tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);
+    for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
+    await press($('#dex .exit'));
+  }
+  // 우표 탭: 목록(0·12장)과 카드 12장
+  for (const ids of [[], DEX.town]) {
+    fill(ids);
+    await press($('#dex .exit'));
+    await press($('#world .dexbtn'));
+    await press($('#dex [role="tab"][data-tab="town"]'));
+    const scr = `우표 목록 ${ids.length}`;
+    tidy(scr, ['#dex .exit', '#dex .tabs', '#dex .head h1', '#dex .cell', '#nova .orb']);
+    for (const c of clipped(['#dex .cell .nm', '#dex .head h1', '#dex .tabs'])) bad(scr, `글자가 잘림 ${c}`);
+    if ([...document.querySelectorAll('#dex .cell .nm')].filter(vis).length !== 12) bad(scr, '이름·구역 12개가 안 보임');
+  }
+  for (const id of DEX.town) {
+    await press($(`#dex .cell[data-id="${id}"]`));
+    const scr = `우표 카드 ${id}`;
     tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);
     for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
     await press($('#dex .exit'));

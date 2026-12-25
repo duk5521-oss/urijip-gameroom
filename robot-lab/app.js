@@ -99,9 +99,9 @@ async function openDex() {
   if (introStep) { ui.clearHints(); hush(); }
   const w = world;
   if (w) w.pause(true);
-  // 탐험에서는 그 지역 탭, 랩에서는 마지막으로 도감에 넣은 쪽
-  const last = progress.dex[progress.dex.length - 1] || '';
-  try { await (dexShut = dex.open(w ? w.state.region.id : DEX.kitchen.includes(last) ? 'kitchen' : 'sea')); }
+  // 탐험에서는 그 지역 탭, 랩에서는 마지막으로 도감에 넣은 쪽(없으면 바다 생물)
+  const last = progress.dex[progress.dex.length - 1], recent = Object.keys(DEX).find(k => DEX[k].includes(last));
+  try { await (dexShut = dex.open(w ? w.state.region.id : recent)); }
   finally { if (w) w.pause(false); }   // 도감이 고장 나도 탐험은 다시 돈다
 }
 
