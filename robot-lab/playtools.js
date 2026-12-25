@@ -2,7 +2,8 @@
 // play.js의 step이 매 프레임 tick을 부르고, 팔 도구 버튼은 useTool을 부른다.
 // 로봇 식당의 요리(팬·재료·손님)는 cook.js에, 마을의 택배와 깜짝 사건은 mail.js에 넘긴다.
 // 물건(items)·상자·놀거리의 x,y는 칸 왼쪽 위라서 가운데는 (x+0.5, y+0.5)다. 로봇 s.x,s.y는 가운데 좌표다.
-import { cooks, useKitchen, tickKitchen } from './cook.js';
+import { cooks, useKitchen, tickKitchen, actionAt } from './cook.js';
+import { frontCell } from './gridmove.js';
 import { mails, useMail, tickMail } from './mail.js';
 
 const REACH = 1.2;        // 집게·택배 걸이·뒤집개가 닿는 반경
@@ -73,6 +74,7 @@ export function useTool(s, side) {
   const ev = [];
   const part = s.robot && s.robot[side];
   if (!part) return ev;
+  const still = cooking(s);   // 쓰기 전에 본다
   const pair = count(s, part) >= 2;
   const range = RANGE * (pair ? 2 : 1);
   const tool = { type: 'tool', part, side };
@@ -89,7 +91,7 @@ export function useTool(s, side) {
   } else if (cooks(s.region) && COOKING.includes(part)) ev.push(...useKitchen(s, side));   // 식당: 팬·재료 통·식탁(할 일이 없으면 놀거리만)
   else if (part === 'claw' || part === 'hook') { if (mails(s.region)) ev.push(...useMail(s, side)); else hand(s, ev); }   // 마을: 택배와 이웃
   else if (part === 'flipper') flipper(s, ev);
-  pokeToys(s, part, ev);
+  if (!still) pokeToys(s, part, ev);
   sense(s, ev);
   return ev;
 }
@@ -217,6 +219,14 @@ function poke(s, o, by, ev) {
   if (by === 'touch' && BOUNCE[o.kind]) bounce(s, o.kind);
 }
 
+// 식당에서 요리하는 중인가: 기구·선반·손님·먹보 통을 바라보거나, 지금 누르면 할 일이 있다.
+// 이때는 곁의 놀거리가 울리지 않는다(재료를 집은 소리와 섞이지 않게)
+function cooking(s) {
+  if (!cooks(s.region)) return false;
+  const [x, y] = frontCell(s);
+  return (s.region.stations || []).some(o => o.x === x && o.y === y) || ['left', 'right'].some(side => actionAt(s, side));
+}
+
 // 도구를 쓰면 앞 1.5칸 안(바로 곁은 방향 상관없이) 놀거리가 반응한다
 function pokeToys(s, part, ev) {
   for (const o of pokable(s.region)) {
@@ -257,7 +267,7 @@ function sense(s, ev) {
   });
   // 놀거리: 반경 안에 들어서는 순간(땅 가까이 있을 때) 반응
   for (const o of pokable(s.region)) {
-    const inside = Math.hypot(...toPoke(s, o)) <= (o.w ? TOUCH_BIG : TOUCH);
+    const inside = Math.hypot(...toPoke(s, o)) <= (o.w ? TOUCH_BIG : TOUCH) && !(cooking(s) && !s.toyIn.has(o.id));
     if (inside && !s.toyIn.has(o.id) && s.alt < 0.5) poke(s, o, 'touch', ev);
     if (inside) s.toyIn.add(o.id); else s.toyIn.delete(o.id);
   }

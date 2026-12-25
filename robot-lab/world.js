@@ -19,6 +19,7 @@ import { createTownUi } from './townui.js';
 
 const LOW = 0.62;
 const MIN_CELL = 44;   // 식당 한 칸의 가장 작은 크기(px)
+const BADGE = 12;      // 도구 버튼 왼쪽 위로 나오는 할 일 배지(px)
 const FOOT = 0.35;     // 식당 지도 아래 여유(칸)
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
@@ -118,7 +119,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   const ui = createUi && createUi(root, state, { onHint: d => { if (alive && !paused && hooks.onHint) hooks.onHint(d); }, reading: hooks.reading });
   if (ui) goalEl.hidden = true;
   function hud() {
-    if (ui) { safe(() => ui.update(now, !!(hooks.busy && hooks.busy()))); return; }   // 카드가 고장 나도 게임은 멈추지 않는다
+    if (ui) { safe('주문표', () => ui.update(now, !!(hooks.busy && hooks.busy()))); return; }   // 카드가 고장 나도 게임은 멈추지 않는다
     const parts = goalParts(state);
     const html = parts.map(p => {
       const [ic, name] = LABEL[p.key] || ['⭐', p.key], ok = p.done >= p.total;
@@ -185,14 +186,39 @@ export function startWorld(canvas, state, images, hooks = {}) {
   }
 
   // 지도 전체를 담는 지역(식당): 주문표와 조종 버튼 사이에 다 들어가는 가장 큰 칸. 쓸 것이 있는 첫 줄(need) 위의 벽과
-  // 맨 아래 여유(FOOT: 손님 발)는 자리가 모자라면 양보해서 납작한 휴대폰에서도 44px을 지킨다
-  let room = null;   // top: 주문표 아래 끝, y: 지도 위 끝, over: 칸이 44px인데도 세로로 넘치는 높이(아주 납작한 창). 모두 px
+  // 맨 아래 여유(FOOT: 손님 발)는 자리가 모자라면 양보해서 납작한 휴대폰에서도 44px을 지킨다.
+  // 세로 화면은 남는 높이의 가운데. 가로 화면은 조종 버튼이 지도와 겹치니 위로 붙이고, 그래도 가리는 것이 있으면 조금씩 내리거나 칸을 줄여 본다.
+  // 그래도 안 되면 follow: 로봇과 양옆 칸이 조이스틱과 도구 버튼 사이에 오도록 지도를 가로로 민다
+  let room = null;   // top: 주문표 아래 끝, y: 지도 위 끝, over: 칸이 44px인데도 세로로 넘치는 높이(아주 납작한 창), follow. 모두 px
   function fitRoom() {
     const top = boardEnd(), space = (v.port ? v.h - v.pad : v.h) - top;
     const first = Math.min(H, ...(state.region.stations || []).map(o => o.y)), need = H - first;
-    v.T = Math.max(MIN_CELL, Math.floor(Math.min(v.w / W, space / (H + FOOT))));
-    const spare = space - H * v.T, foot = Math.min(FOOT * v.T, Math.max(0, space - need * v.T));
-    room = { top, y: top + (spare > foot ? (spare - foot) / 2 : spare - foot), over: Math.max(0, need * v.T - space) };
+    // 칸이 T일 때 지도 위 끝 [가장 위, 가장 아래]. 자리가 모자라면 맨 아래에 맞춘 한 곳
+    const range = T => {
+      const spare = space - H * T, foot = Math.min(FOOT * T, Math.max(0, space - need * T));
+      return [top + Math.min(0, spare - foot), top + spare - foot];
+    };
+    const most = Math.max(MIN_CELL, Math.floor(Math.min(v.w / W, space / (H + FOOT)))), [up, down] = range(most);
+    v.T = most;
+    room = { top, y: v.port ? (up + down) / 2 : up, over: Math.max(0, need * most - space), follow: false };
+    if (v.port || W * most > v.w) return;
+    const hits = covers();
+    if (!room.over) for (let T = most; T >= Math.max(MIN_CELL, most * 0.85); T--) {
+      const [a, b] = range(T);
+      for (let y = a; y <= b + 0.01; y += 4) if (!hits(T, y)) { v.T = T; room.y = y; return; }
+    }
+    room.follow = room.over > 0 || hits(most, up);
+  }
+  // 칸 T, 지도 위 끝 y로 가운데 두면 가리는 것이 있나(칸 가운데 80%)를 재는 함수. 조종 버튼은 동그라미, 도구 버튼은 할 일 배지(style.css .todo)까지
+  function covers() {
+    const box = q => [...root.querySelectorAll(q)].map(e => [e, e.getBoundingClientRect()]).filter(([, b]) => b.width > 0);
+    const rects = box('.back, .dexbtn').map(([, b]) => b), rounds = box('.stick, .tool, .sp').flatMap(([e, { x, y, width: n }]) =>
+      [[x + n / 2, y + n / 2, n / 2], ...(e.dataset.side ? [[x + n * 0.13, y + n * 0.13, n / 4]] : [])]);
+    return (T, y) => state.region.stations.some(o => {
+      const l = (v.w - W * T) / 2 + (o.x + 0.1) * T, t = y + (o.y + 0.1) * T, r = l + 0.8 * T, d = t + 0.8 * T;
+      return rects.some(b => l < b.right && r > b.left && t < b.bottom && d > b.top)
+        || rounds.some(([cx, cy, n]) => Math.hypot(Math.max(l - cx, 0, cx - r), Math.max(t - cy, 0, cy - d)) < n);
+    });
   }
   // 주문표 아래 끝(px). 통통 튀는 몸짓에 흔들리지 않게 offset으로 잰다
   function boardEnd() {
@@ -228,10 +254,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
     snap = false;
   }
 
-  // 식당 카메라: 멈춰 있고 날아올라도 줌이 그대로다. 화면이 지도보다 좁으면 가로로만 따라간다
+  // 식당 카메라: 멈춰 있고 날아올라도 줌이 그대로다. 화면이 지도보다 좁거나 버튼에 가리는 것이 있으면 가로로 따라간다
   function aimRoom(dt) {
     const T = v.T, vw = v.w / T, k = snap ? 1 : Math.min(1, dt * 7);
-    const to = W <= vw ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, state.x - vw / 2));
+    let to = W <= vw ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, state.x - vw / 2));
+    // 로봇 양옆 1.5칸이 두 버튼 묶음 사이에 들어오는 만큼만(오른쪽은 도구 버튼에 뜨는 할 일 배지 자리까지)
+    if (room.follow) to = Math.max(state.x + 1.5 - (v.keys[1] - BADGE) / T, Math.min(state.x - 1.5 - v.keys[0] / T, to));
     v.camX = Math.abs(to - v.camX) < 0.001 ? to : v.camX + (to - v.camX) * k;
     // 넘치는 만큼은 로봇이 위쪽에 있을 때만 내려 준다(보통 크기에서는 0)
     v.camY = -(room.y + room.over * Math.max(0, Math.min(1, 1 - (state.y - 2.5) / (H - 4)))) / T;
@@ -240,11 +268,13 @@ export function startWorld(canvas, state, images, hooks = {}) {
   }
 
   // 연출이 실패해도 게임은 멈추지 않고, 이벤트는 꼭 앱(onEvent)에 전한다
-  let errs = 0;   // 같은 고장이 매 프레임 나도 기록은 몇 번만
-  const safe = (fn, ...a) => { try { return fn(...a); } catch (err) { if (errs++ < 5) console.error(err); return undefined; } };
+  // 같은 고장이 매 프레임 나도 기록은 다섯 번만. 한 고장이 다른 고장을 가리지 않게 부른 곳(at)마다 따로 센다
+  const errs = {};
+  const report = (at, err) => { errs[at] = (errs[at] || 0) + 1; if (errs[at] <= 5) console.error(err); };
+  const safe = (at, fn, ...a) => { try { return fn(...a); } catch (err) { report(at, err); return undefined; } };
   function handle(evs) {
     for (const e of evs) {
-      safe(effect, e);
+      safe(`이벤트 ${e.type}`, effect, e);
       if (hooks.onEvent) { try { hooks.onEvent(e); } catch (err) { console.error(err); } }   // 연출 실패로 멈추지 않게
     }
   }
@@ -256,11 +286,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
   }
   // 도감 생물을 dt초 움직이고 생긴 이벤트를 돌려준다. 처음 보는 생물인지(first)는 앱이 안다
   function living(dt) {
-    const evs = (life && safe(() => life.update(dt, state, sight(state), view()))) || [];
+    const evs = (life && safe('생물', () => life.update(dt, state, sight(state), view()))) || [];
     for (const e of evs) {
       if (e.type !== 'photo') continue;
       e.first = !hooks.isNew || hooks.isNew(e.species);
-      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, e.species);
+      e.again = !e.first && !!hooks.onAgain && !!safe('다시 설명', hooks.onAgain, e.species);
     }
     return evs;
   }
@@ -296,14 +326,14 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 이벤트마다 효과음 + 연출(fx.js)
   function effect(e) {
     const name = eventSound(e, state.region);
-    if (e.type === 'stamp') { safe(fxEvent, fx, e, state, pre); stampCue(name, e.first); return; }
+    if (e.type === 'stamp') { safe('연출 stamp', fxEvent, fx, e, state, pre); stampCue(name, e.first); return; }
     if (e.type === 'give') { cue(UNWRAP, 'unwrap'); cue(GLAD, 'yum'); }
     if (e.type === 'complete' && mails(state.region)) cue(slamIn() + CHEER, name);
     else if (name) play(name, e.note != null ? { note: e.note } : undefined);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
     if (e.type === 'dish' && (e.first || e.again)) sfx('chime');   // 새 음식·다시 설명하는 음식
-    if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
-    safe(fxEvent, fx, e, state, pre);
+    if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe('생물 연출', lifeEffect, e); return; }
+    safe(`연출 ${e.type}`, fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
     else if (e.type === 'goal' && ui) ui.bump();
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
@@ -317,7 +347,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
     if (ctx.setLineDash) ctx.setLineDash([]);
     try { drawWorld(ctx, state, v, images, now); }
     catch (err) {
-      if (errs++ < 5) console.error(err);
+      report('그리기', err);
       for (let i = 0; i < 64; i++) ctx.restore();
       ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
     }
@@ -372,11 +402,11 @@ export function startWorld(canvas, state, images, hooks = {}) {
       const id = e.type === 'dish' ? e.dish : e.type === 'stamp' ? e.stamp : null;
       if (!id) continue;
       e.first = !hooks.isNew || hooks.isNew(id);
-      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, id);
+      e.again = !e.first && !!hooks.onAgain && !!safe('다시 설명', hooks.onAgain, id);
     }
     handle(living(dt));   // 찍힌 생물 설명이 '빛나는 생물을 찾았다'는 말보다 먼저 줄을 서게, step의 이벤트보다 먼저 전한다
     handle(evs);
-    safe(() => fx.update(dt, state));
+    safe('알갱이', () => fx.update(dt, state));
     hud();
     // 기울기: 가로로 움직이는 쪽으로
     const mx = dt ? (state.x - px) / dt : 0;
@@ -385,14 +415,14 @@ export function startWorld(canvas, state, images, hooks = {}) {
     // 움직이는 조각: 땅에서 간 만큼 바퀴·무한궤도가 구르고, 프로펠러는 떠 있는 내내 돈다(날거나 움직이면 더 빨리)
     const ground = !state.air && state.alt === 0, dx = state.x - px, dy = state.y - py;
     const fly = state.robot.move === 'propeller' ? (state.alt > 0 || Math.hypot(dx, dy) > 1e-4 ? 1 : 0.6) : 0;
-    safe(stepMotion, v.motion, { dx: ground ? dx : 0, dy: ground ? dy : 0, spin: fly, light: state.lampOn ? 1 : state.region.dark ? 0.35 : 0 }, dt);
-    safe(sounds, dt, ground ? Math.hypot(dx, dy) : 0, fly);
+    safe('조각', stepMotion, v.motion, { dx: ground ? dx : 0, dy: ground ? dy : 0, spin: fly, light: state.lampOn ? 1 : state.region.dark ? 0.35 : 0 }, dt);
+    safe('소리', sounds, dt, ground ? Math.hypot(dx, dy) : 0, fly);
     px = state.x; py = state.y;
     v.light += (reach() - v.light) * Math.min(1, dt * 6);   // 조명을 켜고 끌 때 부드럽게
-    v.pose = safe(() => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
-    const o = safe(() => fx.offset()) || { x: 0, y: 0 };
+    v.pose = safe('몸짓', () => fx.pose()) || { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
+    const o = safe('흔들림', () => fx.offset()) || { x: 0, y: 0 };
     v.shakeX = o.x; v.shakeY = o.y;
-    v.arrow = ui && (safe(ui.arrow) || null);
+    v.arrow = ui && (safe('화살표', ui.arrow) || null);
     aimCamera(dt);
     draw();
     nextFrame(frame);

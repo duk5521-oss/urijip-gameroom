@@ -7,6 +7,8 @@ import { createPlay, step, useTool, speedHere, RADIUS } from '../play.js';
 import { actionAt, newKitchen, nextTarget, openStage } from '../cook.js';
 import { FOODS, DISH_IDS, STAGES } from '../dishes.js';
 import { mailAction, mailTarget } from '../mail.js';
+import { initLab } from '../lab.js';
+import { fresh } from '../storage.js';
 
 const bot = (move, left = null, right = null) => ({ ...emptyRobot(), move, left, right });
 const key = (x, y) => `${x},${y}`;
@@ -486,6 +488,49 @@ test('처음 파츠만으로도 손님 열둘을 채워 보상 셋을 다 받고
     eq(evs.filter((e) => e.type === 'reward').map((e) => e.part), ['ladle', 'hook', 'water'], robot.move);
     eq(made(evs), 12, `${robot.move} ${servedOf(evs)}`);
   }
+});
+
+test('식당 놀거리는 재료를 집거나 드릴 때는 조용하고, 할 일이 없을 때 다가서면 반응한다', () => {
+  const at = (x, y, facing, hold = []) => {
+    const s = createPlay(kitchen, bot('wheel', 'claw', 'lamp'), { boxes: [], dex: [] });
+    s.kitchen = newKitchen(kitchen, { served: 12 }, () => 0.5); openStage(s);
+    Object.assign(s, { x: x + 0.5, y: y + 0.5, facing }); s.kitchen.hold = hold;
+    return s;
+  };
+  const toys = (evs) => evs.filter((e) => e.type === 'toy').map((e) => e.id);
+  const still = (s) => step(s, { dx: 0, dy: 0 }, 0.05);
+  // 모든 station 앞에서: 다가서도, 두 도구를 잇달아 눌러도 울리지 않는다
+  for (const o of stations(kitchen)) for (const [x, y] of sidesOf(kitchen, o)) for (const hold of [[], [{ kind: 'food', id: 'dough' }]]) {
+    const s = at(x, y, [o.x - x, o.y - y], hold), evs = [...still(s)];
+    for (const side of ['left', 'left', 'right']) evs.push(...useTool(s, side), ...still(s));
+    eq(toys(evs), [], `${o.id} 앞 (${x},${y})`);
+  }
+  // 파 앞까지 걸어 내려가도(접시 바로 옆) 파를 집을 수 있으니 조용하다
+  const down = at(1, 3, [0, 1]), evs = [...step(down, { dx: 0, dy: 1 }, 0.05)];
+  for (let i = 0; i < 40; i++) evs.push(...still(down));
+  eq([Math.floor(down.y), toys(evs)], [4, []]);
+  // 놀거리 곁: 다가서면 한 번, 도구를 써도 반응
+  for (const [id, x, y, facing] of [['dishes1', 2, 5, [-1, 0]], ['toaster1', 9, 5, [1, 0]], ['cat1', 9, 6, [1, 0]]]) {
+    const s = at(x, y, facing);
+    eq(toys(still(s)), [id], `${id}에 다가섬`);
+    s.t += 2;
+    ok(toys(useTool(s, 'left')).includes(id), `${id} 앞에서 도구`);
+  }
+});
+
+test('랩 지역 버튼은 식당 보상도 상자처럼 받은 수/3으로 센다', async () => {
+  const page = new DOMParser().parseFromString(await (await fetch(new URL('../index.html', import.meta.url))).text(), 'text/html');
+  const el = page.querySelector('#lab'), box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-3000px;top:0'; box.append(el); document.body.append(box);
+  let boxes = [];
+  const none = () => {}, count = (id) => el.querySelector(`.rg[data-region="${id}"] .bx b`).textContent;
+  try {
+    const lab = initLab(el, { getProgress: () => ({ ...fresh(), boxes }), isOpen: () => true, setRobot: none, onPick: none, onEquip: none });
+    lab.refresh();
+    eq(REGION_ORDER.map(count), ['0/3', '0/3', '0/3', '0/2']);
+    boxes = ['kitchen-ladle', 'kitchen-hook', 'sea-laser']; lab.refresh();
+    eq(REGION_ORDER.map(count), ['1/3', '2/3', '0/3', '0/2']);
+  } finally { box.remove(); }
 });
 
 // ── 드론 배달(마을) ──

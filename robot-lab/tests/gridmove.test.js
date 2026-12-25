@@ -518,9 +518,9 @@ test('조이스틱: 자르지 않은 벡터 rx, ry를 함께 준다', () => {
 });
 
 // ── 카메라(world.js): 식당은 한 화면에 멈춰 있고, 다른 지역은 로봇을 따라간다 ──
-const SIZES = [[1366, 1024], [1024, 768], [768, 1024], [984, 1092], [812, 375], [667, 375], [375, 812]];
+const SIZES = [[1366, 1024], [1024, 768], [768, 1024], [984, 1092], [1092, 984], [812, 375], [667, 375], [375, 812]];
 // 진짜 style.css를 쓰는 화면을 w×h로 열어 지역을 켠다. go(n): n프레임 돌린다, cover(): 화면을 덮는 버튼들 { name, x, y, w, h, round }
-async function screen(w, h, region, robot, fn) {
+async function screen(w, h, region, robot, fn, hooks = {}) {
   const f = document.createElement('iframe');
   f.style.cssText = `position:fixed;left:-3000px;top:0;border:0;width:${w}px;height:${h}px`;
   f.srcdoc = `<!DOCTYPE html><link rel="stylesheet" href="${new URL('../style.css', import.meta.url)}"><div id="world"><canvas></canvas><div id="nova"><div class="orb"></div></div></div>`;
@@ -528,7 +528,7 @@ async function screen(w, h, region, robot, fn) {
   await new Promise(r => { f.onload = r; });
   const root = f.contentDocument.querySelector('#world'), s = createPlay(region, robot, { boxes: [], dex: [] });
   let cb, t = 0;
-  const g = startWorld(root.querySelector('canvas'), s, new Map(), { nextFrame: x => { cb = x; } });
+  const g = startWorld(root.querySelector('canvas'), s, new Map(), Object.assign(hooks, { nextFrame: x => { cb = x; } }));
   const cover = () => ['.stick', '.tool[data-side="left"]', '.tool[data-side="right"]', '.sp', '.orb', '.back', '.dexbtn', '.orders'].map(q => {
     const e = root.querySelector(q), b = e.getBoundingClientRect();
     ok(b.width > 20 && b.height > 20, `${q}가 안 보임(시험이 헛돎)`);
@@ -548,23 +548,39 @@ function hidden(c, b) {
   return Math.hypot(Math.max(l - cx, 0, cx - r), Math.max(t - cy, 0, cy - d)) < b.w / 2;
 }
 const SIDES = [[0, -1], [0, 1], [-1, 0], [1, 0]];
-const sideOf = o => SIDES.map(([x, y]) => [o.x + x, o.y + y]).find(([x, y]) => (REGIONS.kitchen.map[y] || '')[x] === '.');
+const sidesOf = o => SIDES.map(([x, y]) => [o.x + x, o.y + y]).filter(([x, y]) => (REGIONS.kitchen.map[y] || '')[x] === '.');
 
-test('여섯 크기에서 station이 조종 버튼과 주문표에 가리지 않는다', async () => {
-  for (const [w, h] of SIZES) await screen(w, h, REGIONS.kitchen, ARMED, async ({ s, g, cover, go }) => {
+// w×h에서 기구·선반·손님·먹보 통마다 다가설 수 있는 모든 칸에 서 보고, 화면 밖이거나 버튼에 가리는 것을 모은다
+async function lost(w, h) {
+  const out = [];
+  await screen(w, h, REGIONS.kitchen, ARMED, async ({ s, g, cover, go }) => {
     go(2);
-    const covers = cover();
-    for (const o of REGIONS.kitchen.stations) {
-      const [x, y] = sideOf(o);
+    const covers = cover(), tool = covers.find(b => b.name.includes('left')), n = tool.w / 2;
+    covers.push({ name: '할 일 배지', x: tool.x - tool.w * 0.12, y: tool.y - tool.w * 0.12, w: n, h: n, round: true });   // 도구 버튼 왼쪽 위(style.css .todo)
+    for (const o of REGIONS.kitchen.stations) for (const [x, y] of sidesOf(o)) {
       Object.assign(s, { x: x + 0.5, y: y + 0.5, go: null });   // 좁은 화면은 따라가니 그 앞에 선 다음에 본다
       go(80);
-      const T = g.fit().w / 12, c = { x: g.fit().x + o.x * T, y: g.fit().y + o.y * T, w: T, h: T }, me = { x: g.fit().x + x * T, y: g.fit().y + y * T, w: T, h: T };
-      for (const [what, q] of [[o.id, c], [`${o.id} 앞 로봇`, me]]) {
-        ok(q.x >= -0.5 && q.x + T <= w + 0.5 && q.y >= -0.5 && q.y + T <= h + 0.5, `${w}×${h} ${what}가 화면 밖 ${JSON.stringify(q)}`);
-        if (q === c) for (const b of covers) ok(!hidden(q, b), `${w}×${h} ${what}가 ${b.name}에 가림 ${JSON.stringify([q, b])}`);
-      }
+      const f = g.fit(), T = f.w / 12, at = (u, v) => ({ x: f.x + u * T, y: f.y + v * T, w: T, h: T }), c = at(o.x, o.y);
+      const off = q => q.x < -0.5 || q.x + T > w + 0.5 || q.y < -0.5 || q.y + T > h + 0.5;
+      for (const [what, bad] of [['화면 밖', off(c)], ['로봇이 화면 밖', off(at(x, y))], ...covers.map(b => [b.name, hidden(c, b)])]) if (bad) out.push(`${w}×${h} ${o.id} (${x},${y}): ${what}`);
     }
   });
+  return out;
+}
+test('여섯 크기에서 station이 조종 버튼과 주문표에 가리지 않는다', async () => {
+  for (const [w, h] of SIZES) eq(await lost(w, h), []);
+});
+test('정사각에 가까운 화면(폭/높이 1.0~1.3)에서도 station이 가리지 않는다', async () => {
+  for (const [w, h] of [[1092, 1092], [1092, 1000], [1092, 960], [1092, 940], [1092, 900], [1092, 850], [1024, 900], [820, 740], [720, 640], [660, 600]]) {
+    eq(await lost(w, h), []);
+    await screen(w, h, REGIONS.kitchen, ARMED, async ({ s, g, go }) => {
+      const xs = [1.5, 5.5, 10.5].map(x => { Object.assign(s, { x, y: 2.5, go: null }); go(80); return g.fit().x; });
+      ok(xs.every(x => Math.abs(x - xs[0]) < 0.01) && g.fit().w >= Math.min(w, h * 1.1) * 0.8, `${w}×${h} 카메라가 움직이거나 작음 ${xs} ${g.fit().w}`);
+    });
+  }
+});
+test('다 안 들어가는 낮은 화면(주소창이 보이는 휴대폰 가로)에서는 따라가서, 다가선 station이 언제나 보인다', async () => {
+  for (const [w, h] of [[667, 331], [640, 360], [568, 320]]) eq(await lost(w, h), []);
 });
 
 test('칸은 44px 이상, 좁으면 가로로만 따라간다', async () => {
@@ -581,20 +597,6 @@ test('칸은 44px 이상, 좁으면 가로로만 따라간다', async () => {
     }
     // 넓은 화면은 남는 자리를 다 쓴다: 가로나 세로 가운데 하나는 꽉 찬다
     if (T > 44) ok(T * 12 > w - 24 || T * 8.35 > h * 0.55, `${msg} 칸 ${T}이 작음`);
-  });
-});
-
-test('주소창 때문에 창이 더 낮아져도(667×331) 다가선 station은 주문표 아래 화면 안에 보인다', async () => {
-  await screen(667, 331, REGIONS.kitchen, ARMED, async ({ s, g, cover, go }) => {
-    go(2);
-    const board = cover().find(b => b.name === '.orders'), T = g.fit().w / 12;
-    eq(T, 44);
-    for (const o of REGIONS.kitchen.stations) {
-      const [x, y] = sideOf(o);
-      Object.assign(s, { x: x + 0.5, y: y + 0.5, go: null }); go(80);
-      const c = { x: g.fit().x + o.x * T, y: g.fit().y + o.y * T, w: T, h: T };
-      ok(!hidden(c, board) && c.y + T <= 331.5, `${o.id} ${JSON.stringify([c, board])}`);
-    }
   });
 });
 
@@ -645,4 +647,21 @@ test('다른 지역 카메라는 전과 같다', async () => {
     });
   }
   eq(out.join('\n'), CAMERA);
+});
+
+test('고장 하나가 다른 고장을 가리지 않는다: 부른 곳마다 다섯 번까지 적고, 게임은 계속 돈다', async () => {
+  const boom = msg => () => { throw new Error(msg); }, hooks = {};
+  await screen(812, 375, REGIONS.kitchen, ARMED, async ({ s, g, go }) => {
+    const real = console.error, seen = {};
+    console.error = err => { const m = (err && err.message) || String(err); seen[m] = (seen[m] || 0) + 1; };
+    try {
+      g.fx.update = boom('연출'); g.fx.pose = boom('몸짓');
+      go(20);
+      hooks.busy = boom('주문표');   // 나중에 난 고장(주문표를 고칠 때 묻는다)
+      const t = s.t;
+      go(20);
+      ok(s.t > t, '게임이 멈춤');
+    } finally { console.error = real; }
+    eq([seen['연출'], seen['몸짓'], seen['주문표']], [5, 5, 5]);
+  }, hooks);
 });

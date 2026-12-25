@@ -168,7 +168,7 @@ const kitchen = {
     { id: 'kitchen', name: '주방', theme: 'tile', x: 0, y: 0, w: 12, h: 8 },
   ],
   landmarks: [],
-  // 막힌 칸에 놓인 놀거리는 w·h를 달아 옆에 서면 닿는다(playtools.js toPoke). 재료를 집을 때마다 울리지 않게 선반에서 떨어뜨려 놓았다
+  // 막힌 칸에 놓인 놀거리는 w·h를 달아 옆에 서면 닿는다(playtools.js toPoke). 요리하는 중에는 조용하다(playtools.js cooking)
   toys: [
     { id: 'toaster1', kind: 'toaster', x: 10, y: 5, w: 1, h: 1 },
     { id: 'dishes1', kind: 'dishes', x: 1, y: 5, w: 1, h: 1 },
