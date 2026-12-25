@@ -457,13 +457,13 @@ test('지글지글 고리: 소리가 나고 너무 크지 않음', async () => {
 });
 
 // 화성 지도를 빌려 식당 상태(state.kitchen, state.go)만 얹고 프레임을 손으로 넘긴다
-async function miniWorld(hooks = {}) {
+async function miniWorld(hooks = {}, region = REGIONS.mars) {
   const images = await loadPartImages();
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;left:-5000px;top:0;width:700px;height:500px';
   const canvas = document.createElement('canvas');
   root.append(canvas); document.body.append(root);
-  const state = createPlay(REGIONS.mars, { body: 'core', move: 'wheel', left: 'claw', right: null }, fresh());
+  const state = createPlay(region, { body: 'core', move: 'wheel', left: 'claw', right: null }, fresh());
   let cb = null, ts = 1000;
   const h = startWorld(canvas, state, images, { ...hooks, nextFrame: f => { cb = f; } });
   return {
@@ -655,4 +655,61 @@ test('마을 겹침: 배경 + 프로펠러 + 우표 + 비둘기 + 띠링이 겹�
     }
     ok(Math.min(...peaks) > 0.1 && Math.max(...peaks) < 0.95, `겹친 꼭짓점 ${peaks.map(v => v.toFixed(3))}`);
   } finally { _setSprite(null); done(); }
+});
+
+test('마을 효과음 연결: 이벤트 → 소리 이름. 엘리베이터 소리는 마을만', () => {
+  eq(['pick', 'give', 'wrong', 'parcels', 'stamp'].map(type => eventSound({ type }, REGIONS.town)), ['pickup', 'doorbell', 'pop', 'newpart', 'stampHit']);
+  eq([eventSound({ type: 'link' }, REGIONS.town), eventSound({ type: 'link' }, REGIONS.mars), eventSound({ type: 'link' })], ['elevator', 'pop', 'pop']);
+  const ev = (id, state) => eventSound({ type: 'event', id, state });
+  eq([ev('duck', 'follow'), ev('smoke', 'coming'), ev('smoke', 'done'), ev('cat', 'done')], ['quack', 'bell', 'douse', 'yum']);
+  eq(['duck', 'cat', 'smoke'].map(id => ev(id, 'new')), [null, null, null], '생길 때는 노바가 말한다');
+  eq(eventSound({ type: 'toy', kind: 'pigeons' }), 'pigeon');
+  // 마을 놀거리마다 있는 소리가 이어져 있다
+  for (const o of REGIONS.town.toys) ok(SFX_NAMES.includes(eventSound({ type: 'toy', kind: o.kind })), o.kind);
+});
+
+test('상자 뜯기: 뚜껑이 "툭" 열리는 때가 0.25초(world.js가 이때를 그림에 맞춘다)', async () => {
+  try {
+    const out = await render('unwrap');
+    ok(bandShare(out, 100, 600, 0.26, 0.36) > 0.5, `뚜껑이 안 들림 ${bandShare(out, 100, 600, 0.26, 0.36)}`);
+    ok(bandShare(out, 1000, 10000, 0.05, 0.2) > 0.5, `그 전은 테이프가 아님 ${bandShare(out, 1000, 10000, 0.05, 0.2)}`);
+  } finally { done(); }
+});
+
+test('마을 화면: 상자와 우표 소리가 그림의 때에 맞고, 도감을 열면 기다리고, 두 장은 차례로', async () => {
+  let w = null;
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    w = await miniWorld({}, REGIONS.town);
+    w.step(3);
+    eq(_state().ambient, 'town');
+    const calls = () => _state().played + _state().dropped;
+    // evs를 전하고 n프레임 동안 소리가 난 때(초)를 적는다
+    const when = (evs, n) => {
+      const out = [], c0 = calls();
+      w.h.fire(evs);
+      for (let k = calls() - c0; k > 0; k--) out.push(0);
+      for (let i = 1; i <= n; i++) { const c = calls(); w.step(); for (let k = calls() - c; k > 0; k--) out.push(i / 60); }
+      return out;
+    };
+    const close = (got, want, msg) => { eq(got.length, want.length, `${msg}: ${got}`); got.forEach((t, i) => ok(Math.abs(t - want[i]) < 0.035, `${msg}: ${got} ≠ ${want}`)); };
+    // 드리기: 초인종 → 0.1초 뒤 뜯기(뚜껑은 0.35초) → 물건이 나오면 기뻐함
+    close(when([{ type: 'give', home: 'bakery', gift: {} }], 90), [0, 0.1, 0.6], '드리기');
+    // 우표: 화면에 찍히는 0.16초에 쾅(소리는 0.024초 뒤 가장 크다). 처음 받은 우표만 띠링
+    close(when([{ type: 'stamp', stamp: 'stamp-bakery', first: true }], 110), [0.13, 0.33], '새 우표');
+    close(when([{ type: 'stamp', stamp: 'stamp-bakery', again: true }], 110), [0.13], '아는 우표');
+    close(when([{ type: 'stamp', stamp: 'stamp-bakery' }, { type: 'stamp', stamp: 'stamp-duck' }], 220), [0.13, 1.73], '두 장');
+    // 찍히기 전에 도감을 열면 닫은 다음에 찍히고 그때 소리가 난다
+    w.h.fire([{ type: 'stamp', stamp: 'stamp-bakery' }]);
+    const c = calls();
+    w.h.pause(true); w.step(60);
+    eq(calls(), c, '멈췄는데 소리');
+    w.h.pause(false); w.step(12);
+    eq(calls() - c, 1, '돌아왔는데 조용함');
+    // 떠나면 남은 소리는 나지 않는다
+    w.h.fire([{ type: 'give', home: 'bakery', gift: {} }]);
+    const c1 = calls();
+    w.h.stop(); w.step(60);
+    eq(calls(), c1, '떠났는데 소리');
+  } finally { if (w) w.end(); done(); }
 });

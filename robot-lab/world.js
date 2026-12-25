@@ -21,8 +21,13 @@ const SOUND = {
   takeoff: 'whoosh', jump: 'whoosh', rocket: 'rocket', dash: 'whoosh', dive: 'splash', land: 'land', bounceBack: 'bump', blocked: 'bump', link: 'pop',
   grab: 'pickup', drop: 'clack', deliver: 'goal', found: 'chime', box: 'boxopen', bat: 'pop', push: 'bump', tooHeavy: 'bump',
   funny: 'funny', plated: 'plate', guest: 'doorbell', dish: 'yum', take: 'pickup', putback: 'clack', swap: 'clack', top: 'clack', refuse: 'bump', lamp: 'switch', fun: 'whoosh', complete: 'fanfare', noDrop: 'bump', dig: 'pop',
-  pick: 'pickup', give: 'doorbell', wrong: 'pop', parcels: 'boxopen', stamp: 'goal',
+  pick: 'pickup', give: 'doorbell', wrong: 'pop', parcels: 'newpart', stamp: 'stampHit',   // 다른 집은 "뽁?" 하고 가볍게(혼내는 소리가 아니다)
 };
+// 마을의 깜짝 사건: 사건 id + 상태. 새로 생길 때는 노바가 말하므로 소리가 없다
+const EVENT_SOUND = { 'duck.follow': 'quack', 'smoke.coming': 'bell', 'smoke.done': 'douse', 'cat.done': 'yum' };
+// 그림의 때에 맞춰 조금 뒤에 내는 소리(초). 택배: 상자는 0.35초에 뚜껑이 튀고(towndraw.js LID) unwrap은 0.25초에 "툭" 열린다.
+// 우표: 0.16초에 찍히고(fx.js HIT) stampHit은 0.03초쯤에 가장 크다
+const UNWRAP = 0.1, GLAD = 0.6, SLAM = 0.13, SHINE = 0.2;
 const TOOL_SOUND = { laser: 'laser', drill: 'drill', water: 'splash', rocketgun: 'rocketgun', claw: 'claw', hook: 'claw' };
 // 도구로 연 땅: 얼음은 녹아 깨지고, 바위벽은 무너지고, 덩굴은 타고, 기름때는 씻긴다
 const OPEN_SOUND = { i: 'melt', I: 'melt', b: 'crumble', v: 'sizzle', x: 'splash' };
@@ -30,12 +35,14 @@ const PAN_SOUND = { raw: 'pour', golden: 'chime', flipped: 'flip', done: 'chime'
 // 놀거리 효과음(꽃이 피면 chime)
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
-  rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'whoosh', trampoline: 'pop',
+  rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'pigeon', trampoline: 'pop',
   crystal: 'chime', drone: 'drone', charger: 'charge', iceBlock: 'melt', beehive: 'drone',
 };
 
-// 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에 따로 낸다
-export function eventSound(e) {
+// 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에, 우표(stamp)는 찍히는 때에 따로 낸다
+export function eventSound(e, region) {
+  if (e.type === 'link' && region && mails(region)) return 'elevator';
+  if (e.type === 'event') return EVENT_SOUND[`${e.id}.${e.state}`] || null;
   if (SOUND[e.type]) return SOUND[e.type];
   if (e.type === 'tool') return TOOL_SOUND[e.part] || null;
   if (e.type === 'pan') return PAN_SOUND[e.state] || null;
@@ -228,9 +235,24 @@ export function startWorld(canvas, state, images, hooks = {}) {
     }
   }
 
+  // 조금 뒤에 낼 소리. 탐험이 돈 시간(now)으로 재서, 도감을 보는 동안에는 그림과 함께 기다리고 떠나면 나지 않는다
+  const cues = [];
+  const cue = (wait, name) => cues.push({ at: now + wait, name });
+  function playCues() {
+    for (let i = 0; i < cues.length; i++) if (cues[i].at <= now) sfx(cues.splice(i--, 1)[0].name);
+  }
+  // 우표: 앞 우표가 아직 있으면 그다음에 찍히므로(fx.js) 그만큼 더 기다린다
+  function stampCue(name, first) {
+    const slam = fx.list().filter(p => p.k === 'stamp').at(-1), wait = SLAM + (slam ? Math.max(0, -slam.t) : 0);
+    cue(wait, name);
+    if (first) cue(wait + SHINE, 'chime');
+  }
+
   // 이벤트마다 효과음 + 연출(fx.js)
   function effect(e) {
-    const name = eventSound(e);
+    const name = eventSound(e, state.region);
+    if (e.type === 'stamp') { safe(fxEvent, fx, e, state, pre); stampCue(name, e.first); return; }
+    if (e.type === 'give') { cue(UNWRAP, 'unwrap'); cue(GLAD, 'yum'); }
     if (name) sfx(name, e.note != null ? { note: e.note } : undefined);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
     if (e.type === 'dish' && (e.first || e.again)) sfx('chime');   // 새 음식·다시 설명하는 음식
@@ -260,6 +282,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   let sliding = false;   // 얼음에서 미끄러지는 중(시작할 때 한 번만 소리)
   const devils = (state.region.toys || []).filter(o => o.kind === 'dustDevil');
   function sounds(dt, dist, fly) {
+    playCues();
     ambient(state.region.id);
     const spd = dt ? dist / dt : 0;
     const name = moveLoop(state.robot.move, spd, fly, tileAt(state, Math.floor(state.x), Math.floor(state.y)), lp, state.region.medium);
