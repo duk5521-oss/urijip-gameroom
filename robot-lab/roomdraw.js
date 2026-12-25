@@ -68,7 +68,8 @@ export function roomPlan(region, cfg) {
   // 벽 대신 다른 것이 서 있는 칸: 재료 통·식탁, 벽 자리의 장식, 큰 볼거리(뒤로 벽이 이어지면 벽도 그린다)
   const gone = new Set();
   for (const o of region.stations || []) if (o.kind !== 'pan') gone.add(o.x + ',' + o.y);
-  for (const o of region.stands || []) for (let y = o.y; y < o.y + (o.h || 1); y++) for (let x = o.x; x < o.x + (o.w || 1); x++) if (map[y][x] !== 'p') gone.add(x + ',' + y);
+  // 장식 그림이 안 왔으면 그 칸은 벽으로 둔다(안 보이는 것에 부딪히지 않게)
+  for (const o of region.stands || []) if (cfg.sprite[o.art]) for (let y = o.y; y < o.y + (o.h || 1); y++) for (let x = o.x; x < o.x + (o.w || 1); x++) if (map[y][x] !== 'p') gone.add(x + ',' + y);
   for (const l of region.landmarks || []) for (let y = l.y; y < l.y + l.h; y++) {
     if (y === l.y && map[y][l.x - 1] === '#' && map[y][l.x + l.w] === '#') continue;
     for (let x = l.x; x < l.x + l.w; x++) gone.add(x + ',' + y);
@@ -131,11 +132,39 @@ function mirrored(img, [x, y, w, h], tile) {
 }
 // 못 온 그림 대신 쓰는 단색 무늬(한 장이 빠져도 방 전체가 네모 도형으로 돌아가지 않게. 늦게 오면 worldart.js가 바꿔 끼운다)
 function plain(color) { const [c, g] = canvas(32, 32); g.fillStyle = color; g.fillRect(0, 0, 32, 32); return { img: c, tile: 1 }; }
+// 못 온 땅 무늬는 그 구역 색으로 칠한 단색 무늬로 채운다. want: 무늬 이름 → 색
+export function roomGround(ground, want) {
+  const out = { ...ground };
+  for (const [k, c] of Object.entries(want)) if (!out[k]) out[k] = plain(c);
+  return out;
+}
+// 벽 윗면의 도톰한 블록(반 칸짜리). 바닥·얼음판 무늬와 헷갈리지 않게: 위·왼쪽은 밝고 아래·오른쪽은 어둡다
+function studs(color) {
+  const n = 128, a = 5, b = 25, [c, g] = canvas(n, n);
+  g.fillStyle = color; g.fillRect(0, 0, n, n);
+  const face = (style, ...p) => { g.fillStyle = style; g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.fill(); };
+  const A = [a, a], B = [n - a, a], C = [n - a, n - a], D = [a, n - a], p = [b, b], q = [n - b, b], r = [n - b, n - b], s = [b, n - b];
+  g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, n, a); g.fillRect(0, n - a, n, a); g.fillRect(0, a, a, n - 2 * a); g.fillRect(n - a, a, a, n - 2 * a);
+  face('rgba(255,255,255,0.3)', A, B, q, p); face('rgba(255,255,255,0.13)', A, p, s, D);
+  face('rgba(0,0,0,0.2)', B, C, r, q); face('rgba(0,0,0,0.36)', D, s, r, C);
+  return { img: c, tile: 0.5 };
+}
+// 벽들이 바닥에 드리우는 그림자(빛은 왼쪽 위): 번지는 그림자는 비싸서 지도 전체를 작게 한 번만 그려 두고, 땅 조각에는 늘여 붙인다
+const SK = 24;   // 칸당 점
+export function roomShadow(room, W, H) {
+  const [c, g] = canvas(W * SK, H * SK), far = (W + 4) * SK;   // 몸통은 캔버스 밖에 그리고 그림자만 안에 떨어뜨린다
+  g.fillStyle = '#000';
+  for (const [blur, dx, dy, a] of [[0.4, 0.05, 0.09, 0.5], [0.1, 0.02, 0.05, 0.55]]) {
+    g.shadowColor = `rgba(14,8,14,${a})`; g.shadowBlur = blur * SK; g.shadowOffsetX = far + dx * SK; g.shadowOffsetY = dy * SK;
+    for (const w of room.walls) { g.beginPath(); trace(g, w.body, x => x * SK - far, y => y * SK, SK); g.fill(); }
+  }
+  return c;
+}
 export function roomSkins(cfg) {
   const out = {};
   for (const [name, S] of Object.entries(cfg.skins)) {
     const img = (cfg.sprite[name] || {}).img, t = S.top, base = S.edge || '#3f8f26', flat = t.ground && cfg.ground[t.ground];
-    out[name] = { ...S, img, front: img ? frontTexture(img, S.quad, S.face) : plain(base), flat: flat ? { ...flat, tile: t.tile } : t.crop && img ? mirrored(img, t.crop, t.tile) : plain(base) };
+    out[name] = { ...S, img, front: img ? frontTexture(img, S.quad, S.face) : plain(base), flat: t.studs ? studs(t.studs) : flat ? { ...flat, tile: t.tile } : t.crop && img ? mirrored(img, t.crop, t.tile) : plain(base) };
   }
   return out;
 }
@@ -237,18 +266,17 @@ export function roomFloor(ctx, room, region, A, r, sx, sy, Z, ox, oy, dpr) {
 }
 
 // 벽·조리대 덩어리들: 그림자 → 앞면 → 윗면
-export function roomWalls(ctx, room, skins, r, sx, sy, Z, ox, oy, dpr) {
-  const list = room.walls.filter(w => near(w.box, r));
+export function roomWalls(ctx, room, skins, shade, r, sx, sy, Z, ox, oy, dpr) {
+  // 둘레 네모가 아니라 칸으로 고른다: 지도 둘레를 두르는 벽은 네모가 방 전체라 먼 조각에서도 그리게 된다
+  const list = room.walls.filter(w => near(w.box, r) && w.cells.some(([x, y]) => x >= r.x0 - 1 && x <= r.x1 + 1 && y >= r.y0 - 1 && y <= r.y1 + 1));
   ctx.save();
   ctx.lineJoin = 'round';
-  // 바닥 그림자(빛은 왼쪽 위): 캔버스 그림자로 부드럽게 번진다. 몸통을 까맣게 채운 자리는 앞면·윗면이 덮는다
-  ctx.save();
-  for (const [blur, dx, dy, a] of [[0.4, 0.05, 0.09, 0.5], [0.1, 0.02, 0.05, 0.55]]) {
-    ctx.shadowColor = `rgba(14,8,14,${a})`; ctx.shadowBlur = blur * Z; ctx.shadowOffsetX = dx * Z; ctx.shadowOffsetY = dy * Z;
-    ctx.fillStyle = '#1a1216';
-    for (const w of list) { ctx.beginPath(); trace(ctx, w.body, sx, sy, Z); ctx.fill(); }
-  }
-  ctx.restore();
+  // 바닥 그림자(roomShadow). 몸통을 까맣게 채운 자리는 앞면·윗면이 덮는다
+  const nx = r.x1 - r.x0 + 1, ny = r.y1 - r.y0 + 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(shade, r.x0 * SK, r.y0 * SK, nx * SK, ny * SK, sx(r.x0), sy(r.y0), nx * Z, ny * Z);
+  ctx.fillStyle = '#1a1216';
+  for (const w of list) { ctx.beginPath(); trace(ctx, w.body, sx, sy, Z); ctx.fill(); }
   for (const w of list) {
     const S = skins[w.skin];
     for (const [x0, x1, y, endL, endR] of w.fronts) {
@@ -282,12 +310,12 @@ export function roomWalls(ctx, room, skins, r, sx, sy, Z, ox, oy, dpr) {
     ctx.clip();
     const X = sx(Math.max(r.x0, w.box[0]) - 0.5), Y = sy(Math.max(r.y0, w.box[1]) - 0.5), Wd = sx(Math.min(r.x1 + 1, w.box[2]) + 0.5) - X, Hd = sy(Math.min(r.y1 + 1, w.box[3]) + 0.5) - Y;
     if (Wd > 0 && Hd > 0) {
-      texRect(ctx, S.flat, ox, oy, Z, dpr, X, Y, Wd, Hd);
+      texRect(ctx, S.flat, ox, S.top.studs ? oy - S.lift * Z : oy, Z, dpr, X, Y, Wd, Hd);
       if (S.wash) { ctx.fillStyle = S.wash; ctx.fillRect(X, Y, Wd, Hd); }
     }
     const line = (dx, dy, lw, c) => { path(dx, dy); ctx.strokeStyle = c; ctx.lineWidth = lw * 2 * Z; ctx.stroke(); };
     if (S.leafy) {   // 둥글게 말려 내려가는 잎: 아래·오른쪽은 어둡고 위·왼쪽은 밝다
-      for (let i = 1; i <= 6; i++) { line(-0.03, -0.05, i * 0.03, 'rgba(4,40,8,0.06)'); line(0.05, 0.07, i * 0.022, 'rgba(228,255,140,0.055)'); }
+      for (let i = 2; i <= 6; i += 2) { line(-0.03, -0.05, i * 0.03, 'rgba(4,40,8,0.115)'); line(0.05, 0.07, i * 0.022, 'rgba(228,255,140,0.105)'); }
       // 하얀 꽃 몇 송이(벽 그림에서 오려 붙인다)
       const [fx, fy, fr] = S.flower, img = S.img;
       if (img) for (const [x, y] of w.cells) {

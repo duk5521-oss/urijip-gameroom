@@ -356,6 +356,15 @@ test('식당 고양이는 제자리에서 자고, 쥐는 벽을 넘지 않는다
     const m = mice[Math.floor(i / 200) % mice.length];
     fx.update(1 / 30, i % 200 < 60 ? { x: m.x + 0.4, y: m.y, alt: 0 } : { x: cat.x, y: cat.y - 1, alt: 0 });
     for (const c of mice) ok(!'#p'.includes(on(c)), `쥐가 벽 속 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
+    for (const c of mice) ok(!'#p'.includes(R.map[Math.floor(c.y + 0.3)][Math.floor(c.x)]), `쥐가 선반 위 (${c.x.toFixed(1)},${c.y.toFixed(1)}) ${i}`);
   }
   eq([cat.x, cat.y], R.naps.cat);
+});
+test('식당의 고양이·쥐는 발 자리로 줄을 서고(grounded), 벌과 바다 생물은 아니다', () => {
+  const ctx = document.createElement('canvas').getContext('2d'), cam = { ox: 0, oy: 0, Z: 60, w: 2400, h: 1560 };
+  const fx = fresh(); fx.setRegion(REGIONS.kitchen);
+  const floor = fx.critters().filter(c => c.kind !== 'bee'), list = fx.grounded(ctx, cam);
+  eq(list.length, floor.length);
+  list.forEach(([y, draw], i) => { ok(Math.abs(y - floor[i].y) < 0.4, `발 자리 ${y} / ${floor[i].y}`); draw(); });
+  for (const id of ['mars', 'sea']) { fx.setRegion(REGIONS[id]); eq(fx.grounded(ctx, cam).length, 0, id); }
 });

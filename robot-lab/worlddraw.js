@@ -5,7 +5,7 @@ import { sight, COOK } from './play.js';
 import { regionArt, variantOf } from './worldart.js';
 import { cooks } from './cook.js';
 import { KITCHEN_ART, kitchenParts, drawFront, drawHold, drawDish, drawArrow, areaDark } from './kitchendraw.js';
-import { roomPlan, roomSkins, roomFloor, roomWalls, roomAir } from './roomdraw.js';
+import { roomPlan, roomSkins, roomFloor, roomWalls, roomAir, roomGround, roomShadow } from './roomdraw.js';
 import { newChunkCache, chunkFrame, clearChunks } from './groundcache.js';
 import { pitShapes, floorPebbles, pitRelief, chasmRocks, cornerRocks, boxBlur, groundMap, inLoops } from './pitshape.js';
 
@@ -84,7 +84,6 @@ function prep(region) {
   }
   for (const l of region.landmarks || []) for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) covered.add(`${x},${y}`);
   for (const o of region.stations || []) covered.add(`${o.x},${o.y}`);   // 식당의 팬·재료 통·식탁: 벽 대신 kitchendraw.js가 그린다
-  for (const o of region.stands || []) for (let y = o.y; y < o.y + (o.h || 1); y++) for (let x = o.x; x < o.x + (o.w || 1); x++) covered.add(`${x},${y}`);   // 벽 자리의 장식
   c = { W, H, color, covered };
   cache.set(region, c);
   return c;
@@ -416,8 +415,8 @@ function artPrep(region, A) {
   if (c && c.region === region) return c.G;
   let G = null;
   try {
+    if (A.skins) return (G = roomPrep(region, A));   // 방은 못 온 땅 무늬를 단색으로 채운다
     if (!A.ground[A.base]) throw new Error('지역 그림: 기본 땅 무늬가 없음');
-    if (A.skins) return (G = roomPrep(region, A));
     const areaAt = (x, y) => (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
     // 땅 무늬 경계는 칸당 MP점으로(매끈하게 구불구불). keys: 칸 가운데의 무늬(장식 고르기용)
     const gm = groundMap(region, A, MP);
@@ -441,9 +440,12 @@ function artPrep(region, A) {
 // 방(식당): 구역 경계는 곧은 문지방이라 칸마다 무늬 하나. 벽·조리대·얼음 모양은 roomdraw.js
 function roomPrep(region, A) {
   const at = (x, y) => (region.areas || []).find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
-  const keys = region.map.map((row, y) => [...row].map((_, x) => { const k = (at(x, y) || {}).theme; return A.ground[k] ? k : A.base; }));
+  const want = { [A.base]: THEME[A.base], [A.slick]: '#9fd2ee' };
+  for (const a of region.areas || []) want[a.theme] = THEME[a.theme] || THEME[A.base];
+  A.ground = roomGround(A.ground, want);
+  const keys = region.map.map((row, y) => [...row].map((_, x) => (at(x, y) || {}).theme || A.base)), room = roomPlan(region, A);
   return { themes: keys, keys, base: keys, mix: keys.map(l => l.map(() => [])), mask: {}, holes: [], lone: [], decor: decorPlan(region, A, keys),
-    decals: (region.decals || []).filter(d => A.sprite[d.kind]), room: roomPlan(region, A), skins: roomSkins(A), region };
+    decals: (region.decals || []).filter(d => A.sprite[d.kind]), room, skins: roomSkins(A), shade: roomShadow(room, keys[0].length, keys.length), region };
 }
 
 // 빈 칸의 작은 장식: 물건·놀거리·기지 자리는 비워 두고 세 칸에 하나쯤(decorRate). 칸 → [그림, 가운데 x, 바닥 y(칸), 폭(칸), 뒤집기, 납작한가]
@@ -597,7 +599,7 @@ function groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr) {
     if (d) prop(ctx, sized(d[0], d[3] * Z * dpr), sx(d[1]), sy(d[2]), d[3] * Z, d[4], d[5] ? 0 : 0.25);
   }
   if (G.room) {
-    roomWalls(ctx, G.room, G.skins, r, sx, sy, Z, ox, oy, dpr);
+    roomWalls(ctx, G.room, G.skins, G.shade, r, sx, sy, Z, ox, oy, dpr);
     for (const d of G.decals) if (d.top) decal(ctx, d, A.sprite[d.kind].img, r, sx, sy, Z, dpr);   // 벽 윗면의 서리·꽃잎
   }
 }
@@ -1121,7 +1123,7 @@ export function drawWorld(ctx, s, v, images, now) {
   // glows: 어둠 위에 다시 그릴 빛 [칸 x, 칸 y, 그리기, 빛 번짐 반지름(칸, 0이면 없음)]
   const list = [], glows = [], dark = s.region.dark;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const t = s.tiles[y][x], spec = raised[t];
+    const t = s.tiles[y][x], spec = raised[eatery && t === 'p' ? '#' : t];   // 식당의 p는 구덩이가 아니라 조리대(그림이 없을 때도 솟아 보이게)
     if (P.covered.has(`${x},${y}`) || (A && G.room && (t === '#' || t === 'p'))) continue;   // 방의 벽·조리대는 땅 조각에 있다
     const name = A && variantOf(A, t, G.themes[y][x], x, y), sp = spr(name || t);   // 구역마다 다른 그림(심해 산호·해초·용암 바위)
     if (sp && t !== 'p' && t !== 'x') {
@@ -1186,13 +1188,14 @@ export function drawWorld(ctx, s, v, images, now) {
     else list.push([c.y + (c.hide > 0.5 && c.prop ? -0.01 : 0.01 + (c.mode === 'roam' ? 0.5 : 0)), () => creature(c, 'body')]);
   }
   if (eatery) list.push(...kitchenParts(ctx, s, v, KITCHEN_ART, sx, sy, Z, now, dpr));
+  // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
+  const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h,
+    robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas), dish: drawDish };   // 생물 이름표가 피할 자리
+  if (v.fx && v.fx.grounded) list.push(...v.fx.grounded(ctx, cam));   // 식당의 고양이·쥐는 발 자리로 앞뒤를 가린다
   list.push([s.y + 0.55, () => robot(ctx, s, v, images, sx, sy, Z, now, A, dpr)]);
   list.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of list) draw();
   // 배경 생명·흙먼지(물빛·어둠 아래)
-  // 배경 생명 그림(있는 지역만): fx.js가 kind 이름으로 찾아 그린다. size → 알맞게 줄인 그림
-  const cam = { ox, oy, Z, w: v.w, h: v.h, art: A ? A.sprite : null, sized, bottom: v.port ? v.h - v.pad : v.h,
-    robot: [sx(s.x) - Z * 0.5, sy(s.y) - (0.72 + s.alt * 0.8) * Z, sx(s.x) + Z * 0.5, sy(s.y) + (0.25 - s.alt * 0.8) * Z], ui: () => uiRects(ctx.canvas), dish: drawDish };   // 생물 이름표가 피할 자리
   fxDraw(ctx, v, cam, 'under');
 
   // 3) 물속은 파랗게 일렁이고(빛 줄기가 천천히 흐른다), 깜깜한 곳은 로봇 둘레만 보인다

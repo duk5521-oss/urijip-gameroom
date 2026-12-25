@@ -398,6 +398,11 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
       }
     }
   }
+  // (x, y)에 설 수 있나. 식당은 벽 윗면이 북쪽 칸으로 조금 올라오니까 몸 둘레까지 본다(선반 위에 올라앉아 보이지 않게)
+  function fits(spec, x, y) {
+    const on = (u, v) => { const t = (region.map[Math.floor(v)] || '')[Math.floor(u)]; return !!t && spec.tiles.includes(t); };
+    return region.grid ? [-0.2, 0.2].every(d => on(x + d, y) && on(x + d, y + 0.34)) : on(x, y);
+  }
   // 구역 안에서 그 생물이 설 수 있는 자리
   function spot(spec, a) {
     const stops = spec.visits ? (region.toys || []).filter(o => o.kind === spec.visits && o.x >= a.x && o.x < a.x + a.w && o.y >= a.y && o.y < a.y + a.h) : [];
@@ -405,8 +410,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     for (let k = 0; k < 12; k++) {
       const m = 0.5 + (spec.gap || 0) * 1.3, x = a.x + R(m, a.w - m), y = a.y + R(0.5, a.h - 0.5);
       if (!spec.tiles) return [x, y];
-      const t = region.map[Math.floor(y)] && region.map[Math.floor(y)][Math.floor(x)];
-      if (t && spec.tiles.includes(t)) return [x, y];
+      if (fits(spec, x, y)) return [x, y];
     }
     return [a.x + a.w / 2, a.y + a.h / 2];
   }
@@ -438,7 +442,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
         vx = dx / d * v; vy = dy / d * v;
       }
     }
-    const ox = c.x, oy = c.y, free = () => sp.tiles.includes((region.map[Math.floor(c.y)] || '')[Math.floor(c.x)]);
+    const ox = c.x, oy = c.y, free = () => fits(sp, c.x, c.y);
     c.x += vx * dt; c.y += vy * dt;
     if (region.grid && sp.tiles && !free()) {   // 식당: 벽을 넘지 않는다. 벽을 따라 미끄러지거나, 막히면 다른 곳으로
       c.x = ox; if (!free()) { c.x = ox + vx * dt; c.y = oy; if (!free()) c.x = ox; }
@@ -517,7 +521,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     try {
       if (layer === 'under') {
         if (region && region.medium === 'water') snow(ctx, cam);
-        for (const c of critters) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h, cam);
+        for (const c of critters) if (!onFloor(c)) drawCritter(ctx, c, sx(c.x), sy(c.y), Z, w, h, cam);
         for (const p of parts) if (!p.over && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
       } else {
         for (const p of parts) if (p.over && !p.glow && p.t >= 0) drawPart(ctx, p, sx, sy, Z, false);
@@ -542,6 +546,14 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
     }
   }
 
+  // 식당(grid)의 땅에 있는 배경 생명은 물건·로봇과 함께 발 자리 순서로 그린다: [발 y(칸), 그리기]
+  const onFloor = c => !!(region && region.grid) && !c.spec.fly && !c.spec.swim;
+  function grounded(ctx, cam) {
+    return critters.filter(onFloor).map(c => [c.y + c.spec.size * 0.4, () => {
+      try { drawCritter(ctx, c, c.x * cam.Z + cam.ox, c.y * cam.Z + cam.oy, cam.Z, cam.w, cam.h, cam); } catch (err) { console.error(err); }
+    }]);
+  }
+
   // 물속에 떠다니는 작은 알갱이(화면 기준, 시간으로만 움직인다)
   function snow(ctx, cam) {
     ctx.fillStyle = 'rgb(200,230,255)';
@@ -557,7 +569,7 @@ export function createFx({ rand = Math.random, reduced = false } = {}) {
 
   return {
     spawn(kind, o = {}) { const f = RECIPES[kind]; if (f) { f(o); trim(); } },
-    update, draw, pose, shake, setRegion, toys,
+    update, draw, grounded, pose, shake, setRegion, toys,
     flash: (c, ms, a) => flash(c, ms, a),
     count: () => parts.length,
     list: () => parts,

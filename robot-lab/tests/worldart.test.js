@@ -3,7 +3,7 @@ import { newChunkCache, chunkFrame, clearChunks } from '../groundcache.js';
 import { WORLD_ART, variantOf } from '../worldart.js';
 import { groundMap, pitShapes, inLoops, cornerRocks } from '../pitshape.js';
 import { decorPlan, uiRects } from '../worlddraw.js';
-import { roomPlan, roomSkins } from '../roomdraw.js';
+import { roomPlan, roomSkins, roomGround } from '../roomdraw.js';
 import { drawFront } from '../kitchendraw.js';
 import { createPlay } from '../play.js';
 import { REGIONS } from '../regions.js';
@@ -416,4 +416,17 @@ test('단추 자리는 0.25초 동안 한 번만 재고, 화면 크기가 바뀌
   ok(uiRects(canvas, 1200) === a && n === 1, `잰 횟수 ${n}`);
   uiRects(canvas, 1260); eq(n, 2);
   canvas.width = 200; uiRects(canvas, 1270); eq(n, 3);
+});
+test('걷는 바닥과 같은 무늬를 벽 윗면에 쓰지 않는다(조리대는 낮고 앞면이 늘 보여서 괜찮다)', () => {
+  for (const [k, S] of Object.entries(WORLD_ART.kitchen.skins)) if (!k.startsWith('counter')) ok(!S.top.ground, `${k} 윗면이 ${S.top.ground} 바닥 무늬`);
+});
+test('장식 그림이 안 오면 그 자리에 벽이 선다', () => {
+  const R = REGIONS.kitchen, c = WORLD_ART.kitchen, { palm, fountain, ...sprite } = c.sprite;
+  const has = (cfg, x, y) => roomPlan(R, cfg).walls.some(w => w.cells.some(q => q[0] === x && q[1] === y));
+  const p = R.stands.find(o => o.art === 'palm'), f = R.stands.find(o => o.art === 'fountain');
+  for (const [x, y] of [[p.x, p.y], [f.x, f.y], [f.x + 1, f.y + 1]]) { ok(!has(c, x, y), `그림이 있는데 벽 (${x},${y})`); ok(has({ ...c, sprite }, x, y), `안 보이는 막힌 칸 (${x},${y})`); }
+});
+test('못 온 땅 무늬는 단색으로 채우고, 온 것은 그대로 둔다', () => {
+  const tile = { img: document.createElement('canvas'), tile: 4 }, g = roomGround({ tile }, { tile: '#fff', plank: '#7d5a3c' });
+  ok(g.tile === tile && g.plank.img.width > 0 && g.plank.tile > 0);
 });
