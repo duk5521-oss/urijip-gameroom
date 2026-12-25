@@ -1,4 +1,4 @@
-// 스테이지 6 관문: 돛 없는 배에 돛을 골라 달고, 바람을 막게 돌려서 띄우기
+// 스테이지 6 관문: 태권 번개가 돛 없는 배에 먼저 타고, 배 위에서 돛을 골라 끌어 올린 뒤 바람을 막게 돌려서 출발
 import { heroActor } from '../hero-svg.js';
 export const SAILS = [{ id: 'small', label: '손수건', im: 'w-sail-small' }, { id: 'net', label: '큰 그물', im: 'w-sail-net' }, { id: 'big', label: '넓은 돛', im: 'w-sail-flat' }];
 // 돛이 바람을 막는 만큼 밀림. 넓은 돛은 45도씩 돎(0: 바람과 나란히, 2: 바람을 정면으로 막음)
@@ -23,7 +23,7 @@ const HOME = 330, WATER = 352, HOLD = 1.25;      // 배 처음 자리, 물 높�
 const BOAT = { w: 200, h: 176, mast: 0.56 };
 
 export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }) {
-  let st = initSail(), busy = true, alive = true, idle = 0, holding = false, hold = 0, wind = 0, boatX = HOME, t = 0, last = 0, raf = 0, sailing = false, turnShown = 0, puff = 0;
+  let st = initSail(), busy = true, alive = true, idle = 0, holding = false, hold = 0, wind = 0, boatX = HOME, t = 0, last = 0, raf = 0, sailing = false, turnShown = 0, puff = 0, raise = 1;
   const scale = (y, r, fill, line, op, end = 470) => { let d = ''; for (let j = 0; y + j * r * 0.55 < end; j++) for (let x = -r * 2 + (j % 2 ? r : 0); x < 800 + r * 2; x += r * 2) d += `<path d="M${x - r} ${y + j * r * 0.55 + r} a${r} ${r} 0 0 1 ${r * 2} 0 v${r} h${-r * 2} z M${x - r * 0.6} ${y + j * r * 0.55 + r} a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 1.2} 0"/>`; return `<g fill="${fill}" stroke="${line}" stroke-width="2" opacity="${op}">${d}</g>`; };
   el.innerHTML = `<div class="gate sail" style="--bg:url(${img('w-isles')}),linear-gradient(#7fbce8,#cfe9f2 55%,#1f93a8 60%)">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="돛단배 띄우기 관문">
@@ -34,7 +34,8 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       <rect x="-400" y="312" width="1600" height="500" fill="url(#s6sea)"/>${scale(326, 26, '#4fb7c6', 'rgba(255,250,225,.45)', 0.7)}
       <g class="goal"><image href="${img('w-rock2')}" x="690" y="296" width="130" height="78"/><image href="${img('w-pine')}" x="706" y="190" width="130" height="120"/><path d="M706 312 v-70" stroke="#6b3d16" stroke-width="6" stroke-linecap="round"/><path class="flag" d="M706 242 l44 14 l-44 14 z" fill="#e24b4a" stroke="#5a1212" stroke-width="3" stroke-linejoin="round"/></g>
       <g class="streaks" fill="none" stroke-linecap="round"></g>
-      <g class="boat"><g class="ride"></g><image class="hull" href="${img('w-boat')}" x="${-BOAT.w * BOAT.mast}" y="${-BOAT.h + 34}" width="${BOAT.w}" height="${BOAT.h}"/><g class="sailg"></g></g>
+      <clipPath id="s6hull"><rect x="-140" y="-30" width="280" height="90"/></clipPath>
+      <g class="boat"><image href="${img('w-boat')}" x="${-BOAT.w * BOAT.mast}" y="${-BOAT.h + 34}" width="${BOAT.w}" height="${BOAT.h}"/><g class="sailg"></g><g class="ride" pointer-events="none"></g><image clip-path="url(#s6hull)" pointer-events="none" href="${img('w-boat')}" x="${-BOAT.w * BOAT.mast}" y="${-BOAT.h + 34}" width="${BOAT.w}" height="${BOAT.h}"/></g>
       <g class="front">${scale(384, 40, '#1f93aa', 'rgba(255,243,205,.75)', 1, 1100)}</g>
       <image href="${img('w-dragon')}" x="-18" y="212" width="216" height="180"/>
       <g class="hero-g" transform="translate(176 398)"><image class="hero-img" href="${img('hero-stand')}" x="-44" y="-118" width="88" height="118"/></g>
@@ -71,7 +72,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     }
     if (im.getAttribute('href') !== img(n)) im.setAttribute('href', img(n));
     for (const [k, v] of Object.entries({ x, y: 0, width: w, height: h })) im.setAttribute(k, v);
-    im.setAttribute('transform', `translate(0 ${y}) ${tr}`);
+    im.setAttribute('transform', `translate(0 ${y + (1 - raise) * 112}) scale(1 ${Math.max(0.06, raise)}) ${tr}`);   // raise: 돛을 줄로 끌어 올리는 중
   }
   function drawWind() {
     const sx = boatX, block = st.sail === 'big' ? pushOf('big', turnShown) : 0;
@@ -114,8 +115,10 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
 
   async function pick(id) {
     if (busy || st.won) return; idle = 0; set(reduceSail(st, { type: 'pick', id }).state); hold = 0; hint(false);
-    btns.forEach(b => b.classList.toggle('on', b.dataset.id === id)); sfx('stick'); drawSail();
-    $('.mini').setAttribute('opacity', 0); enable(); blow.classList.add('pulse');
+    btns.forEach(b => b.classList.toggle('on', b.dataset.id === id)); sfx('creak'); raise = 0; drawSail();
+    $('.mini').setAttribute('opacity', 0); busy = true; enable(); actor.pose('hero-cheer');
+    await tween(620, k => { raise = ease(k); }); if (!alive) return;
+    sfx('flap'); actor.pose('hero-stand'); busy = false; enable(); blow.classList.add('pulse');
   }
   function turn() { if (busy || holding || st.won || st.sail !== 'big') return; idle = 0; const r = reduceSail(st, { type: 'turn' }); set(r.state); sfx('creak'); hint(false); blow.classList.add('pulse'); }
   function press(e) { e.preventDefault(); if (busy || st.won || !st.sail || holding) return; idle = 0; holding = true; hold = 0; blow.classList.remove('pulse'); hint(false); sfx('whoosh'); }
@@ -134,13 +137,17 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     const said = say('s6-win'), x0 = boatX;
     await tween(1500, k => { boatX = x0 + 70 * ease(k); });
     await said; if (!alive) return; await wait(250);
-    // 태권 번개가 배에 폴짝 올라타고 출발
-    const hg = $('.hero-g'), a = { x: 176, y: 398 }, bx = boatX - 46, by = WATER - 6;
-    const go = say('s6-sail');
-    await tween(760, k => { hg.setAttribute('transform', `translate(${a.x + (bx - a.x) * k} ${a.y + (by - a.y) * k - Math.sin(Math.PI * k) * 120})`); actor.hop(k); });
-    actor.pose('hero-cheer'); $('.ride').append(hg); hg.setAttribute('transform', 'translate(-46 -40)'); sfx('splash');
+    const go = say('s6-sail'); actor.pose('hero-cheer');
     const x1 = boatX; await tween(2300, k => { boatX = x1 + 560 * k * k; });
     await go; await wait(400); if (alive) onWin();
+  }
+  // 태권 번개가 배에 폴짝 올라탐. 그 뒤로는 배와 함께 움직임
+  const SEAT = { x: -76, y: -14 };
+  async function board() {
+    const hg = $('.hero-g'), a = { x: 176, y: 398 };
+    await wait(700); if (!alive) return; sfx('jump');
+    await tween(760, k => { if (!alive) return; const bx = boatX + SEAT.x, by = WATER + 34 + SEAT.y; hg.setAttribute('transform', `translate(${a.x + (bx - a.x) * k} ${a.y + (by - a.y) * k - Math.sin(Math.PI * k) * 130})`); actor.hop(k); });
+    if (!alive) return; $('.ride').append(hg); hg.setAttribute('transform', `translate(${SEAT.x} ${SEAT.y})`); actor.pose('hero-stand'); sfx('splash');
   }
   btns.forEach(b => b.addEventListener('click', () => pick(b.dataset.id)));
   blow.addEventListener('pointerdown', press); window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
@@ -148,7 +155,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   blow.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) press(e); }); blow.addEventListener('keyup', release);
   $('.sailg').addEventListener('pointerdown', turn); $('.mini').addEventListener('pointerdown', turn); $('.tap').addEventListener('pointerdown', turn);
   raf = requestAnimationFrame(loop);
-  Promise.race([say('s6-intro'), wait(9000)]).then(() => { if (alive) { busy = false; enable(); } });      // 처음 설명이 끝나야 고를 수 있음
+  Promise.all([Promise.race([say('s6-intro'), wait(9000)]), board()]).then(() => { if (alive) { busy = false; enable(); } });      // 처음 설명이 끝나야 고를 수 있음
   const timer = setInterval(() => { if (busy || holding || st.won) return; if (++idle >= 14) { idle = 0; if (st.sail === 'big' && st.turn !== 2) hint(true); talk(!st.sail ? 's6-intro' : st.sail === 'big' && st.turn === 0 && $('.mini').getAttribute('opacity') === '1' ? 's6-side' : 's6-hint'); } }, 1000);
   return { destroy() { alive = false; actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release); el.innerHTML = ''; } };
 }

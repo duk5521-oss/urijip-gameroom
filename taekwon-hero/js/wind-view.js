@@ -295,7 +295,7 @@ export function createWind(g, img, course) {
       }
       if (h.look === 'cone') {       // 솔방울: 소나무 가지에 매달려 있다가 흔들리고 뚝
         const im = img['w-cone'], pine = img['w-pine'], y = h.y ?? h.base + 0.6, sx = v.toX(h.x), u = v.unit; const px = sx + u * 0.3;
-        if (ready(pine)) { const hh = u * 0.98, w = hh * pine.naturalWidth / pine.naturalHeight; g.drawImage(pine, px - w * 0.5, v.yOf(h.base - 0.02) - hh, w, hh); }
+        if (ready(pine)) { const al = g.globalAlpha; g.globalAlpha = 1; const hh = u * 0.98, w = hh * pine.naturalWidth / pine.naturalHeight; g.drawImage(pine, px - w * 0.5, v.yOf(h.base - 0.02) - hh, w, hh); g.globalAlpha = al; }   // 나무는 부딪힌 솔방울과 함께 흐려지지 않게
         if (ready(im)) { const hh = u * 0.15, w = hh * im.naturalWidth / im.naturalHeight, sh = h.state === 'shake' ? Math.sin(h.st * 50) * 0.18 : 0; g.save(); g.translate(sx, v.yOf(y + 0.14)); g.rotate(sh + (h.state === 'down' ? 1.2 : 0)); if (h.state === 'down') g.drawImage(im, -w * 0.2, -hh * 0.05, w, hh); else g.drawImage(im, -w / 2, 0, w, hh); g.restore(); }
         return true;
       }
