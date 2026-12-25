@@ -15,10 +15,11 @@ import * as magnet from './gates/magnet.js';
 import * as sail from './gates/sail.js';
 import * as sling from './gates/sling.js';
 import * as balloon from './gates/balloon.js';
+import * as circuit from './gates/circuit.js';
 import { mountWorld } from './world.js';
 import { loadImages } from './assets.js';
 
-const GATES = { lever, float, pulley, light, magnet, sail, sling, balloon };
+const GATES = { lever, float, pulley, light, magnet, sail, sling, balloon, circuit };
 const $ = s => document.querySelector(s);
 const IMG = n => `assets/img/${n}.webp`;
 
@@ -29,7 +30,7 @@ const sprite = {}, sfxSprite = {};   // 목소리와 효과음 묶음 파일의 
 const audio = createAudio({ storage, loops, sprite, sfxSprite });
 fetch('assets/bgm/loops.json').then(r => r.json()).then(j => Object.assign(loops, j)).catch(() => {});
 const table = (n, t, file) => fetch(`assets/${n}.json`).then(r => r.json()).then(j => { for (const k in j) t[k] = file ? [...j[k], file] : j[k]; }).catch(() => {});
-const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3'), table('voice8', sprite, 'voice8.mp3'), table('sfx8', sfxSprite, 'voice8.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
+const tables = Promise.all([table('voice', sprite), table('voice2', sprite, 'voice2.mp3'), table('sfx', sfxSprite), table('voice7', sprite, 'voice7.mp3'), table('sfx7', sfxSprite, 'voice7.mp3'), table('voice8', sprite, 'voice8.mp3'), table('sfx8', sfxSprite, 'voice8.mp3'), table('voice9', sprite, 'voice9.mp3'), table('sfx9', sfxSprite, 'voice9.mp3')]);   // 1장 목소리, 2장 목소리, 효과음
 
 const imgCache = {};
 const COMMON = ['hero-anim', 'hero-stand', 'hero-bump', 'hero-kick', 'hero-cheer',

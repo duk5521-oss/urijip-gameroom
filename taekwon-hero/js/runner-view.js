@@ -1,5 +1,5 @@
 // 달리기 구간 그리기와 입력. 물리는 runner.js, 화면 맞춤은 layout.js가 맡는다.
-import { createRun, stepRun, HERO_X, HAZARD, WATER_Y, boltY, swingAngle, trampTop } from './runner.js';
+import { stormAt, CAR, lightK, createRun, stepRun, HERO_X, HAZARD, WATER_Y, boltY, swingAngle, trampTop } from './runner.js';
 import { createRiver } from './river-view.js';
 import { createTower } from './tower-view.js';
 import { createCave } from './cave-view.js';
@@ -7,6 +7,7 @@ import { createCastle } from './castle-view.js';
 import { createWind } from './wind-view.js';
 import { createBand } from './band-view.js';
 import { createFire } from './fire-view.js';
+import { createStorm } from './storm-view.js';
 import { SKINS } from './wind-art.js';
 import { createLand } from './land-view.js';
 import { createHeroAnim, slopeAt } from './hero-anim.js';
@@ -31,16 +32,17 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   let camY = 0;                  // 화면 높이: 서 있는 땅을 따라감. 점프에는 안 흔들림
   let footY = 0, visTop = 0.86;  // 마지막으로 딛은 높이, 화면에 보이는 땅선 위 높이
   const river = c.water ? createRiver(g, img) : null;
-  const tower = (c.lifts?.length || c.handles?.length || c.swings?.length) ? createTower(g, img) : null;
+  const tower = c.theme !== 'storm' && (c.lifts?.length || c.handles?.length || c.swings?.length) ? createTower(g, img) : null;
   const cave = (c.beams?.length || c.cart) ? createCave(g, img) : null;
   const castle = (c.ceils?.length || c.chase) ? createCastle(g, img) : null;
   const wind = SKINS[c.theme] ? createWind(g, img, c, SKINS[c.theme]) : null;
   const band = c.theme === 'band' ? createBand(g, img, c) : null;
   const fire = c.theme === 'fire' ? createFire(g, img, c, SKINS.fire) : null;
+  const storm = c.theme === 'storm' ? createStorm(g, img, c) : null, dev = fire || storm;
   const land = wind ? null : createLand(g, img, c, c.land || 'trail');
   let held = false, windSaid = {}, landed = 0;
   const hero = createHeroAnim({ glideK: fire ? 1.4 : 1 });
-  let burnT = 0;
+  let burnT = 0, humT = 0; const stormWas = {};
   let zk = 1, zv = 0;            // 화면 멀어지기(바람섬)
   let stompT = 0, saidWood = false, portPrev = [];
   let rumbleT = 0, lookedUp = false, heroOff = null, liftSaid = false;
@@ -75,13 +77,13 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'launch') { audio?.sfx('jump'); audio?.say('neol-ok'); }
       if (ev === 'boxbreak') { audio?.sfx('smash'); chips(c.seesaw.box); }
       if (ev === 'lever') { audio?.sfx('open'); audio?.say('bridge-ok'); }
-      if (ev === 'splash') { audio?.sfx(fire ? 'sizzle' : 'splash'); river?.splash(st.x); wind?.splash(st.x); }
+      if (ev === 'splash') { audio?.sfx(fire ? 'sizzle' : storm ? 'whoosh' : 'splash'); river?.splash(st.x); wind?.splash(st.x); }
       if (ev === 'lily') { audio?.sfx('drip'); river?.ring(st.x, 0.5); river?.splash(st.x, 4, 0.35); }
       if (ev === 'raft') { audio?.sfx('drip'); river?.ring(st.x, 0.7); }
       if (ev === 'buoy') { audio?.sfx('pop'); river?.splash(st.x, 10, 0.8); }
       if (ev === 'buoystrong') audio?.say('buoy-ok');
-      if (ev === 'lift') audio?.sfx('creak');
-      if (ev === 'lifttop' && !liftSaid) { liftSaid = true; audio?.say('lift-ok'); }   // 처음 한 번만(둘째 승강기에선 '점프!'를 들려줌)
+      if (ev === 'lift') audio?.sfx(storm ? 'hum' : 'creak');
+      if (ev === 'lifttop' && !liftSaid && !storm) { liftSaid = true; audio?.say('lift-ok'); }   // 처음 한 번만(둘째 승강기에선 '점프!'를 들려줌)
       if (ev === 'handle') audio?.sfx('creak');
       if (ev === 'grab') audio?.sfx('creak');
       if (ev === 'release') audio?.sfx('jump');
@@ -94,7 +96,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'boulder') { audio?.sfx('rumble'); setTimeout(() => audio?.say('boulder'), 500); rumbleT = 0.9; }
       if (ev === 'cartend') { audio?.sfx('smash'); audio?.say('cart-end'); }
       if (ev === 'boulderstop') { audio?.sfx('crash'); cave?.puff(c.cart.x1 - 0.2, 0.3, 30); }
-      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; audio?.say(fire ? 'bomb' : wind ? 'cone' : 'look-up'); } }
+      if (ev === 'shake') { audio?.sfx('creak'); if (!lookedUp) { lookedUp = true; if (!storm) audio?.say(fire ? 'bomb' : wind ? 'cone' : 'look-up'); } }
       if (ev === 'glide') { audio?.sfx('flap'); wind?.whoosh(st.x, st.y); }
       if (ev === 'windin') audio?.sfx(fire ? 'steam' : 'whoosh');
       if (ev === 'mill') { audio?.sfx('millcreak'); wind?.whoosh(st.x, st.y); }
@@ -102,7 +104,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       if (ev === 'drop') audio?.sfx('drop');
       if (ev === 'swoop') audio?.sfx('drop');
       if (ev === 'spiderdrop') audio?.sfx('pop');
-      if (ev === 'crash') { audio?.sfx('smash'); const h = st.hazards.find(z => z.kind === 'stalactite' && z.state === 'down' && !z.puffed); if (h) { h.puffed = true; cave?.puff(h.x, h.base + 0.02, 12); wind?.dust(h.x, h.base + 0.02); } }
+      if (ev === 'crash') { audio?.sfx(storm ? 'thunder' : 'smash'); const h = st.hazards.find(z => z.kind === 'stalactite' && z.state === 'down' && !z.puffed); if (h) { h.puffed = true; cave?.puff(h.x, h.base + 0.02, 12); wind?.dust(h.x, h.base + 0.02); } }
       if (band) {
         if (ev === 'bounce' || ev === 'bouncehi') audio?.sfx('boing');
         if (ev === 'bouncehi' && !windSaid.hi) { windSaid.hi = true; audio?.say('tramp-ok'); }
@@ -118,6 +120,18 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
         if ((ev === 'spirewait' || ev === 'cliffwait') && !st.balloon?.fire && st.t - (windSaid.up ?? -9) > 6) { windSaid.up = st.t; audio?.say('balloon-up'); }
         if (ev === 'cold') { audio?.sfx('sizzle'); if (!windSaid.cold) { windSaid.cold = true; audio?.say('coldcloud'); } }
         if (ev === 'balloonout') { audio?.sfx('jump'); if (st.balloons[1].done && !windSaid.ride) { windSaid.ride = true; audio?.say('balloon-ok'); } }
+      }
+      if (storm) {
+        if (ev === 'switch') { audio?.sfx('flick'); audio?.sfx('zap'); const p = c.plates.find((p, i) => st.plates[i].on && st.plates[i].t < 0.05); if (p?.bridge?.k) audio?.say('rail'); else if (!windSaid.sw) { windSaid.sw = true; audio?.say('switch-ok'); } }
+        if (ev === 'cut') { audio?.sfx('flick'); audio?.sfx('poweroff'); audio?.say('fence-ok'); }
+        if (ev === 'lightoff' && c.plates.some((p, i) => p.bridge && !st.plates[i].on && st.x < p.bridge.x1 + 0.2 && st.x > p.x0 - 1.5)) audio?.sfx('poweroff');
+        if (ev === 'dash') audio?.sfx('dashgo');
+        if (ev === 'carin') audio?.sfx('jump');
+        if (ev === 'caron') { audio?.sfx('flick'); humT = 0; if (st.car?.i === 0 && !windSaid.stop) { windSaid.stop = true; audio?.say('car-stop'); } else if (windSaid.wait && !windSaid.go) { windSaid.go = true; audio?.say('car-go'); } }
+        if (ev === 'caroff') { audio?.sfx('flick'); audio?.sfx('poweroff'); windSaid.wait = true; }
+        if (ev === 'carzap') { audio?.sfx('zap'); if (!windSaid.zap) { windSaid.zap = true; audio?.say('car-zap'); } }
+        if (ev === 'carout') { audio?.sfx('jump'); if (st.cars.every(b => b.done)) audio?.say('car-ok'); }
+        if (ev === 'lift' && !windSaid.lift) { windSaid.lift = true; audio?.say('elift'); }
       }
       castle?.event(ev, st);
       if (ev === 'cling') audio?.sfx('cling');
@@ -137,18 +151,22 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       landed = st.onGround ? Math.max(0, landed - dt * 6) : 1;
     }
     if (st.balloon?.fire) { burnT -= dt; if (burnT <= 0) { burnT = 0.95; audio?.sfx('burner'); } } else burnT = 0;
+    if (storm) {                                                                   // 케이블카 도는 소리, 화면 안 먹구름의 천둥
+      if (st.car?.on && st.car.zap <= 0) { humT -= dt; if (humT <= 0) { humT = 1.05; audio?.sfx('hum'); } } else humT = 0;
+      c.cars.forEach((b, i) => b.storms.forEach((s, k) => { const z = stormAt(s, st.t).state, key = i * 9 + k; if (z === 'hit' && stormWas[key] === 'warn' && Math.abs(s.x - st.x) < 1.6) audio?.sfx('thunder'); stormWas[key] = z; }));
+    }
     const wasAir = hero.state.wasAir; hero.step(dt, st, slopeAt(c, st));
     if (wasAir && st.onGround && hero.state.landT > 0 && !st.cart?.on) puffs(st.x, st.y, hero.state.big ? 8 : 5);
     hudBump = Math.max(0, hudBump - dt * 3);
-    if (st.onGround) footY = st.y; else if (st.balloon) footY = Math.max(0, st.y - 0.2);
+    if (st.onGround) footY = st.y; else if (st.balloon) footY = Math.max(0, st.y - 0.2); else if (st.car) footY = Math.max(0, st.y - 0.12);
     const ahead = wind || !st.onGround ? undefined : groundHAt(c, st.x + 0.55);     // 내리막에서는 화면이 조금 먼저 내려가 앞길이 보임
     if (ahead !== undefined && ahead < footY) footY += (ahead - footY) * 0.6;
     let camT = Math.max(0, footY - 0.05);                                   // 딛은 땅이 화면 아래쪽에 오게
-    const head = wind ? 0.14 : 0.04, tall = st.balloon ? 1.08 : 0.34, over = st.y + tall > camT + visTop - head;
+    const head = wind ? 0.14 : 0.04, tall = st.balloon ? 1.08 : st.car ? 1.05 : 0.34, over = st.y + tall > camT + visTop - head;
     if (over) camT = st.y + tall - visTop + head;   // 부표, 널뛰기처럼 아주 높이 날 때만 따라 올라감
-    if (wind) { const zt = st.balloon ? (fit.portrait ? 0.7 : 0.62) : st.sling || st.fly?.sling !== undefined ? (fit.portrait ? 0.7 : 0.78) : st.mill ? (fit.portrait ? 0.75 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
+    if (wind) { const zt = st.car ? (fit.portrait ? 0.74 : 0.7) : st.fly?.dash || lightK(c, st) > 1 ? (fit.portrait ? 0.76 : 0.8) : st.balloon ? (fit.portrait ? 0.7 : 0.62) : st.sling || st.fly?.sling !== undefined ? (fit.portrait ? 0.7 : 0.78) : st.mill ? (fit.portrait ? 0.75 : 0.66) : st.upI >= 0 && !st.onGround && st.y > 0.5 ? 0.84 : c.mills.some(m => st.x > m.x - 1.7 && st.x < m.x + 1.5) ? 0.74 : 1; zv += ((zt - zk) * 9 - zv * 6) * Math.min(dt, 0.05); zk = Math.min(1, Math.max(0.6, zk + zv * dt)); }
     camY += (camT - camY) * Math.min(1, dt * (wind ? (over ? 6 : 3.2) : 4));
-    wind?.step(dt, st); band?.step(dt, st); fire?.step(dt); river?.step(dt); cave?.step(dt); castle?.step(dt);
+    wind?.step(dt, st); band?.step(dt, st); dev?.step(dt); river?.step(dt); cave?.step(dt); castle?.step(dt);
     if (st.knight && !st.knight.stop) { stompT -= dt; if (stompT <= 0) { audio?.sfx('stomp'); stompT = 0.32; } }
     (c.portcullis || []).forEach((p, i) => { const b = portBottom(p, st.t); if (Math.abs(p.x - st.x) < 1.6 && portPrev[i] > 0.1 && b <= 0.1) audio?.sfx('clang'); portPrev[i] = b; });
     if (st.boulder && !st.boulder.stop && st.cart?.on) { rumbleT -= dt; if (rumbleT <= 0) { audio?.sfx('rumble'); rumbleT = 0.9; } }
@@ -190,7 +208,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
 
   // 떠 있는 발판: 풀 덮인 통나무
   function drawPlatform(s, toX, yOf, unit) {
-    if (fire) return fire.platform({ toX, yOf, unit, W: canvas.width / dpr }, s);
+    if (dev) return dev.platform({ toX, yOf, unit, W: canvas.width / dpr }, s);
     const im = img['g-deck'], x0 = toX(s.x0) - unit * 0.03, w = toX(s.x1) - toX(s.x0) + unit * 0.06; if (!im?.naturalWidth) return;
     const h = w * im.naturalHeight / im.naturalWidth; g.drawImage(im, x0, yOf(s.h) - h * 0.2, w, h);
   }
@@ -204,11 +222,11 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     g.fillStyle = halo; g.beginPath(); g.arc(0, 0, s * 1.1 * pulse, 0, 7); g.fill();
     g.rotate(t * 1.6); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = Math.max(2, s * 0.06);
     for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, s * 0.55); g.lineTo(0, s * 0.85 * pulse); g.stroke(); }
-    g.rotate(-t * 1.6 - 0.15); g.scale(pulse, pulse);
+    g.rotate(-t * 1.6 - 0.15); g.scale(pulse * 1.55, pulse * 1.2);
     g.beginPath(); g.moveTo(s * 0.12, -s * 0.5); g.lineTo(-s * 0.22, s * 0.05); g.lineTo(-s * 0.02, s * 0.05); g.lineTo(-s * 0.14, s * 0.5); g.lineTo(s * 0.24, -s * 0.08); g.lineTo(s * 0.04, -s * 0.08); g.closePath();
     const bolt = g.createLinearGradient(0, -s * 0.5, 0, s * 0.5);
     bolt.addColorStop(0, '#fffbe0'); bolt.addColorStop(0.5, '#ffd84a'); bolt.addColorStop(1, '#ff9d1a');
-    g.fillStyle = bolt; g.fill(); g.strokeStyle = '#b5560c'; g.lineWidth = Math.max(2, s * 0.07); g.lineJoin = 'round'; g.stroke();
+    g.fillStyle = bolt; g.fill(); g.strokeStyle = '#a34a08'; g.lineWidth = Math.max(1.4, s * 0.045); g.lineJoin = 'round'; g.stroke();
     g.restore();
   }
 
@@ -268,7 +286,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
 
   // 바람섬 영웅: 풍차에서는 손이 날개 끝을 잡고 매달려 흔들림
   function drawWindHero(sx, yOf, unit) {
-    if (st.balloon) { hero.draw(g, img, sx, yOf(st.y + (fire?.boardLift(st) || 0)), unit); return; }
+    if (st.balloon || st.car) { hero.draw(g, img, sx, yOf(st.y + (dev?.boardLift(st) || 0)), unit); return; }
     const im = img['hero-hang'];
     if (!st.mill || !im?.naturalWidth) { const p = st.tramp && c.tramps[st.tramp.i], top = p && trampTop(p); hero.draw(g, img, sx, yOf(p ? top - (top - st.y) * 0.62 : st.y), unit); return; }   // 북 속에 눌렸을 때 발이 북 밖으로 안 나오게
     const k = (0.34 / 420) * unit, w = im.naturalWidth * k, h = im.naturalHeight * k;
@@ -278,7 +296,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
   function heroShadow(toX, yOf, unit) {
     let top = null; for (const s of c.ground) if (st.x >= s.x0 && st.x <= s.x1) { const h = groundH(s, st.x); if (h <= st.y + 0.03 && (top === null || h > top)) top = h; }
     for (const s of c.platforms) if (st.x >= s.x0 && st.x <= s.x1 && s.h <= st.y + 0.03 && (top === null || s.h > top)) top = s.h;
-    if (top === null || st.mill || st.balloon || st.cart?.on) return;
+    if (top === null || st.mill || st.balloon || st.car || st.cart?.on) return;
     const d = Math.min(1, Math.max(0, st.y - top) / 0.9), r = unit * 0.085 * (1 - 0.55 * d);
     g.globalAlpha = 0.28 * (1 - 0.7 * d); g.fillStyle = '#10204a'; g.beginPath(); g.ellipse(toX(st.x), yOf(top) + unit * 0.004, r, r * 0.22, 0, 0, 7); g.fill(); g.globalAlpha = 1;
   }
@@ -310,7 +328,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
     g.save(); if (quake) g.translate((Math.random() - 0.5) * quake, (Math.random() - 0.5) * quake);
     // 배경: 아래끝을 땅에 맞추고, 한 장씩 좌우를 뒤집어 이어 붙임. 화면이 위로 따라가면 배경도 같이 내려감(아래끝이 늘 땅에 붙음)
     const v2 = wind && Object.assign(v, { unit0, camY, groundY, heroSX, heroOff: heroSX, horizon: groundY - 0.2 * unit + camY * 0.16 * unit });
-    if (wind) { wind.back(v2, st, dpr); band?.back(v2, st); fire?.back(v2, st); }
+    if (wind) { wind.back(v2, st, dpr); band?.back(v2, st); dev?.back(v2, st); }
     else {
     const bottom = land.back(v, st, groundY, camY, !!c.bgFixed);
     if (river) river.back(v, c, st, bottom);
@@ -336,7 +354,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       const sx = toX(h.x); if (sx < -unit || sx > W + unit) return;
       g.globalAlpha = st.cleared[i] && h.x > st.x - 0.3 && h.x < st.x + 0.3 ? 0.45 : 1;
       if (band && band.hazard(v, st, h)) { /* 고무공 */ }
-      else if (fire && fire.hazard(v, st, h)) { /* 뜨거운 돌, 화산돌 */ }
+      else if (dev && dev.hazard(v, st, h)) { /* 뜨거운 돌, 화산돌 */ }
       else if (wind && wind.hazard(v, st, h)) { /* 바람섬 함정 */ }
       else if (river && river.hazard(v, c, st, h, i)) { /* 강 함정 */ }
       else if (tower && tower.hazard(v, c, st, h, i)) { /* 탑 함정 */ }
@@ -361,7 +379,7 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       const still = hang ? 'hero-cheer' : ride ? 'hero-stand' : undefined;
       hero.draw(g, img, heroSX, yOf(st.y) - (st.cart?.on ? unit * 0.06 : 0), unit, still ? { pose: still, still: true } : sw ? { rot: -swingAngle(st.swings[st.swing], st.t) * 0.7 } : {});
     }
-    band?.front(v2, st); fire?.front(v2, st);
+    band?.front(v2, st); dev?.front(v2, st);
     if (wind) wind.front(v2, st);
     if (river) river.front(v, c, st);
     if (cave) cave.front(v, c, st);
@@ -394,7 +412,10 @@ export function mountRun(el, course, { onEvent = () => {}, audio, img = {}, star
       const full = st.sling.k > 0.96, w = full ? '손 떼!' : '꾹~'; if (!st.sling.held || full) tip(w, heroSX, yOf(st.y + 0.45) + Math.sin(st.t * (full ? 14 : 8)) * unit * 0.02, unit);
     } else if (st.balloon) {                                                               // 열기구: 막혔거나 처음 탔을 때 꾹 누르라고 알려 줌
       const m = st.balloon; if (!m.fire && m.cold <= 0 && (m.stuck > 0.3 || (m.i === 0 && m.t > 0.6 && m.heat < 0.3))) tip('꾹~', heroSX, yOf(st.y - 0.2) + Math.sin(st.t * 8) * unit * 0.02, unit);
-    } else if (openNow || (wind && st.upI >= 0 && st.blockedT > 0.6) || st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
+    } else if (st.car) {                                                                   // 케이블카: 처음 켤 때, 앞 먹구름이 번쩍일 때, 다시 가도 될 때
+      const m = st.car, z = c.cars[m.i].storms.find(s => s.x > st.x - CAR.hw), q = z && stormAt(z, st.t), near = z && z.x - st.x < 0.62 && z.x - st.x > CAR.hw, bad = near && (q.state !== 'calm' || q.left < 1.2);
+      if (m.zap <= 0 && m.t > 0.5) { if (m.on && near && q.state === 'warn') tip('멈춰!', heroSX, yOf(st.y - 0.2) + Math.sin(st.t * 14) * unit * 0.02, unit); else if (!m.on && !bad && m.v < 0.1) tip('톡!', heroSX, yOf(st.y - 0.2) + Math.sin(st.t * 8) * unit * 0.02, unit); }
+    } else if (openNow || (storm && st.blockedT > 0.5) || (wind && st.upI >= 0 && st.blockedT > 0.6) || st.blockedT > (onLily ? 0.35 : 3) || swingNow || mirrorNear || ceilNear || bridgeNear) {   // 가라앉는 연잎 위, 줄 그네가 앞으로 나갔을 때는 바로 알려 줌
       tip('톡!', heroSX, yOf(st.y + 0.45) + Math.sin(st.t * 8) * unit * 0.02, unit);
     }
     g.restore();   // 화면 흔들림 끝

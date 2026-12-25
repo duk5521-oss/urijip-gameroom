@@ -42,6 +42,19 @@ export function createWind(g, img, course, S = SKINS.wind) {
       g.fillStyle = h; g.fillRect(x - r * 5, y - r * 5, r * 10, r * 10); g.fillStyle = '#fffbe6'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
   }
+  // 밤하늘: 반짝이는 별, 달, 세 겹으로 너울거리는 오로라
+  let ribbons = null;
+  function night(v, st) {
+    const { W, unit0, horizon } = v, up = v.camY * 0.05 * unit0;
+    for (let i = 0; i < 90; i++) { const x = mod(hash(i) * (W + 60) - st.x * unit0 * 0.012, W + 60) - 30, y = hash(i + 200) * horizon * 0.86, a = 0.45 + 0.4 * Math.sin(t * (0.8 + hash(i + 9) * 2) + i); g.globalAlpha = Math.max(0.12, a) * (1 - 0.5 * y / horizon); g.fillStyle = i % 7 ? '#ffffff' : '#ffe9a8'; g.beginPath(); g.arc(x, y, unit0 * (0.0022 + 0.0034 * hash(i + 77)), 0, 7); g.fill(); }
+    g.globalAlpha = 1;
+    if (!ribbons) ribbons = [['120,255,214', '80,190,255'], ['190,150,255', '110,230,255'], ['110,245,190', '170,130,255']].map(([a, b]) => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const q = cv.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, `rgba(${b},0)`); gr.addColorStop(0.45, `rgba(${b},.28)`); gr.addColorStop(0.86, `rgba(${a},.85)`); gr.addColorStop(1, `rgba(${a},0)`); q.fillStyle = gr; q.fillRect(0, 0, 4, 128); return cv; });
+    const s = Math.max(5, W / 170);
+    ribbons.forEach((cv, k) => { for (let x = -s; x < W + s; x += s) { const u = x / unit0 + st.x * 0.03 + k * 3.7, wv = Math.sin(u * 1.7 + t * 0.22 + k) + 0.55 * Math.sin(u * 3.9 - t * 0.31) + 0.25 * Math.sin(u * 9 + t * 0.6), h = unit0 * (0.3 + 0.1 * Math.sin(u * 2.3 + t * 0.4) + 0.05 * Math.sin(u * 21 + t * 1.1)), y = horizon * (0.3 + k * 0.14) + wv * unit0 * 0.065 + up; g.globalAlpha = (0.42 + 0.28 * Math.sin(u * 0.9 + t * 0.27 + k * 2)) * 0.85; g.drawImage(cv, x, y - h, s + 0.7, h); } });
+    g.globalAlpha = 1;
+    const x = W * 0.78, y = horizon - unit0 * 0.72 + up, r = unit0 * 0.085, h = g.createRadialGradient(x, y, r * 0.7, x, y, r * 4); h.addColorStop(0, 'rgba(255,246,205,.7)'); h.addColorStop(0.3, 'rgba(210,225,255,.25)'); h.addColorStop(1, 'rgba(190,210,255,0)');
+    g.fillStyle = h; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); g.fillStyle = '#fff6d2'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = 'rgba(226,205,150,.55)'; for (const [a, b, q] of [[-0.35, -0.2, 0.2], [0.3, 0.32, 0.26], [0.25, -0.45, 0.13]]) { g.beginPath(); g.arc(x + a * r, y + b * r, q * r, 0, 7); g.fill(); }
+  }
   // 구름: 가로로도 위로도 끝없이 이어지는 칸마다 하나씩. 카메라가 올라가면 위쪽 구름이 내려와 보임
   function clouds(v, st, par, size, seed, alpha) {
     const { W, unit, horizon } = v, cw = 1.5 * size / 0.3, ch = 0.42;
@@ -105,6 +118,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     const { W, H, unit, horizon } = v; if (horizon > H) return;
     const gr = g.createLinearGradient(0, horizon, 0, Math.max(horizon + 1, H)); S.seaBack.forEach((q, i) => gr.addColorStop([0, 0.12, 1][i], q));
     g.fillStyle = gr; g.fillRect(0, horizon, W, H - horizon + 1);
+    if (S.night) { const m = g.createLinearGradient(0, horizon - unit * 0.16, 0, horizon + unit * 0.02); m.addColorStop(0, 'rgba(169,191,236,0)'); m.addColorStop(1, 'rgba(169,191,236,.85)'); g.fillStyle = m; g.fillRect(0, horizon - unit * 0.16, W, unit * 0.18); }   // 구름 바다의 뽀얀 안개
     g.save(); g.beginPath(); g.rect(0, horizon + unit * 0.012, W, H); g.clip(); g.globalAlpha = 0.75;
     scales(seaTile(v.unit0).far, W, horizon + unit * 0.012, H, unit * 0.055, st.x * unit * 0.45, 0.05);
     g.restore(); g.globalAlpha = 1;
@@ -157,7 +171,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
   }
   // 섬 하나의 장식: 풀, 꽃, 바위, 소나무. 자리는 늘 같음
   const deco = isl.map((is, ii) => {
-    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x), ...(c.balloons || []).map(b => b.x0 + 0.05)];
+    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x), ...(c.balloons || []).map(b => b.x0 + 0.05), ...(c.plates || []).flatMap(p => [p.x0 - 0.42, p.x0, p.x1, p.fence ?? p.x1 + 0.1]), ...(c.cars || []).flatMap(b => [b.x0 - 0.1, b.x1 + 0.12])];
     for (let k = 0, x = is.x0 + 0.12; x < is.x1 - 0.1; k++, x += 0.17 + hash(k + ii * 31) * 0.3) {
       const r = hash(k * 5 + ii * 77), near = busy.some(b => Math.abs(b - x) < 0.24); if (near) continue;
       const wide = is.x1 - is.x0 > 2 && x > is.x0 + 0.4 && x < is.x1 - 0.4;
@@ -280,7 +294,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     whoosh(x, y) { fxLeaves.push({ x, y, t: 0 }); },
     // 뒤: 하늘, 구름, 먼 섬, 바다, 풍차, 바람, 땅
     back(v, st, dpr) {
-      sky(v);
+      sky(v); if (S.night) night(v, st);
       clouds(v, st, 0.05, 0.42, 5, 0.75);
       farIsles(v, st, 0.09, 1.25, 0.42, 3, 0.56);
       clouds(v, st, 0.12, 0.6, 77, 0.95);

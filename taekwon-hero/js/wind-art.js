@@ -16,4 +16,8 @@ export const SKINS = {
   fire: { p: 'v', ground: { w: 768 / PX, h: 1157 / PX, lip: 55 / PX, band: 225 / PX, stoneY: 620 }, tower: true, hot: true, skyHi: '#4a3a86', sky: ['#75589f', '#d9706a', '#ffab5c', '#ffe2a2'], sun: true, seaBack: ['#ffd27a', '#e8662c', '#8f2214'],
     far: ['#ef8a3a', '#c9431f', 'rgba(255,226,130,.75)'], near: ['#f0692a', '#a8240f', 'rgba(255,224,100,.95)'], deep: '#a8240f', shade: '58,12,30',
     deco: { tree: ['tree', 'tree2'], h: 0.44 }, wheels: [] },
+  // 번개 구름섬: 별과 달, 너울거리는 오로라, 구름 바다
+  storm: { p: 'n', ground: { w: 768 / PX, h: 1285 / PX, lip: 55 / PX, band: 225 / PX, stoneY: 620 }, tower: true, night: true, skyHi: '#0a0e36', sky: ['#121a56', '#26388c', '#4a68b8', '#9fbde4'], seaBack: ['#a9bfec', '#6078c8', '#222e74'],
+    far: ['#7f96dc', '#4357ae', 'rgba(255,240,190,.5)'], near: ['#7a91e0', '#3d50ac', 'rgba(255,234,165,.9)'], deep: '#3d50ac', shade: '10,12,50',
+    deco: { tree: ['tree', 'tree2'], h: 0.44 }, wheels: [] },
 };

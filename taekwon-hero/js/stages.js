@@ -6,6 +6,7 @@ import { MAGNET_SCENES } from './learn/magnet.js';
 import { WIND_SCENES } from './learn/wind.js';
 import { BAND_SCENES } from './learn/band.js';
 import { FIRE_SCENES } from './learn/fire.js';
+import { STORM_SCENES } from './learn/storm.js';
 // 스테이지 정의. 지도 길 순서(산, 강 다리, 탑, 동굴, 성)를 따른다. 시연 범위: 1번만 관문이 있고 2-5는 준비 중
 const G = (x0, x1, h = 0) => ({ x0, x1, h });
 const R = (x0, x1, h, h1) => ({ x0, x1, h, h1 });      // 부드러운 비탈
@@ -164,7 +165,28 @@ export const STAGES = [
       bolts: [B(2.2, 0.45), B(7.2, 0.62), B(14.1, 1.05), B(20.2, 0.92), B(24.95, 1.35), B(26.0, 0.75), B(26.95, 1.8), B(30.6, 1.6), B(35.3, 0.95), B(37.3, 1.75)],
       prompts: [{ x: 4.0, voice: 'vent' }, { x: 10.3, voice: 'hotrock' }, { x: 12.6, voice: 'balloon' }, { x: 19.0, voice: 'steps' }],
     } },
-  { id: 9, name: '번개 구름섬', principle: '전기 길' },
+  { id: 9, name: '번개 구름섬', principle: '전기 길', gate: 'circuit', bgm: 'run9', voice: 'voice9.mp3', gateSprite: 'none', bg: 'n-isles', hero: 'h9', formVoice: 's9-form',
+    learn: { title: '전기 길의 비밀', scenes: STORM_SCENES },
+    sprites: ['h9-stand', 'h9-bump', 'h9-kick', 'h9-cheer', 'h9-ride', 'h9-fly', 'h9-anim',
+      'n-isles', 'n-ground', 'n-cloud1', 'n-cloud2', 'n-cloud3', 'n-cloud4', 'n-tree', 'n-tree2', 'n-rock1', 'n-rock2', 'n-tower', 'n-flower1', 'n-flower2', 'n-grass', 'n-star',
+      'n-wave', 'n-spike', 'n-storm', 'n-ball', 'n-car', 'n-roof', 'n-pulley', 'n-battery', 'n-lamp', 'n-lampon', 'n-plate', 'n-clamp', 'n-post', 'n-lift', 'n-step', 'n-watch', 'n-rocket'],
+    course: {
+      gateX: 49.6, theme: 'storm', sea: -0.1,
+      ground: [G(-1, 3.0), G(3.35, 4.1), R(4.1, 4.8, 0, 0.1), R(4.8, 5.5, 0.1, 0), G(5.5, 7.2),                    // 도착, 첫 스위치
+        G(9.2, 11.6), G(12.25, 14.6, 0.8),                                                                              // 먹구름 길, 전기 승강기, 첫 케이블카
+        G(18.2, 19.3, 0.6), R(19.3, 20.2, 0.6, 0.3), G(20.2, 21.8, 0.3),                                               // 찌릿공 비탈, 번개 질주 다리
+        G(27.0, 29.2, 0.5), G(31.7, 34.4, 0.4),                                                                         // 구름 징검다리, 찌릿 문, 큰 케이블카
+        G(40.4, 42.9, 1.1), G(47.5, 51.4, 0.9)],                                                                        // 마지막 질주 다리, 케이블카 정거장
+      platforms: [G(29.47, 29.92, 0.54), G(30.22, 30.67, 0.62), G(30.97, 31.42, 0.54)],
+      plates: [{ x0: 6.1, x1: 6.75, bridge: { x0: 7.2, x1: 9.2, h: 0 } }, { x0: 20.9, x1: 21.55, T: 8, bridge: { x0: 21.8, x1: 25.4, h: 0.3, k: 1.7, to: 27.4, vy: 2.8 } },
+        { x0: 32.3, x1: 32.95, fence: 33.4 }, { x0: 42.0, x1: 42.65, T: 8, bridge: { x0: 42.9, x1: 46.0, h: 1.1, k: 1.7, to: 48.0, vy: 2.8 } }],
+      lifts: [{ x0: 11.6, x1: 12.25, h0: 0, h1: 0.8 }],
+      cars: [{ x0: 14.45, x1: 18.2, arc: 0.2, storms: [{ x: 16.5, phase: 0 }] }, { x0: 34.25, x1: 40.4, arc: 0.4, storms: [{ x: 35.95, phase: 0.8 }, { x: 37.5, phase: 2.3 }, { x: 39.05, phase: 1.2 }] }],
+      hazards: [H(2.0, 'spike'), { ...H(10.6, 'stalactite'), look: 'strike' }, H(13.3, 'spike'), { ...H(20.0, 'tumble'), look: 'spark' }, { ...H(23.6, 'spike'), look: 'spark', on: 1 },
+        { ...H(28.6, 'stalactite'), look: 'strike' }, H(41.2, 'spike'), { ...H(44.5, 'spike'), look: 'spark', on: 3 }],
+      bolts: [B(2.0, 0.45), B(8.2, 0.22), B(11.95, 0.95), B(15.6, 1.1), B(23.6, 0.78), B(26.35, 1.25), B(30.45, 0.86), B(36.7, 1.1), B(38.3, 1.35), B(47.0, 2.05)],
+      prompts: [{ x: 5.7, voice: 'switch' }, { x: 9.6, voice: 'strike' }, { x: 14.0, voice: 'car' }, { x: 18.9, voice: 'sparkball' }, { x: 29.2, voice: 'clouds' }, { x: 31.9, voice: 'fence' }],
+    } },
   { id: 10, name: '로켓섬', principle: '로켓의 힘' },
 ];
 // 지도를 장으로 나눔. 나중에 3장(우주)은 여기에 한 줄 더하면 됨

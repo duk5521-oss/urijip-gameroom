@@ -1,5 +1,5 @@
 // 소리 없는 빠른 봇: 코스를 끝까지 달려 보고 결과를 돌려준다. kid=true면 늦게 누르고 가끔 깜빡함
-import { createRun, stepRun, HAZARD, groundHAt, upWind, HERO_HW, ballY, BALL, trampTop, levers, swingAngle } from '../js/runner.js';
+import { createRun, stepRun, HAZARD, groundHAt, upWind, HERO_HW, ballY, BALL, trampTop, stormAt, STORM_T, CAR, levers, swingAngle } from '../js/runner.js';
 export function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5 | 0, ((s ^ (s >>> 14)) >>> 0) / 4294967296)); }
 export function play(course, { seed = 1, kid = false, noTap = false, limit = 400, onStep } = {}) {
   let st = createRun(course), t = 0, next = 0, tapAt = -1, holdK = null, burn = false, slow = 0; const r = rng(seed), c = st.course, ev = {};
@@ -18,10 +18,18 @@ export function play(course, { seed = 1, kid = false, noTap = false, limit = 400
         const tr = (c.tramps || []).some(p => p.x > st.x - 0.02 && p.x - st.x < 0.3 && Math.abs(trampTop(p) - st.y) < 0.12);   // 고무줄 발판도 밟아야 함
         const ball = st.hazards.some((h, i) => { if (h.kind !== 'ball' || st.cleared[i] || h.gone || h.bt === undefined || h.x < st.x) return false; const m = (h.x - st.x) / 0.9; return m < 0.36 && m > 0.2 && [m - 0.1, m, m + 0.1].some(q => ballY(h.bt + q) < BALL.head + 0.02); });
         const bolt = !kid && c.theme === 'band' && c.bolts.some((b, i) => !st.got[i] && b.x > st.x + 0.2 && b.x - st.x < 0.28 && b.y > st.y + 0.36 && b.y < st.y + 0.8);
-        want = !pad && !tr && (ball || bolt || draw || iron || hz || edge || mirror || st.blockedT > 0.2);
+        const plate = (c.plates || []).some((p, i) => !st.plates[i].on && p.x0 > st.x && p.x0 - st.x < (kid ? 0.08 + r() * 0.1 : 0.12) && Math.abs(p.base - st.y) < 0.05);
+        want = plate || !pad && !tr && (ball || bolt || draw || iron || hz || edge || mirror || st.blockedT > 0.2);
       } else if (st.swing !== null && st.swing !== undefined) want = swingAngle(st.swings[st.swing], st.t) > 0.35 && st.swings[st.swing].p > 0.6;
       else if (st.tramp) want = !st.tramp.hi && st.tramp.t > 0.15 && t > next && (c.ground.some(q => q.h > st.y + 0.9 && q.x0 > st.x && q.x0 - st.x < 0.4) || (!kid && c.tramps[st.tramp.i].to === 32.6));
+      else if (st.car) want = false;
       else if (upWind(c, st.x) >= 0) want = st.vy < 0.2 && st.glideT <= 0 && t > next;
+    }
+    // 케이블카: 앞의 먹구름이 곧 칠 것 같으면 끄고, 지나갈 틈이 있으면 켬. 6살 봇은 가끔 그냥 지나감
+    if (st.car && !noTap && t > next) {
+      const m = st.car, z = c.cars[m.i].storms.map(s => ({ s, d: s.x - st.x })).filter(q => q.d > -CAR.hw).sort((p, q) => p.d - q.d)[0];
+      const T0 = z ? Math.max(0, (z.d - CAR.hw) / CAR.v) + (m.v < 0.2 ? 0.25 : 0) : 0, T1 = z ? (z.d + CAR.hw) / CAR.v + 0.35 : 0, w = z && stormAt(z.s, st.t), risky = z && z.d < 0.55 && z.d > CAR.hw && !(w.state === 'hit' && T0 > 0.4) && w.left < T1 && w.left + 0.35 > T0;
+      if (m.zap <= 0 && m.t > 0.5) want = m.on ? risky && !(kid && Math.floor(st.t) % 3 === 0) : !risky;
     }
     if (want && tapAt < 0) { tapAt = t + (kid ? r() * 0.12 : 0); if (kid && r() < 0.1) { tapAt = -1; next = t + 0.4; } }
     if (st.sling) { if (holdK === null) holdK = kid ? Math.min(1, 0.45 + r() * 0.75) : 1; } else holdK = null;

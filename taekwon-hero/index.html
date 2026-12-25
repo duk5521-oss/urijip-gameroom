@@ -76,7 +76,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .sling .item-btn svg{width:78%;height:58%;pointer-events:none}.sling .ride{cursor:grab}.sling .shelf.three .item-btn span{font-size:16px}
 @media (orientation:landscape) and (max-height:520px){.sling .item-btn svg{width:34px;height:28px;flex:none}.sling .shelf.three .item-btn{padding-left:4px;padding-right:4px;gap:4px}.sling .shelf.three .item-btn span{font-size:13px;white-space:nowrap}}
 .lb-fly .fade{opacity:0;animation:show .4s 2.6s forwards}.lb-far .later{opacity:0;animation:show .4s 3s forwards}
-.lf-air .later,.lf-room .later{opacity:0;animation:show .4s 2.4s forwards}.balloon .craft{cursor:pointer}
+.lf-air .later,.lf-room .later{opacity:0;animation:show .4s 2.4s forwards}.balloon .craft{cursor:pointer}.ls-sw .later{opacity:0;animation:show .4s 2.8s forwards}
 @keyframes ringpulse{50%{transform:scale(1.12);opacity:.6}}
 .pulley .gauge-t{font-size:26px;font-weight:900;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:6px}
 .pulley .gauge-s{font-size:18px;font-weight:800;fill:#fff;paint-order:stroke;stroke:#1f2a5c;stroke-width:5px}
@@ -101,6 +101,11 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;borde
 .sail .tap-t{font-size:28px;font-weight:900;fill:#ff8a3d;paint-order:stroke;stroke:#fff;stroke-width:7px}.sail .tap .ring{animation:ringpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 @media (orientation:portrait){.shelf.three{grid-template-columns:repeat(3,104px)}.shelf.three .item-btn{width:104px;height:92px}.sail .blow{width:min(86vw,340px)}}
 @media (orientation:landscape) and (max-height:520px){.side{gap:8px;align-self:stretch;justify-content:flex-end}.shelf.three{gap:7px}.shelf.three .item-btn{height:58px;min-height:0;flex-direction:row;gap:6px}.shelf.three .item-btn img{width:44px;height:44px}.shelf.three .item-btn span{font-size:16px}.sail .blow{min-height:0;height:70px;padding:0 18px}}
+/* 전기 길 관문 */
+.circuit .gap,.circuit .sw{cursor:pointer}.circuit .gap .q{font-size:42px;font-weight:900;fill:#ffe08a}.circuit .gap:not(.full) rect{animation:ringpulse 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.circuit .gap.nope rect{stroke:#ff6a5a;fill:rgba(160,30,30,.6)}
+.shelf.four{grid-template-columns:repeat(2,104px)}.shelf.four .item-btn{aspect-ratio:auto;height:92px}.shelf.four .item-btn span{font-size:16px}.circuit .blow{width:218px;padding:0 10px}
+@media (orientation:portrait){.shelf.four{grid-template-columns:repeat(4,min(21vw,120px));gap:8px}.shelf.four .item-btn{width:auto}.shelf.four .item-btn span{font-size:min(3.9vw,17px)}}
+@media (orientation:landscape) and (max-height:520px){.shelf.four:not(.three){grid-template-columns:repeat(2,92px);gap:7px}.shelf.four:not(.three) .item-btn{height:66px;min-height:0}.shelf.four .item-btn svg{width:46px;height:32px}.shelf.four .item-btn span{font-size:13px}.circuit .blow{width:191px;font-size:22px}}
 /* 바람 과학 카드 */
 .lw-air .later,.lw-net .later{opacity:0;animation:show .4s 1.6s forwards}.lw-net .d3{animation-delay:2.4s}
 .lw-mill .shine{animation:pulse 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
