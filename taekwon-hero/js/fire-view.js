@@ -1,7 +1,7 @@
 // 화산섬 장치 그리기: 타는 열기구(풍선, 줄, 불꽃, 온도계), 돌기둥, 찬 구름, 용암 분수, 징검돌. 불꽃과 풍선 빛은 물리(runner.js)의 heat와 딱 맞음
 import { BALLOON, groundHAt } from './runner.js';
 import { SEA } from './wind-view.js';
-import { stoneCut } from './stone-edge.js';
+import { stoneCut, motifFit, drawBlock } from './stone-edge.js';
 const mod = (a, n) => ((a % n) + n) % n;
 const EN = { w: 0.6, y: 0.4 }, BK = { w: 0.42, h: 0.2 };        // 풍선 폭과 아래 끝 높이(발 기준), 바구니 크기(월드)
 export const BOARD = 0.42;                                       // 바구니에 올라타는 시간(초)
@@ -78,17 +78,14 @@ export function createFire(g, img, c, S) {
     for (let k = 0; k < 13; k++) { const p = (q - mod(k * 0.37, 1) * 0.55) / (0.62 + 0.3 * mod(k * 0.618, 1)); if (p < 0 || p > 1) continue; const d = (mod(k * 0.7549, 1) - 0.5) * 0.44, r = unit * (0.011 + 0.017 * mod(k * 0.43, 1)) * (1 - 0.35 * p); g.fillStyle = k % 3 ? '#ff8a1e' : '#ffd84a'; g.strokeStyle = '#a5240c'; g.lineWidth = unit * 0.006; g.beginPath(); g.arc(sx + d * p * unit, yOf(y0 + 4 * H * (0.45 + 0.65 * mod(k * 0.618, 1)) * p * (1 - p)), r, 0, 7); g.fill(); g.stroke(); }
   }
 
-  // 징검돌 하나를 미리 그려 둠: 단청 꽃은 꽃과 꽃 사이에서, 돌은 돌 틈에서 끝나 반 토막이 없음
+  // 징검돌 하나를 미리 그려 둠: 섬과 똑같이 마감함
   const stones = new Map();
   function stoneOf(s, w, unit) {
     const im = img['v-ground']; if (!ready(im)) return null; const px = unit * Math.min(2, window.devicePixelRatio || 1), old = stones.get(s); if (old && Math.abs(old.px - px) < 1) return old;
-    const A = S.ground, pad = 0.03, dep = s.h - SEA + 0.1, k = im.naturalWidth / A.w, tile = A.w / 4, u = tile * (c.platforms.indexOf(s) % 2), cv = document.createElement('canvas'); cv.width = Math.ceil((w + pad * 2) * px); cv.height = Math.ceil((dep + A.lip) * px);
-    const q = cv.getContext('2d'), X = x => (x - u + pad) * px, Y = y => (A.lip - y) * px, put = (y0, y1) => { const a = u - pad, n = w + pad * 2, l = Math.max(0, -a); if (l) q.drawImage(im, (A.w - l) * k, (A.lip - y0) * k, l * k, (y0 - y1) * k, 0, Y(y0), l * px, (y0 - y1) * px); q.drawImage(im, (a + l) * k, (A.lip - y0) * k, (n - l) * k, (y0 - y1) * k, l * px, Y(y0), (n - l) * px, (y0 - y1) * px); };
-    const L = stoneCut(im, A, u, 1, () => 0, -A.band * 0.7, -dep), R = stoneCut(im, A, u + w, -1, () => 0, -A.band * 0.7, -dep), line = (p, go) => p.forEach(([x, y], i) => q[i || go ? 'lineTo' : 'moveTo'](X(x), Y(y)));
-    q.imageSmoothingQuality = 'high'; q.save(); q.beginPath(); line(L); line(R.slice().reverse(), true); q.closePath(); q.clip(); put(-A.band * 0.7, -dep);
-    const gr = q.createLinearGradient(X(u), 0, X(u + w), 0); gr.addColorStop(0, 'rgba(20,5,20,.5)'); gr.addColorStop(0.25, 'rgba(20,5,20,0)'); gr.addColorStop(0.75, 'rgba(20,5,20,0)'); gr.addColorStop(1, 'rgba(20,5,20,.5)'); q.fillStyle = gr; q.fillRect(0, 0, cv.width, cv.height); q.restore();
-    q.lineJoin = q.lineCap = 'round'; q.lineWidth = 0.013 * px; q.strokeStyle = '#1f0610'; for (const p of [L, R]) { q.beginPath(); line(p); q.stroke(); }
-    q.save(); q.beginPath(); if (q.roundRect) q.roundRect(X(u), Y(A.lip), w * px, (A.lip + A.band) * px, 0.045 * px); else q.rect(X(u), Y(A.lip), w * px, (A.lip + A.band) * px); q.clip(); put(A.lip, -A.band); q.restore();
+    const A = S.ground, pad = 0.04, bot = SEA - 0.1 - s.h, cv = document.createElement('canvas'); cv.width = Math.ceil((w + pad * 2) * px); cv.height = Math.ceil((A.lip - bot) * px);
+    const q = cv.getContext('2d'), fit = motifFit(0, w, A, im.width / A.w), tile = A.w / 4 * (c.platforms.indexOf(s) % 3), uAt = x => fit(x) + tile, hAt = () => 0, cut = (x, side) => stoneCut(im, A, x, side, uAt, hAt, -A.band * 0.7, bot);
+    const shade = () => { const X = x => (x + pad) * px, gr = q.createLinearGradient(X(0), 0, X(w), 0); gr.addColorStop(0, 'rgba(20,5,20,.5)'); gr.addColorStop(0.25, 'rgba(20,5,20,0)'); gr.addColorStop(0.75, 'rgba(20,5,20,0)'); gr.addColorStop(1, 'rgba(20,5,20,.5)'); q.globalCompositeOperation = 'source-atop'; q.fillStyle = gr; q.fillRect(0, 0, cv.width, cv.height); q.globalCompositeOperation = 'source-over'; };
+    q.imageSmoothingQuality = 'high'; drawBlock(q, im, A, { a: -pad, b: w + pad, x0: 0, x1: w, uAt, hAt, ends: [[0, 1, cut(0, 1)], [w, -1, cut(w, -1)]], X: x => (x + pad) * px, Y: y => (A.lip - y) * px, px, bot, ink: '#1f0610', shade });
     const o = { cv, pad, px }; stones.set(s, o); return o;
   }
 
