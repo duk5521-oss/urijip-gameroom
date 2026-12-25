@@ -30,8 +30,8 @@ export const STORM_SCENES = [
       <g opacity="1">${step('opacity', on.v, on.t, D)}<text x="400" y="262" text-anchor="middle" style="font-size:40px;font-weight:900;fill:#1f8a5a">이어짐, 반짝!</text></g><g opacity="0">${step('opacity', off.v, off.t, D)}<text x="400" y="262" text-anchor="middle" style="font-size:40px;font-weight:900;fill:#d23b3b">끊어짐, 멈춤!</text></g>
       ${label(400, 44, '빙 둘러 이어진 전기 길', '전기 회로', 'd1', 290)}</svg>`; },
   },
-  { // 2. 쇠붙이는 통하고 나무와 고무는 안 통함
-    voice: 's9-learn2', text: '숟가락이나 동전 같은 쇠붙이는 전기가 지나가. 나무랑 고무는 못 지나가.',
+  { // 2. 금속은 통하고 나무와 고무는 안 통함
+    voice: 's9-learn2', text: '숟가락이나 동전 같은 금속은 전기가 지나가. 나무랑 고무는 못 지나가.',
     svg: img => { const row = (y, x0, item, ok, b) => `<g transform="translate(${x0} ${y})"><rect x="6" y="-62" width="350" height="124" rx="24" fill="${ok ? '#e9fbef' : '#ffeeea'}" stroke="${ok ? '#2f9a63' : '#d25a4a'}" stroke-width="5"/>${wire('M26 0 H104')}${wire('M238 0 H292')}${ok ? flow('M26 0 H292', 6, 1.7) : flow('M26 0 H92', 2, 1.1)}${item(171, 0)}${bulb(316, 20, ok ? true : '', 0.62)}${ok ? '' : cross(100, -4, 0.7)}</g>`; return `<svg viewBox="0 0 800 450" class="ls ls-mat">${bg(img)}
       ${row(176, 24, (x, y) => spoon(x, y, 0.98), true)}${row(322, 24, (x, y) => coin(x, y, 1), true)}${row(176, 414, (x, y) => wood(x, y, 0.92), false)}${row(322, 414, (x, y) => eraser(x, y, 0.98), false)}
       <text x="60" y="142" class="mini">쇠숟가락</text><text x="60" y="288" class="mini">동전</text><text x="450" y="142" class="mini">나무</text><text x="450" y="288" class="mini">고무</text>
