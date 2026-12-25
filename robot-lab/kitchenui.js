@@ -14,21 +14,25 @@ const FLIP = svg('<ellipse cx="24" cy="36" rx="17" ry="8" fill="#e8a93a" stroke=
 const DOWN = '<i class="mk">' + svg('<path d="M24 44L6 24h11V5h14v19h11Z" fill="#ffc21a" stroke="#4a2600" stroke-width="4" stroke-linejoin="round"/>') + '</i>';
 const TURN = '<i class="mk">' + svg('<path d="M8 20A17 17 0 0 1 39 15M40 28A17 17 0 0 1 9 33" fill="none" stroke="#ffc21a" stroke-width="7" stroke-linecap="round"/><path d="M45 6v15H31ZM3 42V27h14Z" fill="#ffc21a"/>') + '</i>';
 const HEART = '<i class="mk">' + svg('<path d="M24 42C-4 22 10 4 24 15 38 4 52 22 24 42Z" fill="#ff5d86" stroke="#fff" stroke-width="4"/>') + '</i>';
-// 그림 하나. 못 불러오면 색 동그라미와 이름으로 바꾼다(fill)
+// 그림 하나. 다 받을 때까지, 그리고 못 받으면 색 동그라미와 이름이 대신한다(fill)
 const pic = (src, name, color) => `<img src="${src}" alt="" draggable="false" data-name="${name}" data-c="${color}">`;
 const foodPic = id => pic(FOODS[id].img, FOODS[id].name, COLOR[id]);
 const dishPic = id => pic(DISHES[id].img, DISHES[id].name, COLOR[DISHES[id].food] || '#e8a93a');
 const guestPic = (g, src) => pic(src, g.name.split(' ').pop(), '#c98a4b');   // 얼굴 칸은 좁아서 '곰'처럼 짧게
 function fill(el, html) {
   el.innerHTML = html;
-  for (const img of el.querySelectorAll('img')) img.addEventListener('error', () => {
+  for (const img of el.querySelectorAll('img')) {
     const p = document.createElement('span'), b = document.createElement('b');
     p.className = 'plain';
     p.style.setProperty('--c', img.dataset.c);
     b.textContent = img.dataset.name;
     p.append(b);
-    img.replaceWith(p);
-  }, { once: true });
+    img.addEventListener('error', () => img.replaceWith(p), { once: true });
+    if (img.complete && img.naturalWidth) continue;   // 이미 받아 둔 그림은 바로(깜빡이지 않게)
+    img.before(p);
+    img.style.display = 'none';
+    img.addEventListener('load', () => { p.remove(); img.style.display = ''; }, { once: true });
+  }
 }
 
 // 할 일 a(cook.js actionAt) → 그림

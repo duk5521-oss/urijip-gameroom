@@ -378,13 +378,19 @@ test('actionAt은 상태를 바꾸지 않고, useKitchen은 늘 actionAt과 같�
 test('nextTarget: 빈손이면 재료 통, 재료를 들었으면 팬, 음식을 들었으면 손님', () => {
   const s = play(), k = s.kitchen; put(s, 6, 2, UP);   // 주문: 기본(t1), 딸기(t2), 바나나(t3)
   const next = d => { const n = nextTarget(s, d); return n && [n.act, n.x, n.y]; };
-  eq(next(), ['take', 8, 0]);
+  eq(next(), ['pour', 5, 0], '첫 손님은 기본 팬케이크');
   k.hold = [food('strawberry')];
-  eq(next(), ['pour', 5, 0], '가까운 빈 팬');
+  eq(next(), ['pour', 5, 0], '재료를 들고 왔으면 다시 통으로 보내지 않는다');
   pan(s).state = 'raw';
-  eq(next(), ['top', 3, 0]);
-  k.hold = []; pan(s).food = 'strawberry';
-  eq(next(), ['take', 10, 0], '딸기는 굽는 중이니 바나나');
+  eq(next(), ['pour', 5, 0], '기본 팬케이크 몫 반죽은 남겨 두고 빈 팬에');
+  pan(s, 1).state = 'raw';
+  eq(next(), ['top', 5, 0], '반죽이 둘이면 가까운 팬에');
+  pan(s, 1).food = 'banana';
+  eq(next(), ['top', 3, 0], '남는 팬이 없으면 거기라도');
+  pan(s).food = 'strawberry'; Object.assign(pan(s, 1), { state: 'empty', food: null });
+  k.seats[0].dish = 'dish-choco';
+  k.hold = []; eq(next(), ['take', 10, 0], '이 지도에 없는 재료와 굽고 있는 딸기는 건너뛰고 바나나');
+  k.seats[0].dish = 'dish-plain';
   pan(s).state = 'golden'; eq(next(), ['flip', 3, 0]);
   pan(s).state = 'done'; eq(next(), ['plate', 3, 0]);
   k.hold = [dish('dish-banana')]; eq(next(), ['serve', 9, 4]);
@@ -465,22 +471,43 @@ test('두 집게를 함께 눌러도 방금 꺼낸 재료를 도로 넣지 않�
   eq([types(useKitchen(f, 'right')), types(useKitchen(f, 'left'))], [['take'], ['pan']]);
 });
 
-test('nextTarget만 따라가도 처음 파츠로 손님 여섯까지 막히지 않는다', () => {
-  for (const robot of [START, arms('claw', 'claw'), arms('lamp', 'hook')]) {
-    const s = play(robot), all = [];
-    // 이 지도에는 재료가 세 가지뿐이라, 없는 재료를 주문하면 기본 팬케이크를 부어 준다
-    for (let i = 0; i < 3000 && pick(all, 'complete').length < 2; i++) {
-      const n = nextTarget(s) || (s.kitchen.hold.length ? null : s.kitchen.pans.filter(p => p.state === 'empty').map(p => ({ ...p, act: 'pour' }))[0]);
+test('nextTarget(쉴 때): 새로 시작할 일은 오래 기다린 주문부터, 막 들어오는 손님은 맨 나중', () => {
+  const s = play(), k = s.kitchen; put(s, 6, 2, UP);   // 주문: 기본(t1), 딸기(t2), 바나나(t3)
+  const next = () => { const n = nextTarget(s); return n && [n.act, n.x, n.y]; };
+  const ages = (...t) => t.forEach((v, i) => { seat(s, i).t = v; });
+  ages(5, 9, 20); eq(next(), ['take', 10, 0]);
+  ages(5, 20, 9); eq(next(), ['take', 8, 0]);
+  ages(20, 5, 9); eq(next(), ['pour', 5, 0]);
+  pan(s).state = 'raw'; eq(next(), ['take', 10, 0], '기본은 굽는 중이니 그다음 오래된 바나나');
+  pan(s).food = 'banana'; eq(next(), ['pour', 5, 0], '반죽을 바나나에 썼으면 다시 붓는다');
+  pan(s, 1).state = 'raw'; eq(next(), null, '빈 팬이 날 때까지 다음 재료는 꺼내지 않는다');
+  for (const p of k.pans) Object.assign(p, { state: 'empty', food: null });
+  seat(s, 1).mood = 'enter'; ages(0.5, 0.9, 0.2); eq(next(), ['pour', 5, 0]);
+  seat(s, 0).mood = 'eat'; eq(next(), ['take', 10, 0]);
+});
+
+test('nextTarget만 따라가면 처음 파츠로 손님 여섯까지 모두 자기 주문을 받고, 처음 온 셋은 뒤로 밀리지 않는다', () => {
+  // 재료 통 여덟을 다 놓아, 막히면 대신 부어 주는 일 없이 화살표만 따라간다
+  const spots = [[8, 0], [10, 0], [0, 1], [0, 2], [0, 3], [12, 1], [12, 2], [12, 3]];
+  const stations = [...STATIONS.filter(o => o.kind !== 'bin'), ...Object.keys(FOODS).map((f, i) => st(`b${i}`, 'bin', ...spots[i], f))];
+  const others = DISH_IDS.filter(id => id !== 'dish-plain');
+  for (const robot of [START, arms('claw', 'claw'), arms('lamp', 'hook'), arms('ladle', 'claw')]) for (const dex of [[], others, DISH_IDS]) for (const seed of [7, 977, 5555, 40404]) {
+    const r = area({ stations }), s = createPlay(r, robot, { boxes: [], dex }), all = [];
+    s.kitchen = newKitchen(r, dex, seeded(seed));
+    const first = s.kitchen.seats.map(o => [o.id, o.dish]), msg = JSON.stringify([robot.left, robot.right, dex.length, seed, first]);
+    for (let i = 0; i < 1500 && pick(all, 'complete').length < 2; i++) {
+      const n = nextTarget(s);
       if (n) {
-        const below = n.y === 0;
-        if (n.x === 0) put(s, 1, n.y, LEFT); else put(s, n.x, below ? 1 : 3, below ? UP : DOWN);
+        if (n.x === 0) put(s, 1, n.y, LEFT); else if (n.x === 12) put(s, 11, n.y, RIGHT); else put(s, n.x, n.y ? 3 : 1, n.y ? DOWN : UP);
         const a = actionAt(s, 'right');
-        if (a) eq(a.act, n.act);
+        eq(a && [a.act, a.target.x, a.target.y], [n.act, n.x, n.y], msg);
         all.push(...useKitchen(s, 'right'));
       }
       all.push(...wait(s, 0.1));
     }
-    eq(pick(all, 'complete').length, 2, JSON.stringify(robot));
+    const served = pick(all, 'serve');
+    eq([pick(all, 'complete').length, served.every(e => e.match)], [2, true], msg);
+    for (const [id, d] of first) ok(served.slice(0, 5).some(e => e.seat === id && e.dish === d), `${msg} ${id} ${d}가 밀림: ${served.map(e => e.dish)}`);
   }
 });
 

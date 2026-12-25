@@ -63,6 +63,29 @@ test('주문표: 세 칸에 손님과 음식, 드리면 바뀐다', () => {
   } finally { v.end(); }
 });
 
+test('그림이 늦으면 이름표가 먼저 보이다가 다 오면 그림으로 바뀐다. 이미 받아 둔 그림은 바로 그림', async () => {
+  const v = stage();
+  try {
+    v.ui.update(0, false);
+    const seat = v.s.kitchen.seats[1], d = DISHES[seat.dish], dish = v.$$('.orders button.order')[1].querySelector('.dish'), src = d.img;
+    const box = () => v.$$('.orders button.order')[1].querySelector('.dish');
+    const shown = () => [...box().children].filter(e => getComputedStyle(e).display !== 'none').map(e => (e.matches('.plain') ? e.textContent : e.localName));
+    const redraw = now => { seat.guest = Object.keys(GUESTS).find(id => id !== seat.guest); v.ui.update(now, false); };
+    ok(dish, '음식 칸');
+    try {
+      d.img = `${src}?late=${Math.random()}`;   // 아직 받은 적 없는 주소
+      redraw(0.1);
+      eq(shown(), [d.name], '받는 동안 빈칸');
+      const img = box().querySelector('img');
+      if (!img.complete) await new Promise(r => { img.addEventListener('load', r); });
+      eq(shown(), ['img']);
+      eq(box().querySelectorAll('.plain').length, 0, '이름표가 남음');
+      redraw(0.2);
+      eq(shown(), ['img'], '이미 받은 그림인데 이름표가 깜빡임');
+    } finally { d.img = src; }
+  } finally { v.end(); }
+});
+
 test('그림을 못 불러오면 주문표와 도구 그림에 색 동그라미와 이름이 나온다', () => {
   const v = stage();
   try {

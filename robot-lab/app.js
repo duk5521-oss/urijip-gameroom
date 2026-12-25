@@ -288,14 +288,14 @@ function metAgain(id) {
 }
 
 // 식당 주문표를 눌렀다: 가질러 갈 재료가 어디 있는지(반죽부터 부어야 하면 빈 팬으로) 말한다. 드리러 갈 차례 등은 화살표만.
-// 이미 하던 말은 끝까지 하고, 그동안 여러 번 누르면 마지막에 누른 것만 말한다
+// 이미 하던 말은 끝까지 하고, 그동안 여러 번 누르면 마지막에 누른 것만 말한다(그 사이 미션이 끝났으면 말하지 않고 잊는다)
 let asked = null, telling = null;
 async function whereIs(dish) {
   if (locked || !world) return;
   const t = nextTarget(world.state, dish), key = t && (t.act === 'take' ? `where.${DISHES[dish].food}` : t.act === 'pour' ? 'where.plain' : null);
   asked = key === telling ? null : key;
   if (telling) return;
-  try { while (asked) { telling = asked; asked = null; if (!await say(telling)) break; } } finally { telling = asked = null; }
+  try { while (asked && !locked) { telling = asked; asked = null; if (!await say(telling)) break; } } finally { telling = asked = null; }
 }
 
 function stopWorld() {

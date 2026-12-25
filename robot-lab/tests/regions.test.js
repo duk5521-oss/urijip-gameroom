@@ -7,6 +7,7 @@ import { createPlay, step, useTool, speedHere, RADIUS } from '../play.js';
 import { actionAt, newKitchen, nextTarget } from '../cook.js';
 import { FOODS } from '../dishes.js';
 import { mailAction, mailTarget } from '../mail.js';
+import { DEX } from '../creatures.js';
 
 const bot = (move, left = null, right = null) => ({ ...emptyRobot(), move, left, right });
 const key = (x, y) => `${x},${y}`;
@@ -207,12 +208,12 @@ test('상자 needs가 지도와 맞음', () => {
   }
 });
 
-test('화성과 심해만 열려 있고, 두 곳 상자 6개를 모두 열 수 있다', () => {
-  eq(OPEN_REGIONS, ['mars', 'sea']);
+test('화성·심해·식당이 열려 있고, 세 곳 상자 9개를 모두 열 수 있다', () => {
+  eq(OPEN_REGIONS, ['mars', 'sea', 'kitchen']);
   for (const id of Object.keys(REGIONS)) eq(isOpen(id), OPEN_REGIONS.includes(id), id);
   const order = unlockOrder(Object.fromEntries(OPEN_REGIONS.map((id) => [id, REGIONS[id]])), START_PARTS);
   eq([...order].sort(), OPEN_REGIONS.flatMap((id) => REGIONS[id].boxes.map((b) => b.id)).sort());
-  eq(order.length, 6);
+  eq(order.length, 9);
 });
 
 test('모든 상자를 결국 열 수 있음', () => {
@@ -448,39 +449,79 @@ test('식당: 프로펠러는 긴 조리대를 넘어 홀로, 다리는 턱을 �
   ok(far('legs', 'binPajeon') <= 0.7 * far('wheel', 'binPajeon'), `텃밭 ${far('wheel', 'binPajeon')}→${far('legs', 'binPajeon')}`);
 });
 
+// 로봇이 진짜 지도를 걸어 다니며 done(이벤트들)이 참이 될 때까지 손님 주문을 해낸다. 난 이벤트를 모두 돌려준다.
+// next: 다음에 갈 곳을 고르는 법, done의 두 번째 값: 처음 온 손님들 [자리, 음식]
+function cookFor(robot, done, next = nextTarget, { dex = [], seed = 5, turns = 400 } = {}) {
+  const evs = [], who = robot.move;
+  const s = createPlay(kitchen, robot, { boxes: [], dex });
+  s.kitchen = newKitchen(kitchen, dex, () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; });
+  const first = s.kitchen.seats.map((o) => [o.id, o.dish]);
+  const cell = () => [Math.floor(s.x), Math.floor(s.y)];
+  const tap = (d, dt = 0.05) => { evs.push(...step(s, { dx: d[0], dy: d[1] }, dt)); for (let i = 0; i < 200 && s.go; i++) evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); };
+  const walk = (spots) => {   // 가장 가까운 옆 칸까지 한 칸씩
+    const near = spots.map((c) => pathTo({ ...dry(kitchen), start: cell() }, SOLUTIONS.kitchen[0], ...c)).filter(Boolean).sort((a, b) => a.length - b.length)[0];
+    for (const k of near.slice(1)) {
+      const [x, y] = k.split(',').map(Number), [cx, cy] = cell();
+      tap([x - cx, y - cy]);
+      eq([s.x, s.y], [x + 0.5, y + 0.5], `${who} ${k}`);
+    }
+  };
+  for (let i = 0; i < turns && !done(evs, first); i++) {
+    const n = next(s);
+    if (!n) { evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); continue; }
+    const o = stations(kitchen).find((q) => q.x === n.x && q.y === n.y);
+    walk(sidesOf(kitchen, o));
+    const [cx, cy] = cell();
+    tap([o.x - cx, o.y - cy]);
+    eq([cell(), s.facing], [[cx, cy], [o.x - cx, o.y - cy]], `${who} ${o.id} 바라보기`);
+    const side = ['left', 'right'].find((a) => actionAt(s, a));
+    if (!side) { evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); continue; }   // 굽는 중
+    const a = actionAt(s, side);
+    eq([a.act, a.target.id], [n.act, o.id], who);
+    evs.push(...useTool(s, side));
+  }
+  return evs;
+}
+
 test('식당: 처음 로봇이 진짜 지도를 걸어 다니며 세 손님의 주문을 그대로 해낸다', () => {
   for (const robot of SOLUTIONS.kitchen) {
-    const s = createPlay(kitchen, robot, { boxes: [], dex: [] }), evs = [], who = robot.move;
-    let seed = 5;
-    s.kitchen = newKitchen(kitchen, [], () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; });
-    const cell = () => [Math.floor(s.x), Math.floor(s.y)];
-    const tap = (d, dt = 0.05) => { evs.push(...step(s, { dx: d[0], dy: d[1] }, dt)); for (let i = 0; i < 200 && s.go; i++) evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); };
-    const walk = (spots) => {   // 가장 가까운 옆 칸까지 한 칸씩
-      const near = spots.map((c) => pathTo({ ...dry(kitchen), start: cell() }, SOLUTIONS.kitchen[0], ...c)).filter(Boolean).sort((a, b) => a.length - b.length)[0];
-      for (const k of near.slice(1)) {
-        const [x, y] = k.split(',').map(Number), [cx, cy] = cell();
-        tap([x - cx, y - cy]);
-        eq([s.x, s.y], [x + 0.5, y + 0.5], `${who} ${k}`);
-      }
-    };
-    for (let i = 0; i < 400 && !evs.some((e) => e.type === 'complete'); i++) {
-      const n = nextTarget(s);
-      if (!n) { evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); continue; }
-      const o = stations(kitchen).find((q) => q.x === n.x && q.y === n.y);
-      walk(sidesOf(kitchen, o));
-      const [cx, cy] = cell();
-      tap([o.x - cx, o.y - cy]);
-      eq([cell(), s.facing], [[cx, cy], [o.x - cx, o.y - cy]], `${who} ${o.id} 바라보기`);
-      const side = ['left', 'right'].find((a) => actionAt(s, a));
-      if (!side) { evs.push(...step(s, { dx: 0, dy: 0 }, 0.05)); continue; }   // 굽는 중
-      const a = actionAt(s, side);
-      eq([a.act, a.target.id], [n.act, o.id], who);
-      evs.push(...useTool(s, side));
-    }
+    const evs = cookFor(robot, (l) => l.some((e) => e.type === 'complete')), who = robot.move;
     const served = evs.filter((e) => e.type === 'serve');
     eq(served.length, 3, `${who} 드린 수`);
     ok(served.every((e) => e.match), `${who} 다른 음식을 드림`);
     ok(evs.some((e) => e.type === 'complete'), `${who} 안 끝남`);
+  }
+});
+
+test('식당: 쉬면 뜨는 화살표만 따라가도 처음 기다리던 세 손님이 모두 자기 주문을 받는다', () => {
+  const others = DEX.kitchen.filter((id) => id !== 'dish-plain');
+  let plain = 0;
+  for (const robot of SOLUTIONS.kitchen) for (const dex of [[], others, DEX.kitchen]) for (const seed of [5, 77, 1234, 98765]) {
+    let want;
+    const serves = (l) => l.filter((e) => e.type === 'serve');
+    const got = (l, [id, d]) => serves(l).some((e) => e.seat === id && e.dish === d && e.match);
+    const evs = cookFor(robot, (l, first) => { want = first; return first.every((o) => got(l, o)); }, nextTarget, { dex, seed });
+    const msg = `${robot.move} 도감 ${dex.length} 씨앗 ${seed}: ${want.map((o) => o[1])} / ${serves(evs).map((e) => e.dish)}`;
+    if (want.some(([, d]) => d === 'dish-plain')) plain++;
+    for (const o of want) ok(got(evs, o), `${msg} ${o[0]}가 못 받음`);
+    ok(serves(evs).length <= 5, `${msg} 너무 늦음`);
+  }
+  ok(plain >= SOLUTIONS.kitchen.length * 8, `플레인이 섞인 경우 ${plain}`);
+});
+
+test('처음 파츠 조합들로 아홉 음식을 모두 만들어 도감을 채울 수 있다', () => {
+  for (const robot of SOLUTIONS.kitchen) {
+    ok([robot.body, robot.move, robot.left, robot.right].every((p) => START_PARTS.includes(p)), '처음 가진 파츠가 아님');
+    // 주문 하나를 골라 드릴 때까지 그것만 한다(주문표를 눌러 가며 하듯). 도감에 없는 음식부터 주문하니 손님 열둘 안에 다 모인다
+    let seat = null;
+    const next = (s) => {
+      if (!seat || seat.mood !== 'wait') seat = s.kitchen.seats.filter((o) => o.mood === 'wait').sort((a, b) => b.t - a.t)[0];
+      return seat ? nextTarget(s, seat.dish) : null;
+    };
+    const dishes = (l) => l.filter((e) => e.type === 'dish').map((e) => e.dish);
+    const made = dishes(cookFor(robot, (l) => new Set(dishes(l)).size >= DEX.kitchen.length, next, { turns: 2000 }));   // 하나씩 구워 기다리는 차례가 많다
+    eq([...new Set(made)].sort(), [...DEX.kitchen].sort(), robot.move);
+    ok(made.length <= 12, `${robot.move} 손님 ${made.length}명`);
   }
 });
 
