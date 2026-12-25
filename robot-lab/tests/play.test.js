@@ -26,11 +26,11 @@ test('처음 상태: 시작 칸 가운데, 땅 위, 지도 사본', () => {
   ok(s.tiles !== r.map, '지도를 그대로 씀(사본이 아님)');
 });
 
-test('평지에서 바퀴 1초 = 4.8칸', () => {
+test('평지에서 바퀴 1초 = 3.2칸', () => {
   const s = createPlay(strip('..............'), bot('wheel'));
   const x0 = s.x;
   run(s, R, 10);
-  near(s.x - x0, 4.8, 0.2);
+  near(s.x - x0, 3.2, 0.1);
   eq(s.facing, [1, 0]);
 });
 
@@ -64,7 +64,7 @@ test('프로펠러: 누른 채 구덩이를 건너면 건넘, 건넌 뒤 떼면 
   const up = run(s, { dx: 0, dy: 0, special: true }, 5);     // 0.5초 떠오름
   eq(types(up), ['takeoff']);
   near(s.alt, 1, 1e-9);
-  run(s, { dx: 1, dy: 0, special: true }, 20);                // 2초 = 6칸
+  run(s, { dx: 1, dy: 0, special: true }, 30);                // 3초 = 6칸
   ok(s.x > 5, `건너지 못함 x=${s.x}`);
   const down = run(s, { dx: 0, dy: 0, special: false }, 6);
   eq(s.alt, 0);
@@ -80,7 +80,7 @@ test('프로펠러: 구덩이 위에서 떼면 못 내려옴(alt 유지)', () =>
   ok(s.alt > 0, '구덩이에 내려앉음');
   ok(!types(evs).includes('land'));
   // 떠 있는 채로 건너편까지 가면 내려온다
-  run(s, { dx: 1, dy: 0, special: false }, 10);
+  run(s, { dx: 1, dy: 0, special: false }, 15);
   ok(s.x > 6, `건너편까지 못 감 x=${s.x}`);
   run(s, { dx: 0, dy: 0, special: false }, 6);
   eq(s.alt, 0);
@@ -128,7 +128,7 @@ test('가벼운 몸통은 1.2배, 점프 거리 2.5칸', () => {
   const s = createPlay(strip('..............'), bot('wheel', 'light'));
   const x0 = s.x;
   run(s, R, 10);
-  near(s.x - x0, 4.8 * 1.2, 0.2);
+  near(s.x - x0, 3.2 * 1.2, 0.1);
   const j = createPlay(strip('..........', 1), bot('legs', 'light'));
   run(j, { dx: 1, dy: 0, special: true }, 1);
   run(j, { dx: 0, dy: 0, special: false }, 6);
@@ -137,16 +137,16 @@ test('가벼운 몸통은 1.2배, 점프 거리 2.5칸', () => {
 
 test('물속 지역 스크루는 해구 위도 감', () => {
   const s = createPlay(strip('..ppp.....', 0, 'water'), bot('screw'));
-  run(s, R, 10);
+  run(s, R, 15);
   ok(s.x > 4.5, `해구에서 멈춤 x=${s.x}`);
 });
 
-test('바퀴 대시는 0.6초 2배, 스크루 잠수 돌진은 물에서만', () => {
+test('바퀴 대시는 0.6초 1.75배, 스크루 잠수 돌진은 물에서만', () => {
   const s = createPlay(strip('....................'), bot('wheel'));
   const evs = run(s, { dx: 1, dy: 0, special: true }, 1);
   eq(types(evs), ['dash']);
   run(s, { dx: 1, dy: 0, special: false }, 5);
-  near(s.x - 0.5, 4.8 * 2 * 0.6, 0.2);
+  near(s.x - 0.5, 3.2 * 1.75 * 0.6, 0.1);
   const land = createPlay(strip('..........'), bot('screw'));
   eq(types(run(land, { dx: 1, dy: 0, special: true }, 1)), [], '땅에서 잠수 돌진');
   const sea = createPlay(strip('..........', 0, 'water'), bot('screw'));
@@ -160,7 +160,7 @@ test('대각선으로 벽을 따라 미끄러짐, 좁은 길 입구에서 가운
     '##########',
   ] };
   const s = createPlay(r, bot('wheel'));
-  run(s, { dx: Math.SQRT1_2, dy: Math.SQRT1_2, special: false }, 5);
+  run(s, { dx: Math.SQRT1_2, dy: Math.SQRT1_2, special: false }, 8);
   ok(s.x > 2, `벽에 걸려 멈춤 x=${s.x}`);
   near(s.y, 2 - 0.35, 0.02);
   // 한 칸짜리 길 입구: 길보다 조금 아래에 서 있어도 들어간다
@@ -171,7 +171,7 @@ test('대각선으로 벽을 따라 미끄러짐, 좁은 길 입구에서 가운
   ] };
   const t = createPlay(g, bot('wheel'));
   t.y = 1.75;
-  run(t, R, 10);
+  run(t, R, 16);
   ok(t.x > 5, `입구에서 막힘 x=${t.x} y=${t.y}`);
 });
 
@@ -474,10 +474,38 @@ test('숨은 상자는 조명 켤 때만 box 이벤트, 한 번만', () => {
   eq(again.boxesLeft.map(b => b.id), ['vb']);
 });
 
+test('놀거리: 수정은 음 번호(note)를 이벤트에 싣고, 충전소·드론은 로봇을 띄우지 않음', () => {
+  const r = row3('..........', { toys: [{ id: 'c', kind: 'crystal', note: 3, x: 2, y: 1 }, { id: 'h', kind: 'charger', x: 5, y: 1 }] });
+  const s = createPlay(r, arms('wheel', null, 'claw'));
+  const e = run(s, { dx: 1, dy: 0 }, 40, 0.05);
+  eq(pick(e, 'toy'), [{ type: 'toy', id: 'c', kind: 'crystal', by: 'touch', note: 3 }, { type: 'toy', id: 'h', kind: 'charger', by: 'touch' }]);
+  ok(!s.air, '공중에 뜸');
+});
+test('큰 수정(여러 칸 볼거리): 네 방향에서 닿거나 도구가 닿으면 낮은 음, 1.5초에 한 번', () => {
+  const big = REGIONS.mars.landmarks.find(l => l.id === 'bigCrystal'), ev = { type: 'toy', id: 'bigCrystal', kind: 'crystal', note: -1 };
+  const at = (x, y, move = 'wheel', right = null) => { const s = createPlay(REGIONS.mars, arms(move, 'claw', right), { boxes: [] }); put(s, x, y); return s; };
+  const mine = evs => evs.filter(e => e.id === 'bigCrystal');
+  // 아래·왼쪽·위·오른쪽에서 걸어가 부딪친다
+  for (const [x, y, dx, dy] of [[big.x + 1.5, big.y + big.h + 1.4, 0, -1], [big.x - 1.4, big.y + 1.5, 1, 0], [big.x + 1.5, big.y - 1.4, 0, 1], [big.x + big.w + 1.4, big.y + 1.5, -1, 0]]) {
+    const s = at(x, y);
+    eq(mine(run(s, { dx: 0, dy: 0 }, 1, 0.05)), [], '멀리서 울림');
+    eq(mine(run(s, { dx, dy }, 60, 0.05)), [{ ...ev, by: 'touch' }], `(${x},${y})에서`);
+  }
+  // 도구: 앞 1.5칸 안이면 울리고, 바로 다시 쓰면 안 울리고, 등지면 안 울린다
+  const s = at(big.x + 1.5, big.y + big.h + 1.2);
+  s.facing = [0, 1];
+  eq(mine(useTool(s, 'left')), []);
+  s.facing = [0, -1];
+  eq(mine(useTool(s, 'left')), [{ ...ev, by: 'claw' }]);
+  eq(mine(useTool(s, 'left')), []);
+  // 음이 없는 볼거리는 그대로 조용하다
+  const m = REGIONS.mars.landmarks.find(l => l.id === 'meteorite'), q = at(m.x + 1.5, m.y + m.h + 0.4);
+  eq(run(q, { dx: 0, dy: -1 }, 5, 0.05).filter(e => e.type === 'toy' && e.id === 'meteorite'), []);
+});
 test('놀거리: 닿으면 toy 이벤트, 1.5초 안 재발생 없음, 물대포로 꽃밭 bloom', () => {
   const r = row3('..........', { toys: [{ id: 'j', kind: 'jelly', x: 2, y: 1 }, { id: 'f', kind: 'flowerbed', x: 8, y: 1 }] });
   const s = createPlay(r, arms('wheel', null, 'water'));
-  const a = run(s, { dx: 1, dy: 0 }, 6, 0.05);    // 0.3초: 해파리에 닿음
+  const a = run(s, { dx: 1, dy: 0 }, 9, 0.05);    // 0.45초: 해파리에 닿음
   eq(pick(a, 'toy'), [{ type: 'toy', id: 'j', kind: 'jelly', by: 'touch' }]);
   // 나갔다 바로 다시 들어와도 1.5초 안에는 없음
   const b = [...run(s, { dx: 1, dy: 0 }, 6, 0.05), ...run(s, { dx: -1, dy: 0 }, 6, 0.05)];

@@ -1,7 +1,7 @@
 // 노바(AI 비서): 대사 목록과 말하기.
 // 대사는 늘 말풍선(#nova .bubble)에 글자로 뜨고, 녹음이 있으면 목소리도 낸다.
 // 한 번에 한 대사만 말하고, 다음 대사는 앞 대사가 끝날 때까지 줄을 선다.
-import { canPlay, playVoice, stopVoice, voiceReady } from './sound.js';
+import { canPlay, playVoice, stopVoice, voiceReady, isMuted } from './sound.js';
 import { markSeen } from './storage.js';
 
 // 키 → 문장. 같은 상황의 다른 말은 key.1, key.2로 둔다(say가 차례로 돌려 쓴다).
@@ -104,6 +104,23 @@ export const LINES = {
   'real.mars': '진짜 화성에선 로버가 바퀴로 다니며 돌을 모읍니다.',
   'real.town': '진짜 배달 드론도 프로펠러로 날아 음식과 물건을 나릅니다.',
 
+  // 바다 생물 도감: 처음 찍었을 때와 도감 카드에서 말한다
+  'dex.turtle': '바다거북입니다. 바다에 살지만 알은 모래밭에 낳습니다.',
+  'dex.clownfish': '흰동가리입니다. 독이 있는 말미잘 속에 살아도 끄떡없습니다.',
+  'dex.manta': '쥐가오리입니다. 넓은 지느러미로 날듯이 헤엄칩니다.',
+  'dex.seahorse': '해마입니다. 아빠 해마가 배 주머니에 알을 품습니다.',
+  'dex.octopus': '문어입니다. 바위 색으로 변해 감쪽같이 숨습니다.',
+  'dex.atolla': '아톨라해파리입니다. 위험하면 파란 빛을 빙글빙글 켭니다.',
+  'dex.spidercrab': '키다리게입니다. 다리를 쫙 펴면 작은 자동차만큼 깁니다.',
+  'dex.nautilus': '앵무조개입니다. 껍데기 속 공기 방으로 둥둥 떠다닙니다.',
+  'dex.tubeworm': '관벌레입니다. 입이 없고 몸속 세균이 밥을 만들어 줍니다.',
+  'dex.dumbo': '덤보문어입니다. 귀처럼 생긴 지느러미를 펄럭여 헤엄칩니다.',
+  'dex.vampire': '흡혈오징어입니다. 이름과 달리 피를 빨지 않습니다.',
+  'dex.anglerfish': '초롱아귀입니다. 머리에 달린 초롱불로 먹이를 부릅니다.',
+  'dex.giantsquid': '대왕오징어입니다. 눈이 농구공만큼 큽니다.',
+  'dex.spermwhale': '향유고래입니다. 한 시간 넘게 숨을 참고 잠수합니다.',
+  'dex.all': '바다 생물을 모두 찾았습니다. 정말 대단하십니다, 대장님!',
+
   // 랩 복귀
   'back': '랩으로 돌아왔습니다. 수고하셨습니다, 대장님.',
   'back.1': '어서 오세요. 무사히 돌아오셨군요, 대장님.',
@@ -115,14 +132,19 @@ const READY_MS = 2500;  // 목소리 준비(소리 잠금 풀기·voice.mp3 풀�
 let timeScale = 1;      // 녹음 없을 때 기다리는 시간에 곱한다(테스트용)
 let queue = Promise.resolve();   // 대사 줄
 let gen = 0;            // hush 할 때마다 올라간다. 줄에 선 대사는 자기 gen이 지나면 말하지 않는다
-let talking = 0;        // 말하는 중이거나 줄에 선 대사 수
+let lineup = [];        // 말하는 중이거나 줄에 선 대사 { k: 대사 키, begins: 차례가 되면 끝나는 약속, ends: 다 말하면 끝나는 약속 }
 let finish = null;      // 지금 대사를 바로 끝내는 함수
+let now = '';           // 지금 말풍선에 떠서 말하는 중인 대사 키
 let hideTimer = 0;
 const turn = {};        // 변형 돌려 쓰기 차례
 
 export function _setTimeScale(k) { timeScale = k; }
 // 노바가 말하는 중이거나 말할 대사가 남았나(잡담 대사를 쌓지 않을 때 쓴다)
-export const busy = () => talking > 0;
+export const busy = () => lineup.length > 0;
+// 이 대사가 나오는 중이거나 줄 서 있으면 { begins, ends }, 아니면 null(같은 말을 두 번 하지 않을 때 쓴다)
+export const coming = key => lineup.find(l => l.k === key) || null;
+// 이 대사를 지금 말하는 중인가(줄만 서 있으면 아니다)
+export const saying = key => now === key;
 
 const els = () => {
   const n = document.getElementById('nova');
@@ -171,18 +193,27 @@ async function speak(k, g) {
     if (g !== gen) return false;
   }
   try {
+    now = k;
     show(text);
     await new Promise(res => {
       let t = 0;
+      const t0 = performance.now();
       const done = () => { if (finish !== done) return; finish = null; clearTimeout(t); res(); };
       finish = done;
       // 제한 시간: 목소리가 이상해도(구간 정보가 깨졌거나 promise가 안 끝나도) 말풍선이 남지 않게
       const ms = Math.max(1500, text.length * 120) * timeScale;
-      if (canPlay(k)) { playVoice(k).then(done, done); t = setTimeout(done, ms + 15000); }
+      // 말하는 도중에 소리를 끄면 목소리는 바로 멎지만, 글자는 읽을 시간만큼 남긴다(안 들은 말이 지나가 버리지 않게)
+      const voiced = () => {
+        const left = isMuted() ? ms - (performance.now() - t0) : 0;
+        if (left <= 0) done();
+        else if (finish === done) { clearTimeout(t); t = setTimeout(done, left); }
+      };
+      if (canPlay(k)) { t = setTimeout(done, ms + 15000); playVoice(k).then(voiced, done); }
       else t = setTimeout(done, ms);
     });
   } catch { /* 화면 문제는 무시하고 끝낸다 */ }
   if (g !== gen) return false;
+  now = '';
   try { quiet(false); } catch { /* 무시 */ }
   return true;
 }
@@ -198,10 +229,10 @@ function enqueue(key, { variant } = {}) {
   const k = pick(key, variant);
   if (!k) return Promise.resolve(false);
   const g = gen;
-  talking++;
-  const p = queue.then(() => speak(k, g)).catch(() => false).finally(() => { if (g === gen) talking--; });
-  queue = p;
-  return p;
+  const line = { k, begins: queue, off: false };   // off: 말하기 전에 줄에서 빠졌다
+  lineup.push(line);
+  queue = line.ends = queue.then(() => !line.off && speak(k, g)).catch(() => false).finally(() => { lineup = lineup.filter(l => l !== line); });
+  return queue;
 }
 
 // 아직 안 한 말이면 한 번만 말한다(파츠 첫 설명). 끝까지 말한 뒤에만 seen에 더해 기기에 저장한다
@@ -220,10 +251,22 @@ export async function sayOnce(key, getProgress, setProgress) {
   } finally { onceBusy.delete(key); }
 }
 
+// 차례를 기다리는 대사를 줄에서 모두 뺀다(빠진 대사의 say는 false로 끝난다). 지금 하는 말은 끝까지 한다.
+// 맨 앞 대사는 차례가 온 것이라 아직 말풍선이 안 떴어도(방금 줄 섰거나, 앞말이 막 끝났거나, 목소리를 기다리는 중) 남긴다
+export function dropWaiting() {
+  for (const l of lineup.slice(1)) l.off = true;
+  lineup = lineup.slice(0, 1);
+}
+
+// 줄에 선 대사가 모두 끝나면 이행한다(기다리는 사이 더 줄 선 것까지). hush로 끊겨도 바로 끝난다
+export async function drain() {
+  while (busy()) await queue;
+}
+
 // 줄과 지금 대사를 멈춘다(화면을 떠날 때)
 export function hush() {
   gen++;
-  talking = 0;
+  lineup = []; now = '';
   queue = Promise.resolve();
   stopVoice();
   if (finish) finish();

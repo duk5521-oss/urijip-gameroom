@@ -1,19 +1,23 @@
 // 로봇랩 시작과 화면 흐름: 랩(조립) → 지도에서 미션 고르기 → [출동!] 점검 → 탐험 → 성공 → 진짜 로봇 카드 → 랩.
 // 노바 대사는 늘 다 끝난 뒤에(await say) 다음 화면으로 넘어간다. 화면을 바꿀 때마다 대사를 멈추고(hush),
 // 탐험을 멈추고, 웃긴 장면을 끊는다.
-import { load, save, setRobot, openBox, finishMission } from './storage.js';
+import { load, save, setRobot, openBox, finishMission, addDex, markSeen, setMet, AGAIN } from './storage.js';
 import { initLab } from './lab.js';
 import { initSound, unlock, setMuted, sfx, _state as soundState } from './sound.js';
-import { say, sayOnce, busy, hush, _setTimeScale, LINES } from './nova.js';
+import { say, sayOnce, busy, saying, hush, drain, dropWaiting, _setTimeScale, LINES } from './nova.js';
 import { REGIONS, isOpen } from './regions.js';
 import { START_PARTS } from './parts.js';
-import { launchCheck } from './rules.js';
+import { launchCheck, goodMoves } from './rules.js';
 import { createPlay } from './play.js';
 import { startWorld } from './world.js';
 import { loadPartImages } from './robotview.js';
+import { _setStall } from './loadimg.js';
 import { loadRegionArt } from './worldart.js';
+import { loadCreatureArt } from './creatureart.js';
+import { DEX } from './creatures.js';
 import { playFunny } from './fx.js';
 import { showCard } from './cards.js';
+import { createDex } from './dex.js';
 import { createScreens } from './screens.js';
 
 const TEST = new URLSearchParams(location.search).has('test');
@@ -55,7 +59,7 @@ async function run(fn) {
 }
 // 지금 대사를 끊고 새로 시작한다. 첫 안내는 flow가 바뀌면 멈춘다
 let flow = 0;
-function cut() { flow++; if (introRunning) seeIntro(); hush(); }   // 안내 중에 아이가 뭔가 하면 안내는 본 것으로 친다
+function cut() { flow++; if (introStep === 'intro.3' && saying('intro.3')) seeIntro(); hush(); }   // 마지막 안내("미션을 골라요")는 듣다가 바로 해 봐도 본 것이다(줄만 서 있었으면 아니다)
 
 // 지도에서 고를 수 있는 지역. 테스트는 ?lock=1을 붙일 때만 잠금이 적용된다(?test=1&world=<id> 바로가기도 그대로)
 const regionOpen = id => (TEST && !new URLSearchParams(location.search).has('lock')) || isOpen(id);
@@ -74,6 +78,7 @@ const lab = initLab(labEl, {
   onMission(id) { if (locked) return; cut(); brief(id); },
   onNoMove() { if (locked) return; cut(); say('launch.noMove', { wait: false }); },
   onLaunch,
+  onDex: openDex,
   hidden: () => pending(),
   onSound() { progress = { ...progress, muted: !progress.muted }; save(progress); setMuted(progress.muted); },
 });
@@ -82,9 +87,23 @@ const lab = initLab(labEl, {
 const briefed = new Set();
 function brief(id) { say(`brief.${id}`).then(done => { if (done) briefed.add(id); }); }
 
+// ── 도감: 랩과 탐험에서 연다. 탐험은 닫을 때까지 멈춘다 ──
+// 노바가 하던 말은 도감 위에서 끝까지 한다. 첫 안내만은 쉬었다가 닫으면 이어서 한다(손가락이 도감에 가린 것을 가리키니까)
+const dex = createDex(document.getElementById('dex'), { getProgress, nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined });
+let dexShut = Promise.resolve();   // 도감이 닫히면 끝난다
+async function openDex() {
+  if (locked || dex.isOpen()) return;
+  if (introStep) { ui.clearHints(); hush(); }
+  const w = world;
+  if (w) w.pause(true);
+  try { await (dexShut = dex.open(w ? w.state.region.id : 'sea')); }
+  finally { if (w) w.pause(false); }   // 도감이 고장 나도 탐험은 다시 돈다
+}
+
 // ── 화면 바꾸기 ──
 let world = null, images = null, entering = 0, funnyStop = null;
 function show(name) {
+  dex.close();
   cut();
   if (name !== 'world') stopWorld();
   if (name !== 'funny' && funnyStop) { funnyStop.abort(); funnyStop = null; }
@@ -122,7 +141,7 @@ document.getElementById('warn').addEventListener('click', e => {
   if (!b || locked || !ui.warnOpen()) return;
   ui.closeWarn();
   if (b.dataset.act === 'anyway') run(() => launchTo(warnRegion, progress.robot));
-  else cut();   // 다시 조립: 랩 그대로
+  else { cut(); revealSoon(); }   // 다시 조립: 랩 그대로
 });
 
 // 빛 기둥을 타고 출동한다(대사가 끝난 뒤 0.8초)
@@ -134,6 +153,7 @@ async function beamUp() {
   await wait(800);
 }
 
+const sandy = (id, robot) => robot.move === 'screw' && REGIONS[id].medium === 'land' && `scene.${id}.screw` in LINES;
 async function launchTo(id, robot) {
   await beamUp();
   const w = await enterWorld(id, robot);
@@ -142,12 +162,11 @@ async function launchTo(id, robot) {
   w.fire([{ type: 'land' }]);
   // 땅 위 지역에 스크루로 오면: 착지하자 모래(밀가루)가 분수처럼 솟는다. 한 번 보여 주고 그대로 진행
   // (강 마을 town은 스크루로 강을 헤엄치는 곳이라 모래 분수 장면이 일부러 없다 — LINES에 scene.town.screw가 없다)
-  const scene = `scene.${id}.screw`;
-  if (robot.move === 'screw' && REGIONS[id].medium === 'land' && scene in LINES) {
+  if (sandy(id, robot)) {
     const s = w.state, c = id === 'kitchen' ? '245,240,228' : undefined;
     try { for (let i = 0; i < 90; i++) w.fx.spawn('sandJet', { x: s.x + (Math.random() - 0.5) * 0.6, y: s.y, c }); } catch (err) { console.error(err); }
     sfx('geyser');   // 모래 분수 푸슉
-    say(scene, { wait: false });
+    say(`scene.${id}.screw`, { wait: false });
   }
   // 지도를 안 누르고 바로 출동해서(또는 브리핑이 끊겨서) 할 일을 못 들었으면, 내린 뒤 한 번 알려 준다.
   // 이미 깬 곳이나 끝까지 들은 곳은 다시 말하지 않는다
@@ -157,7 +176,7 @@ async function launchTo(id, robot) {
 // 웃긴 실패: 지역에 착지하자마자 웃긴 장면(5초) → 노바 한마디 → 랩으로. 로봇은 그대로
 async function funnyFail(id, robot) {
   await beamUp();
-  images = images || await loadPartImages();
+  images = await loadPartImages();   // 이미 받았으면 바로. 지난번에 못 받은 그림이 있으면 그것만 다시
   show('funny');
   ui.pillarDown();
   ui.where(REGIONS[id]);
@@ -172,6 +191,8 @@ async function funnyFail(id, robot) {
   if (stop.signal.aborted) return;
   await say(`funny.${id}.${robot.move}`);
   show('lab');
+  await revealNew();
+  lab.tryMoves(goodMoves(REGIONS[id]));   // 무엇으로 바꾸면 되는지 진열대가 깜빡여 알려 준다
 }
 
 // ── 탐험 화면 ──
@@ -182,15 +203,19 @@ async function enterWorld(regionId, robot = progress.robot) {
   const region = REGIONS[regionId];
   if (!region) return null;
   const my = ++entering;   // 여러 번 불리면 마지막 부름만 들어간다
-  // 파츠 그림과 지역 그림(땅 무늬·물체)을 다 불러 온 뒤 연다. 지역 그림이 없거나 못 불러오면 도형으로 그린다
-  [images] = await Promise.all([images || loadPartImages(), loadRegionArt(regionId)]);
+  // 파츠 그림과 지역 그림(땅 무늬·물체)을 불러 온 뒤 연다. 6초 동안 아무 그림도 안 오면 그냥 연다(loadimg.js). 없는 그림은 도형으로 그린다
+  [images] = await Promise.all([loadPartImages(), loadRegionArt(regionId), region.life && loadCreatureArt()]);
   if (my !== entering) return null;   // 기다리는 사이 더 나중 부름이 있었다
   show('world');
+  finale = false;
   const state = createPlay(region, robot, progress);
   const h = startWorld(worldEl.querySelector('canvas'), state, images, {
     onEvent(e) { worldEvent(e, regionId); },
     onTool(side) { tools.push(side); },
+    isNew,
+    onAgain: metAgain,
     onExit: goBack,
+    onDex: openDex,
     // 헤드리스 테스트(가상 시간)에서는 requestAnimationFrame이 돌지 않아 setTimeout으로 돌린다
     nextFrame: TEST ? cb => setTimeout(() => cb(performance.now()), 16) : undefined,
   });
@@ -203,6 +228,7 @@ async function enterWorld(regionId, robot = progress.robot) {
 function worldEvent(e, regionId) {
   if (e.type === 'box') { foundBox(e); return; }
   if (e.type === 'complete') { missionDone(regionId); return; }
+  if (e.type === 'photo') { photo(e.species, regionId); return; }
   if (locked) return;   // 흐름 중에는 잡담하지 않는다
   if (e.type === 'funny' && e.kind === 'flipfail') say('scene.kitchen.flipfail', { wait: false });
   else if (busy()) return;
@@ -216,6 +242,32 @@ function foundBox(e) {
   if (!locked) say('box.found', { variant: e.hidden ? 1 : 0, wait: false });
 }
 
+// 도감에 없는 생물인가. 미션이 끝난 뒤(finale)에는 찍지 않는다(바로 축하하러 가니까 설명할 틈이 없다. 다음에 만나면 찍힌다)
+let finale = false, praising = false;
+const isNew = id => !finale && !progress.dex.includes(id);
+// 생물이 찍혔다: 처음이면 바로 도감에 저장하고 설명한다(설명은 줄을 서서 하나씩. 미션이 끝나면 하던 설명만 마저 하고 나머지는 건너뛴다. 도감에서 다시 들을 수 있다)
+function photo(id, regionId) {
+  if (isNew(id)) {
+    progress = addDex(progress, id);
+    say(`dex.${id}`, { wait: false });
+  }
+  // 이 지역 생물을 다 찾았으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 볼 때 다시
+  const key = `dex.all.${regionId}`, all = DEX[regionId] || [];
+  if (finale || praising || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
+  praising = true;
+  say('dex.all').then(done => { praising = false; if (done) progress = markSeen(progress, key); });
+}
+
+// 도감에 있는 생물을 또 만났다: 세 번(AGAIN)에 한 번 설명을 다시 들려준다(true면 사진틀·이름도 나온다).
+// 노바가 말하는 중이면 끼어들지 않고 세어만 두었다가, 다음에 만날 때 들려준다. 횟수는 기기에 저장해 껐다 켜도 이어진다
+function metAgain(id) {
+  if (finale || !progress.dex.includes(id)) return false;
+  const n = Math.min(AGAIN, (progress.met[id] || 0) + 1), tell = n >= AGAIN && !locked && !busy();
+  if (tell) say(`dex.${id}`, { wait: false });
+  progress = setMet(progress, id, tell ? 0 : n);
+  return tell;
+}
+
 function stopWorld() {
   if (!world) return;
   world.stop();
@@ -225,10 +277,12 @@ function stopWorld() {
 
 // [랩으로]: 랩으로 돌아와 노바가 맞이하고, 새 파츠가 있으면 진열한다. 찾은 상자는 이미 저장되어 있다
 function goBack() {
+  const id = world && world.state.region.id, odd = id && sandy(id, world.state.robot);   // 땅에 스크루로 갔었나
   run(async () => {
     show('lab');
     await say('back');
     await revealNew();
+    if (odd) lab.tryMoves(goodMoves(REGIONS[id]));
   });
 }
 
@@ -241,6 +295,14 @@ function missionDone(regionId) {
   if (again) { if (!locked) say('done.again', { wait: false }); return; }
   worldEl.classList.add('ending');   // 축하하는 동안 [랩으로]는 흐리게(눌러도 안 되니까)
   run(async () => {
+    finale = true;   // 지금부터는 새 생물을 찍지 않는다(설명이 붙어 축하가 밀리지 않게)
+    const t0 = performance.now(), w = world;
+    dropWaiting();
+    await drain();   // 하던 말만 마저 듣고 바로 축하한다. 줄만 서 있던 말은 뺐다
+    if (performance.now() - t0 > 1500 * pace && w) {   // 듣는 사이 불꽃과 팡파르가 끝났으면 다시 터뜨린다
+      sfx('fanfare');
+      try { w.fx.spawn('complete', { x: w.state.x, y: w.state.y }); } catch (err) { console.error(err); }
+    }
     cut();
     await wait(900);   // 팡파르와 불꽃을 잠깐 본다
     await say(`done.${regionId}`);
@@ -269,17 +331,25 @@ async function revealNew() {
   if (screen === 'lab') lab.refresh();
 }
 
+// 랩에서 하던 말과 도감이 끝나는 대로 소개한다(기다리는 동안 랩은 잠그지 않는다). 안내나 인사가 도중에 끊겨도
+// 새 파츠가 다음 탐험을 다녀올 때까지 잠겨 있지 않게. 그 사이 출동했거나 경고 창이 떴으면 그쪽이 끝날 때 소개한다
+async function revealSoon() {
+  do { await drain(); await dexShut; } while (busy() || dex.isOpen());
+  if (screen === 'lab' && !ui.warnOpen() && pending().length) run(revealNew);
+}
+
 // ── 처음 켤 때: 랩 불이 켜지며 인사하고, 조립을 손가락으로 한 번 안내한다 ──
-let introRunning = false;
+// 끝까지 들은 안내만 seen에 저장한다. 도중에 끊기면(지도를 누르는 등) 다음에 켤 때 남은 것만 한다
+let introRunning = false, introStep = '';   // introStep: 지금 말하는 안내
 async function intro() {
   const my = flow, live = () => my === flow;
   const $ = s => labEl.querySelector(s);
   introRunning = true;
   labEl.classList.add('lights');
   try {
-    await say('hello');
+    await say(progress.seen.includes('hello') ? 'hello.back' : 'hello');
     if (!live()) return;
-    seeIntro();   // 인사를 다 들었으면 본 것으로 저장(안내 중에 지도를 눌러도 다음엔 다시 안 나온다)
+    setProgress(markSeen(progress, 'hello'));
     // 세로 화면은 진열대가 탭이라, 가리킬 칸이 보이게 이동 탭을 연다
     const steps = [
       ['intro.1', () => ui.hint($('.shelf .cell[data-part="propeller"]'), $('#stage'))],
@@ -287,14 +357,24 @@ async function intro() {
       ['intro.3', () => ui.hint($('#map'), $('#go'))],
     ];
     for (const [key, point] of steps) {
-      if (!live()) return;
-      lab.setTab('move');
-      point();
-      await say(key);
+      if (progress.seen.includes(key)) continue;
+      do {   // 말하는 도중에 도감을 열면 닫은 뒤에 이 안내부터 다시
+        await dexShut;
+        if (!live()) return;
+        introStep = key;
+        lab.setTab('move');
+        point();
+        await say(key);
+        if (!live()) return;
+        introStep = '';
+      } while (dex.isOpen());
+      setProgress(markSeen(progress, key));
     }
+    seeIntro();
   } finally {
     ui.clearHints();
-    introRunning = false;
+    introRunning = false; introStep = '';
+    revealSoon();
   }
 }
 
@@ -308,8 +388,7 @@ function seeIntro() {
 let greeting = false;
 async function greetBack() {
   greeting = true;
-  try { await say('hello.back'); } finally { greeting = false; }
-  if (pending().length) run(revealNew);
+  try { await say('hello.back'); await revealSoon(); } finally { greeting = false; }   // 도감을 보고 있으면 새 파츠는 닫은 뒤에
 }
 
 // ── 시작: 어두운 랩에 [랩 불 켜기] 버튼 하나. 누르면 소리 잠금을 풀고(아이패드) 불이 켜지며 인사한다 ──
@@ -325,6 +404,8 @@ function begin() {
   lightsOn();
   if (!progress.introSeen) intro();
   else greetBack();
+  // 도감 그림은 첫인사가 나오는 동안 조용히 미리 불러온다(도감을 열면 바로 보이게)
+  setTimeout(loadCreatureArt, 3000 * pace);
 }
 startEl.querySelector('button').addEventListener('click', begin);
 // 랩 불 켜기 연출(한 번 끝나면 class를 떼어 다시 랩에 올 때 또 깜빡이지 않게)
@@ -339,12 +420,13 @@ function lightsOn() {
 const q = new URLSearchParams(location.search);
 if (TEST) {
   window.__rl = {
-    ready: true, lab, launches, entered, tools, completes, enterWorld, world: null,
+    ready: true, lab, dex, launches, entered, tools, completes, enterWorld, world: null,
     getProgress: () => progress,
     screen: () => screen,
     idle: () => started && !locked && !busy() && !introRunning && !greeting,
     tapStart: begin,
     skipSay(on) { pace = on ? 0 : 0.05; _setTimeScale(pace); },
+    stall: _setStall,   // 그림을 얼마나 기다리나(ms)
     sound: soundState,   // 고리·배경 소리 상태(테스트용)
   };
 }

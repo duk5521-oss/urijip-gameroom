@@ -1,6 +1,6 @@
 // 노바 대사와 말하기 줄 세우기 테스트. 음성 파일 없이(말풍선 + 글자 길이 시간) 확인한다.
 import { test, eq, ok, near } from './harness.js';
-import { LINES, VOICE_KEYS, say, sayOnce, hush, _setTimeScale } from '../nova.js';
+import { LINES, VOICE_KEYS, say, sayOnce, hush, drain, dropWaiting, busy, coming, saying, _setTimeScale } from '../nova.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { fresh, _setBackend } from '../storage.js';
 import { SFX_NAMES, sfx, playVoice, canPlay, setMuted, initSound, unlock, _setContext, _setVoice, _reset } from '../sound.js';
@@ -131,6 +131,116 @@ test('hush 뒤에는 대기 중 대사가 안 나옴', async () => {
   nova.remove();
 });
 
+test('drain: 줄에 선 대사가 모두 끝나야 끝나고, 비어 있거나 hush하면 바로 끝난다', async () => {
+  hush();
+  _setTimeScale(0.02);
+  await drain();
+  const ends = [];
+  say('dex.turtle').then(v => ends.push(['turtle', v]));
+  setTimeout(() => say('dex.manta').then(v => ends.push(['manta', v])), 10);   // 기다리는 사이 줄에 선 것도
+  await drain();
+  eq(ends, [['turtle', true], ['manta', true]]);
+  ok(!busy());
+  say('dex.turtle'); say('dex.manta');
+  const t0 = performance.now();
+  setTimeout(hush, 5);
+  await drain();
+  ok(performance.now() - t0 < 60, 'hush했는데 계속 기다림');
+  _setTimeScale(1);
+});
+
+test('coming: 말하는 중이거나 줄에 선 대사만 알려 주고, 끝나거나 hush하면 비워진다', async () => {
+  hush();
+  _setTimeScale(0.05);
+  ok(!coming('dex.turtle'));
+  const log = [];
+  say('dex.turtle').then(() => log.push('turtle 끝'));
+  say('dex.manta').then(() => log.push('manta 끝'));
+  ok(coming('dex.turtle') && coming('dex.manta') && !coming('dex.octopus'));
+  const m = coming('dex.manta');
+  m.begins.then(() => log.push('manta 시작'));
+  await m.begins;
+  ok(!coming('dex.turtle') && coming('dex.manta') && busy(), '끝난 대사가 남았거나 하는 중인 대사가 없음');
+  await m.ends;
+  await sleep(0);
+  eq(log, ['turtle 끝', 'manta 시작', 'manta 끝']);
+  ok(!coming('dex.manta') && !busy());
+  // hush하면 바로 비워지고, 그 뒤에 줄 선 대사는 끊긴 대사가 늦게 끝나도 남아 있다
+  say('dex.turtle'); say('dex.manta');
+  const cut = coming('dex.manta');
+  hush();
+  ok(!coming('dex.turtle') && !coming('dex.manta') && !busy(), 'hush했는데 남음');
+  const p = say('dex.octopus');
+  await Promise.all([cut.begins, cut.ends]);   // 끊겨도 기다리는 쪽은 풀린다
+  await sleep(0);
+  ok(coming('dex.octopus') && busy(), '새 대사가 목록에서 빠짐');
+  eq(await p, true);
+  ok(!coming('dex.octopus') && !busy());
+  _setTimeScale(1);
+});
+
+test('dropWaiting: 하던 말은 끝까지, 줄만 선 말은 안 하고 목록에서도 바로 빠진다. 그 뒤의 말은 제대로 나온다', async () => {
+  hush();
+  const nova = fakeNova(), b = nova.querySelector('.bubble'), shown = [];
+  const mo = new MutationObserver(() => { const t = b.textContent; if (t && t !== shown[shown.length - 1]) shown.push(t); });
+  mo.observe(b, { childList: true, characterData: true, subtree: true });
+  _setTimeScale(0.05);
+  const mem = {};
+  _setBackend({ getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } });
+  let p = { ...fresh(), seen: [] };
+  const first = say('dex.turtle'), second = say('dex.manta'), once = sayOnce('part.lamp', () => p, v => { p = v; });
+  await sleep(20);
+  const line = coming('dex.manta');
+  dropWaiting();
+  ok(coming('dex.turtle') && !coming('dex.manta') && !coming('part.lamp') && busy(), '목록이 어긋남');
+  await drain();
+  eq([await first, await second, await once], [true, false, false]);
+  await Promise.all([line.begins, line.ends]);   // 빠진 말을 기다리던 쪽도 풀린다
+  ok(!busy() && !p.seen.includes('part.lamp'), '안 한 말을 들은 것으로 저장');
+  eq(await say('dex.octopus'), true);
+  eq(await sayOnce('part.lamp', () => p, v => { p = v; }), true, '빠진 말은 다음에 다시');
+  await sleep(0);
+  eq(shown, ['dex.turtle', 'dex.octopus', 'part.lamp'].map(k => LINES[k]));
+  // 빼자마자 새로 줄을 세워도 목록이 맞다(빠진 줄이 늦게 정리되면서 새 줄을 지우지 않게)
+  say('dex.turtle'); say('dex.manta'); dropWaiting();
+  const next = say('dex.octopus');
+  await coming('dex.octopus').begins; await sleep(0);
+  ok(coming('dex.octopus') && saying('dex.octopus') && busy(), '새 말이 목록에서 빠짐');
+  eq(await next, true);
+  ok(!busy());
+  dropWaiting();   // 빈 줄이어도 괜찮다
+  mo.disconnect(); _setBackend(null); _setTimeScale(1); hush(); nova.remove();
+});
+
+test('dropWaiting: 앞말이 막 끝난 틈에 불러도 차례가 온 말 하나만 하고 나머지는 뺀다', async () => {
+  hush();
+  _setTimeScale(0.02);
+  const log = [], add = k => v => log.push([k, v]);
+  say('dex.turtle').then(() => { log.push(['틈', !saying('dex.turtle') && !saying('dex.manta')]); dropWaiting(); });
+  say('dex.manta').then(add('manta')); say('dex.octopus').then(add('octopus'));
+  await drain(); await sleep(0);
+  eq(log, [['틈', true], ['manta', true], ['octopus', false]]);
+  ok(!busy() && !coming('dex.octopus'));
+  _setTimeScale(1);
+});
+
+test('saying: 말풍선에 떠 있는 대사만 참(줄만 선 대사는 아님)', async () => {
+  hush();
+  _setTimeScale(0.02);
+  say('dex.turtle');
+  const p = say('dex.manta');
+  await sleep(0);
+  eq(['dex.turtle', 'dex.manta'].map(saying), [true, false]);
+  await coming('dex.manta').begins; await sleep(0);
+  eq(['dex.turtle', 'dex.manta'].map(saying), [false, true]);
+  await p; await sleep(0);
+  ok(!saying('dex.manta'), '다 말했는데 남음');
+  say('dex.turtle'); await sleep(0);
+  hush();
+  ok(!saying('dex.turtle'), 'hush했는데 남음');
+  _setTimeScale(1);
+});
+
 test('sayOnce는 처음 한 번만 말하고 seen에 저장', async () => {
   hush();
   _setTimeScale(0);
@@ -187,7 +297,7 @@ test('목소리 길: 녹음이 있으면 구간 길이 + 0.15초 뒤 끝남', as
   } finally { realAudio(); }
 });
 
-test('목소리 길: hush와 소리 끄기는 바로 멈춤', async () => {
+test('목소리 길: hush는 바로 멈춤, 소리를 끄면 목소리만 바로 멎고 글자는 읽을 시간만큼 남음', async () => {
   hush();
   const nova = fakeNova();
   const log = fakeAudio();
@@ -201,14 +311,24 @@ test('목소리 길: hush와 소리 끄기는 바로 멈춤', async () => {
     ok(performance.now() - t0 < 80, `hush가 늦음 ${performance.now() - t0}`);
     ok(log.some(e => e[0] === 'stop'), '소리를 멈추지 않음');
     ok(!nova.classList.contains('talking'));
-    t0 = performance.now();
-    p = say('hello');
-    await sleep(20);
-    setMuted(true);
-    await p;
-    ok(performance.now() - t0 < 80, `소리 끄기가 늦음 ${performance.now() - t0}`);
+    _setTimeScale(0.1);
+    const read = LINES.hello.length * 120 * 0.1, stops = () => log.filter(e => e[0] === 'stop').length, n = stops();
+    const mute = async () => { setMuted(false); t0 = performance.now(); p = say('hello'); await sleep(20); setMuted(true); };
+    await mute();
+    eq(stops(), n + 1, '소리를 껐는데 목소리가 남음');
+    const next = say('blocked.wall');
+    await sleep(50);
+    eq(nova.querySelector('.bubble').textContent, LINES.hello, '읽기 전에 다음 글자로 넘어감');
+    eq(await p, true);
+    near(performance.now() - t0, read, 60, '글자가 남은 시간');
+    await next;
     ok(!nova.classList.contains('talking'), '빛 고리가 계속 출렁임');
-  } finally { realAudio(); hush(); nova.remove(); }
+    // 읽는 동안 hush하면 바로 끝난다
+    await mute();
+    hush();
+    eq(await p, false);
+    ok(performance.now() - t0 < 80, `음소거 뒤 hush가 늦음 ${performance.now() - t0}`);
+  } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
 test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async () => {
@@ -223,10 +343,11 @@ test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async (
   } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
-test('효과음 이름 31개(처음 14개 + 랩·화성 17개), 소리가 잠겨 있어도 멈추지 않음', async () => {
+test('효과음 이름 36개(처음 14개 + 랩·화성 17개 + 심해 3개 + 화성 놀거리 2개), 소리가 잠겨 있어도 멈추지 않음', async () => {
   eq(SFX_NAMES, ['clack', 'eject', 'whoosh', 'land', 'bump', 'laser', 'pop', 'firework', 'chime', 'fanfare', 'splash', 'drill', 'boxopen', 'funny',
     'power', 'lift', 'snap', 'ui', 'newpart', 'beam',
-    'claw', 'pickup', 'goal', 'switch', 'rocket', 'rocketgun', 'melt', 'sizzle', 'crumble', 'geyser', 'step']);
+    'claw', 'pickup', 'goal', 'switch', 'rocket', 'rocketgun', 'melt', 'sizzle', 'crumble', 'geyser', 'step',
+    'shutter', 'page', 'whale', 'drone', 'charge']);
   for (const n of SFX_NAMES) sfx(n);
   sfx('없는소리');
   const t0 = performance.now();

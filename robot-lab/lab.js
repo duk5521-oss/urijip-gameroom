@@ -54,7 +54,7 @@ function markup(isOpen) {
 <div class="bg" aria-hidden="true"><div class="floor"></div><div class="beam"></div><div class="lamp"></div>
   <div class="motes">${'<i></i>'.repeat(8)}</div>
   <div class="pad"><i class="shadow"></i><i class="disc"></i><i class="ring"></i><i class="ring2"></i><i class="ring3"></i></div></div>
-<div class="top"><a class="btn" id="home" href="../index.html"><span class="ic">🏠</span><span class="t">게임방</span></a><button class="btn" id="sound"><span class="ic">🔊</span><span class="t">소리</span></button></div>
+<div class="top"><a class="btn" id="home" href="../index.html"><span class="ic">🏠</span><span class="t">게임방</span></a><button class="btn" id="sound"><span class="ic">🔊</span><span class="t">소리</span></button><button class="btn" id="dexBtn" aria-label="도감"><span class="ic">📖</span><span class="t">도감</span></button></div>
 <nav id="map" aria-label="미션 지도">${regions}</nav>
 <div id="nova"><div class="orb"></div><div class="bubble"></div></div>
 <section id="stage"><div id="rig"><div id="fig"><div class="bot"></div></div><div id="hits"></div>
@@ -65,7 +65,7 @@ ${shelves}
 }
 
 export function initLab(root, opts) {
-  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop } = opts;
+  const { getProgress, setRobot, onPick = noop, onEquip = noop, onLaunch = noop, onNoMove = noop, onMission = noop, onSound = noop, onDex = noop } = opts;
   const hidden = opts.hidden || (() => []);   // 가졌지만 아직 소개 전이라 진열대에서 잠가 둘 파츠
   // 아이가 고를 수 있는 지역(테스트가 다른 지역도 열 수 있게 바꿀 수 있다)
   const isOpen = opts.isOpen || regionOpen;
@@ -73,11 +73,12 @@ export function initLab(root, opts) {
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const stage = $('#stage'), rig = $('#rig'), fig = $('#fig'), bot = fig.firstElementChild, hits = $('#hits'), go = $('#go');
   const p0 = getProgress();
-  // 열린 지역 중 아직 못 깬 곳부터. 닫힌 지역은 고를 수 없으니 없으면 화성으로
+  // 열린 지역 중 아직 못 깬 곳부터. 다 깼으면 열린 첫 곳으로(닫힌 지역은 고를 수 없다)
   const openIds = REGION_ORDER.filter(isOpen);
   const fallback = () => openIds.find(id => !getProgress().missions[id]) || openIds[0] || 'mars';
   let region = fallback();
   let tab = 'move';
+  let tries = [];       // 웃긴 장면 뒤에 "이걸 끼워 봐요" 하고 깜빡이는 이동 파츠
   let u = 100;          // 몸통 폭 1 = u px
   let drag = null;      // 끌고 있는 파츠
   let swallowClick = false, swallowTimer = 0;
@@ -127,12 +128,14 @@ export function initLab(root, opts) {
   function refresh() {
     const p = getProgress(), r = p.robot;
     const on = new Set(SLOTS.map(s => r[s]).filter(Boolean)), later = hidden();
+    if (tries.includes(r.move)) tries = [];   // 하나 끼웠으면 그만 알려 준다
     for (const c of $$('.shelf .cell')) {
       const id = c.dataset.part, own = p.owned.includes(id) && !later.includes(id);
       c.classList.toggle('locked', !own);
       c.disabled = !own;
       c.setAttribute('aria-label', own ? PARTS[id].name : '아직 못 찾은 파츠');
       c.classList.toggle('on', on.has(id));
+      c.classList.toggle('try', own && tries.includes(id));
     }
     for (const b of $$('.rg:not(.soon)')) {
       const id = b.dataset.region, boxes = REGIONS[id].boxes;
@@ -157,10 +160,17 @@ export function initLab(root, opts) {
     root.dataset.tab = k;
     for (const t of $$('.tab')) t.classList.toggle('sel', t.dataset.tab === k);
   }
+  // 이 지역에서 통하는 이동 파츠(ids) 가운데 가진 것을 은은하게 깜빡인다. 하나를 끼우거나 다른 지역을 고르면 꺼진다
+  function tryMoves(ids) {
+    tries = ids;
+    if (ids.length) setTab('move');   // 세로 화면은 탭이라, 깜빡이는 칸이 보이게
+    refresh();
+  }
   function setRegion(id) {
     if (!REGIONS[id] || !isOpen(id)) return;
+    if (id !== region) tryMoves([]);
     region = id;
-    for (const b of $$('.rg')) {
+    for (const b of $$('.rg:not(.soon)')) {
       b.classList.toggle('sel', b.dataset.region === id);
       b.setAttribute('aria-pressed', String(b.dataset.region === id));
     }
@@ -403,6 +413,7 @@ export function initLab(root, opts) {
     else if (t.matches('.tab')) setTab(t.dataset.tab);
     else if (t === go) launch();
     else if (t.id === 'sound') { onSound(); refresh(); }
+    else if (t.id === 'dexBtn') onDex();
   });
 
   // 새 파츠: 조명을 받으며 진열대에 철컥 올라간다
@@ -427,5 +438,5 @@ export function initLab(root, opts) {
     ro.observe(root); ro.observe(stage);
   } else window.addEventListener('resize', layout);
 
-  return { refresh, setRegion, showNewPart, setTab };
+  return { refresh, setRegion, showNewPart, setTab, tryMoves };
 }

@@ -1,6 +1,6 @@
 // 이펙트(fx.js) 검사: 알갱이 상한, 시간 안에 끝남, 움직임 줄이기, 놀거리·즐길거리·배경 생명 연결, 웃긴 장면
 import { test, eq, ok } from './harness.js';
-import { createFx, fxEvent, playFunny, CAP, KINDS, TOY_FX, FUN_FX, AMBIENT } from '../fx.js';
+import { createFx, fxEvent, playFunny, tagSpot, CAP, KINDS, TOY_FX, FUN_FX, AMBIENT } from '../fx.js';
 import { REGIONS } from '../regions.js';
 import { createPlay } from '../play.js';
 
@@ -79,6 +79,19 @@ test('지역의 놀거리·즐길거리마다 서로 다른 반응이 있다', (
   }
 });
 
+test('드론은 떠올랐다가 1.5초 안에 내려앉고, 충전소는 로봇에게 번개를 친다', async () => {
+  const { droneLift } = await import('../worlddraw.js');
+  eq(droneLift(null), 0); eq(droneLift(0), 0); eq(droneLift(1.5), 0);
+  ok(droneLift(0.7) > 0.8, `높이 ${droneLift(0.7)}`);
+  const s = createPlay(REGIONS.mars, bot, { boxes: [] }), t = REGIONS.mars.toys.find(o => o.kind === 'charger');
+  const fire = by => { const fx = fresh(); fxEvent(fx, { type: 'toy', id: t.id, kind: t.kind, by }, s); return fx; };
+  const at = fire('touch').list().filter(p => p.k === 'beam').at(-1);
+  ok(at && Math.hypot(at.x2 - s.x, at.y2 - s.y) < 0.5, '번개가 로봇에게 안 감');
+  // 멀리서 도구로 건드리면 번개는 충전소에서
+  const far = fire('laser').list().filter(p => p.k === 'beam').at(-1);
+  ok(Math.hypot(far.x2 - t.x - 0.5, far.y2 - t.y - 0.5) < 0.5, '번개가 충전소에 안 침');
+});
+
 test('이벤트 → 연출: 상자는 빛 기둥, 미션 완료는 목표 한 칸보다 훨씬 크다', () => {
   const s = createPlay(REGIONS.town, bot, { boxes: [] });
   const fire = e => { const fx = fresh(); fxEvent(fx, e, s); return fx; };
@@ -136,6 +149,61 @@ test('배경 생명: 구역 안을 돌아다니고, 로봇이 다가가면 달�
   const d0 = Math.hypot(c.x - near.x, c.y - near.y);
   for (let i = 0; i < 15; i++) fx.update(1 / 30, near);
   ok(Math.hypot(c.x - near.x, c.y - near.y) > d0 + 0.5, '안 달아남');
+});
+
+test('물고기 떼 두 장은 가로로 0.9칸 넘게 떨어져 헤엄치고 크기가 다르다', () => {
+  for (const seed of [1, 7, 42]) {
+    const fx = createFx({ rand: seeded(seed) });
+    fx.setRegion(REGIONS.sea);
+    for (const id of ['coral', 'wreck']) { const [a, b] = fx.critters().filter(c => c.area === id && c.kind === 'fish'); ok(a.k !== b.k, '크기가 같음'); }
+    for (let i = 0; i < 1800; i++) {
+      fx.update(1 / 30, { x: 35, y: 25, alt: 0 });
+      for (const id of ['coral', 'wreck']) { const [a, b] = fx.critters().filter(c => c.area === id); ok(Math.abs(a.x - b.x) > 0.9, `${id} ${(i / 30).toFixed(1)}초: ${Math.abs(a.x - b.x).toFixed(2)}칸`); }
+    }
+  }
+});
+
+test('큰 수정은 가운데에서 작은 수정보다 크게 반짝인다', () => {
+  const s = createPlay(REGIONS.mars, bot, { boxes: [] }), a = fresh(), b = fresh(), l = REGIONS.mars.landmarks.find(o => o.id === 'bigCrystal');
+  fxEvent(a, { type: 'toy', id: 'crystal1', kind: 'crystal', by: 'touch' }, s);
+  fxEvent(b, { type: 'toy', id: l.id, kind: 'crystal', by: 'touch' }, s);
+  ok(b.count() > a.count() * 1.8, `${a.count()} → ${b.count()}`);
+  eq(b.list()[0].x, l.x + l.w / 2);
+  ok(b.toys[l.id] === 0, '볼거리가 반짝일 시각이 없음');
+});
+
+// 생물 이름표 자리. 화면 셋의 실제 단추 자리(대강)와 이름표 크기로, 생물을 화면 곳곳에 놓아 본다
+const SCREENS = {
+  '1366×1024': { w: 1366, bottom: 1024, top: 86, Z: 146, tw: 118, th: 43, ui: [[20, 12, 158, 68], [20, 78, 139, 134], [548, 12, 820, 80], [1256, 12, 1352, 108], [20, 767, 257, 1004], [1200, 717, 1348, 865], [1060, 884, 1182, 1005], [1212, 884, 1334, 1005]] },
+  '812×375': { w: 812, bottom: 375, top: 58, Z: 53.6, tw: 66, th: 22, ui: [[18, 12, 70, 68], [18, 78, 70, 134], [267, 12, 546, 52], [748, 12, 794, 58], [18, 237, 138, 357], [710, 191, 794, 275], [628, 285, 700, 357], [716, 285, 788, 357]] },
+  '375×812': { w: 375, bottom: 600, top: 119, Z: 53.6, tw: 66, th: 22, ui: [[18, 12, 70, 64], [94, 12, 146, 64], [48, 72, 327, 113], [317, 12, 363, 58]] },
+};
+const hits = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+test('이름표는 단추·목표 알약·로봇·다른 이름표를 가리지 않고 화면 안에 놓인다', () => {
+  const rand = seeded(5);
+  for (const [name, S] of Object.entries(SCREENS)) {
+    const { w, top, bottom, Z, tw, th } = S, bot = [w / 2 - Z / 2, bottom / 2 - Z * 0.72, w / 2 + Z / 2, bottom / 2 + Z * 0.25];
+    let bad = 0;
+    for (let i = 0; i < 400; i++) {
+      const cx = 40 + rand() * (w - 80), cy = top + rand() * (bottom - top - 40), box = { cx, cy, hw: Z * (0.5 + rand() * 0.5), hh: Z * (0.4 + rand() * 0.4) }, tags = [];
+      for (const [dx, dy] of [[0, 0], [Z * 1.2, Z * 0.4]]) {   // 두 마리가 가까이
+        const b = { ...box, cx: Math.min(w - 40, cx + dx), cy: Math.min(bottom - 40, cy + dy) };
+        const avoid = [...S.ui.map(r => [...r, 6]), ...tags.map(r => [...r, 4]), [...bot, 3]];
+        const s = tagSpot(b, tw, th, S, avoid, rand() < 0.5, null), r = [s.x - tw, s.y - th, s.x + tw, s.y + th];
+        ok(r[0] >= 0 && r[2] <= w && r[1] >= top - 0.5 && r[3] <= bottom, `${name} 화면 밖 ${r}`);
+        for (const u of S.ui) ok(!hits(r, u), `${name} 단추를 덮음 ${r.map(Math.round)} × ${u}`);
+        if (hits(r, bot) || tags.some(t => hits(r, t))) bad++;
+        tags.push(r);
+      }
+    }
+    eq(bad, 0, `${name} 로봇·이름표를 덮은 수`);
+  }
+});
+test('이름표는 로봇 반대쪽에 놓이고, 생물이 조금 움직여도 자리를 지킨다', () => {
+  const S = SCREENS['1366×1024'], box = { cx: 683, cy: 500, hw: 100, hh: 80 }, area = S;
+  ok(tagSpot(box, 100, 40, area, [], true, null).y < 420 && tagSpot(box, 100, 40, area, [], false, null).y > 580);
+  let s = tagSpot(box, 100, 40, area, [], true, null);
+  for (let i = 0; i < 60; i++) { box.cy -= 1; s = tagSpot(box, 100, 40, area, [], false, s); ok(s.y < box.cy, `${i}번째에 튐`); }
 });
 
 test('꼬리: 로켓 뜀에는 불꽃, 잠수 돌진에는 거품이 이어진다', () => {

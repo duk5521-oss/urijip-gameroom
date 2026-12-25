@@ -1,5 +1,5 @@
 import { test, eq, ok } from './harness.js';
-import { REGIONS, REGION_ORDER } from '../regions.js';
+import { REGIONS, REGION_ORDER, OPEN_REGIONS, isOpen } from '../regions.js';
 import { TILE, reachable, distances, pathTo, unlockOrder, speedOn } from '../rules.js';
 import { PARTS, START_PARTS } from '../parts.js';
 import { emptyRobot } from '../assembly.js';
@@ -41,7 +41,7 @@ const GOAL_ITEMS = { sea: ['creature', 'clam'], kitchen: ['batter', 'pan', 'plat
 const TOY_KINDS = {
   sea: ['jelly', 'crab', 'bubbler', 'fishes'],
   kitchen: ['toaster', 'tomato', 'pot', 'dishes'],
-  mars: ['dustDevil', 'geyser', 'rollingRock', 'oldProbe'],
+  mars: ['dustDevil', 'geyser', 'rollingRock', 'oldProbe', 'crystal', 'drone', 'charger'],
   town: ['pigeons', 'fountain', 'trampoline', 'flowerbed'],
 };
 // 이동 파츠별 즐길거리
@@ -188,8 +188,12 @@ test('상자 needs가 지도와 맞음', () => {
   }
 });
 
-test('1차 공개: 화성만으로 상자 3개를 다 열 수 있음', () => {
-  eq(unlockOrder({ mars: REGIONS.mars }, START_PARTS).length, 3);
+test('화성과 심해만 열려 있고, 두 곳 상자 6개를 모두 열 수 있다', () => {
+  eq(OPEN_REGIONS, ['mars', 'sea']);
+  for (const id of Object.keys(REGIONS)) eq(isOpen(id), OPEN_REGIONS.includes(id), id);
+  const order = unlockOrder(Object.fromEntries(OPEN_REGIONS.map((id) => [id, REGIONS[id]])), START_PARTS);
+  eq([...order].sort(), OPEN_REGIONS.flatMap((id) => REGIONS[id].boxes.map((b) => b.id)).sort());
+  eq(order.length, 6);
 });
 
 test('모든 상자를 결국 열 수 있음', () => {
@@ -198,7 +202,7 @@ test('모든 상자를 결국 열 수 있음', () => {
 
 test('구역 4곳 이상, theme이 모두 다름, 넓이 합이 지도의 70% 이상', () => {
   for (const r of all()) {
-    ok(r.areas.length >= 4 && r.areas.length <= 5, `${r.id} 구역 수`);
+    ok(r.areas.length >= 4 && r.areas.length <= 6, `${r.id} 구역 수`);
     eq(new Set(r.areas.map((a) => a.theme)).size, r.areas.length, `${r.id} theme 겹침`);
     const seen = new Set();
     for (const a of r.areas) {
@@ -237,10 +241,19 @@ test('볼거리 2개 이상(남쪽 절반에도 1개), 놀거리 12개 이상(�
       eq(f.kind, FUN_KIND[f.move], `${r.id} ${f.move} 즐길거리 종류`);
       ok(reachable(r, bot(f.move)).has(key(f.x, f.y)), `${r.id} ${f.kind}에 ${f.move}로 못 감`);
     }
-    // 배경 생명 2종 이상, 구역 안에서
-    ok(new Set(r.ambient.map((a) => a.kind)).size >= 2, `${r.id} 배경 생명`);
+    // 배경 생명 2종 이상(심해는 물고기 떼만: 나머지는 도감 생물이 맡는다), 구역 안에서
+    ok(new Set(r.ambient.map((a) => a.kind)).size >= (r.id === 'sea' ? 1 : 2), `${r.id} 배경 생명`);
     for (const a of r.ambient) ok(r.areas.some((ar) => ar.id === a.area), `${r.id} ${a.kind} 구역 ${a.area}`);
   }
+});
+
+test('화성 새 놀거리: 수정은 음이 모두 다르고, 수정 골짜기에 모여 있음', () => {
+  const r = REGIONS.mars, cr = r.toys.filter((t) => t.kind === 'crystal'), a = r.areas.find((z) => z.id === 'crystal');
+  eq(a.name, '수정 골짜기');
+  ok(cr.length >= 5, `수정 ${cr.length}개`);
+  eq(cr.map((t) => t.note).sort(), cr.map((_, i) => i), '수정 음');
+  for (const t of cr) ok(t.x >= a.x && t.x < a.x + a.w && t.y >= a.y && t.y < a.y + a.h, `${t.id} 골짜기 밖`);
+  for (const k of ['drone', 'charger']) ok(r.toys.some((t) => t.kind === k), `${k} 없음`);
 });
 
 test('갈림길: 길 위 한 칸을 막아도 목표에 닿음 (모든 정답 로봇)', () => {

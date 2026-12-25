@@ -3,11 +3,19 @@
 //
 // ground: 구역 theme → [그림, 무늬 한 장이 덮는 칸 수]. base: 구역 밖 칸 무늬.
 // sand: 모래(s) 칸 무늬. firm: 이 무늬 구역 안에서 모래가 아닌 칸(단단한 땅)에 쓸 무늬.
-// thinSand: 이 무늬 구역의 모래 칸은 얇게(바닥이 비치게) 깐다.
 // sprite: 이름 → [그림, 폭(칸), 바닥 위치(칸 위 끝에서 칸 단위)]. 칸 글자(r # b i I g p v x),
 //   물건(sample buried crate), 숨은 상자(box), 큰 볼거리(landmark kind, 폭은 차지하는 칸에 맞춤),
 //   놀거리(toy kind, geyserOn은 솟는 중), 즐길거리(fun kind), 배경 생명(ambient kind, fx.js가 그린다)
-const M = 'img/world/mars/', C = 'img/world/common/';
+// variants: '칸 글자@구역 theme' → 그림 이름들. 그 구역에서는 이 가운데 하나를 칸마다 정해 쓴다(variantOf). 없으면 칸 글자 그림
+// wander: 구역 땅 무늬의 경계를 이만큼(칸)까지 매끈하게 구불구불 옮긴다(곧은 경계가 안 보이게. 규칙은 그대로. pitshape.js groundMap). ripple: 그 위에 얹는 세 칸짜리 물결 [크기(칸), 모양 번호](없으면 [0.6, 0])
+// decor: 땅 무늬마다 빈 칸에 드문드문 놓는 작은 장식 [그림, 폭(칸), 납작한가](지나갈 수 있다). decorRate: 놓는 칸의 비율(없으면 0.3)
+// ownSand: 이 무늬 구역의 모래 칸은 모래 무늬로 덮지 않는다(그 자리에 다른 색 모래 장식 decals를 깐다). blockShade: 바위 밑 그늘 진하기
+// shine: 은은하게 반짝이는 그림 이름 → 빛 색('r,g,b')
+// glow: 어둠 속에서도 빛나는 그림 이름(용암 틈). pit: 이어진 구덩이 바위·그늘 색('r,g,b'). 있으면 층층이 깊은 골짜기로 그린다(없으면 화성 크레이터 분지).
+//   wall: 골짜기 안 바위 무늬(ground 이름), rocks: 절벽 가장자리에 늘어놓을 바위 그림(sprite 이름)
+// pitRound: 구덩이 둘레를 [둥글게, 볼록하게](pitshape.js pitShapes의 round·bulge). 크게 하면 보이는 가장자리가 막힌 칸과 어긋난다(0.35칸까지, tests/worldart). rimRocks: 그 바깥 모서리에 놓는 바위 부스러기 그림(장식. 규칙이 있는 r·b 칸의 기본 그림은 쓰지 않는다)
+import { loadImages } from './loadimg.js';
+const M = 'img/world/mars/', S = 'img/world/sea/', C = 'img/world/common/';
 // 지역마다 같이 쓰는 물체(숨은 상자, 덩굴, 기름때)
 const COMMON = {
   box: [C + 'box.webp', 0.8, 0.86],
@@ -17,11 +25,22 @@ const COMMON = {
 
 export const WORLD_ART = {
   mars: {
-    base: 'redsoil', sand: 'dune', firm: { dune: 'redsoil' }, thinSand: ['metal'],
+    base: 'redsoil', sand: 'dune', firm: { dune: 'redsoil' }, ownSand: ['crystal', 'crater'], wander: 2.2, ripple: [1, 25], pitRound: [2, 0.2], rimRocks: ['rockDark'], blockShade: 0.24, decorRate: 0.14,
     ground: {
-      redsoil: [M + 'redsoil.webp', 2], dune: [M + 'dune.webp', 2.5], crater: [M + 'crater.webp', 2],
-      metal: [M + 'metal.webp', 3], ice: [M + 'ice.webp', 2.5],
+      redsoil: [M + 'redsoil.webp', 2], basesoil: [M + 'basesoil.webp', 2.5], dune: [M + 'dune.webp', 2.5], crater: [M + 'crater.webp', 2],
+      metal: [M + 'metal.webp', 3], ice: [M + 'ice.webp', 2.5], crystal: [M + 'crystal.webp', 2.5],
     },
+    variants: {
+      'r@basesoil': ['r', 'rockPebble'], 'r@dune': ['rockStripe', 'mushroom'], 'r@crater': ['rockDark', 'r'], 'r@redsoil': ['r', 'rockStripe', 'rockPebble'],
+      'r@crystal': ['rockCrystal', 'rockDark'], 'r@ice': ['rockPebble', 'rockDark'],
+      '#@basesoil': ['#', 'cliffStripe'], '#@dune': ['#', 'cliffStripe'],   // 얼음 상자 둘레는 높은 절벽만(줄무늬 절벽은 낮아서 틈으로 지나갈 수 있어 보인다)
+    },
+    decor: {
+      redsoil: [['dPebbles', 0.8, true], ['rockPebble', 0.3], ['dPebbles', 0.6, true]], basesoil: [['dPebbles', 0.8, true], ['rockPebble', 0.28]],
+      dune: [['dPebbles', 0.6, true], ['mushroom', 0.34]], crater: [['rockDark', 0.32], ['dPebbles', 0.7, true]],
+      ice: [['ice1', 0.34], ['dPebbles', 0.6, true]], crystal: [['shards', 0.8, true], ['rockCrystal', 0.34], ['shards', 0.6, true]],
+    },
+    shine: { crystalBig: '200,130,255', crystalAmber: '255,205,90', crystalBlue: '110,220,255' },
     sprite: {
       ...COMMON,
       r: [M + 'rock.webp', 0.98, 0.94], '#': [M + 'cliff.webp', 1.26, 1.04], b: [M + 'boulder.webp', 1.08, 1.0],
@@ -32,10 +51,56 @@ export const WORLD_ART = {
       rollingRock: [M + 'rollingRock.webp', 0.72, 0.86], dustDevil: [M + 'dustDevil.webp', 1.0, 0.9], oldProbe: [M + 'oldProbe.webp', 0.9, 0.92],
       geyser: [M + 'geyser.webp', 0.95, 0.88], geyserOn: [M + 'geyserOn.webp', 0.95, 0.88],
       miniRover: [M + 'miniRover.webp', 0.62, 0.9], tumbleweed: [M + 'tumbleweed.webp', 0.56, 0.9],   // 배경 생명(fx.js)
+      rockPebble: [M + 'rockPebble.webp', 1.02, 0.95], rockStripe: [M + 'rockStripe.webp', 1.06, 0.96], rockDark: [M + 'rockDark.webp', 1.04, 0.95],
+      rockCrystal: [M + 'rockCrystal.webp', 1.06, 0.95], mushroom: [M + 'mushroom.webp', 1.02, 0.98], cliffStripe: [M + 'cliffStripe.webp', 1.34, 1.04], ice1: [M + 'ice1.webp', 1.1, 0.98],
+      greenhouse: [M + 'greenhouse.webp'], containers: [M + 'containers.webp'], lampPost: [M + 'lampPost.webp'], flag: [M + 'flag.webp'],
+      meteorite: [M + 'meteorite.webp'], lavaTube: [M + 'lavaTube.webp'],
+      crystalBig: [M + 'crystalBig.webp', 1.2, 0.96], crystalAmber: [M + 'crystalAmber.webp', 1.15, 0.96], crystalBlue: [M + 'crystalBlue.webp', 1.2, 0.96],
+      drone: [M + 'drone.webp', 1.15, 0.86], charger: [M + 'charger.webp', 1.7, 0.94], shards: [M + 'shards.webp', 0.9, 0.9],
+      dPad: [M + 'dPad.webp'], dTracks: [M + 'dTracks.webp'], dSalt: [M + 'dSalt.webp'], dPebbles: [M + 'dPebbles.webp'], dBlueSand: [M + 'dBlueSand.webp'], dHazard: [M + 'dHazard.webp'],   // 바닥 장식(regions.js decals)
       ramp: [M + 'ramp.webp', 0.95, 0.95], wind: [M + 'windVent.webp', 0.8, 0.9], peak: [M + 'peak.webp', 0.9, 0.92], stones: [M + 'stones.webp', 1.0, 0.95],
     },
   },
+  sea: {
+    base: 'wreck',
+    ground: {
+      trench: [S + 'trench.webp', 3], vent: [S + 'vent.webp', 2.5], wreck: [S + 'wreck.webp', 3],
+      kelp: [S + 'kelp.webp', 2.5], coral: [S + 'coral.webp', 3],
+    },
+    pit: { rock: '70,104,158', shade: '1,4,14', wall: 'vent', rocks: ['trenchrock', 'basalt'] },
+    glow: ['lavarock', 'chimney'], wander: 1.9, pitRound: [2, 0],
+    decor: {
+      coral: [['coral2', 0.34], ['coral1', 0.36], ['coral3', 0.32]], kelp: [['seagrass', 0.5], ['seagrass', 0.38], ['kelp3', 0.34]], wreck: [['trenchrock', 0.34], ['seagrass', 0.32], ['coral1', 0.3]],
+      vent: [['basalt', 0.4], ['lavarock', 0.32], ['basalt', 0.28]], trench: [['trenchrock', 0.36], ['basalt', 0.3]],
+    },
+    variants: {
+      'r@coral': ['coral1', 'coral2', 'coral3'], 'r@kelp': ['kelp1', 'kelp2', 'kelp3'], 'r@wreck': ['debris', 'trenchrock'],
+      'r@vent': ['lavarock'], 'r@trench': ['trenchrock'], '#@vent': ['basalt'],
+    },
+    sprite: {
+      ...COMMON,
+      coral1: [S + 'coral1.webp', 1.12, 0.98], coral2: [S + 'coral2.webp', 1.02, 0.98], coral3: [S + 'coral3.webp', 1.08, 0.98],
+      kelp1: [S + 'kelp1.webp', 1.15, 0.98], kelp2: [S + 'kelp2.webp', 1.2, 0.98], kelp3: [S + 'kelp3.webp', 1.12, 0.98],
+      lavarock: [S + 'lavarock.webp', 1.06, 0.96], trenchrock: [S + 'trenchrock.webp', 1.08, 0.97], debris: [S + 'debris.webp', 1.1, 0.97],
+      '#': [S + 'coralwall.webp', 1.26, 1.04], basalt: [S + 'basalt.webp', 1.2, 1.02], b: [S + 'boulder.webp', 1.12, 1.0],
+      i: [M + 'ice1.webp', 1.1, 0.98], I: [M + 'ice2.webp', 1.08, 1.0], g: [S + 'ledge.webp', 1.1, 0.88],
+      seagrass: [S + 'seagrass.webp', 0.9, 0.96], anemone: [S + 'anemone.webp', 1.15, 0.98],
+      clam: [S + 'clam.webp', 0.72, 0.86], crate: [M + 'crate.webp', 0.9, 0.98],
+      submarine: [S + 'submarine.webp'], shipwreck: [S + 'shipwreck.webp'], chimney: [S + 'chimney.webp'],
+      jelly: [S + 'jelly.webp', 0.72, 0.84], bubbler: [S + 'bubbler.webp', 0.8, 0.88], crab: [S + 'crab.webp', 0.72, 0.86], fishes: [S + 'fishes.webp', 0.95, 0.84],
+      fish: [S + 'fishes.webp', 0.8],   // 배경 생명(fx.js)
+      current: [S + 'current.webp', 1.15, 0.95], stones: [S + 'stones.webp', 1.05, 0.95], peak: [S + 'peak.webp', 0.98, 0.96],
+    },
+  },
 };
+
+// 구역마다 다른 물체 그림: 칸 글자와 구역 theme에 맞는 그림 이름 하나(없으면 null). 같은 칸은 늘 같은 그림
+export function variantOf(cfg, tile, theme, x, y) {
+  const l = cfg.variants && cfg.variants[tile + '@' + theme];
+  if (!l) return null;
+  const n = Math.sin(x * 73.3 + y * 191.9 + 4) * 43758.5453;
+  return l[Math.floor((n - Math.floor(n)) * l.length) % l.length];
+}
 
 // 그림 파일 목록(테스트용): [경로, 땅 무늬인가]
 export function artFiles() {
@@ -47,34 +112,30 @@ export function artFiles() {
   return [...out];
 }
 
-const loaded = new Map(), loading = new Map();
-// 불러오자마자 미리 풀기(decode)를 시작한다: 순간이동 연출 동안 풀려서 첫 프레임에 몰리지 않게. 15초 넘게 안 오면 없는 셈 친다
-const loadImg = src => new Promise(res => {
-  const img = new Image();
-  const timer = setTimeout(() => res(null), 15000);
-  const done = v => { clearTimeout(timer); res(v); };
-  img.onload = () => { if (img.decode) img.decode().catch(() => {}); done(img); };   // 풀기는 기다리지 않는다(헤드리스에서 안 끝나기도 함)
-  img.onerror = () => done(null);
-  img.src = src;
-});
+const loaded = new Map(), files = new Map();   // 지역 → 쓰는 그림 모음 / 지역 → { have: 주소 → 온 그림, used: 모음에 넣은 그림 수 }
 
-// 지역 그림을 모두 불러온다(그림이 없는 지역은 null). 못 불러온 그림은 빠지고, 그 물체는 도형으로 그린다.
+// 지역 그림을 모두 불러온다(그림이 없는 지역은 null). 못 불러온 그림은 빠지고, 그 물체는 도형으로 그린다(다음에 들어올 때 다시 받는다).
+// 기다리다 포기한 그림이 늦게 다 오면 그때 한꺼번에 바꿔 끼운다(하나 올 때마다 땅을 새로 그리면 버벅인다).
 // base: 그림 경로 앞에 붙일 경로(게임 폴더 밖 페이지에서 부를 때)
-export function loadRegionArt(id, base = '') {
+export async function loadRegionArt(id, base = '') {
   const cfg = WORLD_ART[id];
-  if (!cfg) return Promise.resolve(null);
-  if (!loading.has(id)) {
-    const pick = async table => Object.fromEntries((await Promise.all(Object.entries(table).map(async ([k, [src, ...rest]]) => [k, await loadImg(base + src), rest])))
-      .filter(([, img]) => img).map(([k, img, rest]) => [k, { img, w: rest[0], foot: rest[1], tile: rest[0] }]));
-    loading.set(id, Promise.all([pick(cfg.ground), pick(cfg.sprite)]).then(([ground, sprite]) => {
-      const art = { ...cfg, ground, sprite };
-      loaded.set(id, art);
-      // 하나라도 못 불러왔으면 다음에 들어올 때 다시 해 본다(그동안은 불러온 것만 쓴다)
-      if (Object.keys(ground).length < Object.keys(cfg.ground).length || Object.keys(sprite).length < Object.keys(cfg.sprite).length) loading.delete(id);
-      return art;
-    }));
-  }
-  return loading.get(id);
+  if (!cfg) return null;
+  if (!files.has(id)) files.set(id, { have: new Map(), used: -1 });
+  const f = files.get(id), { have } = f;
+  const pick = table => Object.fromEntries(Object.entries(table).filter(([, [src]]) => have.has(src))
+    .map(([k, [src, w, foot]]) => [k, { img: have.get(src), w, foot, tile: w }]));
+  // 새로 온 그림이 있을 때만 모음을 새로 만든다(그대로면 만들어 둔 땅 그림을 계속 쓴다)
+  const build = () => {
+    if (f.used === have.size) return;
+    f.used = have.size;
+    loaded.set(id, { ...cfg, ground: pick(cfg.ground), sprite: pick(cfg.sprite) });
+  };
+  const srcs = [...Object.values(cfg.ground), ...Object.values(cfg.sprite)].map(([src]) => base + src);
+  const { ready, all } = loadImages(srcs, (src, img) => have.set(src.slice(base.length), img));
+  const whole = await ready;
+  build();
+  if (!whole) all.then(build);
+  return loaded.get(id);
 }
 
 // 불러 둔 지역 그림(아직 없으면 null)

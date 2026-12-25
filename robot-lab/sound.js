@@ -311,6 +311,22 @@ function grain(ac, to, t, freq, q, vol, dur) {
   n.connect(f).connect(g).connect(to); n.start(t, Math.random() * 1.8); n.stop(t + dur + 0.01);
 }
 
+// 물방울 "뽀글" 하나: 음높이가 올라가는 짧은 사인
+function bubble(ac, to, t, vol) {
+  const f = 350 + Math.random() * 500;
+  dst = to; slide(ac, f, f * 1.9, t, 0.05 + Math.random() * 0.04, 'sine', vol);
+}
+
+// 수정 음(-1은 큰 수정의 낮은 도): 다섯 음 음계라 어떤 순서로 울려도 어울린다(C5 D5 E5 G5 A5 C6)
+const BELL = [523.25, 587.33, 659.25, 783.99, 880, 1046.5], BELL_LOW = 261.63;
+// 부드러운 작은 종: 바탕음 + 한 옥타브 위 + 아주 작은 높은 울림. 높을수록 빨리 잦아든다
+function bell(ac, t, f) {
+  tone(ac, f, t, 0.8, 'sine', 0.2);
+  tone(ac, f * 2, t, 0.45, 'sine', 0.07);
+  tone(ac, f * 3.01, t, 0.18, 'sine', 0.025);
+  return 0.85;
+}
+
 // ---------- 한 번 소리 ----------
 // 이름 → (ac, t, opts) 소리를 내고 대략 길이(초)를 돌려준다. 녹음이 없으면 같은 느낌을 합성으로 낸다.
 const NONE = {};
@@ -375,8 +391,12 @@ const SFX = {
     else sparkle(ac, t + 0.15, 6, 0.05);
     return 0.7;
   },
-  // 띠링: 생물 발견 등
-  chime(ac, t) { [1047, 1319, 1568].forEach((f, i) => tone(ac, f, t + i * 0.09, 0.35, 'sine', 0.13)); return 0.6; },
+  // 띠링: 생물 발견 등. o.note(-1~5)가 있으면 수정 하나의 맑은 종소리(낮은 도, 도레미솔라도)
+  chime(ac, t, o) {
+    if (o && o.note != null) return bell(ac, t, o.note < 0 ? BELL_LOW : BELL[o.note % BELL.length]);
+    [1047, 1319, 1568].forEach((f, i) => tone(ac, f, t + i * 0.09, 0.35, 'sine', 0.13));
+    return 0.6;
+  },
   // 미션 성공 팡파르
   fanfare(ac, t) {
     const notes = [[523, 0, .12], [659, .13, .12], [784, .26, .12], [1047, .39, .3], [784, .72, .1], [1047, .84, .7]];
@@ -587,6 +607,75 @@ const SFX = {
   },
   // 다리 발소리 한 걸음
   step(ac, t) { if (!smp(ac, 'foot', t, 0.6, 1)) { slide(ac, 220, 90, t, 0.08, 'sine', 0.3); tick(ac, t, 900, 0.25); } return 0.12; },
+
+  // ── 심해 ──
+  // 사진 찰칵: "찰"(셔터 열림) + 0.085초 뒤 "칵"(닫힘), 작은 기계 몸통 울림
+  shutter(ac, t) {
+    const u = t + 0.085;
+    tick(ac, t, 3800, 0.6); tick(ac, t + 0.008, 1900, 0.35);
+    slide(ac, 420, 210, t, 0.035, 'triangle', 0.14);
+    hiss(ac, t + 0.02, 0.06, 'bandpass', 2600, 1800, 0.08, 1.5);   // 안쪽 막이 "치" 움직임
+    tick(ac, u, 2700, 0.7); tick(ac, u + 0.006, 1300, 0.45);
+    slide(ac, 300, 130, u, 0.06, 'triangle', 0.2);
+    smp(ac, 'click', u, 0.25, 0.9);
+    return 0.22;
+  },
+  // 도감 넘기기·카드 열기: 종이 "사락" + 홀로그램 "팅"
+  page(ac, t) {
+    hiss(ac, t, 0.22, 'bandpass', 900, 3400, 0.22, 0.8);
+    hiss(ac, t + 0.09, 0.14, 'bandpass', 3000, 1600, 0.09, 1);
+    tone(ac, 1319, t + 0.1, 0.18, 'sine', 0.025); tone(ac, 1976, t + 0.14, 0.2, 'sine', 0.018);
+    return 0.35;
+  },
+  // 고래 울음: 90 → 220 → 120Hz로 천천히 휘는 낮은 소리 2.5초. 배음(2~4배)은 아이패드 스피커에서도 들리게
+  whale(ac, t) {
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(1, t + 0.6); g.gain.setValueAtTime(1, t + 1.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+    lp.connect(g).connect(dst);
+    const echo = ac.createDelay(1), eg = ac.createGain();   // 멀리서 한 번 되돌아오는 울림
+    echo.delayTime.value = 0.32; eg.gain.value = 0.25; g.connect(echo).connect(eg).connect(dst);
+    const vib = ac.createOscillator(); vib.frequency.value = 4.5; vib.start(t); vib.stop(t + 2.55);
+    for (const [h, v] of [[1, 0.16], [2, 0.11], [3, 0.055], [4, 0.025]]) {
+      const o = ac.createOscillator(), og = ac.createGain(), vg = ac.createGain();
+      o.frequency.setValueAtTime(90 * h, t);
+      o.frequency.exponentialRampToValueAtTime(220 * h, t + 1.1);
+      o.frequency.exponentialRampToValueAtTime(120 * h, t + 2.5);
+      og.gain.value = v; vg.gain.value = 1.6 * h;
+      vib.connect(vg).connect(o.frequency);
+      o.connect(og).connect(lp); o.start(t); o.stop(t + 2.55);
+    }
+    return 2.9;
+  },
+
+  // ── 화성 놀거리 ──
+  // 드론: 작은 날개 "위이잉" 올라갔다가 내려앉으며 잦아든다(1.4초), 끝에 "톡"
+  drone(ac, t) {
+    const g = ac.createGain(), lp = ac.createBiquadFilter(), am = ac.createGain(), lfoO = ac.createOscillator(), lg = ac.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 1500;
+    am.gain.value = 0.7; lfoO.frequency.value = 26; lg.gain.value = 0.3; lfoO.connect(lg).connect(am.gain);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14, t + 0.25);
+    g.gain.setValueAtTime(0.14, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    for (const [f, v] of [[190, 1], [285, 0.5]]) {
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = 'triangle'; og.gain.value = v;
+      o.frequency.setValueAtTime(f * 0.7, t); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.4);
+      o.frequency.setValueAtTime(f * 1.5, t + 0.85); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 1.4);
+      o.connect(og).connect(lp); o.start(t); o.stop(t + 1.45);
+    }
+    lp.connect(am).connect(g).connect(dst); lfoO.start(t); lfoO.stop(t + 1.45);
+    hiss(ac, t, 1.2, 'bandpass', 700, 1300, 0.12, 0.9);
+    slide(ac, 260, 140, t + 1.35, 0.08, 'sine', 0.12);
+    return 1.5;
+  },
+  // 충전소: 번개 "치직" 두 번 + 기운이 차오르는 "위잉~띵"
+  charge(ac, t) {
+    zap(ac, t, 0.22); zap(ac, t + 0.09, 0.14); zap(ac, t + 0.22, 0.18);
+    slide(ac, 220, 880, t + 0.08, 0.5, 'triangle', 0.13);
+    slide(ac, 330, 1320, t + 0.08, 0.5, 'sine', 0.06);
+    tone(ac, 1046.5, t + 0.56, 0.4, 'sine', 0.12); tone(ac, 1568, t + 0.6, 0.35, 'sine', 0.05);
+    return 1;
+  },
 };
 export const SFX_NAMES = Object.keys(SFX);
 // 녹음 조각을 쓰는 묶음(sfx.json에 있어야 한다)
@@ -601,7 +690,7 @@ const LEVEL = {
   boxopen: [-4.0, 13.2], funny: [3.7, 3.7], power: [-2.7, 7.2], lift: [-4.2, 15.4], snap: [7.9, 15.5], ui: [10.0, 22],
   newpart: [-3.3, 10.4], beam: [-0.9, 11.6], claw: [-0.5, 16.2], pickup: [11.1, 12.3], goal: [1.6, 5.1], switch: [-3.6, 16.2],
   rocket: [4.4, 5.7], rocketgun: [4.4, 7.3], melt: [-0.7, 16.9], sizzle: [13.9, 14.6], crumble: [3.2, 9.6], geyser: [3.7, 5.7],
-  step: [9.4, 9.9],
+  step: [9.4, 9.9], shutter: [6, 6], page: [7, 7], whale: [-4, -4], drone: [3, 3], charge: [3, 3],
 };
 const dB = v => Math.pow(10, v / 20);
 
@@ -786,6 +875,26 @@ const LOOPS = {
     };
     return L;
   },
+  // 물속 스크루: 부드러운 낮은 프로펠러 "우우웅"(날개가 살짝 일렁임) + 물살 + 보글보글(빠를수록 높고 잦게)
+  screwWater(ac, out) {
+    const L = rig(ac, out, 0.3);
+    const am = gainNode(ac, 0.8, L.amp);
+    const beat = lfo(L, 7, 0.18, am.gain);
+    const low = filt(ac, 'lowpass', 700, 0.7, am);
+    const os = [[92, 'triangle', 0.3], [184.6, 'sine', 0.2], [277, 'sine', 0.09]].map(([f, type, v]) => [osc(L, type, f, gainNode(ac, v, low)), f]);
+    noiseLoop(L, filt(ac, 'lowpass', 500, 0.7, gainNode(ac, 0.22, am)));   // 물살
+    L.set = (p, t, dt) => {
+      L.level(p.gain, t);
+      const r = clamp(p.rate, 0, 1.3);
+      if (Math.abs(r - L.r) > 0.02) {
+        L.r = r; setP(beat.frequency, 6 + 7 * r, t);
+        for (const [o, f] of os) setP(o.frequency, f * (0.9 + 0.45 * r), t);
+      }
+      L.acc += dt * (3 + 8 * r);
+      for (; L.acc >= 1; L.acc--) if (L.g > 0.01) bubble(ac, L.amp, t + Math.random() * 0.05, 0.05 + Math.random() * 0.08);
+    };
+    return L;
+  },
   // 로켓 파츠로 땅에서 움직임: 낮은 엔진 + 약한 분사
   rocket(ac, out) {
     const L = rig(ac, out, 0.36);
@@ -870,11 +979,34 @@ const AMB = {
     L.amp.gain.setTargetAtTime(0.25, ac.currentTime, 0.5);   // 1.5초쯤에 걸쳐 들어온다
     return L;
   },
+  // 심해: 조용한 낮은 물속 울림 + 4~9초마다 작은 보글거림(tick: 매 프레임 ambient가 불러 준다)
+  sea(ac, out) {
+    const L = rig(ac, out, 1);
+    const g1 = gainNode(ac, 0.6, L.amp);
+    noiseLoop(L, filt(ac, 'lowpass', 220, 0.7, g1));
+    lfo(L, 0.07, 0.25, g1.gain);
+    const g2 = gainNode(ac, 0.22, L.amp);
+    noiseLoop(L, filt(ac, 'bandpass', 420, 2.5, g2));          // 작은 스피커에서도 들리는 "우우"
+    lfo(L, 0.043, 0.14, g2.gain);
+    L.amp.gain.setTargetAtTime(0.3, ac.currentTime, 0.5);
+    const gap = () => 4 + Math.random() * 5;
+    let next = ac.currentTime + gap();
+    L.tick = t => {
+      if (t < next) return;
+      next = t + gap();
+      const n = 3 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) bubble(ac, L.amp, t + 0.02 + i * 0.11 + Math.random() * 0.05, 0.3 + Math.random() * 0.25);
+    };
+    return L;
+  },
 };
 let ambWant = null, amb = null;
 export function ambient(name) {
   const want = AMB[name] ? name : null;
-  if (want === ambWant && (amb || !want)) { if (!amb) startAmb(); return; }
+  if (want === ambWant && (amb || !want)) {
+    if (amb && amb.tick) { try { amb.tick(amb.ac.currentTime); } catch { /* 무시 */ } }
+    return;
+  }
   ambWant = want;
   stopAmb();
   startAmb();

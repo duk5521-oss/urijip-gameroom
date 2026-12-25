@@ -7,6 +7,9 @@ import { PARTS } from './parts.js';
 import { sfx, setLoop, stopLoops, ambient } from './sound.js';
 import { createFx, fxEvent, reducedMotion } from './fx.js';
 import { newMotion, stepMotion, startGrab } from './robotview.js';
+import { createLife } from './sealife.js';
+import { DEX, SPECIES } from './creatures.js';
+import { drawCreature, creatureBox } from './creatureart.js';
 
 const TILT = 8 * Math.PI / 180;   // 가는 쪽으로 최대 8°
 const SOUND = {
@@ -22,6 +25,7 @@ const PAN_SOUND = { raw: 'splash', golden: 'chime', flipped: 'whoosh', done: 'ch
 const TOY_SOUND = {
   jelly: 'pop', bubbler: 'splash', crab: 'clack', fishes: 'whoosh', pot: 'splash', tomato: 'bump', toaster: 'pop', dishes: 'clack',
   rollingRock: 'bump', dustDevil: 'whoosh', oldProbe: 'clack', geyser: 'geyser', fountain: 'splash', flowerbed: 'chime', pigeons: 'whoosh', trampoline: 'pop',
+  crystal: 'chime', drone: 'drone', charger: 'charge',
 };
 
 // 이벤트 하나의 효과음 이름(없으면 null). 불꽃(firework)은 로켓이 날아간 뒤에 따로 낸다
@@ -31,26 +35,29 @@ export function eventSound(e) {
   if (e.type === 'pan') return PAN_SOUND[e.state] || null;
   if (e.type === 'toy') return e.state === 'bloom' ? 'chime' : TOY_SOUND[e.kind] || 'pop';
   if (e.type === 'open') return OPEN_SOUND[e.tile] || null;
+  if (e.type === 'photo') return e.first || e.again ? 'shutter' : null;   // 처음 보거나 다시 설명할 때만 찰칵(그 밖에는 반응만 한다)
+  if (e.type === 'pass') return e.near ? 'whale' : null;       // 고래가 화면에 들어올 무렵 멀리서 우웅
   return null;
 }
 
 // 이동 파츠의 계속 나는 소리: 땅에서 간 빠르기(칸/초)로 크기·음높이를 정해 lp에 적는다(매 프레임 같은 lp를 다시 쓴다).
 // top: 그 파츠가 가장 빨리 가는 빠르기. 프로펠러는 날개 도는 정도(fly 0~1, 떠 있기만 하면 0.6)를 그대로 쓴다.
 // 돌려주는 값: 고리 이름(없으면 null)
-const TOP = { wheel: 4.8, tread: 3, legs: 3, rocket: 3, screw: 0.75 };
-export function moveLoop(move, speed, fly, tile, lp) {
+const TOP = { wheel: 3.2, tread: 2, legs: 2, rocket: 2, screw: 0.75, screwWater: 3.2 };
+export function moveLoop(move, speed, fly, tile, lp, medium = 'land') {
   if (move === 'propeller') { lp.gain = fly; lp.rate = fly; lp.soft = false; return 'propeller'; }
   if (!TOP[move]) return null;
-  const r = speed / TOP[move];
+  const name = move === 'screw' && medium === 'water' ? 'screwWater' : move;   // 물속 스크루만 소리가 다르다
+  const r = speed / TOP[name];
   lp.gain = speed > 0.05 ? Math.min(1, 0.3 + 0.7 * r) : 0;
   lp.rate = Math.min(1.25, r);
   lp.soft = tile === 's';
-  return move;
+  return name;
 }
 // 목표 글자: key → [그림, 이름]
 const LABEL = { creature: ['✨', '빛나는 생물'], clam: ['🐚', '조개'], sample: ['🔴', '붉은 돌'], parcel: ['📦', '택배'], pancake: ['🥞', '팬케이크'] };
 
-// hooks: onEvent(e), onExit(), onTool(side), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
+// hooks: onEvent(e), onExit(), onDex()(도감 버튼), onTool(side), isNew(생물 id)(도감에 없는 생물인가), onAgain(생물 id)(아는 생물을 또 만났다. 다시 설명하면 true), nextFrame(cb)(없으면 requestAnimationFrame. 테스트는 setTimeout)
 export function startWorld(canvas, state, images, hooks = {}) {
   const root = canvas.parentElement;
   const ctx = canvas.getContext('2d');
@@ -59,9 +66,12 @@ export function startWorld(canvas, state, images, hooks = {}) {
   input.setButtons({ left: state.robot.left, right: state.robot.right, special: mv && mv.special });
   // 팔 도구 버튼: 도구를 쓰고(play.js) 연출한다
   input.onTool(side => {
-    if (!alive) return;
+    if (!alive || paused) return;
     pre = new Map(state.items.map(i => [i.id, [i.x + 0.5, i.y + 0.5]]));   // 집기 연출: 물건이 있던 자리
-    handle(useTool(state, side));
+    const evs = useTool(state, side), used = evs[0] && evs[0].part;
+    handle(living(0));   // 조명을 켜서 보이게 된 생물: 찰칵·설명이 목표 이벤트보다 먼저
+    if (life && used && used !== 'lamp') life.startle(state.x + state.facing[0] * 0.8, state.y + state.facing[1] * 0.8);
+    handle(evs);
     if (state.robot[side] === 'claw' || state.robot[side] === 'hook') startGrab(v.motion, side);   // 집게가 꽉 쥔다
     lamps();
     if (hooks.onTool) hooks.onTool(side);
@@ -92,6 +102,15 @@ export function startWorld(canvas, state, images, hooks = {}) {
   back.innerHTML = '<span class="ic">🔧</span><span class="t">랩으로</span>';
   back.addEventListener('click', () => { if (hooks.onExit) hooks.onExit(); });
   root.append(back);
+  // 도감이 있는 지역에만 [도감]
+  const dexBtn = DEX[state.region.id] ? document.createElement('button') : null;
+  if (dexBtn) {
+    dexBtn.className = 'btn dexbtn';
+    dexBtn.setAttribute('aria-label', '도감');
+    dexBtn.innerHTML = '<span class="ic">📖</span><span class="t">도감</span>';
+    dexBtn.addEventListener('click', () => { if (hooks.onDex) hooks.onDex(); });
+    root.append(dexBtn);
+  }
 
   const H = state.tiles.length, W = state.tiles[0].length;
   // 연출: 동작 줄이기 설정이면 알갱이를 줄이고 흔들지 않는다
@@ -101,8 +120,10 @@ export function startWorld(canvas, state, images, hooks = {}) {
   // 화면 상태: 크기, 칸 크기 T, 카메라(왼쪽 위 칸 좌표), 흔들림(px), 로봇 몸짓(pose), 연출(fx)
   // toys: 놀거리 id → 건드린 뒤 지난 초(fx가 센다), light: 어둠 속 보이는 반경(부드럽게 바뀜), motion: 움직이는 조각(바퀴·날개·조명·집게)
   // dpr: 기기 픽셀 배율(그리기 전에 매 프레임 변환을 이것으로 되돌린다), settled: 줌이 멈췄나
-  const v = { w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
-  let snap = true, alive = true, last = 0, now = 0, pre = null;
+  // life: 도감 생물(sealife.js). worlddraw가 drawCreature로 그린다
+  const life = state.region.life ? createLife(state.region) : null;
+  const v = { life, drawCreature, w: 1, h: 1, T: 1, dpr: 1, port: false, pad: 0, zoom: 1, settled: true, camX: 0, camY: 0, shakeX: 0, shakeY: 0, tilt: 0, fx, pose: fx.pose(), toys: fx.toys, light: sight(state), motion: newMotion(reduced) };
+  let snap = true, alive = true, paused = false, last = 0, now = 0, pre = null;
   const nextFrame = hooks.nextFrame || (cb => requestAnimationFrame(cb));
   let px = state.x, py = state.y;   // 지난 프레임 자리(기울기·움직이는 조각용)
 
@@ -153,11 +174,42 @@ export function startWorld(canvas, state, images, hooks = {}) {
     }
   }
 
+  // 지금 화면에 보이는 칸 범위(세로 화면은 조종 띠 위까지). worlddraw의 cam과 같은 범위
+  function view() {
+    const Z = v.T * v.zoom;
+    return { x: v.camX, y: v.camY, w: v.w / Z, h: (v.port ? v.h - v.pad : v.h) / Z };
+  }
+  // 도감 생물을 dt초 움직이고 생긴 이벤트를 돌려준다. 처음 보는 생물인지(first)는 앱이 안다
+  function living(dt) {
+    const evs = (life && safe(() => life.update(dt, state, sight(state), view()))) || [];
+    for (const e of evs) {
+      if (e.type !== 'photo') continue;
+      e.first = !hooks.isNew || hooks.isNew(e.species);
+      e.again = !e.first && !!hooks.onAgain && !!safe(hooks.onAgain, e.species);
+    }
+    return evs;
+  }
+  // 생물 연출: 처음 보거나 다시 설명할 때는 사진틀과 이름, 그 밖에는 반응만
+  function lifeEffect(e) {
+    const c = life && life.list.find(o => o.species === e.species);
+    if (!c) return;
+    if (e.type === 'photo') {
+      if (!e.first && !e.again) return;
+      const [w, h, up] = creatureBox(c);
+      c.lit = 1;
+      fx.spawn('photo', { x: c.x, y: c.y, w, h, up, follow: c, above: state.y > c.y, name: SPECIES[c.species].name });
+    } else if (e.type === 'react') {
+      if (c.species === 'giantsquid') fx.spawn('ink', { x: c.x - c.dir * c.w * 0.3, y: c.y });   // 다리 쪽(뒤)으로 푹
+      else fx.spawn('bubble', { x: c.x, y: c.y, z: c.z + 0.3 });
+    }
+  }
+
   // 이벤트마다 효과음 + 연출(fx.js)
   function effect(e) {
     const name = eventSound(e);
-    if (name) sfx(name);
+    if (name) sfx(name, e.note != null ? { note: e.note } : undefined);
     else if (e.type === 'firework') setTimeout(() => { if (alive) sfx('firework'); }, 280);   // 작은 로켓이 날아간 뒤 펑
+    if (e.type === 'photo' || e.type === 'react' || e.type === 'pass') { safe(lifeEffect, e); return; }
     safe(fxEvent, fx, e, state, pre);
     if (e.type === 'link') snap = true;
     else if (e.type === 'goal') { goalEl.classList.remove('bump'); void goalEl.offsetWidth; goalEl.classList.add('bump'); }
@@ -183,7 +235,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
   function sounds(dt, dist, fly) {
     ambient(state.region.id);
     const spd = dt ? dist / dt : 0;
-    const name = moveLoop(state.robot.move, spd, fly, tileAt(state, Math.floor(state.x), Math.floor(state.y)), lp);
+    const name = moveLoop(state.robot.move, spd, fly, tileAt(state, Math.floor(state.x), Math.floor(state.y)), lp, state.region.medium);
     if (name) setLoop(name, lp);
     if (devils.length) {
       let d = Infinity;
@@ -198,15 +250,18 @@ export function startWorld(canvas, state, images, hooks = {}) {
     if (!alive) return;
     // 회전·창 크기 바뀜: resize 이벤트가 늦거나 안 와도 맞춘다
     if (root.clientWidth !== v.w || root.clientHeight !== v.h) resize();
+    if (paused) { last = 0; nextFrame(frame); return; }   // 다시 돌 때 첫 프레임은 0초부터(순간이동하지 않게)
     const dt = last ? Math.min(0.05, Math.max(0, (ts - last) / 1000)) : 0;
     last = ts; now += dt;
     pre = null;
-    handle(step(state, input.read(), dt));
+    const evs = step(state, input.read(), dt);
+    handle(living(dt));   // 찍힌 생물 설명이 '빛나는 생물을 찾았다'는 말보다 먼저 줄을 서게, step의 이벤트보다 먼저 전한다
+    handle(evs);
     safe(() => fx.update(dt, state));
     hud();
     // 기울기: 가로로 움직이는 쪽으로
     const mx = dt ? (state.x - px) / dt : 0;
-    const tt = Math.max(-1, Math.min(1, mx / 3)) * TILT;
+    const tt = Math.max(-1, Math.min(1, mx / 2)) * TILT;
     v.tilt += (tt - v.tilt) * Math.min(1, dt * 10);
     // 움직이는 조각: 땅에서 간 만큼 바퀴·무한궤도가 구르고, 프로펠러는 떠 있는 내내 돈다(날거나 움직이면 더 빨리)
     const ground = !state.air && state.alt === 0, dx = state.x - px, dy = state.y - py;
@@ -232,8 +287,16 @@ export function startWorld(canvas, state, images, hooks = {}) {
     resize,
     fx,
     motion: v.motion,   // 움직이는 조각 상태(테스트용)
+    life,               // 도감 생물(테스트용)
     // 이벤트를 바로 연출한다(연출 확인 화면·테스트용). before: 집기 직전 물건 자리(id → [x, y])
     fire(evs, before) { pre = before || null; handle(evs); pre = null; },
+    // 도감을 보는 동안 멈춘다: 로봇·생물·연출·이동 소리가 서고, 배경 소리만 잔잔히 남는다
+    pause(on) {
+      if (!alive) return;
+      paused = !!on;
+      input.pause(paused);
+      if (paused) stopLoops();
+    },
     stop() {
       alive = false;
       stopLoops();     // 바퀴·날개·회오리 소리를 0.12초 동안 줄이고 멈춘다
@@ -242,6 +305,7 @@ export function startWorld(canvas, state, images, hooks = {}) {
       window.removeEventListener('resize', resize);
       input.destroy();
       back.remove();
+      if (dexBtn) dexBtn.remove();
       goalEl.remove();
       root.classList.remove('port');
     },

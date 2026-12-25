@@ -104,13 +104,14 @@ img { -webkit-user-drag: none; }
   background: var(--glass); border: 2px solid var(--line); font-size: var(--fs); white-space: nowrap;
   box-shadow: inset 0 0 14px #36e6ff1f;
 }
+.top .btn { padding: 0 .62em; }   /* 소리·도감이 한 줄에 들어가게 */
 .btn .ic { font-size: 1.15em; }
 .btn:active { transform: scale(.95); }
 
 /* ── 미션 지도 ── */
-#map { grid-area: map; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cg); align-self: start; }
+#map { grid-area: map; font-size: var(--fs); container: map / inline-size; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cg); align-self: start; }
 .rg {
-  position: relative; min-height: var(--btn); padding: .45em .6em; border-radius: 18px;
+  position: relative; min-height: var(--btn); padding: .45em .6em; border-radius: 18px; font-size: 16px;
   display: flex; align-items: center; justify-content: center; gap: .4em;
   background: linear-gradient(#0d2a44e6, #091b30e6); border: 2px solid var(--line);
   box-shadow: inset 0 0 16px #36e6ff1f; transition: transform .15s, box-shadow .2s, border-color .2s;
@@ -136,6 +137,13 @@ img { -webkit-user-drag: none; }
 @media (prefers-reduced-motion: reduce) { .rg.soon.wig { animation: none; } }
 .rg.soon.wig .tip { display: block; }
 @keyframes wig { 0%, 100% { transform: translateX(0) } 20% { transform: translateX(-7px) rotate(-2deg) } 45% { transform: translateX(6px) rotate(2deg) } 70% { transform: translateX(-3px) } }
+
+/* 칸이 좁으면(펼친 폴드처럼 거의 네모난 화면) 그림을 글자 위로 올리고, 더 좁으면 "찾은 상자" 글자를 뺀다. em은 --fs */
+@container map (max-width: 36.5em) {
+  .rg { flex-direction: column; gap: .2em; padding: .4em .3em; }
+  .rg .tx { align-items: center; }
+}
+@container map (max-width: 26em) { .rg .bx .w { display: none; } }
 
 /* ── 노바(빛 고리 + 말풍선). 말하는 동안(.talking) 빛이 출렁인다 ── */
 #nova { grid-area: nova; justify-self: end; align-self: start; pointer-events: none; }   /* 노바는 누르는 것이 아니다(말풍선이 버튼을 덮어도 톡이 지나간다) */
@@ -235,6 +243,10 @@ img { -webkit-user-drag: none; }
   display: grid; place-items: center; position: absolute; inset: 0; font-style: normal;
   font-size: calc(var(--cell) * .4); color: #7feeffcc; text-shadow: 0 0 12px var(--cy);
 }
+/* 웃긴 장면 뒤: "이걸 끼워 봐요". 동작 줄이기에서는 깜빡이지 않고 밝은 테두리로만 */
+.cell.try { border-color: #ffe27a; box-shadow: 0 0 20px #ffd23f99, inset 0 0 16px #ffd23f55; animation: tryGlow 1.8s ease-in-out infinite; }
+@keyframes tryGlow { 50% { border-color: #36e6ff50; box-shadow: 0 0 0 #ffd23f00, inset 0 0 0 #ffd23f00; } }
+@media (prefers-reduced-motion: reduce) { .cell.try { animation: none; } }
 .cell.lift { opacity: .3; }
 .cell.bump { animation: bump .4s ease-out; }
 @keyframes bump { 30% { transform: scale(1.12); box-shadow: 0 0 22px #7ff0ff; } }
@@ -278,6 +290,11 @@ img { -webkit-user-drag: none; }
 .flyer, .ghost { position: fixed; pointer-events: none; object-fit: contain; }
 .flyer { z-index: 50; transform-origin: 50% 50%; filter: drop-shadow(0 0 10px #36e6ffaa); }
 .ghost { z-index: 60; filter: drop-shadow(0 10px 14px #000b) drop-shadow(0 0 12px #36e6ffcc); }
+
+/* ── 낮은 가로 화면(펼친 폴드): 팔 도구 진열대를 노바 바로 아래까지 올려 [출동!]에 안 깔리게 ── */
+@media (min-height: 521px) and (max-height: 720px) and (min-aspect-ratio: 11/10) {
+  #shelf-arm { grid-row: 1 / 3; align-self: end; }
+}
 
 /* ── 휴대폰 가로: 진열대 3줄, 글자 줄임 ── */
 @media (max-height: 520px) and (min-aspect-ratio: 11/10) {
@@ -337,7 +354,9 @@ img { -webkit-user-drag: none; }
   position: fixed; inset: 0; overflow: hidden; touch-action: none; background: #05080f;
 }
 #world canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#world .back { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: var(--sl); }
+#world :is(.back, .dexbtn) { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: var(--sl); }
+/* [도감]은 [랩으로] 아래에. 좁은 화면은 그 자리에 목표 글자가 오니 옆에 */
+#world .dexbtn { top: calc(max(12px, env(safe-area-inset-top)) + var(--btn) + 10px); }
 #world > #nova { position: absolute; z-index: 30; top: max(12px, env(safe-area-inset-top)); right: var(--sr); }
 /* 목표 진행: 위쪽 가운데 큰 글자 */
 #world .goal {
@@ -351,7 +370,8 @@ img { -webkit-user-drag: none; }
 #world .goal.bump { animation: goalBump .5s ease-out; }
 @keyframes goalBump { 30% { transform: translateX(-50%) scale(1.15); box-shadow: 0 0 34px #ffd23f; } }
 /* 좁은 화면: [랩으로]·노바와 겹치지 않게 한 줄 아래로 */
-@media (max-width: 600px) { #world .goal { top: calc(max(12px, env(safe-area-inset-top)) + 60px); } }
+@media (max-width: 600px) { #world .goal { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+  #world .dexbtn { top: max(12px, env(safe-area-inset-top)); left: calc(var(--sl) + 76px); } }
 
 /* 조종: 가로 화면은 왼쪽 아래 조이스틱, 오른쪽 아래 버튼 */
 #world .ctl { position: absolute; inset: auto 0 0 0; height: 0; z-index: 4; pointer-events: none; }
@@ -539,6 +559,123 @@ body.flowing #lab { pointer-events: none; }
   #card .like .ic img { height: 1.6em; }
 }
 
+/* ── 생물 도감: 목록 → 카드. 노바는 늘 오른쪽 위 ── */
+#dex {
+  --btn: 56px; --fs: clamp(17px, 2.3vmin, 26px); --nw: clamp(46px, 7vmin, 76px); --g: clamp(6px, 1.3vmin, 16px);
+  --pt: max(var(--g), env(safe-area-inset-top)); --pr: max(var(--g), env(safe-area-inset-right));
+  position: fixed; inset: 0; z-index: 40; overflow: hidden; touch-action: none;
+  background: radial-gradient(ellipse 90% 70% at 50% 0%, #17618c 0%, #0c2f57 42%, #050d1d 88%);
+}
+#dex[hidden] { display: none !important; }
+#dex .view { position: absolute; inset: 0; padding: var(--pt) var(--pr) max(var(--g), env(safe-area-inset-bottom)) max(var(--g), env(safe-area-inset-left)); animation: dexIn .28s ease-out; }
+@keyframes dexIn { from { opacity: 0; transform: scale(.97); } }
+#dex h1 { margin: 0; font-weight: normal; }
+#dex > #nova { position: absolute; z-index: 30; top: var(--pt); right: var(--pr); }
+#dex #nova .orb { width: var(--nw); }
+#dex #nova .bubble { font-size: var(--fs); max-width: min(calc(100vw - 24px), 460px); }
+#dex.telling #nova .bubble, #dex #nova:not(.talking) .bubble { display: none; }   /* 카드를 읽는 동안은 카드의 큰 글자가 말풍선이다. 다 말한 말풍선도 바로 치운다(꼬리표를 가리지 않게) */
+
+/* 목록 */
+#dex .list { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--g); }
+#dex .head { display: flex; align-items: center; gap: var(--g); min-height: max(var(--nw), var(--btn)); padding-right: calc(var(--nw) + var(--g)); }
+#dex .head h1 { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .1em .5em; font-size: clamp(22px, 4.4vmin, 48px); line-height: 1.1; color: #fff; text-shadow: 0 0 18px #36e6ffaa; white-space: nowrap; }
+#dex .count { font-weight: normal; font-size: .72em; padding: .16em .7em; border-radius: 99px; color: var(--cy2); background: #06182bcc; border: 2px solid var(--line); text-shadow: none; }
+#dex .count i { font-style: normal; }
+#dex .all .head h1 { color: #ffe88a; text-shadow: 0 0 22px #ffb300cc; }
+#dex .all .count { color: #3a2400; background: linear-gradient(#fff0b0, #ffd23f 55%, #f0a51c); border-color: #fff6d2; box-shadow: 0 0 24px #ffd23faa; animation: allGlow 2s ease-in-out infinite; }
+@keyframes allGlow { 50% { box-shadow: 0 0 42px #ffe27aee; } }
+/* 5 + 5 + 4칸. 한 칸이 두 줄기를 쓰게 해서 마지막 줄을 가운데로 */
+#dex .cells { display: grid; gap: var(--g); grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+#dex .cell {
+  --a: #3cc3d6; --b: #0f5a80; --c: #0a3558;
+  grid-column: span 2; width: auto; height: auto; padding: 0; overflow: hidden; border-radius: clamp(12px, 2.2vmin, 24px); touch-action: manipulation;
+  display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); place-items: stretch;
+  background: radial-gradient(ellipse 75% 65% at 50% 40%, var(--a), var(--b) 62%, var(--c)); border: 3px solid #7ff0ffb0;
+  box-shadow: 0 0 18px #36e6ff55, inset 0 0 22px #ffffff1c; animation: cellIn .4s ease-out backwards; animation-delay: calc(var(--i) * 25ms);
+}
+#dex .cell:nth-child(11) { grid-column: 2 / span 2; }
+#dex .cell:not(.shallow) { --a: #3d76c2; --b: #173a70; --c: #0c1f44; }
+@keyframes cellIn { from { opacity: 0; transform: translateY(12px) scale(.94); } }
+#dex .cell .pic { position: relative; min-height: 0; }
+#dex .cell canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#dex .cell.found canvas { animation: bob 3.4s ease-in-out infinite; animation-delay: calc(var(--i) * -.7s); }
+@keyframes bob { 50% { transform: translateY(-4%) rotate(1.2deg); } }
+#dex .cell .nm { display: block; margin: 0; padding: .28em .2em .34em; font-size: clamp(15px, 2.7vmin, 30px); line-height: 1.15; color: #fff; background: #041426c9; white-space: nowrap; }
+#dex .cell .nm i { font-style: normal; font-size: .8em; }
+#dex .cell.unknown { border: 3px dashed #8fdcef66; box-shadow: none; }
+#dex .cell.unknown .nm { color: #a9dbe8; background: #04142699; }
+#dex .ask { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: clamp(34px, 7.5vmin, 84px); color: #eafcff; text-shadow: 0 0 10px #36e6ff, 0 0 26px #36e6ff; }
+#dex .cell.nope { animation: wig .5s ease-in-out; }
+#dex .cell.nope .ask { animation: askPop .5s ease-out; }
+@keyframes askPop { 40% { transform: scale(1.45); } }
+
+/* 카드: 왼쪽에 수조, 오른쪽에 글 */
+#dex .dcard { display: grid; gap: var(--g) calc(var(--g) * 2); grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); grid-template-rows: max(var(--nw), var(--btn)) minmax(0, 1fr); grid-template-areas: "exit ." "tank info"; }
+#dex .dcard .exit { grid-area: exit; justify-self: start; align-self: center; }
+#dex .arrow { width: .62em; height: .62em; margin: 0 .1em 0 .3em; border: solid currentColor; border-width: 0 0 .2em .2em; border-radius: .1em; transform: rotate(45deg); }
+#dex .tank { grid-area: tank; position: relative; min-height: 0; border-radius: clamp(18px, 3.4vmin, 38px); overflow: hidden; background: #0d2f63;
+  border: 3px solid #7ff0ffcc; box-shadow: 0 0 44px #36e6ff66; }
+#dex .tank canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 찍은 사진 느낌의 모서리 틀 */
+#dex .frame { --l: clamp(26px, 6vmin, 66px); --k: #ffffffd9; position: absolute; inset: clamp(10px, 2.2vmin, 24px); pointer-events: none;
+  background:
+    linear-gradient(var(--k), var(--k)) 0 0 / var(--l) 4px, linear-gradient(var(--k), var(--k)) 0 0 / 4px var(--l),
+    linear-gradient(var(--k), var(--k)) 100% 0 / var(--l) 4px, linear-gradient(var(--k), var(--k)) 100% 0 / 4px var(--l),
+    linear-gradient(var(--k), var(--k)) 0 100% / var(--l) 4px, linear-gradient(var(--k), var(--k)) 0 100% / 4px var(--l),
+    linear-gradient(var(--k), var(--k)) 100% 100% / var(--l) 4px, linear-gradient(var(--k), var(--k)) 100% 100% / 4px var(--l);
+  background-repeat: no-repeat; }
+#dex .info { grid-area: info; align-self: center; display: flex; flex-direction: column; align-items: flex-start; gap: clamp(10px, 2.8vmin, 32px); min-height: 0; }
+#dex .info p { margin: 0; }
+#dex .tags { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .7em; font-size: clamp(17px, 2.9vmin, 32px); white-space: nowrap; }
+#dex .area { color: #c8f3fb; }
+/* 깊이: 세로 눈금 위의 점이 얕은 바다는 위, 깊은 바다는 아래 */
+#dex .depth { display: inline-flex; align-items: center; gap: .45em; padding: .3em .8em .3em .6em; border-radius: 99px; color: #fff; background: #20408f; border: 2px solid #9db8ff; }
+#dex .depth i { position: relative; width: .5em; height: 1.35em; border-radius: 99px; background: linear-gradient(#8ff3ff, #1c3f9c 60%, #050d2a); border: 1.5px solid #ffffffb0; }
+#dex .depth i::after { content: ''; position: absolute; left: 50%; bottom: -.12em; width: .56em; height: .56em; margin-left: -.28em; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px #ffb300; }
+#dex .shallow .depth { color: #02303a; background: #7ff0e4; border-color: #e6fffb; }
+#dex .shallow .depth i { border-color: #02303a99; }
+#dex .shallow .depth i::after { bottom: auto; top: -.12em; }
+#dex .info h1 { font-size: clamp(34px, 7.4vmin, 80px); line-height: 1.25; color: #fff; text-shadow: 0 0 22px #36e6ffcc; word-break: keep-all; }
+#dex .fact { align-self: stretch; font-size: clamp(22px, 4.3vmin, 46px); line-height: 1.38; color: #fff; word-break: keep-all; text-wrap: balance;
+  padding: .55em .7em; border-radius: .6em; background: #06182bb8; border: 3px solid #36e6ff55; transition: border-color .25s, box-shadow .25s; }
+#dex.telling .fact { border-color: var(--cy2); box-shadow: 0 0 30px #36e6ff99, inset 0 0 18px #36e6ff33; }
+#dex .again { display: inline-flex; align-items: center; gap: .5em; min-height: clamp(56px, 9vmin, 92px); padding: 0 1em; border-radius: 999px; white-space: nowrap;
+  font-size: clamp(20px, 3.4vmin, 38px); color: #032131; background: linear-gradient(#8ff7ff, #1fb7e0 60%, #0f8fbf); box-shadow: 0 0 26px #36e6ff88, inset 0 3px 0 #ffffffaa; }
+#dex .again:active { transform: scale(.95); }
+#dex .wave { display: inline-flex; align-items: center; gap: .14em; height: 1em; }
+#dex .wave b { width: .17em; height: 45%; border-radius: 99px; background: currentColor; }
+#dex .wave b:nth-child(2) { height: 95%; }
+#dex.telling .wave b { animation: wave .5s ease-in-out infinite alternate; }
+#dex.telling .wave b:nth-child(2) { animation-delay: -.25s; } #dex.telling .wave b:nth-child(3) { animation-delay: -.4s; }
+@keyframes wave { from { height: 25%; } to { height: 100%; } }
+/* 앞 대사가 끝나기를 기다리는 동안: 소리 막대가 점 세 개로 바뀌어 차례로 통통 튄다 */
+#dex.waiting .again { box-shadow: 0 0 12px #36e6ff55, inset 0 3px 8px #03213166; }
+#dex.waiting .wave b { height: .17em; transform: scale(1.6); animation: dots .9s ease-in-out infinite; }
+#dex.waiting .wave b:nth-child(2) { animation-delay: .15s; } #dex.waiting .wave b:nth-child(3) { animation-delay: .3s; }
+@keyframes dots { 0%, 60%, 100% { transform: scale(1.6); } 30% { transform: translateY(-.34em) scale(1.6); } }
+
+/* 세로: 목록 3열(마지막 줄 두 칸은 가운데), 카드는 수조가 위 */
+@media (max-aspect-ratio: 11/10) {
+  #dex .cells { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
+  #dex .cell:nth-child(11) { grid-column: span 2; }
+  #dex .cell:nth-child(13) { grid-column: 2 / span 2; }
+  #dex .dcard { grid-template-columns: minmax(0, 1fr); grid-template-rows: max(var(--nw), var(--btn)) minmax(0, 1fr) auto; grid-template-areas: "exit" "tank" "info"; gap: var(--g); }
+  #dex .info { align-items: center; text-align: center; padding: var(--g) 0; }
+  #dex .tags { justify-content: center; }
+}
+/* 휴대폰 */
+@media (max-height: 520px), (max-width: 500px) { #dex { --btn: 44px; } #dex .again { min-height: 44px; } }
+@media (max-width: 500px) { #dex .cell .nm { font-size: 15px; } }
+/* 휴대폰 가로: 목록 7열 두 줄 */
+@media (max-height: 520px) and (min-aspect-ratio: 11/10) {
+  #dex .cells { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  #dex .cell, #dex .cell:nth-child(11) { grid-column: auto; }
+  #dex .dcard { grid-template-rows: minmax(0, 1fr); grid-template-areas: "tank info"; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  #dex .dcard .exit { grid-area: tank; z-index: 2; align-self: start; margin: 8px; }
+  #dex .info { padding-top: calc(var(--nw) * .6); }
+}
+@media (prefers-reduced-motion: reduce) { #dex .cell, #dex .cell canvas, #dex .cell.nope, #dex .wave b { animation: none !important; } }
+
 /* ── 시작: 어두운 랩에 [랩 불 켜기] 버튼 하나(누르면 소리가 풀리고 불이 켜진다) ── */
 #start { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: clamp(16px, 4vmin, 44px); padding: 24px; background: radial-gradient(ellipse 60% 50% at 50% 50%, #0c1a30f2, #02050bfa 70%); }
@@ -555,4 +692,4 @@ body.flowing #lab { pointer-events: none; }
 @keyframes startGlow { 50% { box-shadow: 0 0 70px #ffe27aee, 0 0 140px #ffb30088, inset 0 -6px 0 #0003; transform: scale(1.04); } }
 
 /* 축하하는 동안 [랩으로]는 흐리게(눌러도 안 된다) */
-#world.ending .back { opacity: .3; pointer-events: none; }
+#world.ending :is(.back, .dexbtn) { opacity: .3; pointer-events: none; }
