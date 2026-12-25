@@ -290,27 +290,30 @@ test('heavy는 집게 하나로 못 듦, 둘이면 듦', () => {
   eq(two.carrying.map(i => i.id), ['big']);
 });
 
-test('택배 걸이는 둘까지 들고, 맞는 집에서 그 택배만 내린다', () => {
+test('택배 걸이는 둘까지 들고, 제자리에서 한꺼번에 내린다', () => {
   const r = row3('..........', {
-    zones: { house1: { x: 8, y: 0, w: 2, h: 3 } },
-    items: [{ id: 'p1', type: 'parcel', x: 1, y: 1, to: 'house1' }, { id: 'p2', type: 'parcel', x: 2, y: 1, to: 'house2' },
-      { id: 'p3', type: 'parcel', x: 2, y: 0, to: 'house3' }],
-    goal: { type: 'deliver', count: 3 },
+    zones: { home: { x: 8, y: 0, w: 2, h: 3 } },
+    items: [{ id: 'r1', type: 'sample', x: 1, y: 1, to: 'home' }, { id: 'r2', type: 'sample', x: 2, y: 1, to: 'home' },
+      { id: 'r3', type: 'sample', x: 2, y: 0, to: 'home' }],
+    goal: { type: 'collect', item: 'sample', count: 3 },
   });
   const s = createPlay(r, arms('wheel', null, 'hook'));
   put(s, 1.9, 1.5);
   useTool(s, 'right'); useTool(s, 'right');
-  eq(s.carrying.map(i => i.id), ['p1', 'p2'], '가까운 것부터 둘');
+  eq(s.carrying.map(i => i.id), ['r1', 'r2'], '가까운 것부터 둘');
   drive(s, 8, 1);
   const d = useTool(s, 'right');
-  eq(pick(d, 'deliver').map(e => e.id), ['p1']);
-  eq(s.carrying.length, 1);
-  eq(goalProgress(s), { done: 1, total: 3, complete: false });
-  // 맞는 집이 아니면 다 내려놓는다
-  put(s, 5.5, 1.5);
-  useTool(s, 'right');
-  eq(s.carrying, []);
-  eq(goalProgress(s).done, 1);
+  eq(pick(d, 'deliver').map(e => e.id), ['r1', 'r2']);
+  eq([s.carrying, goalProgress(s)], [[], { done: 2, total: 3, complete: false }]);
+  // 하나만 들고 제자리에 서면 옆에 새 돌이 있어도 먼저 내린다. 제자리가 아니면 하나 더 든다
+  put(s, 2.5, 0.5); useTool(s, 'right');
+  s.items.push({ id: 'r4', type: 'sample', x: 8, y: 0, to: 'home' }, { id: 'r5', type: 'sample', x: 5, y: 0, to: 'home' });
+  put(s, 8.5, 0.5); eq(pick(useTool(s, 'right'), 'deliver').map(e => e.id), ['r3']);
+  useTool(s, 'right'); put(s, 5.5, 0.5); useTool(s, 'right');
+  eq(s.carrying.map(i => i.id), ['r4', 'r5']);
+  // 제자리가 아니면 내려놓기만 한다
+  eq(pick(useTool(s, 'right'), 'drop').length, 2);
+  eq([s.carrying, goalProgress(s).done], [[], 3]);
 });
 
 test('무한궤도로 crate 밀기, 바퀴로는 안 밀림, 뒤가 막히면 안 밀림', () => {

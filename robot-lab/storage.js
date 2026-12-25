@@ -10,7 +10,7 @@ function store() { if (backend) return backend; try { return window.localStorage
 
 const BOX_IDS = new Set(Object.values(REGIONS).flatMap(r => r.boxes.map(b => b.id)));
 export const AGAIN = 3;   // 도감에 있는 생물은 이만큼 다시 만날 때마다 한 번 설명을 또 들려준다
-const DEX_IDS = new Set(Object.values(DEX).flat());   // 바다 생물 + 식당 음식(dish-*)
+const DEX_IDS = new Set(Object.values(DEX).flat());   // 바다 생물 + 식당 음식(dish-*) + 마을 우표(stamp-*)
 
 export function fresh() {
   return {
@@ -22,8 +22,8 @@ export function fresh() {
     introSeen: false,
     muted: false,
     seen: [],
-    dex: [],   // 도감에 들어간 생물·음식 id
-    met: {},   // 생물·음식 id → 마지막 설명 뒤로 다시 만난 횟수(1~AGAIN)
+    dex: [],   // 도감에 들어간 생물·음식·우표 id
+    met: {},   // 생물·음식·우표 id → 마지막 설명 뒤로 다시 만난 횟수(1~AGAIN)
   };
 }
 

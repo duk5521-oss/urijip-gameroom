@@ -3,7 +3,7 @@
 import { test, eq, ok } from './harness.js';
 import {
   sfx, SFX_NAMES, SAMPLE_FAMILIES, LOOP_NAMES, setLoop, stopLoops, ambient, setMuted, playVoice, stopVoice,
-  _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden,
+  _setContext, _setSprite, _setVoice, _reset, _state, _pageHidden, _duck,
 } from '../sound.js';
 import { moveLoop, eventSound, sizzleLoop, startWorld } from '../world.js';
 import { createPlay } from '../play.js';
@@ -457,13 +457,13 @@ test('지글지글 고리: 소리가 나고 너무 크지 않음', async () => {
 });
 
 // 화성 지도를 빌려 식당 상태(state.kitchen, state.go)만 얹고 프레임을 손으로 넘긴다
-async function miniWorld(hooks = {}) {
+async function miniWorld(hooks = {}, region = REGIONS.mars) {
   const images = await loadPartImages();
   const root = document.createElement('div');
   root.style.cssText = 'position:fixed;left:-5000px;top:0;width:700px;height:500px';
   const canvas = document.createElement('canvas');
   root.append(canvas); document.body.append(root);
-  const state = createPlay(REGIONS.mars, { body: 'core', move: 'wheel', left: 'claw', right: null }, fresh());
+  const state = createPlay(region, { body: 'core', move: 'wheel', left: 'claw', right: null }, fresh());
   let cb = null, ts = 1000;
   const h = startWorld(canvas, state, images, { ...hooks, nextFrame: f => { cb = f; } });
   return {
@@ -533,4 +533,198 @@ test('식당 겹침: 배경 + 바퀴 + 지글지글 + 종이 겹쳐도 꼭짓점
     }
     ok(Math.min(...peaks) > 0.1 && Math.max(...peaks) < 0.95, `겹친 꼭짓점 ${peaks.map(v => v.toFixed(3))}`);
   } finally { _setSprite(null); done(); }
+});
+
+// ---------- 드론 배달 마을 ----------
+const TOWN_SFX = ['unwrap', 'stampHit', 'pigeon', 'quack', 'elevator', 'bell', 'douse'];   // elevator: lift는 랩에서 쓰는 이름이라
+// 주파수 두 곳(lo~hi)의 에너지 비율. 넓은 간격으로 훑어 어림한다
+function bandShare(buf, lo, hi, from, to) {
+  const d = buf.getChannelData(0), a = Math.floor(from * SR), n = Math.floor((to - from) * SR);
+  let inn = 0, all = 0;
+  for (let f = 50; f < 10000; f *= 1.06) {
+    const w = 2 * Math.PI * f / SR, c = 2 * Math.cos(w);
+    let p = 0, q = 0;
+    for (let i = 0; i < n; i++) { const x = d[a + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)) + c * p - q; q = p; p = x; }
+    const e = (p * p + q * q - c * p * q) * f;   // 간격이 f에 비례한다
+    all += e; if (f >= lo && f < hi) inn += e;
+  }
+  return inn / all;
+}
+
+test('마을 효과음: 이름마다 나고, 크기가 알맞고, 끝에 뚝 소리 없이 잦아듦(녹음이 있든 없든)', async () => {
+  const { seg, b } = await sprite();
+  try {
+    eq(TOWN_SFX.filter(n => !SFX_NAMES.includes(n)), [], '빠진 효과음');
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    ambient('town');
+    eq(_state().ambient, 'town');
+    const s0 = _state();
+    for (const n of TOWN_SFX) sfx(n);
+    eq(_state().played - s0.played, TOWN_SFX.length);
+    ambient(null);
+    eq(_state().ambient, null);
+    for (const withSprite of [true, false]) {
+      if (withSprite) _setSprite(seg, b); else _setSprite(null);
+      for (const n of TOWN_SFX) {
+        const out = await render(n, undefined, 3), l = loud(out), [pk] = level(out), who = `${n}(녹음 ${withSprite})`;
+        ok(l > 0.08 && l < 0.3, `${who}: 크기 ${l.toFixed(3)}`);
+        ok(pk < 0.85, `${who}: 꼭짓점 ${pk.toFixed(3)}`);
+        ok(level(out, 2.4, 3)[0] < 0.002, `${who}: 꼬리가 김 ${level(out, 2.4, 3)[0]}`);
+      }
+    }
+  } finally { _setSprite(null); done(); }
+});
+
+test('우표 쾅: 바로 부딪치고, 낮은 충격과 작은 스피커에서도 들리는 나무 울림이 함께', async () => {
+  try {
+    const out = await render('stampHit'), d = out.getChannelData(0);
+    let at = 0;
+    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > Math.abs(d[at])) at = i;
+    ok(at / SR < 0.06, `가장 큰 순간이 늦음 ${at / SR}`);
+    ok(bandShare(out, 40, 160, 0, 0.3) > 0.12, `낮은 쿵이 약함 ${bandShare(out, 40, 160, 0, 0.3)}`);
+    ok(bandShare(out, 160, 900, 0, 0.3) > 0.15, `나무 울림이 약함 ${bandShare(out, 160, 900, 0, 0.3)}`);
+  } finally { done(); }
+});
+
+test('비둘기는 멀어지고, 종은 세 번 땡, 엘리베이터는 올라간 뒤 땡, 연기는 치익', async () => {
+  try {
+    const pg = await render('pigeon');
+    ok(level(pg, 0, 0.35)[1] > level(pg, 0.8, 1.15)[1] * 2.5, '비둘기가 안 멀어짐');
+    ok(level(pg, 0.8, 1.15)[1] > 0.0015, '비둘기가 너무 일찍 사라짐');
+    // 종: 칠 때마다 바로 앞보다 커진다
+    const be = await render('bell');
+    for (const t of [0.29, 0.57]) ok(level(be, t, t + 0.04)[1] > level(be, t - 0.06, t - 0.02)[1] * 1.4, `${t}초 종이 안 들림`);
+    const el = await render('elevator');
+    ok(bandShare(el, 1000, 5000, 0.85, 1.3) > 0.8, '끝에 땡이 없음');
+    ok(bandShare(el, 60, 900, 0.15, 0.6) > 0.6, '올라가는 소리가 낮고 부드럽지 않음');
+    ok(bandShare(await render('douse'), 1500, 10000, 0.15, 0.6) > 0.6, '치익이 아님');
+  } finally { done(); }
+});
+
+// 높은 소리만(이웃 샘플 차이): 새소리를 강물과 가른다
+function high(buf, from, to) {
+  const d = buf.getChannelData(0);
+  let m = 0;
+  for (let i = Math.floor(from * SR) + 1; i < to * SR && i < d.length; i++) m = Math.max(m, Math.abs(d[i] - d[i - 1]));
+  return m;
+}
+// 새의 거리와 차례는 무작위라, 시험에서는 씨앗(seed)을 정한 난수로 늘 같은 새를 부른다
+async function town(frames, talk = false, seed = 7) {
+  const off = new OfflineAudioContext(2, SR * 14, SR);
+  Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  _setContext(off);
+  _duck(talk);
+  ambient('town');
+  if (frames) for (let i = 1; i < 280; i++) off.suspend(i / 20).then(() => { ambient('town'); off.resume(); });
+  const out = await hold(off.startRendering());
+  ambient(null);
+  return out;
+}
+
+test('마을 배경: 잔잔한 강물에 새소리가 드문드문, 자리를 바꾸며. 노바가 말하는 동안에는 새로 울지 않음', async () => {
+  const rnd = Math.random;
+  try {
+    const river = await town(false), birds = await town(true);
+    ok(level(river, 3, 14)[1] > 0.004, `강물이 안 들림 ${level(river, 3, 14)[1]}`);
+    ok(high(birds, 0, 14) > high(river, 0, 14) * 2, `새소리가 안 남 ${high(river, 0, 14)} → ${high(birds, 0, 14)}`);
+    ok(level(birds, 3, 14)[0] < 0.2, `배경이 너무 큼 ${level(birds, 3, 14)[0]}`);
+    // 왼쪽과 오른쪽이 다르다(가운데에만 있지 않음)
+    const l = birds.getChannelData(0), r = birds.getChannelData(1);
+    let diff = 0;
+    for (let i = 0; i < l.length; i++) diff = Math.max(diff, Math.abs(l[i] - r[i]));
+    ok(diff > 0.005, `새 자리가 안 바뀜 ${diff}`);
+    const quiet = await town(true, true);
+    ok(high(quiet, 0, 14) < high(birds, 0, 14) * 0.3, `노바가 말하는데 새가 욺 ${high(quiet, 0, 14)}`);
+  } finally { Math.random = rnd; _duck(false); done(); }
+});
+
+test('마을 겹침: 배경 + 프로펠러 + 우표 + 비둘기 + 띠링이 겹쳐도 꼭짓점 < 0.95', async () => {
+  const { seg, b } = await sprite(), peaks = [];
+  try {
+    for (const withSprite of [true, false]) {
+      for (let k = 0; k < 3; k++) {
+        const off = new OfflineAudioContext(1, SR * 2, SR);
+        _setContext(off);
+        if (withSprite) _setSprite(seg, b); else _setSprite(null);
+        const p = { gain: 1, rate: 1 };
+        for (let i = 0; i < 55; i++) off.suspend(i / 30).then(() => { ambient('town'); setLoop('propeller', p); off.resume(); });
+        for (const [t, n] of [[0.45, 'unwrap'], [0.65, 'pigeon'], [0.75, 'stampHit'], [0.77, 'chime'], [0.85, 'bell']]) off.suspend(t).then(() => { sfx(n); off.resume(); });
+        peaks.push(level(await hold(off.startRendering()))[0]);
+        stopLoops(); ambient(null);
+      }
+    }
+    ok(Math.min(...peaks) > 0.1 && Math.max(...peaks) < 0.95, `겹친 꼭짓점 ${peaks.map(v => v.toFixed(3))}`);
+  } finally { _setSprite(null); done(); }
+});
+
+test('마을 효과음 연결: 이벤트 → 소리 이름. 엘리베이터 소리는 마을만', () => {
+  eq(['pick', 'give', 'wrong', 'parcels', 'stamp'].map(type => eventSound({ type }, REGIONS.town)), ['pickup', 'doorbell', 'pop', 'newpart', 'stampHit']);
+  eq([eventSound({ type: 'link' }, REGIONS.town), eventSound({ type: 'link' }, REGIONS.mars), eventSound({ type: 'link' })], ['elevator', 'pop', 'pop']);
+  const ev = (id, state) => eventSound({ type: 'event', id, state });
+  eq([ev('duck', 'follow'), ev('smoke', 'coming'), ev('smoke', 'done'), ev('cat', 'done')], ['quack', 'bell', 'douse', 'yum']);
+  eq(['duck', 'cat', 'smoke'].map(id => ev(id, 'new')), [null, null, null], '생길 때는 노바가 말한다');
+  eq(eventSound({ type: 'toy', kind: 'pigeons' }), 'pigeon');
+  // 마을 놀거리마다 있는 소리가 이어져 있다
+  for (const o of REGIONS.town.toys) ok(SFX_NAMES.includes(eventSound({ type: 'toy', kind: o.kind })), o.kind);
+});
+
+test('배달 소리의 이름과 차례: 마을은 배달마다 쾅만(goal 소리 없음), 마지막 팡파르는 쾅 0.4초 뒤. 다른 지역은 그대로', async () => {
+  const heard = async (region, evs) => {
+    const out = [], w = await miniWorld({ sfx: name => out.push(name) }, region);
+    try { w.step(3); w.h.fire(evs); const now = out.splice(0); w.step(9); const slam = out.splice(0); w.step(20); const soon = out.splice(0); w.step(20); return [now, slam, soon, out]; }
+    finally { w.end(); }
+  };
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    const stamp = { type: 'stamp', stamp: 'stamp-bakery', first: true }, goal = done => ({ type: 'goal', done, total: 3 });
+    eq(await heard(REGIONS.town, [stamp, goal(1)]), [[], ['stampHit'], ['chime'], []]);
+    eq(await heard(REGIONS.town, [stamp, goal(3), { type: 'complete' }]), [[], ['stampHit'], ['chime'], ['fanfare']]);
+    eq(await heard(REGIONS.mars, [goal(3), { type: 'complete' }]), [['fanfare'], [], [], []]);
+  } finally { done(); }
+});
+
+test('상자 뜯기: 뚜껑이 "툭" 열리는 때가 0.25초(world.js가 이때를 그림에 맞춘다)', async () => {
+  try {
+    const out = await render('unwrap');
+    ok(bandShare(out, 100, 600, 0.26, 0.36) > 0.5, `뚜껑이 안 들림 ${bandShare(out, 100, 600, 0.26, 0.36)}`);
+    ok(bandShare(out, 1000, 10000, 0.05, 0.2) > 0.5, `그 전은 테이프가 아님 ${bandShare(out, 1000, 10000, 0.05, 0.2)}`);
+  } finally { done(); }
+});
+
+test('마을 화면: 상자와 우표 소리가 그림의 때에 맞고, 도감을 열면 기다리고, 두 장은 차례로', async () => {
+  let w = null;
+  try {
+    _setContext(new OfflineAudioContext(1, SR, SR));
+    w = await miniWorld({}, REGIONS.town);
+    w.step(3);
+    eq(_state().ambient, 'town');
+    const calls = () => _state().played + _state().dropped;
+    // evs를 전하고 n프레임 동안 소리가 난 때(초)를 적는다
+    const when = (evs, n) => {
+      const out = [], c0 = calls();
+      w.h.fire(evs);
+      for (let k = calls() - c0; k > 0; k--) out.push(0);
+      for (let i = 1; i <= n; i++) { const c = calls(); w.step(); for (let k = calls() - c; k > 0; k--) out.push(i / 60); }
+      return out;
+    };
+    const close = (got, want, msg) => { eq(got.length, want.length, `${msg}: ${got}`); got.forEach((t, i) => ok(Math.abs(t - want[i]) < 0.035, `${msg}: ${got} ≠ ${want}`)); };
+    // 드리기: 초인종 → 0.1초 뒤 뜯기(뚜껑은 0.35초) → 물건이 나오면 기뻐함
+    close(when([{ type: 'give', home: 'bakery', gift: {} }], 90), [0, 0.1, 0.6], '드리기');
+    // 우표: 화면에 찍히는 0.16초에 쾅(소리는 0.024초 뒤 가장 크다). 처음 받은 우표만 띠링
+    close(when([{ type: 'stamp', stamp: 'stamp-bakery', first: true }], 110), [0.13, 0.33], '새 우표');
+    close(when([{ type: 'stamp', stamp: 'stamp-bakery', again: true }], 110), [0.13], '아는 우표');
+    close(when([{ type: 'stamp', stamp: 'stamp-bakery' }, { type: 'stamp', stamp: 'stamp-duck' }], 220), [0.13, 1.73], '두 장');
+    // 찍히기 전에 도감을 열면 닫은 다음에 찍히고 그때 소리가 난다
+    w.h.fire([{ type: 'stamp', stamp: 'stamp-bakery' }]);
+    const c = calls();
+    w.h.pause(true); w.step(60);
+    eq(calls(), c, '멈췄는데 소리');
+    w.h.pause(false); w.step(12);
+    eq(calls() - c, 1, '돌아왔는데 조용함');
+    // 떠나면 남은 소리는 나지 않는다
+    w.h.fire([{ type: 'give', home: 'bakery', gift: {} }]);
+    const c1 = calls();
+    w.h.stop(); w.step(60);
+    eq(calls(), c1, '떠났는데 소리');
+  } finally { if (w) w.end(); done(); }
 });

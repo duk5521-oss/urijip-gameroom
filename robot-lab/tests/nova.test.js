@@ -212,6 +212,63 @@ test('dropWaiting: 하던 말은 끝까지, 줄만 선 말은 안 하고 목록�
   mo.disconnect(); _setBackend(null); _setTimeScale(1); hush(); nova.remove();
 });
 
+test('after·when: 줄 선 때부터 after만큼 지나야 말하고, 차례가 왔을 때 when이 아니면 건너뛴다. hush하면 바로 풀린다', async () => {
+  hush();
+  fakeNova();
+  _setTimeScale(0.05);
+  const t0 = performance.now();
+  const late = say('dex.turtle', { after: 4000 }), next = say('dex.manta');
+  await sleep(60);
+  ok(busy() && coming('dex.turtle') && !saying('dex.turtle') && !saying('dex.manta'), '먼저 말함');
+  for (let i = 0; i < 300 && !saying('dex.turtle'); i++) await sleep(5);
+  ok(performance.now() - t0 >= 195, '안 기다림');
+  eq([await late, await next], [true, true]);
+  let on = true;
+  const a = say('dex.turtle'), b = say('dex.manta', { when: () => on }), c = say('dex.octopus');
+  on = false;
+  eq([await a, await b, await c], [true, false, true]);
+  const cut = say('dex.turtle', { after: 1e6 });
+  await sleep(10); hush();
+  eq(await cut, false); ok(!busy());
+});
+
+test('after: 앞말이 있을 때 줄 선 말은, 쉬기 전이든 쉬는 중이든 hush하면 사라지고 새 말이 끝까지 간다', async () => {
+  hush();
+  fakeNova();
+  const ends = p => Promise.race([p, sleep(1500).then(() => '안 끝남')]);
+  for (const cut of [0, 10, 90]) {   // 앞말 중(0, 10ms), 쉬는 중(90ms)
+    _setTimeScale(0.02);
+    const first = say('dex.turtle'), late = say('dex.manta', { after: 1e4 });
+    await sleep(cut);
+    hush();
+    const next = say('dex.octopus'), more = say('dex.turtle');
+    eq([await ends(next), await ends(more)], [true, true], `hush ${cut}ms`);
+    eq(await ends(late), false); await ends(first);
+    ok(!busy(), '줄이 남음');
+  }
+});
+
+test('섞어 부르기: say·after·when·hush·dropWaiting을 아무렇게나 섞어도 모두 끝나고 줄이 빈다', async () => {
+  hush();
+  fakeNova();
+  _setTimeScale(0.002);
+  let seed = 7;
+  const rnd = n => (seed = (seed * 16807) % 2147483647) % n, keys = ['dex.turtle', 'dex.manta', 'dex.octopus', 'back'];
+  for (let round = 0; round < 25; round++) {
+    const all = [], log = [];
+    for (let i = 0; i < 8; i++) {
+      const k = rnd(10);
+      if (k < 3) { hush(); log.push('hush'); }
+      else if (k === 3) { dropWaiting(); log.push('drop'); }
+      else { const o = { after: rnd(2) * rnd(8000), when: rnd(4) ? undefined : () => false }; all.push(say(keys[rnd(4)], o)); log.push(`say ${o.after} ${!!o.when}`); }
+      if (rnd(2)) await sleep(rnd(12));
+    }
+    const last = say('dex.turtle');
+    eq(await Promise.race([Promise.all([...all, last]).then(() => 'ok'), sleep(2000).then(() => '멈춤')]), 'ok', `${round}: ${log.join(', ')}`);
+    ok(await last && !busy(), `${round}: 마지막 말을 못 함`);
+  }
+});
+
 test('dropWaiting: 앞말이 막 끝난 틈에 불러도 차례가 온 말 하나만 하고 나머지는 뺀다', async () => {
   hush();
   _setTimeScale(0.02);
@@ -343,12 +400,13 @@ test('깨진 녹음 정보여도 say는 끝나고 빛 고리가 멈춤', async (
   } finally { realAudio(); _setTimeScale(1); hush(); nova.remove(); }
 });
 
-test('효과음 이름 42개(처음 14개 + 랩·화성 17개 + 심해 3개 + 화성 놀거리 2개 + 식당 6개), 소리가 잠겨 있어도 멈추지 않음', async () => {
+test('효과음 이름 49개(처음 14개 + 랩·화성 17개 + 심해 3개 + 화성 놀거리 2개 + 식당 6개 + 마을 7개), 소리가 잠겨 있어도 멈추지 않음', async () => {
   eq(SFX_NAMES, ['clack', 'eject', 'whoosh', 'land', 'bump', 'laser', 'pop', 'firework', 'chime', 'fanfare', 'splash', 'drill', 'boxopen', 'funny',
     'power', 'lift', 'snap', 'ui', 'newpart', 'beam',
     'claw', 'pickup', 'goal', 'switch', 'rocket', 'rocketgun', 'melt', 'sizzle', 'crumble', 'geyser', 'step',
     'shutter', 'page', 'whale', 'drone', 'charge',
-    'pour', 'flip', 'plate', 'doorbell', 'yum', 'slide']);
+    'pour', 'flip', 'plate', 'doorbell', 'yum', 'slide',
+    'unwrap', 'stampHit', 'pigeon', 'quack', 'elevator', 'bell', 'douse']);
   for (const n of SFX_NAMES) sfx(n);
   sfx('없는소리');
   const t0 = performance.now();

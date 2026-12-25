@@ -1,5 +1,5 @@
-// 도감 창: 위의 탭(바다 생물·요리) → 목록(찾은 것, 못 찾은 것은 검은 그림자) → 카드(움직이는 그림, 신기한 점, 다시 듣기).
-// 요리 탭의 칸·카드 그림은 dexdish.js.
+// 도감 창: 위의 탭(바다 생물·요리·우표) → 목록(찾은 것, 못 찾은 것은 검은 그림자) → 카드(움직이는 그림, 신기한 점, 다시 듣기).
+// 요리 탭의 칸·카드 그림은 dexdish.js, 우표 탭은 dexstamp.js.
 // 랩과 탐험이 같은 창을 쓴다. 게임을 멈추고 다시 돌리는 일은 여는 쪽(app.js)이 한다.
 import { DEX, SPECIES } from './creatures.js';
 import { drawSpecies, loadCreatureArt } from './creatureart.js';
@@ -7,6 +7,7 @@ import { say, hush, drain, coming } from './nova.js';
 import { sfx } from './sound.js';
 import { reducedMotion } from './fx.js';
 import { DISH_KIND } from './dexdish.js';
+import { STAMP_KIND } from './dexstamp.js';
 
 const TWICE = 400;               // 화면이 바뀐 직후(ms)의 톡은 두 번 누른 것으로 보고 무시한다
 const REACT_EVERY = 6, REACT = 1.8;   // 카드 속 생물이 재주를 보여 주는 간격과 길이(초)
@@ -50,7 +51,7 @@ const SEA_KIND = {
   scene: startTank,
 };
 // 탭 순서. 키는 DEX의 지역 id
-const KINDS = { sea: SEA_KIND, kitchen: DISH_KIND };
+const KINDS = { sea: SEA_KIND, kitchen: DISH_KIND, town: STAMP_KIND };
 
 // root: 빈 칸(#dex). getProgress().dex: 찾은 생물·만든 음식 id. nextFrame(cb): 없으면 requestAnimationFrame(테스트용)
 export function createDex(root, { getProgress, nextFrame = cb => requestAnimationFrame(cb) }) {
@@ -118,7 +119,7 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
 <div class="cells">${ids.map((id, i) => {
     const c = KINDS[kind].cell(id), on = has.has(id);
     return `<button class="cell ${on ? 'found' : 'unknown'}${c.cls}" data-id="${id}" style="--i:${i}" aria-label="${on ? c.name : c.unknown}">
-  <span class="pic"><canvas aria-hidden="true"></canvas>${on ? '' : '<i class="ask">?</i>'}</span><span class="nm">${on ? c.name : `<i>📍</i>${c.place}`}</span></button>`;
+  <span class="pic"><canvas aria-hidden="true"></canvas>${on ? '' : '<i class="ask">?</i>'}</span><span class="nm">${on ? c.name : `${c.pin || '<i>📍</i>'}${c.place}`}</span></button>`;
   }).join('')}</div>`;
     swap(v);
     for (const c of v.querySelectorAll('.cell')) c.addEventListener('click', () => {
@@ -141,8 +142,11 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     ids = DEX[k];
     root.setAttribute('aria-label', KINDS[k].title);
     root.classList.toggle('food', k === 'kitchen');
+    root.classList.toggle('album', k === 'town');
     list();
-    KINDS[k].load().then(a => { arts[k] = a; if (finish) paintCells(); });
+    // 그만 기다린 뒤에 늦게 온 그림이 있으면 그때 한 번 더 칠한다(닫혔거나 다른 탭이면 안 한다)
+    const paint = () => { if (finish && kind === k) paintCells(); };
+    KINDS[k].load(paint).then(a => { arts[k] = a; paint(); });
   }
   // 칸 그림은 한 번만 그린다(크기가 바뀌면 다시). 그림을 다 불러오기 전에는 비워 둔다
   function paintCells() {
@@ -221,6 +225,7 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     if (watch) { watch.disconnect(); watch = null; }
     giveNova();
     clear();
+    for (const o of Object.values(KINDS)) o.drop?.();   // 담아 둔 그림도 비운다
     root.hidden = true;
     done();
   }

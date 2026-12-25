@@ -18,7 +18,7 @@ export const LINES = {
   'brief.sea': '깜깜한 바닷속입니다. 빛나는 생물 셋과 보물 조개를 찾아 주세요.',
   'brief.kitchen': '로봇 식당입니다. 손님 세 분의 주문대로 요리해 드리세요.',
   'brief.mars': '화성입니다. 붉은 돌 세 개를 모아 착륙선으로 가져오세요.',
-  'brief.town': '강 마을입니다. 택배 세 개를 표시된 집에 배달해 주세요.',
+  'brief.town': '강 마을입니다. 주소 카드를 보고 택배 주인을 찾아 주세요.',
 
   // 파츠 설명(처음 집었을 때 한 번)
   'part.core': '기본 코어입니다. 뭐든 무난하게 해내는 몸통이죠.',
@@ -67,6 +67,7 @@ export const LINES = {
   'blocked.boulder': '바위벽입니다. 드릴이나 로켓포가 필요하겠군요.',
   'blocked.vine': '덩굴이 빽빽하군요. 레이저나 물대포를 써 보죠.',
   'blocked.grease': '미끌미끌 기름때입니다. 물대포로 씻어야겠군요.',
+  'blocked.roof': '지붕입니다. 날아서 넘거나 돌아가야겠군요.',
 
   // 웃긴 실패와 웃긴 장면
   'funny.sea.wheel': '거품만 뽀글뽀글. 다시 조립해 볼까요, 대장님?',
@@ -131,6 +132,19 @@ export const LINES = {
   'dex.dish-kimchi': '김치전입니다. 김치는 소금에 절인 배추를 익혀 만듭니다.',
   'dex.dish-honey': '꿀 팬케이크입니다. 꿀은 꿀벌이 꽃에서 모아 만듭니다.',
   'dex.dish-pajeon': '파전입니다. 파의 하얀 줄기 같은 곳도 사실은 잎입니다.',
+  'dex.all.town': '우표를 모두 모으셨습니다. 마을 모두가 대장님의 친구입니다!',
+  'dex.stamp-bakery': '빵집 우표입니다. 효모가 기체 방울을 만들어 빵이 부풀어 오릅니다.',
+  'dex.stamp-fire': '소방서 우표입니다. 소방차는 멀리서도 눈에 잘 띄는 색입니다.',
+  'dex.stamp-diving': '잠수 가게 우표입니다. 오리발은 물을 더 많이 밀어내 줍니다.',
+  'dex.stamp-star': '천문대 우표입니다. 별은 낮에도 하늘에 떠 있습니다.',
+  'dex.stamp-camp': '탐험 캠프 우표입니다. 나침반 바늘은 언제나 북쪽을 가리킵니다.',
+  'dex.stamp-farm': '채소 가게 우표입니다. 당근은 우리가 먹는 뿌리입니다.',
+  'dex.stamp-taekwondo': '태권도장 우표입니다. 태권도는 하얀 띠부터 시작합니다.',
+  'dex.stamp-library': '도서관 우표입니다. 책마다 번호가 있어서 자리를 찾을 수 있습니다.',
+  'dex.stamp-vet': '동물병원 우표입니다. 강아지는 발바닥으로 땀을 흘립니다.',
+  'dex.stamp-duck': '아기 오리 우표입니다. 아기 오리는 처음 본 것을 엄마로 여깁니다.',
+  'dex.stamp-cat': '고양이 우표입니다. 고양이는 수염으로 좁은 길을 잽니다.',
+  'dex.stamp-smoke': '소방 우표입니다. 불을 보면 어른에게 알리고 일일구에 전화합니다.',
   'where.plain': '반죽은 준비됐습니다. 빈 팬으로 가 보시죠.',
   'where.strawberry': '딸기는 냉장고 방에 있습니다.',
   'where.blueberry': '블루베리는 냉장고 방에 있습니다.',
@@ -141,6 +155,20 @@ export const LINES = {
   'where.honey': '꿀은 텃밭에 있습니다.',
   'where.pajeon': '파는 텃밭에 있습니다.',
   'again.kitchen': '세 분 모두 맛있게 드셨습니다. 훌륭하십니다, 대장님.',
+  'again.town': '택배 세 개를 모두 배달했습니다. 훌륭하십니다, 대장님.',
+  'clue.bakery': '시계탑 옆, 주황 지붕입니다.',
+  'clue.fire': '커다란 종 옆, 빨간 지붕입니다.',
+  'clue.diving': '돛단배 옆, 하늘색 지붕입니다.',
+  'clue.star': '바람개비 옆, 남색 둥근 지붕입니다.',
+  'clue.camp': '큰 나무 옆, 초록 천막입니다.',
+  'clue.farm': '유리 온실 옆, 노란 지붕입니다.',
+  'clue.taekwondo': '로봇 동상 옆, 검은 기와지붕입니다.',
+  'clue.library': '해바라기 옆, 보라 지붕입니다.',
+  'clue.vet': '빨랫줄 옆, 분홍 지붕입니다.',
+  'wrong.home': '여기가 아니군요. 카드를 다시 볼까요, 대장님?',
+  'event.duck': '아기 오리가 길을 잃었군요. 엄마는 강가에 있습니다.',
+  'event.cat': '고양이가 나무에서 못 내려오고 있습니다. 도와줄까요?',
+  'event.smoke': '쓰레기통에서 연기가 납니다. 물을 뿌리거나 종을 울려 주세요.',
 
   // 랩 복귀
   'back': '랩으로 돌아왔습니다. 수고하셨습니다, 대장님.',
@@ -198,6 +226,14 @@ function pick(key, variant) {
   return all[i];
 }
 
+// 말하기 전에 ms만큼 쉰다. hush하면 바로 끝난다
+function rest(ms) {
+  if (ms <= 0) return null;
+  return new Promise(res => {
+    const done = () => { if (finish === done) finish = null; clearTimeout(t); res(); }, t = setTimeout(done, ms);
+    finish = done;
+  });
+}
 // 대사 하나를 말한다. 끝까지 말했으면 true, hush로 끊겼거나 안 했으면 false. 절대 실패(reject)하지 않는다.
 async function speak(k, g) {
   if (g !== gen) return false;
@@ -246,13 +282,18 @@ export function say(key, opts) {
   return opts && opts.wait === false ? Promise.resolve() : p;
 }
 // 줄에 세우고, 끝까지 말했는지(true/false)를 돌려준다
-function enqueue(key, { variant } = {}) {
+// after: 줄을 선 때부터 적어도 이만큼(ms) 지나야 말한다. when: 차례가 왔을 때 false면 말하지 않고 넘어간다(그 사이 소용없어진 말)
+function enqueue(key, { variant, after = 0, when } = {}) {
   const k = pick(key, variant);
   if (!k) return Promise.resolve(false);
-  const g = gen;
+  const g = gen, t0 = performance.now();
+  const turnOf = async () => {   // hush로 끊긴 말은 쉬지 않는다(쉬면 새로 나온 말의 finish를 덮어써 그 말이 안 끝난다)
+    if (after && g === gen) await rest(after * timeScale - (performance.now() - t0));
+    return g === gen && !(when && !when()) && speak(k, g);
+  };
   const line = { k, begins: queue, off: false };   // off: 말하기 전에 줄에서 빠졌다
   lineup.push(line);
-  queue = line.ends = queue.then(() => !line.off && speak(k, g)).catch(() => false).finally(() => { lineup = lineup.filter(l => l !== line); });
+  queue = line.ends = queue.then(() => !line.off && turnOf()).catch(() => false).finally(() => { lineup = lineup.filter(l => l !== line); });
   return queue;
 }
 

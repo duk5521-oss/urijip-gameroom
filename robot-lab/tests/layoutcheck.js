@@ -1,4 +1,4 @@
-// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·도감(탐험 심해의 버튼, 목록, 카드 14장)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
+// 개발용: 화면 크기별로 랩·잠긴 지역·탐험(화성)·식당(주문표)·마을(주소 카드)·도감(탐험 심해의 버튼, 바다 생물·요리·우표 목록과 카드)·진짜 로봇 카드를 재서 문제 목록을 돌려준다.
 // 쓰는 법: http://localhost:8775/robot-lab/index.html?test=1&lock=1 을 원하는 창 크기로 열고,
 //   const { check } = await import('./tests/layoutcheck.js'); await check()
 // (test=1은 __rl 훅이 있어야 하고, lock=1은 잠긴 지역 카드를 보려고 붙인다.) 결과 problems가 []이면 통과.
@@ -58,7 +58,7 @@ export function spill(doc = document) {
   return [...out];
 }
 
-// stage: 'lab' | 'lock' | 'world' | 'kitchen' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
+// stage: 'lab' | 'lock' | 'world' | 'kitchen' | 'town' | 'dex' | 'card' 중 하나만 재거나(스크린샷 사이에 끼울 때), 없으면 차례로 전부 잰다.
 export async function check(stage) {
   const small = Math.min(innerWidth, innerHeight) < 500;   // 휴대폰
   const minH = small ? 44 : 56;
@@ -168,12 +168,74 @@ export async function check(stage) {
   }
   }
 
+  // ── 마을: 주소 카드(하나·둘 든 때, ✔)·크게 뜬 카드·할 일 그림·말풍선 ──
+  if (want('town')) {
+  if (RL.world) RL.world.stop();
+  await RL.enterWorld('town', { body: 'core', move: 'wheel', left: 'claw', right: 'water' });
+  const s = RL.world.state, t = s.town, { post, homes } = s.region;
+  const parts = ['#world .order', '#world .back', '#world .dexbtn', '#world .goal', '#world .stick', '#world .tool', '#world .sp', '#nova .orb'];
+  // 글이 가장 긴 두 집(로봇 동상 옆 검은 기와지붕, 바람개비 옆 남색 둥근 지붕)으로
+  ['taekwondo', 'star', 'bakery'].forEach((home, i) => { t.parcels[i].home = home; t.parcels[i].state = 'shelf'; });
+  t.parcels = t.parcels.map(p => ({ ...p }));
+  s.x = post.x + 1.5; s.y = post.y + 1.5;
+  // 카드 글: 보이는 카드마다 15px 이상, 테두리에서 3px 넘게 떨어지고, 그림과 겹치지 않는다
+  const sayRoom = scr => {
+    for (const e of document.querySelectorAll('#world .order')) for (const an of e.getAnimations()) if (an.animationName === 'orderIn') an.finish();   // 새 택배가 튀어나오는 동안은 커진다
+    for (const e of [...document.querySelectorAll('#world .order .say')].filter(vis)) {
+      const r = document.createRange(); r.selectNodeContents(e);
+      const card = e.closest('.order'), c = box(card), bw = parseFloat(getComputedStyle(card).borderLeftWidth), t = r.getBoundingClientRect(), pic = box(card.querySelector('.pics')), fs = parseFloat(getComputedStyle(e).fontSize), name = e.textContent.trim();
+      if (fs < 15) bad(scr, `카드 글자가 작음 ${name} ${fs.toFixed(1)}px`);
+      if (t.right > c.right - bw - 3 || t.top < c.top + bw || t.bottom > c.bottom - bw) bad(scr, `카드 글이 테두리에 닿음 ${name} ${(c.right - bw - t.right).toFixed(1)}px`);
+      if (t.left < pic.right - 1) bad(scr, `카드 글이 그림과 겹침 ${name} ${(t.left - pic.right).toFixed(1)}px`);
+    }
+  };
+  for (const three of [['taekwondo', 'star', 'bakery'], ['star', 'fire', 'farm'], ['fire', 'library', 'diving'], ['camp', 'vet', 'star'], ['library', 'fire', 'camp'], ['diving', 'farm', 'vet']]) {   // 집마다, 든 카드 하나
+    t.parcels = t.parcels.map((p, i) => ({ ...p, home: three[i], state: i ? 'shelf' : 'held' }));
+    await wait(80);
+    sayRoom(`마을 카드 ${three[0]}`);
+  }
+  t.parcels = t.parcels.map((p, i) => ({ ...p, home: ['taekwondo', 'star', 'bakery'][i], state: 'shelf' }));
+  await wait(1900);
+  for (const [held, done] of [[0, 0], [1, 0], [2, 0], [2, 1]]) {
+    t.parcels.forEach((p, i) => { p.state = i < held ? 'held' : i === 2 && done ? 'done' : 'shelf'; });
+    await wait(250);
+    const scr = `마을(든 것 ${held})`, big = $('#world .bigcard');
+    if (held && !done && !(big && insideView(box(big)))) bad(scr, '큰 카드가 없거나 화면 밖');
+    await wait(1900);
+    if ($('#world .bigcard')) bad(scr, '큰 카드가 안 사라짐');
+    base(scr);
+    const cards = [...document.querySelectorAll('#world .order')].map(e => { const b = box(e); return [b.width, b.height].map(Math.round); });
+    out.town = { ...out.town, [held + done]: cards };
+    if (cards.length !== 3) bad(scr, '주소 카드가 세 장이 아님');
+    for (const [w, h] of cards) if (w < 56 || h < 56) bad(scr, `카드가 작음 ${w}×${h}`);
+    for (const b of buttons('#world button')) if (b.h < minH) bad(scr, `버튼 낮음 ${b.name} ${b.h}px`);
+    for (const o of overlaps(parts)) bad(scr, `겹침 ${o}`);
+    for (const q of parts) for (const e of document.querySelectorAll(q)) if (vis(e) && !insideView(box(e))) bad(scr, `${q} 화면 밖`);
+    for (const o of overlaps(['#world .order .say', '#world .order .pics'])) bad(scr, `겹침 ${o}`);
+    for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
+    sayRoom(scr);
+  }
+  const [hx, hy] = homes.find(h => h.id === 'star').host;
+  s.x = hx + 0.5; s.y = hy + 1.5;
+  await wait(400);
+  if ([...document.querySelectorAll('#world .todo')].filter(vis).length !== 1) bad('마을', '할 일 그림이 안 보임');
+  for (const o of overlaps(['#world .todo', '#world .sp'])) bad('마을', `겹침 ${o}`);
+  hush();
+  const line = say('event.smoke');   // 가장 긴 편인 말. 말풍선이 주소 카드를 안 가린다
+  for (let i = 0; i < 40 && !vis($('#nova .bubble')); i++) await wait(5);
+  if (!vis($('#nova .bubble'))) bad('마을', '말풍선이 안 뜸');
+  for (const an of $('#nova .bubble').getAnimations()) an.finish();
+  out.town.nova = checkNova('마을', bad);
+  for (const o of overlaps(['#world .order', '#nova .bubble'])) bad('마을', `겹침 ${o}`);
+  await line; hush();
+  }
+
   // ── 도감: 심해 화면의 버튼 → 목록(0·14마리) → 카드 14장 ──
   if (want('dex')) {
   const had = [...RL.getProgress().dex];
   const fill = ids => RL.getProgress().dex.splice(0, 99, ...ids);   // 화면만 보려고 잠깐 바꾼다(저장하지 않는다)
-  // 목록 칸이 나오는 동안(cellIn)은 아래에서 올라온다. 다 나온 자리를 잰다
-  const press = async b => { b.click(); await wait(450); for (const c of document.querySelectorAll('#dex .cell')) for (const a of c.getAnimations()) if (a.animationName === 'cellIn') a.finish(); };
+  // 창(dexIn)은 조금 작게, 목록 칸(cellIn)은 아래에서 나온다. 다 나온 자리를 잰다
+  const press = async b => { b.click(); await wait(450); for (const c of document.querySelectorAll('#dex .view, #dex .cell')) for (const a of c.getAnimations()) if (/^(cell|dex)In$/.test(a.animationName)) a.finish(); };
   const tidy = (scr, sels) => {
     base(scr);
     for (const o of spill()) bad(scr, `글자가 상자 밖 ${o}`);
@@ -218,6 +280,24 @@ export async function check(stage) {
   for (const id of DEX.kitchen) {
     await press($(`#dex .cell[data-id="${id}"]`));
     const scr = `요리 카드 ${id}`;
+    tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);
+    for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
+    await press($('#dex .exit'));
+  }
+  // 우표 탭: 목록(0·12장)과 카드 12장
+  for (const ids of [[], DEX.town]) {
+    fill(ids);
+    await press($('#dex .exit'));
+    await press($('#world .dexbtn'));
+    await press($('#dex [role="tab"][data-tab="town"]'));
+    const scr = `우표 목록 ${ids.length}`;
+    tidy(scr, ['#dex .exit', '#dex .tabs', '#dex .head h1', '#dex .cell', '#nova .orb']);
+    for (const c of clipped(['#dex .cell .nm', '#dex .head h1', '#dex .tabs'])) bad(scr, `글자가 잘림 ${c}`);
+    if ([...document.querySelectorAll('#dex .cell .nm')].filter(vis).length !== 12) bad(scr, '이름·구역 12개가 안 보임');
+  }
+  for (const id of DEX.town) {
+    await press($(`#dex .cell[data-id="${id}"]`));
+    const scr = `우표 카드 ${id}`;
     tidy(scr, ['#dex .tags', '#dex .info h1', '#dex .fact', '#dex .again', '#nova .orb', ...(small && innerWidth > innerHeight ? [] : ['#dex .exit']), '#dex .tank']);
     for (const c of clipped(['#dex .info h1', '#dex .fact', '#dex .tags'])) bad(scr, `글자가 잘림 ${c}`);
     await press($('#dex .exit'));

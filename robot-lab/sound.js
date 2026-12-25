@@ -16,7 +16,7 @@ export function _setContext(c) {
   for (const L of loops.values()) { try { L.stop(L.ac.currentTime); } catch { /* 무시 */ } }
   loops.clear();
   if (amb) { try { amb.stop(amb.ac.currentTime); } catch { /* 무시 */ } amb = null; }
-  ctx = c; bus = null; NB = null; ends.fill(0);
+  ctx = c; bus = null; NB = null; CR = null; ends.fill(0);
   for (const k in lastAt) delete lastAt[k];
 }
 export function _setVoice(vo, b) { VO = vo || {}; buf = b; }   // 테스트용: 가짜 녹음
@@ -309,6 +309,49 @@ function grain(ac, to, t, freq, q, vol, dur) {
   f.type = 'bandpass'; f.frequency.value = freq * (0.8 + Math.random() * 0.4); f.Q.value = q;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   n.connect(f).connect(g).connect(to); n.start(t, Math.random() * 1.8); n.stop(t + dur + 0.01);
+}
+
+// 2초짜리 "바스락"(만들어 두고 같이 쓴다): 크기와 길이가 제각각인 아주 짧은 알갱이가 불규칙하게 튄다.
+// 고른 잡음과 달리 테이프, 종이, 물 튀는 불처럼 결이 있는 소리의 바탕이 된다
+let CR = null;
+function crackle(ac) {
+  if (!CR || CR.ac !== ac) {
+    const sr = ac.sampleRate, b = ac.createBuffer(1, sr * 2, sr), d = b.getChannelData(0);
+    let e = 0, k = 0;
+    for (let i = 0; i < d.length; i++) {
+      if (Math.random() * sr < 380) { e = Math.max(e, 0.15 + 0.6 * Math.random() ** 2); k = Math.exp(-1 / (sr * (0.0006 + Math.random() * 0.0025))); }
+      d[i] = (Math.random() * 2 - 1) * e; e *= k;
+    }
+    CR = { ac, b };
+  }
+  const s = ac.createBufferSource(); s.buffer = CR.b; s.loop = true; return s;
+}
+// 바스락을 걸러 낸 소리. pts: [[시각(t부터 초), 크기], ...]를 따라 커지고 작아진다(처음과 끝은 0)
+function rustle(ac, t, type, f0, f1, q, pts, rate = 1) {
+  const n = crackle(ac), f = ac.createBiquadFilter(), g = ac.createGain(), end = pts[pts.length - 1][0];
+  f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + end);
+  n.playbackRate.value = rate;
+  g.gain.setValueAtTime(0, t);
+  for (const [at, v] of pts) g.gain.linearRampToValueAtTime(v, t + at);
+  n.connect(f).connect(g).connect(dst); n.start(t, Math.random() * 1.8); n.stop(t + end + 0.01);
+}
+// 단단한 물건의 울림 하나: 치는 순간 바로 가장 크고(2ms) 잦아드는 사인. 나무·쇠는 이것을 여러 개 겹친다
+function ring(ac, t, freq, dur, vol) {
+  const o = ac.createOscillator(); o.frequency.setValueAtTime(freq, t);
+  env(ac, o, t, vol, 0.002, dur); o.start(t); o.stop(t + dur + 0.03);
+}
+// 왼쪽(-1)~오른쪽(1) 자리. 못 하는 기기에서는 가운데
+function pan(ac, x, to) {
+  if (!ac.createStereoPanner) return to;
+  const p = ac.createStereoPanner(); p.pan.value = x; p.connect(to); return p;
+}
+// 새 울음 한 마디: 음높이가 f0 → f1 → f2로 휘는 짧은 사인
+function chirp(ac, to, t, f0, f1, f2, dur, vol) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.4); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.012, dur * 0.25));
+  g.gain.setTargetAtTime(0, t + dur * 0.55, dur * 0.13);
+  o.connect(g).connect(to); o.start(t); o.stop(t + dur * 1.5);
 }
 
 // 물방울 "뽀글" 하나: 음높이가 올라가는 짧은 사인
@@ -727,6 +770,120 @@ const SFX = {
     slide(ac, 1100, 520, t, 0.45, 'sine', 0.09);
     return 0.55;
   },
+
+  // ── 드론 배달 마을 ──
+  // 상자 뜯기: 테이프 "찌이익"(뜯을수록 빨라져 높아짐) → 끝이 "딱" → 골판지 뚜껑 두 장 "툭, 툭" → 작은 반짝. 첫 뚜껑은 0.25초(world.js가 상자 그림에 맞춘다)
+  unwrap(ac, t) {
+    const r = 0.94 + Math.random() * 0.12;
+    rustle(ac, t, 'bandpass', 1500 * r, 3300 * r, 0.8, [[0.02, 1.0], [0.08, 0.75], [0.13, 1.25], [0.22, 1.8], [0.24, 0]], r);
+    rustle(ac, t, 'bandpass', 420, 640, 1.2, [[0.03, 1.0], [0.21, 1.4], [0.24, 0]], 0.7 * r);   // 빈 상자가 같이 떤다
+    tick(ac, t + 0.23, 2300, 0.35);
+    for (const [at, v, f] of [[0.25, 1, 205 * r], [0.4, 0.6, 250 * r]]) {
+      const u = t + at;
+      rustle(ac, u - 0.09, 'bandpass', 700, 1500, 0.8, [[0.05, 0.2 * v], [0.09, 0]]);   // 접힌 데가 펴지며 "스윽"
+      slide(ac, f, f * 0.7, u, 0.12, 'sine', 0.24 * v);
+      ring(ac, u, f * 1.9, 0.1, 0.22 * v); ring(ac, u, f * 2.9, 0.06, 0.16 * v);
+      grain(ac, dst, u, 950, 0.7, 0.6 * v, 0.06);
+      smp(ac, 'soft', u, 0.25 * v, 1);
+    }
+    if (has('ting')) for (let i = 0; i < 3; i++) smp(ac, 'ting', t + 0.56 + i * 0.08, 0.14, 1.1 + i * 0.18);
+    else sparkle(ac, t + 0.56, 3, 0.035, 2000, 3200);
+    return 0.9;
+  },
+  // 우표 도장 "쾅!": 낮은 충격 + 나무 책상 울림 + 종이 눌리는 "착" → 책상 위 연필이 살짝 달그락
+  stampHit(ac, t) {
+    const r = 0.95 + Math.random() * 0.1;
+    slide(ac, 165 * r, 48, t, 0.3, 'sine', 0.64);
+    slide(ac, 620 * r, 250, t, 0.15, 'triangle', 0.5);   // 작은 스피커에서도 들리는 "쾅"
+    // 책상 판의 울림: 높을수록 빨리 잦아든다
+    for (const [f, v, d] of [[188, 0.2, 0.45], [327, 0.36, 0.42], [483, 0.36, 0.32], [742, 0.28, 0.2], [1180, 0.18, 0.11]]) ring(ac, t, f * r, d, v);
+    grain(ac, dst, t, 1100, 0.6, 0.9, 0.06);
+    rustle(ac, t + 0.006, 'highpass', 2600, 2000, 0.7, [[0.004, 0.9], [0.03, 0.4], [0.1, 0]]);
+    smp(ac, 'punch', t, 0.5, 0.75 * r); smp(ac, 'thud', t, 0.45, 0.9 * r); smp(ac, 'knock', t, 0.6, 0.65 * r);
+    for (const [at, v] of [[0.16, 0.08], [0.23, 0.05], [0.28, 0.03]]) { ring(ac, t + at, 1650 * r, 0.05, v); ring(ac, t + at, 2720 * r, 0.03, v * 0.6); }
+    return 0.5;
+  },
+  // 비둘기 "푸드드득": 날개를 칠 때마다 공기 "푹" + 깃털 "샥". 점점 작고 먹먹하게 한쪽으로 멀어진다
+  pigeon(ac, t) {
+    const lp = ac.createBiquadFilter(), g = ac.createGain(), side = Math.random() < 0.5 ? -1 : 1, D = 1.35;
+    const p = pan(ac, 0, dst), home = dst;
+    if (p.pan) { p.pan.setValueAtTime(0, t); p.pan.linearRampToValueAtTime(0.7 * side, t + D); }
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(6500, t); lp.frequency.exponentialRampToValueAtTime(1300, t + D);
+    g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(1, t + 0.22); g.gain.exponentialRampToValueAtTime(0.03, t + D);
+    lp.connect(g).connect(p); dst = lp;
+    let at = 0;
+    for (let i = 0; at < D - 0.12; i++) {
+      const u = t + at, v = 0.8 + Math.random() * 0.3, f = 0.92 + Math.random() * 0.16;
+      hiss(ac, u, 0.075, 'bandpass', 620 * f, 330 * f, 0.95 * v, 0.8);              // 내려치며 공기 "푹"
+      if (i < 5) grain(ac, lp, u + 0.012, 1700, 0.8, 0.5 * v, 0.022);              // 날아오를 때는 날개끼리 부딪쳐 "탁"
+      rustle(ac, u + 0.05, 'bandpass', 2300 * f, 3400 * f, 0.7, [[0.015, 0.34 * v], [0.05, 0]], 1.3);   // 올리며 깃털 "샥"
+      at += 0.098 + i * 0.003 + Math.random() * 0.012;
+    }
+    dst = home;
+    return D;
+  },
+  // 아기 오리 "꽥": 거친 목청(톱니)이 입 모양 셋을 지난다. 입이 열렸다 닫히며 음이 살짝 올랐다 떨어진다
+  quack(ac, t) {
+    const r = 0.94 + Math.random() * 0.12, D = 0.26;
+    const o = ac.createOscillator(), rough = ac.createOscillator(), rg = ac.createGain(), am = ac.createGain(), g = ac.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(340 * r, t); o.frequency.exponentialRampToValueAtTime(455 * r, t + 0.05); o.frequency.exponentialRampToValueAtTime(290 * r, t + D);
+    rough.type = 'triangle'; rough.frequency.value = 74; am.gain.value = 0.75; rg.gain.value = 0.25; rough.connect(rg).connect(am.gain);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.014); g.gain.setValueAtTime(1, t + 0.1);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.19); g.gain.linearRampToValueAtTime(0, t + D);
+    for (const [f0, f1, f2, q, v] of [[800, 1350, 1000, 5, 0.5], [1900, 2500, 2100, 7, 0.32], [3500, 3900, 3600, 6, 0.12]]) {
+      const f = ac.createBiquadFilter(), fg = ac.createGain();
+      f.type = 'bandpass'; f.Q.value = q; fg.gain.value = v;
+      f.frequency.setValueAtTime(f0 * r, t); f.frequency.exponentialRampToValueAtTime(f1 * r, t + 0.08); f.frequency.exponentialRampToValueAtTime(f2 * r, t + D);
+      o.connect(f).connect(fg).connect(am);
+    }
+    am.connect(g).connect(dst);
+    o.start(t); o.stop(t + D + 0.01); rough.start(t); rough.stop(t + D + 0.01);
+    hiss(ac, t, 0.07, 'bandpass', 1300, 1800, 0.06, 1.5);   // 부리가 열리는 숨
+    return 0.3;
+  },
+  // 엘리베이터(lift는 랩에서 파츠를 드는 소리): 문이 "툭", 부드러운 모터가 올라가 느려지고 → 맑은 "땡"
+  elevator(ac, t) {
+    const T = 0.8, lp = ac.createBiquadFilter(), g = ac.createGain();
+    slide(ac, 190, 105, t, 0.1, 'sine', 0.26); smp(ac, 'soft', t, 0.3, 0.8);
+    lp.type = 'lowpass'; lp.frequency.value = 900;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.16); g.gain.setValueAtTime(0.5, t + T * 0.7); g.gain.linearRampToValueAtTime(0, t + T);
+    lp.connect(g).connect(dst);
+    for (const [h, type, v] of [[1, 'triangle', 0.2], [2.01, 'triangle', 0.13], [3, 'sine', 0.06], [4.02, 'sine', 0.03]]) {
+      const o = ac.createOscillator(), og = ac.createGain(); o.type = type; og.gain.value = v;
+      o.frequency.setValueAtTime(105 * h, t); o.frequency.exponentialRampToValueAtTime(205 * h, t + T * 0.65); o.frequency.exponentialRampToValueAtTime(180 * h, t + T);
+      o.connect(og).connect(lp); o.start(t); o.stop(t + T + 0.02);
+    }
+    hiss(ac, t, T, 'bandpass', 380, 620, 0.14, 0.8);   // 줄과 바람
+    const u = t + T;
+    for (const [f, v, d] of [[1318.5, 0.14, 1.1], [1321, 0.05, 0.9], [2637, 0.05, 0.6], [3640, 0.03, 0.28], [7120, 0.015, 0.08]]) ring(ac, u, f, d, v);
+    tick(ac, u, 4200, 0.06);
+    return 1.5;
+  },
+  // 소방 종 "땡땡땡": 놋쇠 종을 추가 세 번 친다. 종의 여러 울림을 겹치고 바탕음은 두 개를 살짝 어긋내 일렁이게
+  bell(ac, t) {
+    const r = 0.98 + Math.random() * 0.04;
+    for (const [at, v] of [[0, 0.8], [0.28, 0.9], [0.56, 1]]) {
+      const u = t + at;
+      for (const [f, a, d] of [[440, 0.07, 1.0], [880, 0.17, 1.1], [883.5, 0.1, 1.0], [1050, 0.13, 0.7], [1325, 0.06, 0.45], [1765, 0.17, 0.6], [2360, 0.09, 0.3], [2660, 0.08, 0.24], [3600, 0.05, 0.13]]) ring(ac, u, f * r, d, a * v);
+      grain(ac, dst, u, 3800, 1.2, 0.3 * v, 0.018);   // 추가 부딪는 "깡"
+    }
+    return 1.6;
+  },
+  // 연기에 물: 물이 "촤" 닿고 → "치이익" 김이 오르며 잦아들고 → 물방울 "톡"
+  douse(ac, t) {
+    const r = 0.94 + Math.random() * 0.12;
+    hiss(ac, t, 0.26, 'bandpass', 1500 * r, 700, 0.6, 0.7);
+    slide(ac, 230, 110, t, 0.16, 'sine', 0.22);   // 불이 "푹" 꺼진다
+    for (let i = 0; i < 3; i++) bubble(ac, dst, t + 0.03 + i * 0.05, 0.1);
+    const n = noise(ac), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'bandpass'; f.Q.value = 0.6; f.frequency.setValueAtTime(4800 * r, t + 0.04); f.frequency.exponentialRampToValueAtTime(2300, t + 1.15);
+    g.gain.setValueAtTime(0, t + 0.04); g.gain.linearRampToValueAtTime(0.36, t + 0.1); g.gain.linearRampToValueAtTime(0.24, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.15);
+    n.connect(f).connect(g).connect(dst); n.start(t + 0.04, Math.random() * 0.8); n.stop(t + 1.17);
+    rustle(ac, t + 0.06, 'bandpass', 3600, 2200, 0.7, [[0.05, 0.6], [0.35, 0.4], [0.8, 0.12], [1.05, 0]], 0.9);   // 숯이 타닥
+    bubble(ac, dst, t + 1.1, 0.12);
+    return 1.25;
+  },
 };
 export const SFX_NAMES = Object.keys(SFX);
 // 녹음 조각을 쓰는 묶음(sfx.json에 있어야 한다)
@@ -743,6 +900,7 @@ const LEVEL = {
   rocket: [4.4, 5.7], rocketgun: [4.4, 7.3], melt: [-0.7, 16.9], sizzle: [13.9, 14.6], crumble: [3.2, 9.6], geyser: [3.7, 5.7],
   step: [9.4, 9.9], shutter: [6, 6], page: [7, 7], whale: [-4, -4], drone: [3, 3], charge: [3, 3],
   pour: [3, 3], flip: [2, 2], plate: [5, 5], doorbell: [4, 4], yum: [5, 5], slide: [6, 6],
+  unwrap: [0, 0], stampHit: [-2, -1.5], pigeon: [9.5, 9.5], quack: [5.5, 5.5], elevator: [-1, -1], bell: [-3.3, -3.3], douse: [1, 1],
 };
 const dB = v => Math.pow(10, v / 20);
 
@@ -1091,7 +1249,62 @@ const AMB = {
     };
     return L;
   },
+  // 마을: 잔잔한 강물(낮은 물결 둘 + 얕은 데서 도르르) + 2.5~8초마다 새 한 마리가 다른 자리에서 운다.
+  // 잡음 고리 둘은 빠르기가, 물결은 느린 떨림의 박자가 서로 달라 같은 모양이 돌아오지 않는다
+  town(ac, out) {
+    const L = rig(ac, out, 1);
+    const g1 = gainNode(ac, 0.5, L.amp), g2 = gainNode(ac, 0.2, L.amp), g3 = gainNode(ac, 0.05, L.amp);
+    const f2 = filt(ac, 'bandpass', 620, 0.9, g2);
+    noiseLoop(L, filt(ac, 'lowpass', 330, 0.7, g1)).playbackRate.value = 0.83;
+    noiseLoop(L, f2).playbackRate.value = 1.13;
+    noiseLoop(L, filt(ac, 'bandpass', 1900, 0.7, g3)).playbackRate.value = 0.97;   // 물비늘
+    lfo(L, 0.11, 0.2, g1.gain); lfo(L, 0.173, 0.08, g2.gain); lfo(L, 0.29, 160, f2.frequency); lfo(L, 0.067, 0.025, g3.gain);
+    L.amp.gain.setTargetAtTime(0.22, ac.currentTime, 0.5);
+    let next = ac.currentTime + 1 + Math.random() * 2, drip = next, last = -1;
+    L.tick = t => {
+      if (t >= drip) { drip = t + 0.25 + Math.random() * 1.1; bubble(ac, L.amp, t + 0.02, 0.08 + Math.random() * 0.14); }
+      if (t < next) return;
+      if (ducked) { next = t + 0.8 + Math.random(); return; }   // 노바가 말하는 동안에는 새로 울지 않는다
+      next = t + 2.5 + Math.random() * 5.5;
+      last = (last + 1 + Math.floor(Math.random() * (BIRDS.length - 1))) % BIRDS.length;   // 방금 운 새는 바로 또 울지 않는다
+      // 멀수록 작고 먹먹하다. 건물에 부딪쳐 한 번 되돌아온다
+      const far = Math.random(), x = (0.25 + Math.random() * 0.65) * (Math.random() < 0.5 ? -1 : 1);
+      const air = filt(ac, 'lowpass', 7000 - 3000 * far, 0.5, pan(ac, x, L.amp));
+      const echo = ac.createDelay(0.5); echo.delayTime.value = 0.11 + 0.1 * far; echo.connect(gainNode(ac, 0.12 + 0.16 * far, pan(ac, -x * 0.6, L.amp)));
+      air.connect(echo);
+      BIRDS[last](ac, air, t + 0.03, 0.36 - 0.18 * far, 0.92 + Math.random() * 0.16);
+    };
+    return L;
+  },
 };
+// 마을의 새들: (ac, 보낼 곳, 시각, 크기, 음높이). 울 때마다 마디 수와 사이가 다르다. 노바 목소리보다 높은 데서 운다
+const BIRDS = [
+  // 참새 "짹, 짹짹"
+  (ac, to, t, v, r) => {
+    for (let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) {
+      const k = r * (0.95 + Math.random() * 0.1);
+      chirp(ac, to, t, 3500 * k, 5200 * k, 3300 * k, 0.07, v * (0.7 + Math.random() * 0.3));
+      t += 0.13 + Math.random() * 0.16;
+    }
+  },
+  // 박새 "쯔비 쯔비 쯔비"
+  (ac, to, t, v, r) => {
+    for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+      chirp(ac, to, t, 5600 * r, 5300 * r, 5000 * r, 0.08, v * 0.7);
+      chirp(ac, to, t + 0.1, 4100 * r, 3900 * r, 3800 * r, 0.13, v);
+      t += 0.3 + Math.random() * 0.04;
+    }
+  },
+  // 휘파람처럼 "휘이, 호로로롱"
+  (ac, to, t, v, r) => {
+    chirp(ac, to, t, 2900 * r, 3500 * r, 3300 * r, 0.24, v * 0.8);
+    for (let i = 0, n = 4 + Math.floor(Math.random() * 4); i < n; i++) chirp(ac, to, t + 0.32 + i * 0.075, 4000 * r - i * 110, 3500 * r - i * 110, 4100 * r - i * 110, 0.065, v * (1 - i * 0.08));
+  },
+  // 멀리서 작게 "찌르르르"
+  (ac, to, t, v, r) => {
+    for (let i = 0, n = 7 + Math.floor(Math.random() * 6); i < n; i++) chirp(ac, to, t + i * 0.052, 4700 * r, 5500 * r, 4500 * r, 0.04, v * 0.65 * Math.sin(Math.PI * (i + 1) / (n + 1)));
+  },
+];
 let ambWant = null, amb = null;
 export function ambient(name) {
   const want = AMB[name] ? name : null;

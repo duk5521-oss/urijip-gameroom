@@ -147,3 +147,14 @@ test('옛 기록(생물만 있는 dex)이 그대로 이어지고 dish-도 저장
   b.m[KEY] = JSON.stringify({ ...p, dex: [...p.dex, 'dish-pizza', 'strawberry'], met: { 'dish-pizza': 1 } });
   eq([load().dex, load().met], [p.dex, {}]);
 });
+
+test('stamp-도 저장된다. 모르는 stamp-는 버린다. 옛 기록이 그대로 이어진다', () => {
+  const b = mem(); b.m[KEY] = JSON.stringify({ ...fresh(), boxes: ['sea-laser'], missions: { town: true }, dex: ['turtle', 'dish-plain'], met: { 'dish-plain': 2 } });
+  _setBackend(b);
+  let p = load();
+  eq([p.dex, p.met, p.boxes, p.missions], [['turtle', 'dish-plain'], { 'dish-plain': 2 }, ['sea-laser'], { town: true }]);
+  p = setMet(addDex(addDex(p, 'stamp-bakery'), 'stamp-duck'), 'stamp-bakery', 1);
+  eq([load().dex, load().met], [['turtle', 'dish-plain', 'stamp-bakery', 'stamp-duck'], { 'dish-plain': 2, 'stamp-bakery': 1 }]);
+  b.m[KEY] = JSON.stringify({ ...p, dex: [...p.dex, 'stamp-post', 'bakery'], met: { 'stamp-post': 1 } });
+  eq([load().dex, load().met], [p.dex, {}]);
+});
