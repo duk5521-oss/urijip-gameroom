@@ -414,14 +414,26 @@ test('우표를 만지면 기울어진다', async () => {
     const card = t.root.querySelector('.dcard'), cv = card.querySelector('canvas');
     cv.style.cssText = 'width:300px;height:300px';
     for (let i = 0; i <= frames; i++) { next(ts += 50); if (tap && i === 0) card.querySelector('.tank').click(); }
-    const url = cv.toDataURL();
+    const lean = slope(cv);
     await sleep(LATER);
     card.querySelector('.exit').click();
-    return url;
+    return lean;
   };
-  const still = await shot(4);
-  ok(still === await shot(4), '안 만졌는데 같은 때의 그림이 다름');
-  ok(still !== await shot(4, true), '만졌는데 그대로');
+  // 우표 왼쪽 옆선이 기운 정도(똑바로면 0): 줄마다 처음 나오는 크림색 종이의 x를 직선으로 맞춘다
+  const slope = cv => {
+    const { width: w, height: h } = cv, d = cv.getContext('2d').getImageData(0, 0, w, h).data, pts = [];
+    for (let y = Math.round(h * 0.3); y < h * 0.7; y++) for (let x = 0; x < w / 2; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i] > 240 && d[i + 1] > 230 && d[i + 2] > 200) { pts.push([x, y]); break; }
+    }
+    ok(pts.length > h * 0.35, `우표 옆선을 못 찾음 ${pts.length}`);
+    const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    return pts.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0) / pts.reduce((a, [, y]) => a + (y - my) ** 2, 0);
+  };
+  const still = await shot(4), tapped = await shot(4, true), later = await shot(30, true);
+  ok(Math.abs(still) < 0.05, `안 만졌는데 기움 ${still}`);
+  ok(Math.abs(tapped) > 0.12, `만졌는데 안 기움 ${tapped}`);
+  ok(Math.abs(later) < 0.05, `다 흔들린 뒤에도 기움 ${later}`);
   t.end();
 });
 
@@ -437,9 +449,27 @@ test('drawStamp: 열두 장이 저마다 다르고, 한 번 그린 우표는 다
   for (let i = 0; i < 30; i++) draw('stamp-vet', 148 + i % 3, { tilt: i / 100, now: i / 60 });
   eq(_stampCache().made, made, '프레임마다 새로 그림');
   for (const id of STAMP_IDS) for (const w of [60, 150, 400, 800, 3000]) draw(id, w);
-  ok(_stampCache().bytes <= 8e6, `담아 둔 우표 ${_stampCache().bytes}`);
+  ok(_stampCache().bytes <= 19e6, `담아 둔 우표 ${_stampCache().bytes}`);
   draw('stamp-none', 100);   // 없는 id도 깨지지 않는다
   for (const id of HOME_IDS) drawStamp(ctx, `stamp-${id}`, 100, 100, 100, { art: new Map(), on: true });   // 그림이 아직 없어도
+});
+
+test('우표 열두 장을 아이패드 칸 크기로 다시 칠해도 새로 만들지 않고, 도감을 닫으면 담아 둔 것을 비운다', async () => {
+  const art = await loadStampArt(), cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  // 1366×1024·화면 배율 2의 목록에서 우표 폭은 390점쯤. 넉넉히 430점까지. 그 사이에 카드(가장 큰 우표)를 봐도 남아 있다
+  for (const w of [390, 430]) {
+    const all = () => { for (const id of STAMP_IDS) drawStamp(ctx, id, 0, 0, w, { art, on: true, label: false, ask: false }); };
+    all();
+    drawStamp(ctx, 'stamp-cat', 0, 0, 1200, { art, on: true });
+    const { made } = _stampCache();
+    all();
+    eq(_stampCache().made, made, `폭 ${w}: 다시 칠할 때 새로 만듦`);
+  }
+  const t = setup(['stamp-cat']);
+  t.dex.open('town');
+  t.dex.close();
+  eq(_stampCache().bytes, 0, '닫은 뒤에 남은 그림');
+  t.end();
 });
 
 // ── 랩·탐험에서 ──
@@ -644,6 +674,44 @@ test('열두 장을 다 모으면 dex.all.town을 한 번만', async () => {
   await waitFor(() => w.__rl.idle(), 5000);
   eq(all(), 1);
   ok(!out.includes(LINES['dex.all']), '바다 생물 축하가 나옴');
+});
+
+test('지역 축하 대사가 없으면 바다 생물 축하를 대신 말하지 않고, 들은 것으로 저장하지도 않는다', async () => {
+  const w = await app('&world=town&robot=core,wheel,claw,flipper', { dex: STAMP_IDS.slice(0, 11) }), out = record(w), lines = (await w.eval(`import('${new URL('nova.js', w.location.href)}')`)).LINES;
+  delete lines['dex.all.town'];   // 이 iframe 안에서만
+  await waitFor(() => w.__rl.idle(), 5000);
+  w.__rl.world.fire([{ type: 'photo', species: STAMP_IDS[11], first: true }]);
+  await waitFor(() => w.__rl.getProgress().dex.length === 12, 3000);
+  await sleep(300);
+  await waitFor(() => w.__rl.idle(), 5000);
+  ok(!out.includes(LINES['dex.all']), '바다 생물 축하가 나옴');
+  ok(!w.__rl.getProgress().seen.some(k => k.startsWith('dex.all')), '안 한 말을 들은 것으로 저장');
+});
+
+test('아주 늦게 온 우표 그림: 기다리기를 그만둔 뒤에 와도 칸을 다시 칠하고, 닫은 뒤에는 칠하지 않는다', async () => {
+  for (const shut of [false, true]) {
+    const w = await lab({ dex: ['stamp-bakery'] }), d = w.document, held = [];
+    const { _stampCache: cache } = await w.eval(`import('${new URL('stampart.js', w.location.href)}')`);
+    await waitFor(() => w.__rl.idle(), 5000);
+    // 빵집 건물 그림만 붙잡아 둔다
+    const Real = w.Image;
+    w.Image = function () {
+      const img = new Real(), src = Object.getOwnPropertyDescriptor(w.HTMLImageElement.prototype, 'src');
+      Object.defineProperty(img, 'src', { get: () => src.get.call(img), set: v => { const go = () => src.set.call(img, v); if (/town\/bakery/.test(v)) held.push(go); else go(); } });
+      return img;
+    };
+    w.__rl.stall(300);
+    d.querySelector('#dexBtn').click();
+    const pic = () => { const cv = d.querySelector('#dex .cell[data-id="stamp-bakery"] canvas'); return cv.width && ink(cv)[0] > 5000 ? cv.toDataURL() : ''; };
+    await waitFor(pic, 8000, '그림을 포기한 뒤에도 칸이 비어 있음');
+    eq(held.length, 1, '붙잡은 그림');
+    const before = pic();
+    if (shut) w.__rl.dex.close();
+    const { made } = cache();
+    held[0]();
+    if (shut) { await sleep(600); eq(cache().made, made, '닫은 뒤에 칠함'); }
+    else await waitFor(() => pic() !== before, 5000, '늦게 온 그림이 칸에 안 나옴');
+  }
 });
 
 test('랩: 도감 그림을 미리 불러와 둔다', async () => {

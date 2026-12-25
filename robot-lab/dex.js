@@ -144,7 +144,9 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     root.classList.toggle('food', k === 'kitchen');
     root.classList.toggle('album', k === 'town');
     list();
-    KINDS[k].load().then(a => { arts[k] = a; if (finish) paintCells(); });
+    // 그만 기다린 뒤에 늦게 온 그림이 있으면 그때 한 번 더 칠한다(닫혔거나 다른 탭이면 안 한다)
+    const paint = () => { if (finish && kind === k) paintCells(); };
+    KINDS[k].load(paint).then(a => { arts[k] = a; paint(); });
   }
   // 칸 그림은 한 번만 그린다(크기가 바뀌면 다시). 그림을 다 불러오기 전에는 비워 둔다
   function paintCells() {
@@ -223,6 +225,7 @@ export function createDex(root, { getProgress, nextFrame = cb => requestAnimatio
     if (watch) { watch.disconnect(); watch = null; }
     giveNova();
     clear();
+    for (const o of Object.values(KINDS)) o.drop?.();   // 담아 둔 그림도 비운다
     root.hidden = true;
     done();
   }

@@ -269,12 +269,13 @@ function photo(id, regionId) {
   discover(id);
   praise(regionId);
 }
-// 이 지역 도감(생물·음식)을 다 채웠으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 보거나 음식을 드릴 때 다시
+// 이 지역 도감(생물·음식)을 다 채웠으면 한 번 축하한다. 끝까지 못 들었으면 다음에 생물을 보거나 음식을 드릴 때 다시.
+// 그 지역의 대사가 없으면 말없이 넘어간다(들은 것으로 저장하지도 않는다). 바다 생물의 대사는 dex.all
 function praise(regionId) {
-  const key = `dex.all.${regionId}`, all = DEX[regionId] || [];
-  if (finale || praising || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
+  const key = `dex.all.${regionId}`, line = regionId === 'sea' ? 'dex.all' : key, all = DEX[regionId] || [];
+  if (finale || praising || !LINES[line] || !all.length || progress.seen.includes(key) || !all.every(k => progress.dex.includes(k))) return;
   praising = true;
-  say(LINES[key] ? key : 'dex.all').then(done => { praising = false; if (done) progress = markSeen(progress, key); });
+  say(line).then(done => { praising = false; if (done) progress = markSeen(progress, key); });
 }
 
 // 도감에 있는 생물을 또 만났다: 세 번(AGAIN)에 한 번 설명을 다시 들려준다(true면 사진틀·이름도 나온다).

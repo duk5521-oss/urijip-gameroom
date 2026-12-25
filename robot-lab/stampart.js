@@ -29,11 +29,13 @@ const ART = Object.fromEntries([
 ]);
 export const stampTone = id => ART[id]?.tone || '#8a8f9c';   // 우표의 바탕색(카드 뒤의 빛)
 
-// ── 불러오기 ── 그림 경로 → 그림. 못 불러온 것은 빠지고, 다시 부르면 빠진 것만 다시 받는다
+// ── 불러오기 ── 그림 경로 → 그림. 못 불러온 것은 빠지고, 다시 부르면 빠진 것만 다시 받는다.
+// late: 그만 기다린 뒤에 나머지까지 다 오면 한 번 부른다(칸을 다시 칠하게)
 export const STAMP_ART = new Map();
-export async function loadStampArt(base = '') {
+export async function loadStampArt(base = '', late = null) {
   const srcs = [...new Set(Object.values(ART).flatMap(a => a.srcs))];
-  await loadImages(srcs.map(s => base + s), (src, img) => STAMP_ART.set(src.slice(base.length), img)).ready;
+  const { ready, all } = loadImages(srcs.map(s => base + s), (src, img) => STAMP_ART.set(src.slice(base.length), img));
+  if (!await ready && late) all.then(late);
   return STAMP_ART;
 }
 
@@ -174,17 +176,18 @@ function render(ctx, id, art, on, label, ask) {
   ctx.save(); outline(ctx); ctx.clip(); postmark(ctx, a); ctx.restore();
 }
 
-// ── 담아 두기 ── 크기는 1.25배 계단으로 올려 만들어, 우표가 커졌다 작아지는 동안에도 몇 번만 새로 그린다
-const BUDGET = 6e6, BIG = 900, kept = new Map();   // 가장 오래 안 쓴 것부터 버린다
+// ── 담아 두기 ── 크기는 1.25배 계단으로 올려 만들어, 우표가 커졌다 작아지는 동안에도 몇 번만 새로 그린다.
+// 목록 칸(띠 없는 그림)은 크기가 그대로이므로 1.1배 계단으로 알뜰하게. 한도는 아이패드 목록 열두 장(약 13MB)과 카드 한 장(약 5MB)
+const BUDGET = 19e6, BIG = 900, kept = new Map();   // 가장 오래 안 쓴 것부터 버린다
 let bytes = 0, made = 0, font = false;
 export const _stampCache = () => ({ made, bytes });   // 테스트용
-const step = w => min(BIG, Math.round(64 * 1.25 ** Math.ceil(Math.log(max(1, w) / 64) / Math.log(1.25) - 0.01)));
+const step = (w, k) => min(BIG, Math.round(64 * k ** Math.ceil(Math.log(max(1, w) / 64) / Math.log(k) - 0.01)));
 function fontReady() {
   try { font = font || document.fonts.check('20px Ssurround', '가'); } catch { font = true; }
   return font;
 }
 function stamp(id, art, on, label, ask, wide) {
-  const W = step(wide), have = on ? ART[id].srcs.filter(s => art.get(s)).length : 0;
+  const W = step(wide, label ? 1.25 : 1.1), have = on ? ART[id].srcs.filter(s => art.get(s)).length : 0;
   const key = `${on ? id : ''}|${W}|${label}|${ask}|${have}|${fontReady()}`;   // 그림이나 글꼴이 늦게 오면 다시 그린다. 빈자리는 모두 같다
   let cv = kept.get(key);
   if (cv) { kept.delete(key); kept.set(key, cv); return cv; }
@@ -196,13 +199,18 @@ function stamp(id, art, on, label, ask, wide) {
   render(ctx, id, art, on, label, ask);
   made++;
   kept.set(key, cv); bytes += cv.width * cv.height * 4;
+  trim(BUDGET, cv);
+  return cv;
+}
+// 담아 둔 것이 limit를 넘으면 오래 안 쓴 것부터 버린다(keep은 남긴다)
+function trim(limit, keep) {
   for (const [k, old] of kept) {
-    if (bytes <= BUDGET || old === cv) break;
+    if (bytes <= limit || old === keep) break;
     kept.delete(k); bytes -= old.width * old.height * 4;
     old.width = old.height = 0;   // 캔버스 메모리를 바로 돌려준다(아이패드)
   }
-  return cv;
 }
+export const forgetStamps = () => trim(0);   // 도감을 닫을 때 모두 비운다
 
 // 우표 한 장(가운데 cx, cy, 폭 w). on이 아니면 빈 톱니 테두리와 물음표.
 // tilt: 기울기(라디안). now: 반짝이기 시작한 뒤 흐른 시간(초). 빛이 한 번 쓸고 지나가고 별이 반짝인다. 안 주면 반짝이지 않는다

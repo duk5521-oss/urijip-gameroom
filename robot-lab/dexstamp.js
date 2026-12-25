@@ -1,7 +1,7 @@
 // 도감의 우표 탭: 우표 모음책의 칸(못 받은 것은 빈 톱니 테두리)과 카드 그림(우표가 크게 보이고, 만지면 반짝이며 기울어진다).
 // 창·탭·읽어 주기는 dex.js, 우표 그림은 stampart.js.
 import { STAMPS, STAMP_IDS } from './neighbors.js';
-import { drawStamp, loadStampArt, stampTone, STAMP_H } from './stampart.js';
+import { drawStamp, forgetStamps, loadStampArt, stampTone, STAMP_H } from './stampart.js';
 import { sfx } from './sound.js';
 import { reducedMotion } from './fx.js';
 
@@ -10,7 +10,7 @@ const PIN = '<i class="pin"></i>';        // 구역 표시(그림 글자 대신 
 const fitW = (w, h) => Math.min(w, h / STAMP_H);
 
 export const STAMP_KIND = {
-  title: '우표 모음', tab: '우표', load: () => loadStampArt(),
+  title: '우표 모음', tab: '우표', load: late => loadStampArt('', late), drop: forgetStamps,
   cell(id) {
     const s = STAMPS[id];
     return { name: s.name, place: s.area, pin: PIN, cls: '', unknown: `아직 못 받은 우표, ${s.area}` };
