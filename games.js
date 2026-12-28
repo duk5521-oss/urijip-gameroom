@@ -15,4 +15,5 @@ window.IPAD_GAMES = [
   {slug:"lions-ballpark", title:"라이온즈 야구장", description:"삼성 라이온즈 선수들과 한 구씩 진짜 야구 경기를 해요.", type:"야구 경기", color:"#dbe8ff"},
   {slug:"baseball-class", title:"꼬마 야구 교실", description:"움직이는 그림으로 야구 규칙을 하나씩 배우고, 전광판 놀이와 퀴즈도 해요.", type:"야구 규칙", color:"#dff3d8"},
   {slug:"robot-lab", title:"대장님의 로봇랩", description:"파츠를 끼워 나만의 로봇을 만들고 화성과 깊은 바다로 출동해요.", type:"로봇 조립", color:"#d8f3ff"},
+  {slug:"robot-question", title:"변신 로봇 질문 게임", description:"영어 질문을 듣고 대답해서 로봇을 변신시켜요.", type:"영어 말하기", color:"#d3eeff"},
 ];
