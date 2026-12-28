@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>변신 로봇 질문 게임</title>
+<meta name="claude:search" content="An English question-and-answer listening and speaking game for young children, with original transforming robots. A child hears a spoken question, picks a picture answer, then records the answer aloud, hears their own voice played back and wins stickers while a robot charges up and transforms. Includes a pretend video-call mode and a settings panel for parents in Korean. Bright toy-poster look with a car, a dinosaur and a tiger jet. Also: ESL kids game, wh-question practice.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+:root{color-scheme:light;--sky:#1aa3ee;--deep:#0b3f86;--ink:#0c2550;--sun:#ffd21f;--red:#f0322b;--paper:#fff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--sky);color:var(--ink);font:18px/1.35 Jua,'Apple SD Gothic Neo',sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+svg{display:block;width:100%;height:100%;overflow:visible}
+[hidden]{display:none!important}
+#city{position:fixed;inset:0;z-index:-1}
+main{height:100%;max-width:1100px;margin:auto;padding:12px 16px 16px;display:flex;flex-direction:column}
+
+/* 처음 화면 */
+#home{overflow-y:auto;gap:12px}
+#home header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:clamp(30px,6vw,52px);line-height:1.05;font-weight:400;color:#fff;text-shadow:0 4px 0 var(--deep)}
+.pill{background:var(--paper);border-radius:99px;min-height:48px;padding:0 18px;box-shadow:0 5px 0 #0b3f8655}
+.room{align-self:flex-start;flex:none;display:inline-flex;align-items:center;color:inherit;text-decoration:none}
+#list{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);min-height:420px;gap:16px}
+.mis{position:relative;border-radius:28px;padding:14px;display:flex;flex-direction:column;align-items:center;box-shadow:0 8px 0 #0006;overflow:hidden;color:#fff;transition:transform .12s}
+.mis:active{transform:translateY(6px)}
+.mis i{flex:1;width:100%;min-height:0;font-style:normal}
+.mis b{font-weight:400;font-size:clamp(17px,2.6vw,26px);margin-top:6px}
+.mis .stars{position:absolute;top:12px;right:14px;display:flex;align-items:center;gap:4px;font-size:24px}
+.stars svg{width:30px;height:30px}
+
+/* 놀이 화면 */
+#play{gap:12px}
+#bar{display:flex;align-items:center;gap:12px}
+#bar .rnd{width:52px;height:52px;border-radius:50%;background:var(--paper);padding:11px;box-shadow:0 5px 0 #0b3f8655;flex:none}
+#cells{flex:1;display:flex;gap:5px;background:var(--ink);padding:7px;border-radius:16px;height:46px;position:relative}
+#cells span{flex:1;border-radius:8px;background:#ffffff22;overflow:hidden;position:relative}
+#cells span::after{content:'';position:absolute;inset:0;background:var(--sun);transform:scaleX(var(--f,0));transform-origin:left}
+#stage{flex:1 1 44%;position:relative;display:flex;min-height:150px}
+#screen{flex:1;position:relative;background:#bfeaff;border:9px solid var(--ink);border-radius:30px;overflow:hidden;box-shadow:0 8px 0 #0b3f8677}
+#screen::after{content:'';position:absolute;inset:auto 0 0;height:22%;background:#ffe9a8;z-index:0}
+#pic{position:absolute;z-index:1;left:50%;top:0;height:calc(100% - 66px);aspect-ratio:1.35;max-width:100%;transform:translateX(-50%)}
+#pic>div{position:absolute;transform:translate(-50%,-50%);aspect-ratio:1}
+#say{position:absolute;z-index:3;left:12px;right:12px;bottom:10px;min-height:54px;background:var(--paper);border-radius:18px;display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 14px;font-size:clamp(19px,3.3vw,30px);text-align:center;line-height:1.15}
+#say i{width:36px;height:36px;flex:none}
+#say em{font-style:normal;color:var(--red)}
+#hero{position:absolute;z-index:4;left:-4px;top:-6px;width:clamp(84px,17vw,150px);aspect-ratio:1;pointer-events:none}
+#curtain{position:absolute;inset:0;background:var(--red);z-index:2;transform:translateY(-105%);transition:transform .45s;overflow:hidden}
+#curtain.on{transform:none}#curtain i{position:absolute;inset:12px 0 76px}
+#low{flex:1 1 38%;display:flex;flex-direction:column;justify-content:center;min-height:190px}
+#cards{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;max-height:270px}
+.card{background:var(--paper);border-radius:24px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 7px 0 #0b3f8677;font-size:clamp(15px,2.2vw,22px);line-height:1.1;transition:transform .15s,opacity .2s}
+.card i{flex:1;min-height:0;width:100%;max-width:150px}
+.card span{min-height:2.2em;display:grid;place-items:center;text-align:center}
+.card.wait{opacity:0;transform:scale(.6)}
+.card.hear{transform:translateY(-8px) scale(1.04);background:#fff3bd}
+.card.no{animation:no .4s}.card.off{opacity:.25;pointer-events:none}
+#talk{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px;background:var(--paper);border-radius:28px;padding:14px 22px;box-shadow:0 7px 0 #0b3f8677;max-height:270px}
+#ans{display:flex;align-items:center;gap:14px;font-size:clamp(24px,4.6vw,46px);line-height:1.1;height:100%}
+#ans i{width:clamp(56px,14vw,130px);flex:none;aspect-ratio:1}
+#hold{--p:0;width:clamp(128px,24vw,190px);aspect-ratio:1;border-radius:50%;padding:11px;touch-action:none;background:conic-gradient(var(--sun) calc(var(--p)*1turn),#d5dcea 0)}
+#hold div{height:100%;border-radius:50%;background:var(--red);padding:21%;box-shadow:inset 0 -10px 0 #0003}
+#hold:disabled{opacity:.35}
+#hold.go:not(.on){animation:pulse 1s infinite}
+#hold.on div{background:#c11a14;padding:16%}
+#help{display:flex;gap:12px;justify-content:center;padding-bottom:7px}
+#help button{flex:0 1 270px;min-height:56px;background:var(--sun);border-radius:18px;box-shadow:0 6px 0 #c98f00;font-size:clamp(16px,2.4vw,21px);display:flex;align-items:center;justify-content:center;gap:8px;padding:4px 12px}
+#help button:active{transform:translateY(4px)}
+#help i{width:32px;height:32px;flex:none}
+#hold.wait div{background:#8a94a8}#hold.rec div{background:#12a150;animation:pulse .7s infinite}
+#res{display:flex;flex-direction:column;align-items:center;gap:8px;flex:1}
+#res .won{display:flex;align-items:center;gap:6px}#res .won i{width:clamp(30px,6vw,50px)}#res .won i.dim{opacity:.18;filter:grayscale(1)}#res .won i.prize{width:clamp(54px,11vw,92px);margin-left:8px}
+#res small{font-size:16px;color:#4a5b7c}
+#load{margin:0;color:#fff;font-size:17px;text-shadow:0 2px 0 var(--deep)}#load:empty{display:none}
+#res .acts{display:flex;gap:12px}#res button{min-width:76px;height:60px;border-radius:18px;background:var(--sun);box-shadow:0 5px 0 #c98f00;display:grid;place-items:center;padding:10px}
+#res button svg{width:40px;height:40px}#res #go{background:#12a150;box-shadow:0 5px 0 #0a6a34;min-width:96px}
+.mics{display:flex;gap:10px;align-items:center}#micset{background:var(--sun)}#micset.on{background:#0a7a3c;color:#fff}
+#note{margin:0;color:#fff;font-size:18px;text-shadow:0 2px 0 var(--deep)}#note:empty{display:none}
+#shelf{display:flex;gap:6px;overflow-x:auto;background:#fff;border-radius:18px;padding:8px 12px;min-height:60px;flex:none;align-items:center;box-shadow:0 5px 0 #0b3f8655}#shelf i{width:42px;height:42px;flex:none;position:relative}#shelf i b{position:absolute;right:-3px;bottom:-4px;background:var(--red);color:#fff;border-radius:9px;font:400 14px/18px Jua,sans-serif;padding:0 5px}
+#play.call #screen{background:#ffe1cf}#play.call #screen::after{background:#8a5a44}
+
+/* 변신 */
+#win{position:fixed;inset:0;z-index:20;background:var(--deep);display:grid;place-items:center;overflow:hidden}
+#rays{position:absolute;width:220vmax;aspect-ratio:1;background:repeating-conic-gradient(var(--sun) 0 9deg,#ffb800 9deg 18deg)}
+#bots{position:relative;display:flex;justify-content:center;width:min(86vw,64vh);aspect-ratio:1}
+#bots>div{flex:1}
+#win.shake #bots{animation:no .18s infinite}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+#next{position:absolute;bottom:4vh;background:var(--red);color:#fff;font-size:28px;border-radius:99px;padding:12px 42px;box-shadow:0 7px 0 #8d110c}
+
+/* 부모님 */
+dialog{border:0;border-radius:24px;padding:22px;width:min(620px,calc(100vw - 24px));max-height:88vh;overflow:auto;color:var(--ink);background:#fff;font:16px/1.6 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;user-select:text}
+#test{background:var(--sun);box-shadow:none}
+dialog::backdrop{background:#0b2550b0}
+dialog h2{font:400 26px/1.2 Jua,sans-serif;margin:0 0 6px}dialog h3{font:400 19px/1.3 Jua,sans-serif;margin:18px 0 4px}
+dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
+#ages{display:flex;gap:8px;flex-wrap:wrap}#ages button{width:52px;height:48px;border-radius:14px;background:#e3eefb;font-size:20px}#ages button[aria-pressed=true]{background:var(--red);color:#fff}
+#close{background:var(--ink);color:#fff;border-radius:14px;min-height:48px;width:100%;margin-top:16px}
+
+@keyframes no{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+@keyframes pulse{50%{transform:scale(1.06)}}
+@keyframes hop{50%{transform:translateY(-9%)}}
+.hop{animation:hop .5s 2}
+@media(max-width:560px){#home header{flex-wrap:wrap}#res{flex:none}#res button{min-width:64px;padding:8px}#talk{padding:12px;gap:10px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:6px}#screen{border-width:7px}#home{padding-inline:12px}}
+@media(max-height:560px){#low{min-height:140px}#stage{min-height:120px}#play{gap:8px;padding-block:8px}#help button{min-height:46px}#hold{width:128px}#list{grid-template-columns:repeat(4,minmax(0,1fr));min-height:200px}#play{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,1.15fr)}#bar,#help{grid-column:1/-1}#low,#stage{min-height:0}#say{font-size:18px}#hero{width:64px}#shelf{display:none}#res .won i.prize{width:44px}#res button{height:46px;min-width:58px}.card span{font-size:14px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:4px;font-size:22px}#talk{padding:10px;gap:8px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg id="city" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<circle cx="960" cy="150" r="80" fill="#ffe46b"/>
+<g fill="#fff" opacity=".85"><path d="M90 190q8-42 52-36 20-42 66-22 44-8 48 34 40 2 38 24z"/><path d="M640 120q6-30 40-26 18-30 52-14 32-4 34 24 28 2 26 16z"/></g>
+<path fill="#5cc3f7" d="M0 800V480h90v-70h80v110h70V360h100v150h80v-90h70v-60h60v150h90V390h110v130h80V350h90v110h100v-80h80v110h80V430h100v370z"/>
+<path fill="#0f7fd0" d="M0 800V610h120v-70h90v110h110v-90h70v-50h70v130h120V570h130v90h100V530h110v110h130v-70h150v230z"/>
+<path fill="#0b3f86" d="M0 800v-70q300-70 600-20t600-20v110z"/>
+</svg>
+
+<main id="home">
+  <a class="pill room" href="../index.html">← 게임방</a>
+  <header><h1>변신 로봇 질문 게임</h1><div class="mics"><button class="pill" id="micset"></button><button class="pill" id="parent">부모님</button></div></header>
+  <p id="note" role="status"></p><p id="load" role="status"></p>
+  <div id="list"></div>
+  <div id="shelf" aria-label="모은 상" hidden></div>
+</main>
+
+<main id="play" hidden>
+  <div id="bar"><button class="rnd" id="back" aria-label="처음으로"></button><div id="cells" role="img" aria-label="로봇 에너지"></div></div>
+  <div id="stage">
+    <div id="screen"><div id="pic"></div><div id="curtain"></div><div id="say"></div></div>
+    <div id="hero"></div>
+  </div>
+  <div id="low">
+    <div id="cards"></div>
+    <div id="talk" hidden><div id="ans" aria-live="polite"></div><button id="hold" aria-label="누르고 말하기"><div></div></button></div>
+  </div>
+  <div id="help"><button id="again"></button><button id="dunno"></button></div>
+</main>
+
+<div id="win" hidden><div id="rays"></div><div id="bots"></div><div id="flash"></div><button id="next">OK!</button></div>
+
+<dialog id="dlg">
+  <h2>부모님 안내</h2>
+  <p>질문을 듣고 그림을 고른 다음, 빨간 버튼을 <b>누르고 있는 동안 소리 내어 말하면</b> 녹음돼서 바로 흘러나와. 초록색일 때 말하면 돼. 한 번 톡 눌러도 말이 끝날 때까지 녹음돼.</p>
+  <h3>마이크와 상</h3>
+  <p>별 3개는 고른 문장을 또렷하게 말했을 때, 2개는 비슷하거나 핵심 단어만 말했을 때, 1개는 다른 말로 들렸을 때. 2개부터 상을 하나 받아. 한국식 발음(bath를 "배스"처럼)은 너그럽게 인정해. 기계라서 가끔 틀리니, 잘 말했는데 별이 1개면 같이 다시 들어보고 칭찬해줘.</p>
+  <p>처음 켤 때 단어 인식 파일 약 58MB를 받아. 와이파이에서 켜고, 처음 화면에 "준비 끝"이 뜬 다음 시작하면 돼.</p>
+  <p>아이패드에서는 Claude 앱 말고 <b>Safari</b>로 열어야 마이크가 돼. 녹음과 단어 인식은 전부 기기 안에서만 돌아가. 녹음은 다음 문제로 넘어가면 지워지고, 어디에도 저장하거나 보내지 않아. 마이크를 끄면 녹음 없이 버튼만 눌러 충전해.</p>
+  <p><button class="pill" id="test">단어 인식 점검</button> <span id="testout" role="status"></span></p>
+  <h3>"How old are you?"에 답할 나이</h3>
+  <div id="ages"></div>
+  <h3>놀이 순서</h3>
+  <ul id="info"></ul>
+  <h3>노란 버튼 두 개</h3>
+  <p>"Again, please!"는 질문을 천천히 다시 들려주고, "I don't know!"는 힌트를 줘. 누르기 전에 아이가 직접 말하게 하면 수업에서 그대로 써먹을 수 있어.</p>
+  <h3>자주 헷갈린 질문</h3>
+  <ul id="weak"></ul>
+  <p>소리가 안 나면 기기의 무음 모드와 볼륨을 확인해줘. 기록은 이 기기에만 남아.</p>
+  <button id="close">닫기</button>
+</dialog>
+
+<script src="data.js"></script><script src="icons.js"></script><script src="voice.js"></script>
+<script>{
+const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
+const shuffle = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Math.random() * i-- | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = a => a[Math.random() * a.length | 0];
+
+/* 저장: 나이, 별, 틀린 횟수 */
+const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false };
+try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+
+/* 그림 */
+const text = (t, c, s = 26) => `<text x="16" y="17" text-anchor="middle" dominant-baseline="central" font-family="Jua,sans-serif" font-size="${s}" fill="${c}">${t}</text>`;
+const DRAWN = {
+  A: text('A', '#f0322b', 34), B: text('B', '#0b57c4', 34), 2: text('2', '#0b57c4'), 3: text('3', '#f0322b'), 5: text('5', '#e07b00'),
+  ZOO: `<path fill="#8a5a2b" d="M3 9h3v22H3zM26 9h3v22h-3z"/><path fill="#2f9e44" d="M1 31q3-7 6 0zM25 31q3-7 6 0z"/><path fill="#f0322b" d="M1 11Q16-3 31 11v3Q16 1 1 14z"/><rect x="7" y="7.5" width="18" height="9" rx="2" fill="#ffd21f"/><text x="16" y="14.8" text-anchor="middle" font-family="Jua,sans-serif" font-size="8" fill="#0c2550">ZOO</text>`,
+  YESTERDAY: `<rect x="3" y="5" width="26" height="24" rx="4" fill="#e3e9f4"/><path fill="#f0322b" d="M3 12V9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v3z"/><path fill="#0c2550" d="M9 2h3v6H9zM20 2h3v6h-3z"/><path fill="#0b57c4" d="M15 14v4h10v5H15v4l-9-6.500z"/>`,
+  NEXT: `<path fill="#fff" d="M4 12h13V4l12 12-12 12v-8H4z"/>`,
+  MIC: `<rect x="11" y="2" width="10" height="17" rx="5" fill="#fff"/><path d="M6 14a10 10 0 0 0 20 0M16 24v6M10 30h12" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
+};
+const icon = n => n === 'AGE'
+  ? `<svg viewBox="0 0 32 32">${ICONS['birthday-cake']}<circle cx="24" cy="9" r="8.500" fill="#f0322b"/><text x="24" y="9.700" text-anchor="middle" dominant-baseline="central" font-family="Jua,sans-serif" font-size="13" fill="#fff">${save.age}</text></svg>`
+  : `<svg viewBox="0 0 32 32">${DRAWN[n] || ICONS[n] || ''}</svg>`;
+
+/* 주인공: 변신 전(FORM)과 변신 후(robot) */
+const HERO = { car: ['#ef2f2a', '#a8130f', '#ffd21f'], dino: ['#22a565', '#0d6a3e', '#ff8a1f'], tiger: ['#ff8f1c', '#bd5600', '#14284f'], teacher: ['#7a55e0', '#4b2ca8', '#ffd21f'] };
+const FORM = {
+  car: ([m, d, a]) => `<ellipse cx="120" cy="196" rx="104" ry="12" fill="#0003"/><path fill="${m}" d="M14 168q-2-42 34-48l30-4q22-44 66-44 36 0 54 46 32 6 32 34v20q0 10-10 10H26q-12 0-12-14z"/><path fill="${d}" d="M14 158h216v14q0 10-10 10H26q-12 0-12-14z"/><path fill="#aee6ff" d="M92 116q16-30 44-30v30zM146 86q26 2 36 30h-36z"/><path fill="#fff" d="M98 112q14-22 30-24l-20 24z" opacity=".7"/><path fill="${a}" d="M196 70h38v12h-14l-6 36h-12l4-36h-10zM18 132q12-6 26-4l-2 14H15zM78 126h60l-14 18H64z"/><g><circle cx="66" cy="176" r="29" fill="#1b2438"/><circle cx="180" cy="176" r="29" fill="#1b2438"/><circle cx="66" cy="176" r="14" fill="#dfe7f2"/><circle cx="180" cy="176" r="14" fill="#dfe7f2"/><circle cx="66" cy="176" r="5" fill="${a}"/><circle cx="180" cy="176" r="5" fill="${a}"/></g>`,
+  dino: ([m, d, a]) => `<ellipse cx="126" cy="222" rx="80" ry="10" fill="#0003"/><path fill="${d}" d="M150 130q56 10 80 58-52-4-92-14z"/><path fill="${m}" d="M84 96h62q30 24 26 66-4 28-40 28H94q-26-34-10-94z"/><path fill="${a}" d="M148 92l24 4-14 16 24 8-18 14 22 14-20 10zM92 116h38v12H90zM90 138h42v12H92zM92 160h42v12H98z"/><path fill="${d}" d="M94 176h32v32h10v12H88v-12h6zM140 170h30v38h10v12h-46v-12h6z"/><path fill="${m}" d="M22 62q0-42 46-42h56q32 0 32 42 0 46-38 46H76V92H26q-6-12-4-30z"/><path fill="#fff" d="M28 78h70l-6 10-7-10-7 10-7-10-7 10-7-10-7 10-7-10-7 10z"/><path fill="${a}" d="M96 20l12-18 10 18zM122 20l16-14 4 20z"/><circle cx="92" cy="50" r="13" fill="#fff"/><circle cx="88" cy="51" r="7" fill="#0c2550"/><circle cx="36" cy="54" r="4" fill="${d}"/><path d="M84 122l-26 10 4 14M80 138l-22 12" stroke="${d}" stroke-width="10" fill="none" stroke-linecap="round"/><circle cx="150" cy="150" r="11" fill="#dfe7f2"/><circle cx="150" cy="150" r="4" fill="${a}"/>`,
+  tiger: ([m, d, a]) => `<ellipse cx="120" cy="216" rx="76" ry="10" fill="#0003"/><path fill="${a}" d="M92 116L4 172v18l92-14zM148 116l88 56v18l-92-14z"/><path fill="${m}" d="M60 136l-34 22v14l40-12zM180 136l34 22v14l-40-12z"/><path fill="#ffd21f" d="M92 182h16l-8 36zM132 182h16l-8 36z"/><path fill="#ff5a1f" d="M96 182h8l-4 20zM136 182h8l-4 20z"/><path fill="${m}" d="M66 84q0-66 54-66t54 66q0 100-54 108-54-8-54-108z"/><path fill="${m}" d="M66 60L58 16l38 16zM174 60l8-44-38 16z"/><path fill="${a}" d="M70 46l-4-18 18 8zM170 46l4-18-18 8zM114 20h12l-3 24h-6zM94 26l10-4 4 20zM146 26l-10-4-4 20zM66 92l24 6-22 8zM174 92l-24 6 22 8zM70 118l22 0-18 12zM170 118l-22 0 18 12z"/><path fill="#fff" d="M82 108q0-22 38-18 38-4 38 18 0 28-38 28t-38-28z"/><path fill="#aee6ff" d="M82 58h28l6 22H88zM158 58h-28l-6 22h28z"/><circle cx="102" cy="70" r="7" fill="#0c2550"/><circle cx="138" cy="70" r="7" fill="#0c2550"/><path fill="#0c2550" d="M110 96h20l-10 11z"/><path d="M120 106v8q-10 10-18 2M120 114q10 10 18 2" stroke="#0c2550" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+};
+const HEAD = {
+  car: (m, d, a) => `<path fill="${a}" d="M120 2l12 30h-24z"/><path fill="${m}" d="M90 34q30-18 60 0v36q-30 22-60 0z"/><path fill="${d}" d="M82 42h10v22H82zM148 42h10v22h-10z"/>`,
+  dino: (m, d, a) => `<path fill="${a}" d="M100 22l-8-20 20 14zM140 22l8-20-20 14z"/><path fill="${m}" d="M84 30q36-26 72 0l2 24H82z"/><path fill="#fff" d="M84 52h72l-6 9-7-9-8 9-7-9-8 9-8-9-7 9-8-9-7 9z"/><path fill="${d}" d="M92 58h56v14q-28 18-56 0z"/>`,
+  tiger: (m, d, a) => `<path fill="${m}" d="M86 34L80 4l28 14zM154 34l6-30-28 14z"/><path fill="${m}" d="M86 32q34-24 68 0v36q-34 26-68 0z"/><path fill="${a}" d="M116 18h8l-2 18h-4zM100 22l8-2 2 14zM140 22l-8-2-2 14z"/>`,
+};
+const CHEST = {
+  car: (m, d, a) => `<path fill="#aee6ff" d="M84 92h72l-10 26H94z"/><path fill="#fff" opacity=".7" d="M90 95h24l-14 20z"/><path fill="${a}" d="M86 128h18v10H86zM136 128h18v10h-18z"/>`,
+  dino: (m, d, a) => `<path fill="${a}" d="M92 92h56l-28 48z"/><circle cx="120" cy="108" r="9" fill="#fff"/>`,
+  tiger: (m, d, a) => `<path fill="#fff" d="M94 92h52l-8 36-18 14-18-14z"/><path fill="${a}" d="M108 104h24l-12 14zM80 100l14 5-14 6zM160 100l-14 5 14 6z"/>`,
+};
+const SIDE = {
+  car: () => [40, 200].map(x => `<circle cx="${x}" cy="94" r="25" fill="#1b2438"/><circle cx="${x}" cy="94" r="12" fill="#dfe7f2"/>`).join(''),
+  dino: (m, d, a) => `<path fill="${a}" d="M16 98l12-34 14 20 14-22 10 40zM224 98l-12-34-14 20-14-22-10 40z"/>`,
+  tiger: (m, d, a) => `<path fill="${a}" d="M58 82L2 34l8 58 48 24zM182 82l56-48-8 58-48 24z"/>`,
+};
+const robot = (k, [m, d, a]) => `<ellipse cx="120" cy="230" rx="84" ry="9" fill="#0003"/>${k === 'tiger' ? SIDE[k](m, d, a) : ''}
+<path fill="${d}" d="M84 150h32v50H84zM124 150h32v50h-32z"/><path fill="${m}" d="M78 184h40v44H68zM122 184h40l10 44h-50z"/><path fill="${a}" d="M84 192h26v10H82zM130 192h26l2 10h-28z"/>
+<path fill="${d}" d="M36 104h22v40H36zM182 104h22v40h-22z"/><rect x="26" y="136" width="40" height="42" rx="10" fill="${m}"/><rect x="174" y="136" width="40" height="42" rx="10" fill="${m}"/><rect x="32" y="172" width="28" height="18" rx="8" fill="#dfe7f2"/><rect x="180" y="172" width="28" height="18" rx="8" fill="#dfe7f2"/>
+<path fill="${m}" d="M70 82h100l-10 62H80z"/><path fill="${d}" d="M80 144h80l-4 18H84z"/><rect x="108" y="146" width="24" height="14" rx="4" fill="${a}"/>
+<rect x="28" y="78" width="46" height="34" rx="10" fill="${m}"/><rect x="166" y="78" width="46" height="34" rx="10" fill="${m}"/>${k === 'tiger' ? '' : SIDE[k](m, d, a)}${CHEST[k](m, d, a)}
+<rect x="108" y="66" width="24" height="18" fill="${d}"/>${HEAD[k](m, d, a)}<path fill="#0c2550" d="M94 42h52v16H94z"/><path fill="#7df3ff" d="M98 45l18 3v7h-18zM142 45l-18 3v7h18z"/><path d="M110 68h20" stroke="#dfe7f2" stroke-width="5" stroke-linecap="round"/>`;
+const hero = (k, up) => k === 'teacher' ? icon('woman-teacher') : `<svg viewBox="0 0 240 240">${up ? robot(k, HERO[k]) : FORM[k](HERO[k])}</svg>`;
+
+/* 소리: voice.mp3 하나를 잘라 쓴다 */
+let ac, voice, src, stopWait;
+const loading = fetch('voice.mp3').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null);
+async function unlock() {
+  try { if (navigator.audioSession) navigator.audioSession.type = save.mic ? 'play-and-record' : 'playback'; } catch {}
+  ac ||= new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  if (!voice) { const b = await loading; if (b && !voice) voice = await ac.decodeAudioData(b.slice(0)); }
+}
+function hush() { if (src) { try { src.stop(); } catch {} src = null; } stopWait?.(); stopWait = null; }
+function speak(line) { // 끝나면 resolve. 다른 말이 시작되면 끊긴다
+  hush();
+  const v = VOICE[line], len = v ? v[1] : 1;
+  if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; src.connect(ac.destination); src.start(0, v[0], len + .12); }
+  return new Promise(r => { const t = setTimeout(() => { src = null; r(); }, len * 1000 + 160); stopWait = () => { clearTimeout(t); r(); }; });
+}
+function beep(notes, type = 'triangle', vol = .16) {
+  if (!ac) return;
+  for (const [f, at, len] of notes) {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+    o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  }
+}
+const SFX = { tap: () => beep([[520, 0, .1]]), ok: () => beep([[660, 0, .12], [880, .1, .22]]), no: () => beep([[240, 0, .16], [200, .13, .2]]),
+  full: () => beep([[523, 0, .12], [659, .09, .12], [784, .18, .12], [1047, .27, .35]]), win: () => beep([[392, 0, .2], [523, .16, .2], [659, .32, .2], [784, .48, .3], [659, .72, .15], [1047, .86, .7]], 'square', .07) };
+
+/* 진행 */
+const CUE = { what: 'wrapped-gift', who: 'busts-in-silhouette', where: 'world-map', when: 'alarm-clock', why: 'thinking-face', how: 'speaking-head', do: 'thumbs-up' };
+const CALL = { id: 'call', hero: 'teacher', ko: '화상영어 놀이', qs: MISSIONS.flatMap(m => m.qs.filter(q => q.call)) };
+const ALL = [...MISSIONS, CALL], ROUNDS = 6;
+let run = 0, mis, qs, at, q, state = '', charge = 0, need = 1500, raf = 0, onFull, answer;
+
+const ansText = a => a[1] === 'AGE' ? `I'm ${AGE_WORDS[save.age]}!` : a[1];
+const isRight = a => q.open || a[2];
+const show = id => { for (const s of ['home', 'play']) $(s).hidden = s !== id; };
+
+function home() {
+  run++; hush(); stopHold(); closeMic(); $('win').hidden = true; show('home'); drawHome();
+  const bg = { hello: '#ffb703', what: '#7ac943', why: '#2b59c3', call: '#8b5cf6' };
+  $('list').innerHTML = ALL.map((m, i) => { const n = save.stars[m.id] || 0;
+    return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 ? 'color:#0c2550' : ''}"><i>${hero(m.hero, n > 0)}</i><b>${m.ko}</b>${n ? `<span class="stars">${icon('star')}${n}</span>` : ''}</button>`; }).join('');
+}
+async function start(m) {
+  const my = ++run; mis = m; closeMic(); $('note').textContent = '';
+  await Promise.all([Promise.race([unlock().catch(() => {}), wait(6000)]), save.mic ? openMic(my) : 0]);
+  if (my !== run) return;
+  const must = shuffle(m.qs.filter(x => x.must && m !== CALL)), rest = shuffle(m.qs.filter(x => !must.includes(x)));
+  qs = [...must, ...rest].slice(0, ROUNDS);
+  if (m !== CALL) qs = m.id === 'hello' ? [...qs.filter(x => x.must).sort((a, b) => m.qs.indexOf(a) - m.qs.indexOf(b)), ...qs.filter(x => !x.must)] : shuffle(qs);
+  at = 0; qs.forEach(x => { x.won = false; }); show('play'); $('play').classList.toggle('call', m === CALL); $('win').hidden = true;
+  $('hero').innerHTML = m === CALL ? '' : hero(m.hero);
+  $('cells').innerHTML = qs.map(() => '<span></span>').join('');
+  $('dunno').hidden = false;
+  if (m === CALL) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = "Hello! Let's talk!"; $('cards').innerHTML = ''; $('cards').hidden = false; $('talk').hidden = true; state = 'busy';
+    beep([[740, 0, .25], [880, .28, .25], [740, .7, .25], [880, .98, .25]]); await wait(1500); if (my !== run) return; await speak("t:Hello! Let's talk!"); if (my !== run) return; }
+  ask();
+}
+function scene(list) { $('pic').innerHTML = list.map(([n, x, y, s]) => `<div style="left:${x}%;top:${y}%;height:${s}%">${icon(n)}</div>`).join(''); }
+function sayQuestion() {
+  const [w, ...r] = q.q.split(' '), cue = CUE[w.toLowerCase()];
+  $('say').innerHTML = (mis === CALL || !cue ? '' : `<i>${icon(cue)}</i>`) + `<span><em>${w}</em> ${r.join(' ')}</span>`;
+}
+async function ask() {
+  const my = ++run; q = qs[at]; state = 'busy'; answer = null; charge = 0; clip = null; misses = 0; stopHold();
+  const call = mis === CALL;
+  scene(q.scene); $('curtain').classList.remove('on'); $('say').textContent = '...';
+  $('talk').hidden = true; $('cards').hidden = false; $('cards').innerHTML = '';
+  if (call && !q.intro) scene([['woman-teacher', 50, 52, 84]]);
+  await wait(350); if (my !== run) return;
+  if (q.intro) { $('say').textContent = q.intro; await speak('t:' + q.intro); if (my !== run) return; await wait(500); if (my !== run) return; $('curtain').classList.add('on'); await wait(500); if (my !== run) return; }
+  sayQuestion();
+  if (!call) {
+    q.shown = shuffle(q.a);
+    $('cards').innerHTML = q.shown.map((a, i) => `<button class="card wait" data-i="${i}"><i>${icon(a[0])}</i><span>${ansText(a)}</span></button>`).join('');
+  }
+  await speak('t:' + q.q); if (my !== run) return;
+  call ? readyCall(my) : readCards(my);
+}
+async function readCards(my) { // 카드를 하나씩 읽어준다. 도중에 골라도 된다
+  state = 'pick';
+  for (const c of $('cards').children) c.classList.remove('wait');
+  await wait(300);
+  for (const c of [...$('cards').children]) {
+    if (my !== run) return;
+    if (c.classList.contains('off')) continue;
+    c.classList.add('hear'); await speak('k:' + ansText(q.shown[c.dataset.i])); c.classList.remove('hear');
+    if (my !== run) return; await wait(180);
+  }
+}
+async function choose(c) {
+  if (state !== 'pick') return;
+  const my = ++run, a = q.shown[c.dataset.i];
+  for (const x of $('cards').children) x.classList.remove('hear');
+  if (!isRight(a)) {
+    state = 'busy'; SFX.no(); hush(); c.classList.add('no', 'off');
+    save.miss[q.q] = (save.miss[q.q] || 0) + 1; store();
+    await wait(450); if (my !== run) return;
+    await speak('t:Listen again.'); if (my !== run) return;
+    await repeat(my); return;
+  }
+  answer = a; state = 'busy'; SFX.ok(); hush(); c.classList.add('hear');
+  await wait(380); if (my !== run) return;
+  $('cards').hidden = true; $('talk').hidden = false; $('hold').disabled = true; setP(0);
+  $('ans').innerHTML = `<i>${icon(a[0])}</i><span>${ansText(a)}</span>`;
+  await speak('k:' + ansText(a)); if (my !== run) return;
+  await wait(200); if (my !== run) return;
+  await speak('t:Your turn!'); if (my !== run) return;
+  readyHold(Math.max(1300, VOICE['k:' + ansText(a)][1] * 1300), finish);
+}
+async function repeat(my) {
+  const s = $('say').querySelector('i'); s?.classList.remove('hop'); void s?.offsetWidth; s?.classList.add('hop');
+  await speak('s:' + q.q); if (my !== run) return;
+  if (mis === CALL) readyCall(my); else state = 'pick';
+}
+function readyCall() {
+  $('cards').hidden = true; $('talk').hidden = false; setP(charge);
+  $('ans').innerHTML = `<i>${icon('speaking-head')}</i><span>...</span>`;
+  readyHold(1800, callFinish);
+}
+/* 누르고 말하기 */
+const setP = p => { $('hold').style.setProperty('--p', p); $('cells').children[at]?.style.setProperty('--f', p); };
+function readyHold(ms, fn) { state = 'talk'; need = ms; onFull = fn; $('hold').disabled = false; $('hold').classList.add('go'); }
+function startHold() {
+  if (mic) return recDown();
+  if (state !== 'talk' || raf) return;
+  hush(); $('hold').classList.add('on'); let last = performance.now(), step = -1;
+  const f = now => {
+    charge = Math.min(1, charge + Math.max(0, now - last) / need); last = now; setP(charge);
+    const s = charge * 6 | 0; if (s !== step) { step = s; beep([[260 + s * 70, 0, .07]], 'sine', .04); }
+    if (charge >= 1) { stopHold(); $('hold').disabled = true; $('hold').classList.remove('go'); state = 'busy'; SFX.full(); onFull(); return; }
+    raf = requestAnimationFrame(f);
+  };
+  raf = requestAnimationFrame(f);
+}
+function stopHold() { cancelAnimationFrame(raf); raf = 0; $('hold').classList.remove('on'); if (rec) { rec.done = true; rec = null; $('hold').classList.remove('rec'); } }
+const letGo = () => mic ? recUp() : stopHold();
+/* 녹음: 마이크 소리를 그대로 모았다가 바로 들려준다. 저장도 전송도 하지 않는다 */
+let mic = null, rec = null, clip = null, misses = 0, floor = .004;
+async function openMic(my) {
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+  catch (e) { save.mic = false; store(); $('note').textContent = ''; return; }
+  if (my !== run) { st.getTracks().forEach(t => t.stop()); return; }
+  await ac.resume(); const from = ac.createMediaStreamSource(st), tap = ac.createScriptProcessor(2048, 1, 1);
+  tap.onaudioprocess = e => hear(e.inputBuffer.getChannelData(0)); // 출력은 비워 두어 스피커로 새지 않는다
+  from.connect(tap); tap.connect(ac.destination); mic = { st, from, tap }; floor = .004;
+}
+function closeMic() { if (!mic) return; mic.tap.onaudioprocess = null; mic.from.disconnect(); mic.tap.disconnect(); mic.st.getTracks().forEach(t => t.stop()); mic = null; }
+function hear(x) {
+  let e = 0; for (const v of x) e += v * v; const rms = Math.sqrt(e / x.length), sec = x.length / ac.sampleRate;
+  if (!rec) { if (!src) { const n = Math.min(rms, .014); floor += (n - floor) * (n < floor ? .2 : .03); } return; } // 녹음 전 방 소음을 재둔다
+  const r = rec; r.parts.push(new Float32Array(x)); r.len += sec;
+  if (rms > Math.max(.012, floor * 2.5)) { r.voiced += sec; r.quiet = 0; r.loud = Math.max(r.loud, rms); } else r.quiet += sec;
+  charge = Math.min(1, r.voiced / r.goal); setP(charge);
+  if (r.len > 7 || (r.tap && (r.voiced > .15 ? r.quiet > 1 : r.len > 4))) endRec();
+}
+function recDown() {
+  if (rec) { if (rec.tap) endRec(); return; }
+  if (state !== 'talk' && state !== 'result') return;
+  run++; hush(); ac.resume(); state = 'talk';
+  const m = mis === CALL ? null : VOICE['k:' + ansText(answer)][1];
+  rec = { parts: [], len: 0, voiced: 0, quiet: 0, loud: 0, goal: m ? m * .5 : .5, at: performance.now(), tap: false };
+  charge = 0; setP(0); showAnswer(); $('hold').classList.remove('go'); $('hold').classList.add('on', 'rec');
+}
+function recUp() { if (!rec || rec.tap) return; if (performance.now() - rec.at < 400) rec.tap = true; else { const r = rec; setTimeout(() => rec === r && endRec(), 200); } }
+const showAnswer = () => { $('ans').innerHTML = answer ? `<i>${icon(answer[0])}</i><span>${ansText(answer)}</span>` : `<i>${icon('speaking-head')}</i><span>...</span>`; };
+async function endRec() {
+  const r = rec, my = ++run; rec = null; $('hold').classList.remove('on', 'rec'); $('hold').disabled = true; state = 'busy';
+  if (r.voiced < .12) { // 안 들림. 세 번이면 상 없이 넘어간다
+    SFX.no(); setP(0);
+    if (++misses >= 3) { charge = 1; setP(1); onFull(); return; }
+    await wait(450); if (my !== run) return; await speak('t:Your turn!'); if (my !== run) return;
+    readyHold(need, onFull); return;
+  }
+  clip = trim(r); charge = 1; setP(1); const heard = listen(clip);
+  await wait(250); if (my !== run) return;
+  await playClip(); if (my !== run) return;
+  drawWait(); const v = await Promise.race([heard, wait(7000)]); if (my !== run) return;
+  // 단어 인식을 못 쓰면 예전처럼 소리 길이와 크기로 별을 준다
+  let stars = v?.level || 1 + (r.voiced >= r.goal ? 1 : 0) + (r.voiced >= r.goal && r.loud > .05 ? 1 : 0);
+  if (v?.level === 1 && mis === CALL && freeAnswer(v.text)) stars = 2;
+  result(stars, v?.level ? v.text : '');
+  if (stars === 1 && v?.level) { SFX.ok(); await speak('t:Listen again.'); if (my !== run) return; await speak('k:' + ansText(answer || q.a.find(isRight))); return; }
+  SFX.full(); const h = $('hero'); h.classList.remove('hop'); void h.offsetWidth; h.classList.add('hop');
+  await speak('t:' + pick(PRAISE)); if (my !== run) return;
+  if (mis === CALL) { const a = pick(q.a.filter(isRight)); await speak('t:You can say,'); if (my !== run) return; await speak('k:' + ansText(a)); }
+}
+function trim(r) { // 앞뒤 조용한 부분을 자르고 소리를 키운다
+  const n = r.parts[0].length, all = new Float32Array(n * r.parts.length); r.parts.forEach((p, i) => all.set(p, i * n));
+  const lim = Math.max(.012, floor * 2.5), on = r.parts.map(p => Math.sqrt(p.reduce((s, v) => s + v * v, 0) / n) > lim);
+  const a = Math.max(0, on.indexOf(true) - 3) * n, b = Math.min(r.parts.length, on.lastIndexOf(true) + 5) * n, cut = all.subarray(a, b);
+  let top = .01; for (const v of cut) top = Math.max(top, Math.abs(v)); const g = Math.min(12, .9 / top);
+  const buf = ac.createBuffer(1, cut.length, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < cut.length; i++) d[i] = cut[i] * g; return buf;
+}
+function playClip() {
+  hush(); if (!clip) return Promise.resolve();
+  src = ac.createBufferSource(); src.buffer = clip; src.connect(ac.destination); src.start();
+  return new Promise(r => { const t = setTimeout(() => { src = null; r(); }, clip.duration * 1000 + 200); stopWait = () => { clearTimeout(t); r(); }; });
+}
+/* 단어 인식 (asr.js): 이 기기 안에서만 돌아간다 */
+let asr = null, asrReady = false, asrId = 0; const asrWait = new Map();
+function startAsr(force) {
+  if (asr || !(save.mic || force)) return;
+  try { asr = new Worker('asr.js'); } catch { return; }
+  const dead = () => { asr = null; asrReady = false; asrWait.forEach(f => f(null)); asrWait.clear(); drawLoad('단어 인식을 준비하지 못했어. 소리 크기와 길이로만 별을 줄게.'); };
+  asr.onerror = dead;
+  asr.onmessage = ({ data: d }) => {
+    if (d.progress !== undefined && !asrReady) drawLoad(`단어 인식 준비 중 ${Math.round(d.progress * 100)}%`);
+    if (d.ready) { asrReady = true; drawLoad('단어 인식 준비 끝!'); }
+    if (d.failed) { console.error(d.failed); asr.terminate(); dead(); }
+    if (d.id) { asrWait.get(d.id)?.(d); asrWait.delete(d.id); }
+  };
+}
+const drawLoad = t => { $('load').textContent = t; if (testing) $('testout').textContent = t; };
+let testing = false;
+async function testAsr() { // 게임에 든 "At the zoo!" 음성을 마이크 없이 인식시켜 본다
+  testing = true; $('test').disabled = true; $('testout').textContent = '준비 중';
+  await unlock().catch(() => {}); startAsr(true);
+  for (let i = 0; i < 240 && asr && !asrReady; i++) await wait(500);
+  let msg = '이 기기에서는 단어 인식이 안 돼. 소리 크기와 길이로 별을 줄게.';
+  if (asrReady && voice) { const [a, n] = VOICE['k:At the zoo!'], f = voice.sampleRate, id = ++asrId, t = performance.now();
+    const v = await new Promise(ok => { asrWait.set(id, ok); asr.postMessage({ id, pcm: voice.getChannelData(0).slice(a * f, (a + n) * f), rate: f, want: ['At the zoo!'], other: ['Yesterday!', "It's a gorilla!"] }); });
+    if (v?.level > 1) msg = `정상이야. "${v.text}"로 알아들었어 (${((performance.now() - t) / 1000).toFixed(1)}초).`; else if (v?.error) msg += ' ' + v.error; }
+  testing = false; $('test').disabled = false; $('testout').textContent = msg;
+}
+function listen(buf) {
+  if (!asrReady) return Promise.resolve(null);
+  const want = answer ? [answer] : q.a.filter(isRight), id = ++asrId;
+  const other = q.a.filter(a => !want.includes(a));
+  return new Promise(ok => { asrWait.set(id, ok); asr.postMessage({ id, pcm: buf.getChannelData(0).slice(), rate: buf.sampleRate, want: want.map(ansText), other: other.map(ansText) }); });
+}
+function freeAnswer(t) { // 화상영어 놀이: 정해진 답이 없는 질문은 자기 말로 해도 된다
+  const L = q.q.match(/starts with ([A-Z])/); return q.open || (L && t.split(' ').some(w => w.length > 2 && w[0] === L[1].toLowerCase()));
+}
+const drawWait = () => { $('ans').innerHTML = `<div id="res"><i class="hop" style="width:80px">${icon('ear')}</i></div>`; };
+function result(n, text) {
+  state = 'result'; $('hold').disabled = false; let prize = '';
+  if (n > 1 && !q.won) { prize = pick(PRIZES.filter(p => !save.prizes[p]).length ? PRIZES.filter(p => !save.prizes[p]) : PRIZES); save.prizes[prize] = (save.prizes[prize] || 0) + 1; store(); q.won = true; }
+  $('ans').innerHTML = `<div id="res"><div class="won">${[1, 2, 3].map(i => `<i class="${i > n ? 'dim' : ''}">${icon('star')}</i>`).join('')}${prize ? `<i class="prize hop">${icon(prize)}</i>` : ''}</div><div class="acts"><button id="hearme" aria-label="내 목소리 다시 듣기">${icon('speaker-high-volume')}</button><button id="go" aria-label="다음">${icon('NEXT')}</button></div>${text ? '<small></small>' : ''}</div>`;
+  if (text) $('ans').querySelector('small').textContent = '들린 말: ' + text;
+}
+function drawHome() {
+  $('micset').textContent = save.mic ? '마이크 켜짐' : '마이크 켜기'; $('micset').classList.toggle('on', save.mic); $('micset').setAttribute('aria-pressed', save.mic);
+  const p = Object.entries(save.prizes).filter(([k]) => PRIZES.includes(k)); $('shelf').hidden = !p.length;
+  $('shelf').innerHTML = p.map(([k, n]) => `<i>${icon(k)}${n > 1 ? `<b>${+n}</b>` : ''}</i>`).join('');
+}
+async function toggleMic() {
+  if (save.mic) { save.mic = false; store(); $('note').textContent = ''; drawLoad(''); return drawHome(); }
+  const no = () => { save.mic = false; store(); drawHome(); $('note').textContent = '여기서는 마이크를 쓸 수 없어. 아이패드는 Safari로 열고 마이크를 허용해줘.'; };
+  if (!navigator.mediaDevices?.getUserMedia) return no();
+  save.mic = true; store(); // 허용하면 페이지가 새로 열릴 수 있어서 먼저 저장한다
+  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
+  $('note').textContent = '마이크 허용을 눌러줘.';
+  try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); $('note').textContent = '좋아! 이제 목소리가 녹음돼.'; drawHome(); startAsr(); }
+  catch { setTimeout(no, 1200); } // 새로 열리는 중이면 실행되지 않는다
+}
+
+async function finish() {
+  const my = ++run, h = $('hero'); h.classList.remove('hop'); void h.offsetWidth; h.classList.add('hop');
+  $('curtain').classList.remove('on');
+  await wait(550); if (my !== run) return;
+  await speak('t:' + pick(PRAISE)); if (my !== run) return;
+  await wait(250); if (my !== run) return; advance();
+}
+async function callFinish() {
+  const my = ++run, a = pick(q.a.filter(isRight));
+  $('curtain').classList.remove('on');
+  await wait(500); if (my !== run) return;
+  await speak('t:' + pick(PRAISE)); if (my !== run) return;
+  $('ans').innerHTML = `<i>${icon(a[0])}</i><span>${ansText(a)}</span>`;
+  await speak('t:You can say,'); if (my !== run) return;
+  await speak('k:' + ansText(a)); if (my !== run) return;
+  await wait(700); if (my !== run) return; advance();
+}
+function advance() { charge = 0; at++; at < qs.length ? ask() : win(); }
+async function again() {
+  if (rec || (state !== 'pick' && state !== 'talk')) return;
+  const back = state, my = ++run; state = 'busy'; stopHold(); $('hold').disabled = back === 'talk';
+  for (const x of $('cards').children) x.classList.remove('hear');
+  await speak('k:Again, please!'); if (my !== run) return; await wait(200); if (my !== run) return;
+  if (back === 'talk' && mis !== CALL) { await speak('k:' + ansText(answer)); if (my !== run) return; readyHold(need, onFull); return; }
+  await repeat(my);
+}
+async function dunno() {
+  if (rec || (state !== 'pick' && state !== 'talk')) return;
+  if (state === 'talk' && mis !== CALL) return again();
+  const my = ++run; state = 'busy'; stopHold(); $('hold').disabled = true;
+  for (const x of $('cards').children) x.classList.remove('hear');
+  await speak("k:I don't know!"); if (my !== run) return;
+  await speak("t:That's okay!"); if (my !== run) return;
+  if (mis === CALL) { // 예시 답을 하나 들려주고 따라 하게 한다
+    const a = pick(q.a.filter(isRight));
+    await speak('t:You can say,'); if (my !== run) return;
+    $('ans').innerHTML = `<i>${icon(a[0])}</i><span>${ansText(a)}</span>`;
+    await speak('k:' + ansText(a)); if (my !== run) return;
+    readyHold(1800, finish); return;
+  }
+  if (!q.open) { const w = [...$('cards').children].find(c => !c.classList.contains('off') && !isRight(q.shown[c.dataset.i])); w?.classList.add('off'); }
+  await speak('s:' + q.q); if (my !== run) return;
+  readCards(my);
+}
+async function win() {
+  const my = ++run; state = 'busy';
+  save.stars[mis.id] = (save.stars[mis.id] || 0) + 1; store();
+  const who = mis === CALL ? ['car', 'dino', 'tiger'] : [mis.hero], call = mis === CALL;
+  if (call) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = 'Bye bye! See you!'; await speak('t:Bye bye! See you!'); if (my !== run) return; }
+  $('bots').innerHTML = who.map(k => `<div>${hero(k)}</div>`).join('');
+  $('next').hidden = true; $('win').hidden = false; $('flash').style.opacity = 0;
+  await wait(400); if (my !== run) return;
+  await speak('h:Transform!'); if (my !== run) return;
+  $('win').classList.add('shake'); beep([...Array(10)].map((_, i) => [200 + i * 90, i * .09, .1]), 'sawtooth', .05);
+  await wait(900); $('win').classList.remove('shake'); if (my !== run) return;
+  $('flash').style.opacity = 1; await wait(380); if (my !== run) return;
+  $('bots').innerHTML = who.map(k => `<div>${hero(k, 1)}</div>`).join(''); $('flash').style.opacity = 0;
+  SFX.win(); $('bots').classList.remove('hop'); void $('bots').offsetWidth; $('bots').classList.add('hop');
+  await wait(1700); if (my !== run) return;
+  $('next').hidden = false; speak('h:Mission complete!');
+}
+
+/* 부모님 창 */
+function parents() {
+  hush();
+  $('ages').innerHTML = Object.keys(AGE_WORDS).map(n => `<button data-n="${n}" aria-pressed="${n == save.age}">${n}</button>`).join('');
+  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문에 바로 대답. 앞의 셋이 익숙해지면 수업 직전에 한 판.</li>`;
+  const w = Object.entries(save.miss).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  $('weak').innerHTML = w.length ? w.map(() => '<li></li>').join('') : '<li>아직 없음</li>';
+  w.forEach(([k, n], i) => $('weak').children[i].textContent = `${k} (${n}번)`);
+  if (!$('dlg').open) $('dlg').showModal();
+}
+
+$('back').innerHTML = icon('house'); $('curtain').innerHTML = `<i>${icon('thinking-face')}</i>`;
+$('hold').firstElementChild.innerHTML = icon('MIC');
+$('again').innerHTML = `<i>${icon('ear')}</i>Again, please!`; $('dunno').innerHTML = `<i>${icon('thinking-face')}</i>I don't know!`;
+$('list').onclick = e => { const b = e.target.closest('.mis'); if (b) start(ALL[b.dataset.i]); };
+$('cards').onclick = e => { const b = e.target.closest('.card'); if (b) choose(b); };
+$('back').onclick = home; $('next').onclick = home; $('again').onclick = again; $('dunno').onclick = dunno;
+$('parent').onclick = parents; $('micset').onclick = toggleMic; $('test').onclick = testAsr;
+$('ans').onclick = e => { if (state !== 'result') return; if (e.target.closest('#hearme')) { run++; playClip(); } else if (e.target.closest('#go')) { run++; hush(); $('curtain').classList.remove('on'); advance(); } }; $('close').onclick = () => $('dlg').close();
+$('ages').onclick = e => { const n = +e.target.dataset.n; if (n) { save.age = n; store(); parents(); } };
+const H = $('hold');
+H.onpointerdown = e => { e.preventDefault(); try { H.setPointerCapture(e.pointerId); } catch {} startHold(); };
+H.onpointerup = H.onpointercancel = H.onblur = letGo;
+H.onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) startHold(); } }; H.onkeyup = letGo;
+addEventListener('contextmenu', e => { if (!e.target.closest('dialog')) e.preventDefault(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (rec) { stopHold(); state = 'talk'; } else stopHold(); hush(); } else ac?.resume(); });
+home(); startAsr();
+}</script></body></html>

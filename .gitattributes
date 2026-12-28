@@ -1,0 +1,3 @@
+# 윈도우에서 줄바꿈 변환으로 깨지지 않게 한다
+*.bin binary
+*.wasm binary
