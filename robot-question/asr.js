@@ -71,6 +71,13 @@ function decide(parts, want, other) {
   const no = [...other, ...DECOYS.filter(d => !has(d))], br = want.map(short), r = rate(parts, [...want, ...br, ...no]), n = want.length;
   return { text: r.text, level: verdict(r.scores.slice(0, n), r.scores.slice(n, 2 * n), r.scores.slice(2 * n)) };
 }
+/* 꼬리 질문 고르기: 갈래마다 가장 잘 맞는 말을 견준다. 또렷하지 않거나 둘이 비슷하면 -1 */
+function fork(parts, forks) {
+  const flat = forks.flatMap((on, i) => on.map(l => [l, i])); if (!flat.length) return -1;
+  const r = rate(parts, flat.map(f => f[0])), best = forks.map((_, i) => Math.max(-Infinity, ...r.scores.filter((_, k) => flat[k][1] === i)));
+  const top = best.indexOf(Math.max(...best)), next = Math.max(-Infinity, ...best.filter((_, i) => i !== top));
+  return best[top] > -1.3 && best[top] - next > .4 ? top : -1;
+}
 const DECOYS = ['Banana', 'Hello', 'I like it', 'Blue car', 'Open the door', 'Mommy', 'One two three', 'Good morning', 'What is it', 'Come here'];
 const PITCH = [1, 1.22];
 
@@ -97,12 +104,12 @@ if (inWorker) {
     const model = new Uint8Array(m1.length + m2.length); model.set(m1); model.set(m2, m1.length);
     const ses = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
     postMessage({ ready: true });
-    return async ({ pcm, rate: from, want, other }) => {
+    return async ({ pcm, rate: from, want, other, forks }) => {
       const x = resample(pcm, from), pad = new Float32Array(x.length + 6400); pad.set(x, 3200); const parts = [];
       for (const p of PITCH) { const F = features(resample(pad, SR / p));
         const r = await ses.run({ audio_signal: new ort.Tensor('float32', F.data, [1, MEL, F.T]), length: new ort.Tensor('int64', BigInt64Array.of(BigInt(F.T)), [1]) });
         parts.push([r.logprobs.data, r.logprobs.dims[1]]); }
-      return decide(parts, want, other);
+      return { ...decide(parts, want, other), branch: forks ? fork(parts, forks) : -1 };
     };
   })();
   ready.catch(e => postMessage({ failed: String(e) }));

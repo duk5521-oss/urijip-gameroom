@@ -265,6 +265,84 @@ const MISSIONS = [
     { lv: 8, q: 'Do you want to go to the zoo?', open: 1, call: 1, scene: [['ZOO', 50, 50, 60]], a: [YES, NO] },
   ] },
 ];
+/* 화상영어 놀이의 꼬리 질문. 열쇠는 call: 1인 질문의 문장이다.
+   on: 이 말이 들리면 이 갈래로 간다 / say: 선생님이 받아 주는 말 / q: 이어서 묻는 질문 / pic: 옆에 뜨는 그림 / a: 예시 답 / then: 한 번 더 이어질 때
+   마지막 갈래에는 on이 없다. 못 알아들었을 때 가는 길이라 어떤 대답 뒤에 와도 말이 되어야 한다 */
+const YEP = ['Yes!', 'Yes, I do!', 'Yes, I can!', 'Yeah!'], NOPE = ['No!', "No, I don't!", "No, I can't!"];
+const ASK = { // 여러 곳에서 같이 쓰는 꼬리 질문
+  pizza: { q: 'What pizza do you like?', pic: 'pizza', a: [['cheese-wedge', 'I like cheese pizza!'], ['potato', 'I like potato pizza!']] },
+  ice: { q: 'What ice cream do you want?', pic: 'soft-ice-cream', a: [['chocolate-bar', 'Chocolate, please!'], ['strawberry', 'Strawberry, please!']],
+    then: [{ say: 'Here you are!', q: 'What do you say?', pic: 'ice-cream', a: [['red-heart', 'Thank you!']] }] },
+  eat: { q: 'What do you want to eat?', pic: 'fork-and-knife-with-plate', a: [['pizza', 'I want pizza!'], ['poultry-leg', 'I want chicken!']] },
+  dino: { q: 'What dinosaur do you like?', pic: 't-rex', a: [['t-rex', 'I like T-Rex!'], ['sauropod', 'I like big dinosaurs!']] },
+  animal: { q: 'What animal do you like?', pic: 'paw-prints', a: [['lion', 'I like lions!'], ['dog-face', 'I like dogs!']] },
+  robot: { q: 'What can your robot do?', pic: 'robot', a: [['airplane', 'It can fly!'], ['flexed-biceps', 'It can fight!'], ['automobile', 'It can be a car!']] },
+  who: { q: 'Who do you play with?', pic: 'soccer-ball', a: [['man', 'With Daddy!'], ['woman', 'With Mommy!'], ['boy', 'With my friend!']] },
+  did: { q: 'What did you do today?', pic: 'sun', a: [['soccer-ball', 'I played!'], ['school', 'I went to school!']] },
+  okay: { q: 'Are you okay?', pic: 'adhesive-bandage', a: [['ok-hand', "I'm okay!"], ['thumbs-down', "No, I'm not!"]] },
+  zoo: { q: 'Where can you see it?', pic: 'ZOO', a: [['ZOO', 'At the zoo!'], ['open-book', 'In a book!']] },
+  pet: { q: 'Do you have a pet?', pic: 'paw-prints', a: [YES, NO] },
+};
+const COLORS = [
+  { on: ['Red!', 'I like red!'], say: 'Red! Cool!', q: 'What is red?', pic: 'red-circle', a: [['red-apple', 'An apple is red!'], ['fire-engine', 'A fire truck is red!']] },
+  { on: ['Blue!', 'I like blue!'], say: 'Blue! Nice!', q: 'What is blue?', pic: 'blue-circle', a: [['cloud', 'The sky is blue!'], ['whale', 'A whale is blue!']] },
+  { on: ['Green!', 'I like green!'], say: 'Green! Nice!', q: 'What is green?', pic: 'green-circle', a: [['frog', 'A frog is green!'], ['herb', 'The grass is green!']] },
+  { on: ['Yellow!', 'I like yellow!'], say: 'Yellow! So bright!', q: 'What is yellow?', pic: 'yellow-circle', a: [['banana', 'A banana is yellow!'], ['sun', 'The sun is yellow!']] },
+  { say: "That's a nice color!", q: 'What color is your bag?', pic: 'backpack', a: [['blue-circle', "It's blue!"], ['red-circle', "It's red!"]] },
+];
+const FOLLOW = {
+  'How are you?': [
+    { on: ["I'm happy!", 'I am happy!', 'Happy!', "I'm good!", "I'm great!"], say: "You're happy! Great!", q: 'Why are you happy?', pic: 'grinning-face-with-big-eyes', a: [['star-struck', "Because it's fun!"], ['birthday-cake', "Because it's my birthday!"]] },
+    { on: ["I'm sleepy!", 'I am sleepy!', 'Sleepy!', "I'm tired!"], say: "Oh, you're sleepy!", q: 'When do you go to bed?', pic: 'sleeping-face', a: [['crescent-moon', 'At nine!'], ['night-with-stars', 'At night!']] },
+    { on: ["I'm hungry!", 'I am hungry!', 'Hungry!'], say: "Oh, you're hungry!", ...ASK.eat },
+    { on: ["I'm sad!", 'I am sad!', 'Sad!', 'I am angry!', 'Angry!', "I'm sick!"], say: 'Oh no!', ...ASK.okay },
+    { say: 'Thank you!', ...ASK.did },
+  ],
+  'Do you like pizza?': [{ on: YEP, say: 'Me too! Yummy!', ...ASK.pizza }, { on: NOPE, say: "That's okay!", ...ASK.eat }, { say: 'I see!', ...ASK.eat }],
+  'Do you like poop pizza?': [
+    { on: YEP, say: 'Oh no! Yucky!', q: 'Is it yummy?', pic: 'pile-of-poo', a: [ITIS, ISNT] },
+    { on: NOPE, say: 'Ha ha! Me neither!', ...ASK.pizza }, { say: 'Ha ha! So funny!', ...ASK.pizza }],
+  'Do you have a dinosaur?': [
+    { on: YEP, say: 'Wow! So cool!', q: 'Is it big?', pic: 't-rex', a: [ITIS, ISNT] },
+    { on: NOPE, say: 'Oh, I see!', q: 'Do you want a dinosaur?', pic: 't-rex', a: [YES, NO] }, { say: 'Dinosaurs are cool!', ...ASK.dino }],
+  'Do you want ice cream?': [{ on: YEP, say: 'Yummy!', ...ASK.ice }, { on: NOPE, say: 'Okay!', ...ASK.eat }, { say: 'I see!', ...ASK.eat }],
+  'Do you like dinosaurs?': [{ on: YEP, say: 'Me too! So cool!', ...ASK.dino }, { on: NOPE, say: "That's okay!", ...ASK.animal }, { say: 'I see!', ...ASK.animal }],
+  'Do you have a sister?': [
+    { on: YEP, say: 'How nice!', q: 'How old is she?', pic: 'girl', a: [['birthday-cake', 'She is four!'], ['girl', 'She is ten!']] },
+    { on: NOPE, say: 'Oh, I see!', ...ASK.pet }, { say: 'I see!', ...ASK.who }],
+  'Do you have a brother?': [
+    { on: YEP, say: 'How nice!', q: 'How old is he?', pic: 'boy', a: [['birthday-cake', 'He is four!'], ['boy', 'He is ten!']] },
+    { on: NOPE, say: 'Oh, I see!', ...ASK.pet }, { say: 'I see!', ...ASK.who }],
+  'Can you swim?': [
+    { on: YEP, say: 'Wow! Great!', q: 'Where do you swim?', pic: 'water-wave', a: [['droplet', 'In the pool!'], ['water-wave', 'In the sea!']] },
+    { on: NOPE, say: "That's okay!", q: 'Can you run?', pic: 'running-shoe', a: [CAN, CANT] }, { say: 'I see!', q: 'Can you run?', pic: 'running-shoe', a: [CAN, CANT] }],
+  'Do you want pizza or ice cream?': [{ on: ['Pizza!', 'Pizza, please!', 'I want pizza!'], say: 'Pizza! Yummy!', ...ASK.pizza }, { on: ['Ice cream!', 'Ice cream, please!', 'I want ice cream!'], say: 'Ice cream! Yummy!', ...ASK.ice }, { say: 'Yummy!', ...ASK.eat }],
+  'Do you like cats or dogs?': [
+    { on: ['Cats!', 'Cat!', 'I like cats!'], say: 'Cats are so cute!', q: 'Do you have a cat?', pic: 'cat-face', a: [YES, NO] },
+    { on: ['Dogs!', 'Dog!', 'I like dogs!'], say: 'Dogs are so cute!', q: 'Do you have a dog?', pic: 'dog-face', a: [YES, NO] }, { say: 'So cute!', ...ASK.pet }],
+  'What is your favorite color?': COLORS, 'What color do you like?': COLORS,
+  'What is your favorite animal?': [
+    { on: ['Lion!', 'I like lions!'], say: 'Lions are strong!', ...ASK.zoo }, { on: ['Tiger!', 'I like tigers!'], say: 'Tigers are strong!', ...ASK.zoo },
+    { on: ['Dinosaur!', 'I like dinosaurs!'], say: 'Dinosaurs are cool!', ...ASK.dino }, { say: 'I like it too!', ...ASK.zoo }],
+  'What is your favorite food?': [
+    { on: ['Pizza!', 'I like pizza!'], say: 'Pizza! Yummy!', ...ASK.pizza },
+    { on: ['Chicken!', 'I like chicken!'], say: 'Chicken! Yummy!', q: 'Who do you eat with?', pic: 'poultry-leg', a: [['woman', 'With Mommy!'], ['man', 'With Daddy!']] },
+    { on: ['Noodles!', 'I like noodles!'], say: 'Noodles! Yummy!', q: 'Are they hot?', pic: 'steaming-bowl', a: [['thumbs-up', 'Yes, they are!'], ['thumbs-down', "No, they aren't!"]] },
+    { say: 'Yummy!', q: 'Who do you eat with?', pic: 'fork-and-knife-with-plate', a: [['woman', 'With Mommy!'], ['man', 'With Daddy!']] }],
+  'What is your favorite toy?': [
+    { on: ['Robot!', 'I like robots!'], say: 'Robots are cool!', ...ASK.robot },
+    { on: ['Train!', 'I like trains!'], say: 'Trains are cool!', q: 'Is it fast?', pic: 'locomotive', a: [ITIS, ISNT] },
+    { on: ['Teddy bear!', 'I like teddy bears!'], say: 'So cute!', q: 'Is it big?', pic: 'teddy-bear', a: [ITIS, ISNT] }, { say: 'So fun!', ...ASK.who }],
+  'Do you have a robot?': [{ on: YEP, say: 'Wow! So cool!', ...ASK.robot }, { on: NOPE, say: 'Oh, I see!', q: 'Do you want a robot?', pic: 'robot', a: [YES, NO] }, { say: 'Robots are cool!', ...ASK.who }],
+  'How was your day?': [{ on: ['Good!', 'It was good!', 'Fun!', 'It was fun!'], say: 'Great!', ...ASK.did }, { on: ['Bad!', 'It was bad!'], say: 'Oh no!', ...ASK.okay }, { say: 'I see!', ...ASK.did }],
+  'What did you do yesterday?': [
+    { on: ['I played!', 'Play!'], say: 'How fun!', q: 'Who did you play with?', pic: 'soccer-ball', a: [['man', 'With Daddy!'], ['boy', 'With my friend!']] },
+    { on: ['I ate pizza!', 'Pizza!'], say: 'Pizza! Yummy!', ...ASK.pizza }, { on: ['I slept!', 'Sleep!'], say: 'Good!', q: 'When do you go to bed?', pic: 'sleeping-face', a: [['crescent-moon', 'At nine!'], ['night-with-stars', 'At night!']] },
+    { say: 'I see!', q: 'Was it fun?', pic: 'star-struck', a: [['thumbs-up', 'Yes, it was!'], ['thumbs-down', "No, it wasn't!"]] }],
+  'When do you play?': [{ say: 'So fun!', ...ASK.who }],
+  'Why do you like dinosaurs?': [{ say: 'Me too! So cool!', ...ASK.dino }],
+};
+const allAsks = o => o.flatMap(f => [f, ...allAsks(f.then || [])]); // 꼬리 질문을 모두 펼친다
 const PRAISE = ['Great!', 'Awesome!', 'Good job!', 'Wow!'];
 const TEACHER = [...PRAISE, 'Your turn!', 'Listen again.', "That's okay!", "Hello! Let's talk!", 'You can say,', 'Bye bye! See you!'];
 const HERO_LINES = ['Transform!', 'Mission complete!', "Let's go!"];

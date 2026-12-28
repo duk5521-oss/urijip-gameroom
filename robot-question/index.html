@@ -268,7 +268,7 @@ async function loadPack(n) { // 음성은 24kHz로 풀어 메모리를 아낀다
   if (packs[n]) return; const b = await fetchPack(n); if (!b || packs[n]) return;
   packs[n] = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(b.slice(0)); delete files[n];
 }
-const linesOf = q => ['t:' + q.q, 's:' + q.q, ...(q.intro ? ['t:' + q.intro] : []), ...q.a.map(a => 'k:' + ansText(a))];
+const linesOf = q => [...allAsks(FOLLOW[q.q] || []).flatMap(f => ['t:' + f.say, 't:' + f.q, 's:' + f.q, ...f.a.map(a => 'k:' + a[1])]).filter(() => mis === CALL), 't:' + q.q, 's:' + q.q, ...(q.intro ? ['t:' + q.intro] : []), ...q.a.map(a => 'k:' + ansText(a))];
 fetchPack(1);
 async function unlock(need = [1]) {
   try { if (navigator.audioSession) navigator.audioSession.type = save.mic ? 'play-and-record' : 'playback'; } catch {}
@@ -297,7 +297,7 @@ const SFX = { tap: () => beep([[520, 0, .1]]), ok: () => beep([[660, 0, .12], [8
 /* 진행 */
 const CUE = { what: 'wrapped-gift', who: 'busts-in-silhouette', where: 'world-map', when: 'alarm-clock', why: 'thinking-face', how: 'speaking-head', do: 'thumbs-up' };
 const CALL = { id: 'call', hero: 'teacher', ko: '화상영어 놀이', qs: MISSIONS.flatMap(m => m.qs.filter(q => q.call)) };
-const ALL = [...MISSIONS, CALL], ROUNDS = 6, MIX = 0;
+const ALL = [...MISSIONS, CALL], ROUNDS = 6, TALKS = 5, MIX = 0;
 const lvOf = q => q.lv || 1, topLv = m => Math.max(...m.qs.map(lvOf)), openLv = m => m.units ? topLv(m) : Math.min(topLv(m), (save.clear[m.id] || 0) + 1);
 // 끝낸 단계들. 교재 미션(units)은 과를 마음대로 고르니 끝낸 과를 하나씩 적는다
 const doneLv = m => m.units ? save.units[m.id] || [] : [...Array(save.clear[m.id] || 0)].map((_, i) => i + 1), didLv = m => { const d = doneLv(m); return q => d.includes(lvOf(q)); };
@@ -308,14 +308,14 @@ const isRight = a => q.open || a[2];
 const show = id => { for (const s of ['home', 'levels', 'play']) $(s).hidden = s !== id; };
 
 function home() {
-  run++; hush(); stopHold(); micOn = false; closeMic(); $('win').hidden = true; show('home'); drawHome();
+  run++; tail = null; hush(); stopHold(); micOn = false; closeMic(); $('win').hidden = true; show('home'); drawHome();
   const bg = { hello: '#ffb703', what: '#7ac943', why: '#2b59c3', book: '#ff8fb8', abc: '#12a5a0', call: '#8b5cf6' };
   $('list').innerHTML = ALL.map((m, i) => { const n = save.stars[m.id] || 0, done = m === CALL ? [] : doneLv(m), best = Math.max(0, ...done);
     const st = m === CALL ? (n ? `<span class="stars">${icon('star')}${n}</span>` : '') : `<span class="stars dots${m.units ? ' many' : ''}">${[...Array(topLv(m))].map((_, k) => `<span class="${done.includes(k + 1) ? '' : 'dim'}">${icon('star')}</span>`).join('')}</span>`;
     return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 || m.id === 'book' ? 'color:#0c2550' : ''}"><i>${hero(m.hero, best > 0, best || 1)}</i><b>${m.ko}</b>${st}</button>`; }).join('');
 }
 function levels(m) { // 단계 고르기: 깬 단계의 별이 다음 단계를 연다
-  run++; hush(); stopHold(); micOn = false; closeMic(); mis = m; $('win').hidden = true; show('levels');
+  run++; tail = null; hush(); stopHold(); micOn = false; closeMic(); mis = m; $('win').hidden = true; show('levels');
   const did = doneLv(m), done = did.length, top = topLv(m), open = openLv(m), now = [...Array(top)].findIndex((_, i) => !did.includes(i + 1)) + 1;
   $('lvname').textContent = m.ko;
   $('path').innerHTML = [...Array(top)].map((_, i) => { const n = i + 1, shut = n > open, ok = did.includes(n);
@@ -327,7 +327,9 @@ const UNIT = new Set(MISSIONS.filter(m => m.units).flatMap(m => m.qs)); // 같�
 const seenKey = q => (mis === CALL ? 'call:' : '') + q.q + (q.lv || '') + (UNIT.has(q) ? q.scene[0][0] : '');
 const fresh = list => shuffle(list).sort((a, b) => (save.seen[seenKey(a)] || 0) - (save.seen[seenKey(b)] || 0));
 function deal(m) {
-  if (m === CALL) return fresh(MISSIONS.flatMap(x => x.qs.filter(q => q.call && (x.units ? didLv(x)(q) : lvOf(q) <= openLv(x))))).slice(0, ROUNDS);
+  if (m === CALL) { // 꼬리 질문이 있는 질문을 3개까지 먼저 고르고, 같은 문장은 한 번만
+    const all = fresh(MISSIONS.flatMap(x => x.qs.filter(q => q.call && (x.units ? didLv(x)(q) : lvOf(q) <= openLv(x))))), list = all.filter((q, i) => all.findIndex(p => p.q === q.q) === i);
+    const long = list.filter(q => FOLLOW[q.q]).slice(0, 3); return shuffle([...long, ...list.filter(q => !long.includes(q)).sort((a, b) => !!FOLLOW[a.q] - !!FOLLOW[b.q])].slice(0, TALKS)); }
   const weak = list => fresh(list).sort((a, b) => (save.miss[b.q] ? 1 : 0) - (save.miss[a.q] ? 1 : 0));
   if (stage === MIX) { const pool = m.qs.filter(didLv(m)), w = weak(pool.filter(q => save.miss[q.q])).slice(0, 2); return shuffle([...w, ...fresh(pool.filter(q => !w.includes(q)))].slice(0, ROUNDS)); }
   const own = m.qs.filter(q => lvOf(q) === stage), first = !doneLv(m).includes(stage);
@@ -353,13 +355,22 @@ function sayQuestion() {
   const [w, ...r] = q.q.split(' '), cue = CUE[w.toLowerCase()];
   $('say').innerHTML = (mis === CALL || !cue ? '' : `<i>${icon(cue)}</i>`) + `<span><em>${w}</em> ${r.join(' ')}</span>`;
 }
+/* 꼬리 질문: 알아들은 말에 맞는 갈래로, 못 알아들었으면 어떤 대답에도 맞는 마지막 갈래로 간다 */
+let tail = null, hint = ''; // hint: 방금 따라 하라고 들려준 예시 답
+const forks = () => mis !== CALL ? null : q.tail ? q.then : FOLLOW[q.q];
+function nextTalk(branch = -1) {
+  const list = forks(); if (!list) return { heard: false, to: null };
+  if (branch < 0 && hint) branch = list.findIndex(f => f.on?.includes(hint));
+  return { heard: branch >= 0, to: list[branch] || list.find(f => !f.on) || list[0] };
+}
 async function ask() {
-  const my = ++run; q = qs[at]; state = 'busy'; answer = null; charge = 0; clip = null; misses = 0; tries = 0; stopHold();
+  const my = ++run; q = tail ? { ...tail, tail: 1, open: 1, won: true, scene: [['woman-teacher', 34, 52, 84], [tail.pic, 80, 40, 46]] } : qs[at]; tail = null; hint = ''; state = 'busy'; answer = null; charge = 0; clip = null; misses = 0; tries = 0; stopHold();
   const call = mis === CALL;
   scene(q.scene); $('curtain').classList.remove('on'); $('say').textContent = '...';
   $('talk').hidden = true; $('cards').hidden = false; $('cards').innerHTML = '';
-  if (call && !q.intro) scene([['woman-teacher', 50, 52, 84]]);
+  if (call && !q.intro && !q.tail) scene([['woman-teacher', 50, 52, 84]]);
   await wait(350); if (my !== run) return;
+  if (q.tail) { $('say').textContent = q.say; await speak('t:' + q.say); if (my !== run) return; await wait(300); if (my !== run) return; } // 먼저 받아 주고 이어서 묻는다
   if (q.intro) { $('say').textContent = q.intro; await speak('t:' + q.intro); if (my !== run) return; await wait(500); if (my !== run) return; $('curtain').classList.add('on'); await wait(500); if (my !== run) return; }
   sayQuestion();
   if (!call) {
@@ -410,7 +421,7 @@ function readyCall() {
   readyHold(1800, callFinish);
 }
 /* 누르고 말하기 */
-const setP = p => { $('hold').style.setProperty('--p', p); $('cells').children[at]?.style.setProperty('--f', p); };
+const setP = p => { $('hold').style.setProperty('--p', p); if (!q?.tail) $('cells').children[at]?.style.setProperty('--f', p); };
 function readyHold(ms, fn) { state = 'talk'; need = ms; onFull = fn; $('hold').disabled = false; $('hold').classList.add('go'); }
 function startHold() {
   if (mic || reviving) return recDown();
@@ -489,7 +500,7 @@ async function endRec() {
   const r = rec, my = ++run; rec = null; $('hold').classList.remove('on', 'rec', 'wait'); $('hold').disabled = true; state = 'busy';
   if (r.voiced < .12) { // 안 들림. 세 번이면 상 없이 넘어간다
     SFX.no(); setP(0);
-    if (++misses >= 3) { charge = 1; setP(1); onFull(); return; }
+    if (++misses >= 3) { charge = 1; setP(1); hint = 'mute'; onFull(); return; }
     await wait(450); if (my !== run) return; readyHold(need, onFull); speak('t:Your turn!'); return;
   }
   clip = trim(r); charge = 1; setP(1); const heard = listen(clip);
@@ -500,11 +511,13 @@ async function endRec() {
   let stars = v?.level || (r.voiced >= r.goal ? 3 : 2);
   // 아이 편에서 판정한다: 정답이 여럿인 질문과 두 번째 시도부터는 말하기만 하면 별 2개
   if (v?.level === 1 && (q.open || mis === CALL || ++tries > 1)) stars = 2;
-  result(stars);
+  const talk = nextTalk(v?.branch); tail = talk.to; result(stars);
   if (stars === 1 && v?.level) { SFX.ok(); await speak('t:Listen again.'); if (my !== run) return; await speak('k:' + ansText(answer || q.a.find(isRight))); return; }
   SFX.full(); const h = $('hero'); h.classList.remove('hop'); void h.offsetWidth; h.classList.add('hop');
   await speak('t:' + pick(PRAISE)); if (my !== run) return;
-  if (mis === CALL) { const a = pick(q.a.filter(isRight)); await speak('t:You can say,'); if (my !== run) return; await speak('k:' + ansText(a)); }
+  if (mis !== CALL) return;
+  if (!talk.heard) { const a = pick(q.a.filter(isRight)); await speak('t:You can say,'); if (my !== run) return; await speak('k:' + ansText(a)); if (my !== run) return; }
+  await wait(tail ? 900 : 1800); if (my === run) advance(); // 통화처럼 저절로 이어진다. 다시 듣기를 누르면 기다린다
 }
 function trim(r) { // 앞뒤 조용한 부분을 자르고 소리를 키운다
   const n = r.parts[0].length, step = n / ac.sampleRate, all = new Float32Array(n * r.parts.length); r.parts.forEach((p, i) => all.set(p, i * n));
@@ -549,7 +562,7 @@ function listen(buf) {
   if (!asrReady) return Promise.resolve(null);
   const want = answer ? [answer] : q.a.filter(isRight), id = ++asrId;
   const other = q.a.filter(a => !isRight(a));
-  return new Promise(ok => { asrWait.set(id, ok); asr.postMessage({ id, pcm: buf.getChannelData(0).slice(), rate: buf.sampleRate, want: want.map(ansText), other: other.map(ansText) }); });
+  return new Promise(ok => { asrWait.set(id, ok); asr.postMessage({ id, pcm: buf.getChannelData(0).slice(), rate: buf.sampleRate, want: want.map(ansText), other: other.map(ansText), forks: forks()?.map(f => f.on || []) }); });
 }
 const drawWait = () => { $('ans').innerHTML = `<div id="res"><i class="hop" style="width:80px">${icon('ear')}</i></div>`; };
 function result(n) {
@@ -578,7 +591,7 @@ async function finish() {
   $('curtain').classList.remove('on');
   await wait(550); if (my !== run) return;
   await speak('t:' + pick(PRAISE)); if (my !== run) return;
-  await wait(250); if (my !== run) return; advance();
+  await wait(250); if (my !== run) return; if (hint !== 'mute') tail = nextTalk().to; advance();
 }
 async function callFinish() {
   const my = ++run, a = pick(q.a.filter(isRight));
@@ -588,9 +601,9 @@ async function callFinish() {
   $('ans').innerHTML = `<i>${icon(a[0])}</i><span>${ansText(a)}</span>`;
   await speak('t:You can say,'); if (my !== run) return;
   await speak('k:' + ansText(a)); if (my !== run) return;
-  await wait(700); if (my !== run) return; advance();
+  await wait(700); if (my !== run) return; if (hint !== 'mute') tail = nextTalk().to; advance(); // 세 번 안 들렸으면 다음 질문으로
 }
-function advance() { charge = 0; save.seen[seenKey(q)] = (save.seen[seenKey(q)] || 0) + 1; store(); at++; at < qs.length ? ask() : win(); }
+function advance() { charge = 0; if (tail) return ask(); const k = seenKey(qs[at]); save.seen[k] = (save.seen[k] || 0) + 1; store(); at++; at < qs.length ? ask() : win(); }
 async function again() {
   if (rec || (state !== 'pick' && state !== 'talk')) return;
   const back = state, my = ++run; state = 'busy'; stopHold(); $('hold').disabled = back === 'talk';
@@ -610,7 +623,7 @@ async function dunno() {
     const a = pick(q.a.filter(isRight));
     await speak('t:You can say,'); if (my !== run) return;
     $('ans').innerHTML = `<i>${icon(a[0])}</i><span>${ansText(a)}</span>`;
-    await speak('k:' + ansText(a)); if (my !== run) return;
+    hint = ansText(a); await speak('k:' + hint); if (my !== run) return;
     readyHold(1800, finish); return;
   }
   if (!q.open) { const w = [...$('cards').children].find(c => !c.classList.contains('off') && !isRight(q.shown[c.dataset.i])); w?.classList.add('off'); }
@@ -640,7 +653,7 @@ async function win() {
 function parents() {
   hush();
   $('ages').innerHTML = Object.keys(AGE_WORDS).map(n => `<button data-n="${n}" aria-pressed="${n == save.age}">${n}</button>`).join('');
-  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you. 뒤로 갈수록 Can you, Are you, 좋아하는 것 고르기</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기, 짧은 이야기 듣고 답하기</li><li><b>수업 질문</b>: 교재 학생책 Grow 1의 1-8과 순서. 배우는 과를 바로 고를 수 있어</li><li><b>알파벳 소리</b>: 파닉스 Grow 1의 1-8단원 순서. 역시 바로 고를 수 있어</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문에 바로 대답. 열린 단계와 끝낸 과의 질문이 나와. 앞의 놀이가 익숙해지면 수업 직전에 한 판.</li>`;
+  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you. 뒤로 갈수록 Can you, Are you, 좋아하는 것 고르기</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기, 짧은 이야기 듣고 답하기</li><li><b>수업 질문</b>: 교재 학생책 Grow 1의 1-8과 순서. 배우는 과를 바로 고를 수 있어</li><li><b>알파벳 소리</b>: 파닉스 Grow 1의 1-8단원 순서. 역시 바로 고를 수 있어</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문 5개에 바로 대답. 대답에 맞춰 선생님이 이어서 되묻기도 해. 못 알아들었을 때는 어떤 대답에도 맞는 질문으로 이어가. 열린 단계와 끝낸 과의 질문이 나와. 앞의 놀이가 익숙해지면 수업 직전에 한 판.</li>`;
   const w = Object.entries(save.miss).sort((a, b) => b[1] - a[1]).slice(0, 5);
   $('weak').innerHTML = w.length ? w.map(() => '<li></li>').join('') : '<li>아직 없음</li>';
   w.forEach(([k, n], i) => $('weak').children[i].textContent = `${k} (${n}번)`);
