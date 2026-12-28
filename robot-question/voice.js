@@ -1,479 +1,358 @@
-// voice.mp3 안에서 각 문장의 [시작 초, 길이 초]. t 선생님, s 천천히, h 로봇, k 답 문장
-const VOICE = {
-"t:Great!": [
-0.0,
-0.748
-],
-"t:Awesome!": [
-0.998,
-0.751
-],
-"t:Good job!": [
-2.0,
-0.918
-],
-"t:Wow!": [
-3.167,
-0.597
-],
-"t:Your turn!": [
-4.014,
-0.877
-],
-"t:Listen again.": [
-5.142,
-0.984
-],
-"t:That's okay!": [
-6.376,
-0.935
-],
-"t:Hello! Let's talk!": [
-7.561,
-1.33
-],
-"t:You can say,": [
-9.141,
-0.905
-],
-"t:Bye bye! See you!": [
-10.295,
-1.3
-],
-"t:How are you?": [
-11.845,
-0.872
-],
-"t:How old are you?": [
-12.967,
-1.137
-],
-"t:Do you like pizza?": [
-14.354,
-1.191
-],
-"t:Do you like poop pizza?": [
-15.795,
-1.427
-],
-"t:Do you have a dinosaur?": [
-17.473,
-1.39
-],
-"t:Do you want ice cream?": [
-19.112,
-1.38
-],
-"t:Do you see a tiger?": [
-20.743,
-1.162
-],
-"t:Do you see a robot?": [
-22.154,
-1.281
-],
-"t:Do you know this animal?": [
-23.686,
-1.28
-],
-"t:What is it?": [
-25.216,
-0.825
-],
-"t:Where is the dinosaur?": [
-26.291,
-1.434
-],
-"t:Where is the gorilla?": [
-27.975,
-1.195
-],
-"t:Who is eating pizza?": [
-29.42,
-1.364
-],
-"t:What is the tiger eating?": [
-31.034,
-1.454
-],
-"t:What color is the car?": [
-32.737,
-1.386
-],
-"t:What word starts with A?": [
-34.374,
-1.438
-],
-"t:What word starts with B?": [
-36.061,
-1.507
-],
-"t:Who is the king in your house?": [
-37.818,
-1.567
-],
-"t:When do you sleep?": [
-39.635,
-1.085
-],
-"t:When do you eat breakfast?": [
-40.97,
-1.395
-],
-"t:Why is the dinosaur happy?": [
-42.615,
-1.683
-],
-"t:Why do you like robots?": [
-44.549,
-1.469
-],
-"t:How do you go to school?": [
-46.267,
-1.316
-],
-"t:How many dinosaurs?": [
-47.834,
-1.411
-],
-"t:How is the weather?": [
-49.495,
-1.051
-],
-"t:Where did you see the gorilla?": [
-50.796,
-1.477
-],
-"t:Look! Yesterday, you saw a gorilla at the zoo!": [
-52.523,
-2.914
-],
-"t:When did you see the gorilla?": [
-55.687,
-1.504
-],
-"s:How are you?": [
-57.44,
-1.191
-],
-"s:How old are you?": [
-58.881,
-1.611
-],
-"s:Do you like pizza?": [
-60.743,
-1.692
-],
-"s:Do you like poop pizza?": [
-62.684,
-2.064
-],
-"s:Do you have a dinosaur?": [
-64.999,
-1.912
-],
-"s:Do you want ice cream?": [
-67.16,
-1.817
-],
-"s:Do you see a tiger?": [
-69.228,
-1.64
-],
-"s:Do you see a robot?": [
-71.118,
-1.754
-],
-"s:Do you know this animal?": [
-73.123,
-1.8
-],
-"s:What is it?": [
-75.173,
-1.161
-],
-"s:Where is the dinosaur?": [
-76.584,
-1.931
-],
-"s:Where is the gorilla?": [
-78.765,
-1.682
-],
-"s:Who is eating pizza?": [
-80.697,
-1.968
-],
-"s:What is the tiger eating?": [
-82.915,
-2.019
-],
-"s:What color is the car?": [
-85.184,
-1.918
-],
-"s:What word starts with A?": [
-87.352,
-2.038
-],
-"s:What word starts with B?": [
-89.64,
-2.144
-],
-"s:Who is the king in your house?": [
-92.034,
-2.119
-],
-"s:When do you sleep?": [
-94.403,
-1.413
-],
-"s:When do you eat breakfast?": [
-96.066,
-1.868
-],
-"s:Why is the dinosaur happy?": [
-98.184,
-2.367
-],
-"s:Why do you like robots?": [
-100.801,
-1.907
-],
-"s:How do you go to school?": [
-102.958,
-1.713
-],
-"s:How many dinosaurs?": [
-104.921,
-1.852
-],
-"s:How is the weather?": [
-107.023,
-1.543
-],
-"s:Where did you see the gorilla?": [
-108.816,
-1.908
-],
-"s:When did you see the gorilla?": [
-110.974,
-1.983
-],
-"h:Transform!": [
-113.206,
-0.804
-],
-"h:Mission complete!": [
-114.26,
-0.956
-],
-"h:Let's go!": [
-115.466,
-0.77
-],
-"k:Again, please!": [
-116.486,
-1.094
-],
-"k:I don't know!": [
-117.83,
-0.891
-],
-"k:I'm four!": [
-118.971,
-0.887
-],
-"k:I'm five!": [
-120.108,
-0.911
-],
-"k:I'm six!": [
-121.269,
-0.893
-],
-"k:I'm seven!": [
-122.412,
-0.92
-],
-"k:I'm eight!": [
-123.582,
-0.847
-],
-"k:I'm happy!": [
-124.679,
-0.952
-],
-"k:I'm sleepy!": [
-125.881,
-0.972
-],
-"k:I'm hungry!": [
-127.103,
-0.916
-],
-"k:It's pizza!": [
-128.269,
-0.993
-],
-"k:Yes, I do!": [
-129.512,
-1.023
-],
-"k:No, I don't!": [
-130.785,
-0.999
-],
-"k:It's a gorilla!": [
-132.034,
-0.988
-],
-"k:In the bath!": [
-133.273,
-0.914
-],
-"k:It's Mommy!": [
-134.436,
-0.888
-],
-"k:It's a robot!": [
-135.575,
-1.094
-],
-"k:It's Daddy!": [
-136.918,
-0.884
-],
-"k:In the tree!": [
-138.053,
-0.987
-],
-"k:It's red!": [
-139.29,
-0.821
-],
-"k:The dinosaur!": [
-140.361,
-1.093
-],
-"k:Ice cream!": [
-141.704,
-0.957
-],
-"k:The tiger!": [
-142.91,
-0.882
-],
-"k:It's blue!": [
-144.043,
-0.86
-],
-"k:Apple!": [
-145.152,
-0.708
-],
-"k:Banana!": [
-146.111,
-0.795
-],
-"k:Tiger!": [
-147.155,
-0.776
-],
-"k:Ball!": [
-148.182,
-0.678
-],
-"k:Cat!": [
-149.109,
-0.661
-],
-"k:Pizza!": [
-150.02,
-0.835
-],
-"k:Daddy is the king!": [
-151.105,
-1.185
-],
-"k:Mommy is the king!": [
-152.54,
-1.24
-],
-"k:I'm the king!": [
-154.031,
-0.963
-],
-"k:At night!": [
-155.244,
-0.877
-],
-"k:In my bed!": [
-156.37,
-0.923
-],
-"k:In the morning!": [
-157.544,
-0.957
-],
-"k:It's bread!": [
-158.751,
-0.876
-],
-"k:Because it's his birthday!": [
-159.876,
-1.553
-],
-"k:Because they're strong!": [
-161.68,
-1.274
-],
-"k:Because they're cool!": [
-163.204,
-1.211
-],
-"k:Because they're fun!": [
-164.666,
-1.205
-],
-"k:By bus!": [
-166.12,
-0.856
-],
-"k:By car!": [
-167.226,
-0.857
-],
-"k:I walk!": [
-168.333,
-0.819
-],
-"k:Three!": [
-169.402,
-0.702
-],
-"k:Two!": [
-170.354,
-0.646
-],
-"k:Five!": [
-171.25,
-0.737
-],
-"k:It's sunny!": [
-172.237,
-0.834
-],
-"k:It's rainy!": [
-173.321,
-0.871
-],
-"k:At the zoo!": [
-174.442,
-0.959
-],
-"k:Yesterday!": [
-175.651,
-0.914
-]
-};
+// [시작 초, 길이 초, 묶음]. 묶음이 없으면 voice.mp3, N이면 voice-N.mp3. t 선생님, s 천천히, h 로봇, k 답 문장
+const VOICE = {"t:Great!":[0.0,0.748],
+"t:Awesome!":[0.998,0.751],
+"t:Good job!":[2.0,0.918],
+"t:Wow!":[3.167,0.597],
+"t:Your turn!":[4.014,0.877],
+"t:Listen again.":[5.142,0.984],
+"t:That's okay!":[6.376,0.935],
+"t:Hello! Let's talk!":[7.561,1.33],
+"t:You can say,":[9.141,0.905],
+"t:Bye bye! See you!":[10.295,1.3],
+"t:How are you?":[11.845,0.872],
+"t:How old are you?":[12.967,1.137],
+"t:Do you like pizza?":[14.354,1.191],
+"t:Do you like poop pizza?":[15.795,1.427],
+"t:Do you have a dinosaur?":[17.473,1.39],
+"t:Do you want ice cream?":[19.112,1.38],
+"t:Do you see a tiger?":[20.743,1.162],
+"t:Do you see a robot?":[22.154,1.281],
+"t:Do you know this animal?":[23.686,1.28],
+"t:What is it?":[25.216,0.825],
+"t:Where is the dinosaur?":[26.291,1.434],
+"t:Where is the gorilla?":[27.975,1.195],
+"t:Who is eating pizza?":[29.42,1.364],
+"t:What is the tiger eating?":[31.034,1.454],
+"t:What color is the car?":[32.737,1.386],
+"t:What word starts with A?":[34.374,1.438],
+"t:What word starts with B?":[36.061,1.507],
+"t:Who is the king in your house?":[37.818,1.567],
+"t:When do you sleep?":[39.635,1.085],
+"t:When do you eat breakfast?":[40.97,1.395],
+"t:Why is the dinosaur happy?":[42.615,1.683],
+"t:Why do you like robots?":[44.549,1.469],
+"t:How do you go to school?":[46.267,1.316],
+"t:How many dinosaurs?":[47.834,1.411],
+"t:How is the weather?":[49.495,1.051],
+"t:Where did you see the gorilla?":[50.796,1.477],
+"t:Look! Yesterday, you saw a gorilla at the zoo!":[52.523,2.914],
+"t:When did you see the gorilla?":[55.687,1.504],
+"s:How are you?":[57.44,1.191],
+"s:How old are you?":[58.881,1.611],
+"s:Do you like pizza?":[60.743,1.692],
+"s:Do you like poop pizza?":[62.684,2.064],
+"s:Do you have a dinosaur?":[64.999,1.912],
+"s:Do you want ice cream?":[67.16,1.817],
+"s:Do you see a tiger?":[69.228,1.64],
+"s:Do you see a robot?":[71.118,1.754],
+"s:Do you know this animal?":[73.123,1.8],
+"s:What is it?":[75.173,1.161],
+"s:Where is the dinosaur?":[76.584,1.931],
+"s:Where is the gorilla?":[78.765,1.682],
+"s:Who is eating pizza?":[80.697,1.968],
+"s:What is the tiger eating?":[82.915,2.019],
+"s:What color is the car?":[85.184,1.918],
+"s:What word starts with A?":[87.352,2.038],
+"s:What word starts with B?":[89.64,2.144],
+"s:Who is the king in your house?":[92.034,2.119],
+"s:When do you sleep?":[94.403,1.413],
+"s:When do you eat breakfast?":[96.066,1.868],
+"s:Why is the dinosaur happy?":[98.184,2.367],
+"s:Why do you like robots?":[100.801,1.907],
+"s:How do you go to school?":[102.958,1.713],
+"s:How many dinosaurs?":[104.921,1.852],
+"s:How is the weather?":[107.023,1.543],
+"s:Where did you see the gorilla?":[108.816,1.908],
+"s:When did you see the gorilla?":[110.974,1.983],
+"h:Transform!":[113.206,0.804],
+"h:Mission complete!":[114.26,0.956],
+"h:Let's go!":[115.466,0.77],
+"k:Again, please!":[116.486,1.094],
+"k:I don't know!":[117.83,0.891],
+"k:I'm four!":[118.971,0.887],
+"k:I'm five!":[120.108,0.911],
+"k:I'm six!":[121.269,0.893],
+"k:I'm seven!":[122.412,0.92],
+"k:I'm eight!":[123.582,0.847],
+"k:I'm happy!":[124.679,0.952],
+"k:I'm sleepy!":[125.881,0.972],
+"k:I'm hungry!":[127.103,0.916],
+"k:It's pizza!":[128.269,0.993],
+"k:Yes, I do!":[129.512,1.023],
+"k:No, I don't!":[130.785,0.999],
+"k:It's a gorilla!":[132.034,0.988],
+"k:In the bath!":[133.273,0.914],
+"k:It's Mommy!":[134.436,0.888],
+"k:It's a robot!":[135.575,1.094],
+"k:It's Daddy!":[136.918,0.884],
+"k:In the tree!":[138.053,0.987],
+"k:It's red!":[139.29,0.821],
+"k:The dinosaur!":[140.361,1.093],
+"k:Ice cream!":[141.704,0.957],
+"k:The tiger!":[142.91,0.882],
+"k:It's blue!":[144.043,0.86],
+"k:Apple!":[145.152,0.708],
+"k:Banana!":[146.111,0.795],
+"k:Tiger!":[147.155,0.776],
+"k:Ball!":[148.182,0.678],
+"k:Cat!":[149.109,0.661],
+"k:Pizza!":[150.02,0.835],
+"k:Daddy is the king!":[151.105,1.185],
+"k:Mommy is the king!":[152.54,1.24],
+"k:I'm the king!":[154.031,0.963],
+"k:At night!":[155.244,0.877],
+"k:In my bed!":[156.37,0.923],
+"k:In the morning!":[157.544,0.957],
+"k:It's bread!":[158.751,0.876],
+"k:Because it's his birthday!":[159.876,1.553],
+"k:Because they're strong!":[161.68,1.274],
+"k:Because they're cool!":[163.204,1.211],
+"k:Because they're fun!":[164.666,1.205],
+"k:By bus!":[166.12,0.856],
+"k:By car!":[167.226,0.857],
+"k:I walk!":[168.333,0.819],
+"k:Three!":[169.402,0.702],
+"k:Two!":[170.354,0.646],
+"k:Five!":[171.25,0.737],
+"k:It's sunny!":[172.237,0.834],
+"k:It's rainy!":[173.321,0.871],
+"k:At the zoo!":[174.442,0.959],
+"k:Yesterday!":[175.651,0.914],
+"t:Do you remember the gorilla?":[0.0,1.496,2],
+"s:Do you remember the gorilla?":[1.746,1.932,2],
+"t:Do you have a sister?":[3.929,1.221,2],
+"s:Do you have a sister?":[5.399,1.668,2],
+"t:Do you want milk?":[7.318,1.06,2],
+"s:Do you want milk?":[8.628,1.477,2],
+"t:Do you like dinosaurs?":[10.355,1.454,2],
+"s:Do you like dinosaurs?":[12.059,1.976,2],
+"t:Can you swim?":[14.286,0.958,2],
+"s:Can you swim?":[15.493,1.35,2],
+"k:Yes, I can!":[17.093,1.085,2],
+"k:No, I can't!":[18.429,1.003,2],
+"t:Can you fly?":[19.682,0.916,2],
+"s:Can you fly?":[20.849,1.297,2],
+"t:What is this?":[22.396,0.96,2],
+"s:What is this?":[23.606,1.356,2],
+"k:It's an octopus!":[25.212,1.246,2],
+"k:In the water!":[26.709,0.907,2],
+"t:Where is the cat?":[27.866,1.115,2],
+"s:Where is the cat?":[29.231,1.512,2],
+"k:In the box!":[30.993,0.979,2],
+"k:It's a cat!":[32.221,0.962,2],
+"k:It's yellow!":[33.433,0.86,2],
+"t:Where is the monkey?":[34.543,1.17,2],
+"s:Where is the monkey?":[35.963,1.676,2],
+"k:On the bus!":[37.889,0.922,2],
+"k:It's a monkey!":[39.061,1.023,2],
+"t:Who is sleeping?":[40.334,1.07,2],
+"s:Who is sleeping?":[41.654,1.479,2],
+"k:The bear!":[43.383,0.762,2],
+"t:What color is the banana?":[44.395,1.487,2],
+"s:What color is the banana?":[46.132,2.027,2],
+"t:What word starts with C?":[48.409,1.497,2],
+"s:What word starts with C?":[50.156,2.173,2],
+"k:Dog!":[52.58,0.728,2],
+"k:Sun!":[53.558,0.669,2],
+"t:When do you see the moon?":[54.477,1.19,2],
+"s:When do you see the moon?":[55.917,1.549,2],
+"k:Moon!":[57.716,0.718,2],
+"t:When do you brush your teeth?":[58.684,1.46,2],
+"s:When do you brush your teeth?":[60.394,1.866,2],
+"t:Why is the bear sleeping?":[62.51,1.454,2],
+"s:Why is the bear sleeping?":[64.214,2.104,2],
+"k:Because it's tired!":[66.568,1.241,2],
+"t:How many apples?":[68.059,1.199,2],
+"s:How many apples?":[69.509,1.527,2],
+"t:How is the pizza?":[71.286,1.218,2],
+"s:How is the pizza?":[72.753,1.766,2],
+"k:It's yummy!":[74.769,0.835,2],
+"k:It's hot!":[75.854,0.886,2],
+"t:Is it a cat?":[0.0,0.945,3],
+"s:Is it a cat?":[1.195,1.349,3],
+"k:Yes, it is!":[2.794,1.105,3],
+"k:No, it isn't!":[4.149,1.112,3],
+"t:Is it big?":[5.51,0.9,3],
+"s:Is it big?":[6.66,1.224,3],
+"t:Are you a robot?":[8.134,1.124,3],
+"s:Are you a robot?":[9.508,1.571,3],
+"k:Yes, I am!":[11.33,1.014,3],
+"k:No, I'm not!":[12.594,1.144,3],
+"t:Are you hungry?":[13.988,0.95,3],
+"s:Are you hungry?":[15.188,1.38,3],
+"t:Do you have a brother?":[16.817,1.172,3],
+"s:Do you have a brother?":[18.239,1.653,3],
+"t:Can you jump?":[20.142,0.939,3],
+"s:Can you jump?":[21.332,1.318,3],
+"t:Where is the penguin?":[22.899,1.171,3],
+"s:Where is the penguin?":[24.321,1.669,3],
+"k:In the rocket!":[26.24,1.052,3],
+"k:It's a penguin!":[27.542,1.017,3],
+"t:Who is in the car?":[28.809,1.219,3],
+"s:Who is in the car?":[30.278,1.657,3],
+"k:The dog!":[32.185,0.872,3],
+"k:In the car!":[33.307,0.897,3],
+"t:What is the rabbit eating?":[34.454,1.421,3],
+"s:What is the rabbit eating?":[36.125,2.081,3],
+"k:A carrot!":[38.456,0.855,3],
+"k:The rabbit!":[39.56,0.859,3],
+"t:What color is the frog?":[40.669,1.503,3],
+"s:What color is the frog?":[42.422,2.025,3],
+"k:It's green!":[44.698,0.934,3],
+"k:It's a frog!":[45.882,0.992,3],
+"t:What word starts with D?":[47.124,1.513,3],
+"s:What word starts with D?":[48.887,2.168,3],
+"k:Fish!":[51.305,0.689,3],
+"t:What is in the box?":[52.244,1.249,3],
+"s:What is in the box?":[53.743,1.693,3],
+"k:A ball!":[55.686,0.773,3],
+"t:When is Christmas?":[56.708,1.16,3],
+"s:When is Christmas?":[58.118,1.565,3],
+"k:In winter!":[59.934,0.937,3],
+"k:In summer!":[61.121,0.826,3],
+"k:It's Santa!":[62.197,0.972,3],
+"t:Why are you happy?":[63.418,1.198,3],
+"s:Why are you happy?":[64.866,1.626,3],
+"k:Because it's my birthday!":[66.742,1.532,3],
+"k:Because it's fun!":[68.525,1.117,3],
+"t:Why is the boy wet?":[69.891,1.327,3],
+"s:Why is the boy wet?":[71.468,1.875,3],
+"k:Because it's rainy!":[73.593,1.197,3],
+"k:The boy!":[75.04,0.773,3],
+"t:How do you feel?":[76.063,1.017,3],
+"s:How do you feel?":[77.33,1.345,3],
+"k:I feel good!":[78.925,0.974,3],
+"k:I feel sad!":[80.149,1.042,3],
+"k:I feel sleepy!":[81.441,1.161,3],
+"t:How many cats?":[82.852,1.064,3],
+"s:How many cats?":[84.165,1.444,3],
+"t:When do you play?":[85.859,1.044,3],
+"s:When do you play?":[87.153,1.35,3],
+"k:After school!":[88.753,0.984,3],
+"k:Every day!":[89.987,0.888,3],
+"t:Do you want pizza or ice cream?":[0.0,2.01,4],
+"s:Do you want pizza or ice cream?":[2.26,2.836,4],
+"k:Pizza, please!":[5.346,1.131,4],
+"k:Ice cream, please!":[6.727,1.341,4],
+"t:Do you like cats or dogs?":[8.319,1.616,4],
+"s:Do you like cats or dogs?":[10.185,2.168,4],
+"k:I like cats!":[12.603,1.131,4],
+"k:I like dogs!":[13.984,1.164,4],
+"t:What is your favorite color?":[15.397,1.524,4],
+"s:What is your favorite color?":[17.171,2.033,4],
+"k:I like red!":[19.454,1.021,4],
+"k:I like blue!":[20.726,1.018,4],
+"k:I like green!":[21.994,1.093,4],
+"t:What is your favorite animal?":[23.337,1.642,4],
+"s:What is your favorite animal?":[25.228,2.241,4],
+"k:I like lions!":[27.719,1.185,4],
+"k:I like tigers!":[29.154,1.212,4],
+"k:I like dinosaurs!":[30.616,1.437,4],
+"t:What is your favorite food?":[32.303,1.612,4],
+"s:What is your favorite food?":[34.165,2.119,4],
+"k:I like pizza!":[36.534,1.175,4],
+"k:I like chicken!":[37.959,1.179,4],
+"k:I like noodles!":[39.388,1.211,4],
+"t:Are you ready?":[40.849,0.938,4],
+"s:Are you ready?":[42.037,1.229,4],
+"t:Where is Mommy?":[43.516,1.004,4],
+"s:Where is Mommy?":[44.769,1.391,4],
+"k:At home!":[46.41,0.782,4],
+"t:Who is in the house?":[47.442,1.244,4],
+"s:Who is in the house?":[48.935,1.699,4],
+"k:The pig!":[50.884,0.821,4],
+"t:What do you see?":[51.954,0.994,4],
+"s:What do you see?":[53.199,1.307,4],
+"k:A rainbow!":[54.755,0.871,4],
+"t:What number is it?":[55.877,1.165,4],
+"s:What number is it?":[57.292,1.619,4],
+"t:What word starts with S?":[59.162,1.467,4],
+"s:What word starts with S?":[60.878,2.117,4],
+"t:Where is the fish?":[63.245,1.139,4],
+"s:Where is the fish?":[64.633,1.509,4],
+"k:It's a fish!":[66.393,0.976,4],
+"t:Where did you see the monkey?":[67.618,1.441,4],
+"s:Where did you see the monkey?":[69.309,1.893,4],
+"t:Look! Last night, you saw a monkey on the bus!":[71.453,2.712,4],
+"k:Last night!":[74.414,0.947,4],
+"t:When did you see the monkey?":[75.611,1.515,4],
+"s:When did you see the monkey?":[77.376,1.991,4],
+"t:Why do you like dinosaurs?":[79.617,1.608,4],
+"s:Why do you like dinosaurs?":[81.475,2.055,4],
+"k:Because they're big!":[83.78,1.173,4],
+"t:How does a bird move?":[85.203,1.281,4],
+"s:How does a bird move?":[86.734,1.781,4],
+"k:It flies!":[88.766,0.958,4],
+"k:It swims!":[89.974,0.909,4],
+"t:How does a fish move?":[91.133,1.299,4],
+"s:How does a fish move?":[92.682,1.739,4],
+"t:Why is she crying?":[94.671,1.205,4],
+"s:Why is she crying?":[96.127,1.628,4],
+"k:Because she's sad!":[98.004,1.174,4],
+"k:The girl!":[99.428,0.773,4],
+"t:Can you hear me?":[0.0,0.988,5],
+"s:Can you hear me?":[1.238,1.468,5],
+"t:Can you see me?":[2.956,1.009,5],
+"s:Can you see me?":[4.215,1.486,5],
+"t:How was your day?":[5.951,1.122,5],
+"s:How was your day?":[7.323,1.504,5],
+"k:It was good!":[9.077,0.926,5],
+"k:It was fun!":[10.253,0.916,5],
+"k:It was bad!":[11.419,0.933,5],
+"t:Are you okay?":[12.602,0.941,5],
+"s:Are you okay?":[13.793,1.336,5],
+"k:I'm okay!":[15.379,0.957,5],
+"k:I'm sick!":[16.585,0.85,5],
+"t:Do you have a question?":[17.685,1.231,5],
+"s:Do you have a question?":[19.167,1.691,5],
+"t:What did you eat today?":[21.107,1.227,5],
+"s:What did you eat today?":[22.584,1.733,5],
+"k:I ate rice!":[24.567,1.106,5],
+"k:I ate bread!":[25.924,1.074,5],
+"k:I ate an egg!":[27.248,1.074,5],
+"t:What do you do after school?":[28.572,1.374,5],
+"s:What do you do after school?":[30.196,1.875,5],
+"k:I play!":[32.321,0.8,5],
+"k:I eat!":[33.371,0.85,5],
+"k:I sleep!":[34.471,0.871,5],
+"t:Who do you love?":[35.593,1.0,5],
+"s:Who do you love?":[36.842,1.325,5],
+"k:I love Mommy!":[38.417,1.075,5],
+"k:I love Daddy!":[39.742,1.049,5],
+"t:Where do you play?":[41.041,1.006,5],
+"s:Where do you play?":[42.297,1.352,5],
+"k:At the park!":[43.898,0.986,5],
+"k:At school!":[45.135,0.858,5],
+"t:What toy do you like?":[46.242,1.24,5],
+"s:What toy do you like?":[47.732,1.641,5],
+"k:I like robots!":[49.623,1.296,5],
+"k:I like cars!":[51.169,1.177,5],
+"k:I like balls!":[52.596,1.152,5],
+"t:What word starts with M?":[53.998,1.438,5],
+"s:What word starts with M?":[55.686,2.049,5],
+"t:Where did you go yesterday?":[57.985,1.464,5],
+"s:Where did you go yesterday?":[59.699,1.976,5],
+"k:I went to school!":[61.925,1.155,5],
+"k:I went to the park!":[63.33,1.256,5],
+"k:I went to the zoo!":[64.836,1.162,5],
+"t:Who saw the lion?":[66.248,1.186,5],
+"s:Who saw the lion?":[67.683,1.608,5],
+"t:Look! Yesterday, Daddy saw a lion at the zoo!":[69.541,2.956,5],
+"k:Daddy!":[72.747,0.691,5],
+"t:What did Daddy see?":[73.688,1.252,5],
+"s:What did Daddy see?":[75.191,1.702,5],
+"k:A lion!":[77.143,0.836,5],
+"t:Where did Daddy see the lion?":[78.229,1.562,5],
+"s:Where did Daddy see the lion?":[80.041,2.03,5],
+"t:When did Daddy see the lion?":[82.321,1.621,5],
+"s:When did Daddy see the lion?":[84.192,2.248,5],
+"t:What did you do yesterday?":[86.69,1.393,5],
+"s:What did you do yesterday?":[88.332,1.949,5],
+"k:I played!":[90.531,0.841,5],
+"k:I ate pizza!":[91.622,1.2,5],
+"k:I slept!":[93.072,0.893,5],
+"t:Why do you like Daddy?":[94.216,1.293,5],
+"s:Why do you like Daddy?":[95.759,1.69,5],
+"k:Because he's fun!":[97.699,1.186,5],
+"k:Because he's strong!":[99.135,1.175,5],
+"k:Because I love Daddy!":[100.56,1.293,5]};

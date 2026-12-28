@@ -60,7 +60,7 @@ function rate(parts, lines) {
   const m = parts.map(([, T], j) => g[j].s / T), b = m.indexOf(Math.max(...m)); return { text: g[b].text, scores };
 }
 /* 짧게 핵심만 말한 것도 인정한다: "At the zoo!" → "zoo" */
-const short = l => { const s = clean(l); return s === "i'm the king" ? 'me' : s.replace(/ is the king$/, '').replace(/^(yes|no) .*/, '$1').replace(/^because (they're|it's his) /, '').replace(/^(i'm|it's a|it's|in the|in my|at the|at|the|by|i) /, ''); };
+const short = l => { const s = clean(l); return s === "i'm the king" ? 'me' : s.replace(/ is the king$/, '').replace(/^(yes|no) .*/, '$1').replace(/ please$/, '').replace(/^because (they're|it's his|it's my|it's|she's|he's|i love) /, '').replace(/^(i'm|it's an|it's a|it's|it was|it|in the|in my|in|at the|at|on the|the|by|i went to the|i went to|i like|i love|i feel|i ate an|i ate|i|an|a) /, ''); };
 /* 판정: 3 문장이 또렷함, 2 비슷하거나 핵심 단어만, 1 다른 말이거나 못 알아들음 */
 function verdict(full, brief, other) {
   const a = Math.max(...full), want = Math.max(a, ...brief), no = Math.max(-Infinity, ...other);

@@ -30,6 +30,15 @@ h1{margin:0;font-size:clamp(30px,6vw,52px);line-height:1.05;font-weight:400;colo
 .mis .stars{position:absolute;top:12px;right:14px;display:flex;align-items:center;gap:4px;font-size:24px}
 .stars svg{width:30px;height:30px}
 
+/* 단계 고르기 */
+#levels{overflow-y:auto;gap:12px}#levels header{display:flex;align-items:center;gap:14px}#levels header .rnd{width:52px;height:52px;border-radius:50%;background:var(--paper);padding:11px;box-shadow:0 5px 0 #0b3f8655;flex:none}
+#levels h2{margin:0;font-weight:400;color:#fff;font-size:clamp(24px,4.4vw,40px);line-height:1.1;text-shadow:0 3px 0 var(--deep)}
+#path{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);min-height:330px;gap:14px;padding-bottom:8px}
+.lv{position:relative;border-radius:26px;background:var(--paper);box-shadow:0 7px 0 #0b3f8677;padding:12px;display:flex;flex-direction:column;align-items:center;color:var(--ink)}
+.lv i{flex:1;width:100%;min-height:0}.lv b{font-weight:400;font-size:clamp(18px,2.8vw,26px)}
+.lv.now{background:var(--sun);animation:pulse 1.4s infinite}.lv.shut{background:#7fa9cf}.lv.shut i{opacity:.28;filter:brightness(0)}
+.lv u{position:absolute;right:10px;top:10px;width:34px;height:34px}.lv.no{animation:no .4s}
+.mis .stars.dots svg{width:22px;height:22px}.mis .stars.dots .dim{opacity:.3;filter:grayscale(1)}
 /* 놀이 화면 */
 #play{gap:12px}
 #bar{display:flex;align-items:center;gap:12px}
@@ -103,7 +112,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
 @keyframes hop{50%{transform:translateY(-9%)}}
 .hop{animation:hop .5s 2}
 @media(max-width:560px){#home header{flex-wrap:wrap}#res{flex:none}#res button{min-width:64px;padding:8px}#talk{padding:12px;gap:10px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:6px}#screen{border-width:7px}#home{padding-inline:12px}}
-@media(max-height:560px){#low{min-height:140px}#stage{min-height:120px}#play{gap:8px;padding-block:8px}#help button{min-height:46px}#hold{width:128px}#list{grid-template-columns:repeat(4,minmax(0,1fr));min-height:200px}#play{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,1.15fr)}#bar,#help{grid-column:1/-1}#low,#stage{min-height:0}#say{font-size:18px}#hero{width:64px}#shelf{display:none}#res .won i.prize{width:44px}#res button{height:46px;min-width:58px}.card span{font-size:14px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:4px;font-size:22px}#talk{padding:10px;gap:8px}}
+@media(max-height:560px){#low{min-height:140px}#stage{min-height:120px}#play{gap:8px;padding-block:8px}#help button{min-height:46px}#hold{width:128px}#list{grid-template-columns:repeat(4,minmax(0,1fr));min-height:200px}#path{grid-template-columns:repeat(6,minmax(0,1fr));min-height:180px}#play{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,1.15fr)}#bar,#help{grid-column:1/-1}#low,#stage{min-height:0}#say{font-size:18px}#hero{width:64px}#shelf{display:none}#res .won i.prize{width:44px}#res button{height:46px;min-width:58px}.card span{font-size:14px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:4px;font-size:22px}#talk{padding:10px;gap:8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <svg id="city" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -120,6 +129,11 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <p id="note" role="status"></p><p id="load" role="status"></p>
   <div id="list"></div>
   <div id="shelf" aria-label="모은 상" hidden></div>
+</main>
+
+<main id="levels" hidden>
+  <header><button class="rnd" id="lvback" aria-label="처음으로"></button><h2 id="lvname"></h2></header>
+  <div id="path"></div>
 </main>
 
 <main id="play" hidden>
@@ -149,6 +163,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <div id="ages"></div>
   <h3>놀이 순서</h3>
   <ul id="info"></ul>
+  <p>로봇마다 5단계가 있어. 한 단계를 끝내면 별을 받고 다음 단계와 새 로봇이 열려. 깬 단계를 다시 하면 앞 단계 질문이 조금 섞여 나와. <b>섞기</b>는 2단계까지 깨면 열리고, 자주 헷갈린 질문이 더 나와.</p>
   <h3>노란 버튼 두 개</h3>
   <p>"Again, please!"는 질문을 천천히 다시 들려주고, "I don't know!"는 힌트를 줘. 누르기 전에 아이가 직접 말하게 하면 수업에서 그대로 써먹을 수 있어.</p>
   <h3>자주 헷갈린 질문</h3>
@@ -164,8 +179,9 @@ const shuffle = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Ma
 const pick = a => a[Math.random() * a.length | 0];
 
 /* 저장: 나이, 별, 틀린 횟수 */
-const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false };
+const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false, clear: null, seen: {} };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+if (!save.clear) save.clear = Object.fromEntries(MISSIONS.map(m => [m.id, save.stars[m.id] ? 1 : 0])); // 단계가 생기기 전 기록: 별이 있으면 1단계는 깬 것으로
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 /* 그림 */
@@ -179,10 +195,20 @@ const DRAWN = {
 };
 const icon = n => n === 'AGE'
   ? `<svg viewBox="0 0 32 32">${ICONS['birthday-cake']}<circle cx="24" cy="9" r="8.500" fill="#f0322b"/><text x="24" y="9.700" text-anchor="middle" dominant-baseline="central" font-family="Jua,sans-serif" font-size="13" fill="#fff">${save.age}</text></svg>`
-  : `<svg viewBox="0 0 32 32">${DRAWN[n] || ICONS[n] || ''}</svg>`;
+  : `<svg viewBox="0 0 32 32">${DRAWN[n] || ICONS[n] || (/^([A-Z]|\d)$/.test(n) ? text(n, ['#f0322b', '#0b57c4', '#e07b00', '#12844a'][n.charCodeAt(0) % 4], 34) : '')}</svg>`;
 
 /* 주인공: 변신 전(FORM)과 변신 후(robot) */
 const HERO = { car: ['#ef2f2a', '#a8130f', '#ffd21f'], dino: ['#22a565', '#0d6a3e', '#ff8a1f'], tiger: ['#ff8f1c', '#bd5600', '#14284f'], teacher: ['#7a55e0', '#4b2ca8', '#ffd21f'] };
+/* 단계마다 새 로봇: 몸 색, 어두운 색, 강조색. 준비된 색보다 단계가 많아지면 처음부터 다시 쓴다 */
+const SKIN = { car: [0, ['#1f6fe0', '#0d3f8f', '#ffd21f'], ['#7a3fd6', '#4a1f91', '#5ff0c0'], ['#20262e', '#0b0e12', '#ff4b2b'], ['#f5b800', '#b07a00', '#e02a22']],
+  dino: [0, ['#e0482a', '#93240f', '#ffd21f'], ['#1a9fc2', '#0b5d75', '#ff7ab0'], ['#5a3a8f', '#331d59', '#9dff4a'], ['#f5b800', '#b07a00', '#12844a']],
+  tiger: [0, ['#e9eef6', '#93a3ba', '#14284f'], ['#ef5b93', '#a62a5c', '#2a1040'], ['#24b7a4', '#0f7265', '#0b2430'], ['#f5b800', '#b07a00', '#14284f']] };
+const skin = (k, lv) => SKIN[k]?.[(lv - 1) % 5] || HERO[k];
+const GEAR = lv => { const n = (lv - 1) % 5; return { // 높은 단계일수록 장비가 붙는다
+  back: n >= 2 ? '<path fill="#ff5a1f" d="M70 84L14 214l52-14 12-64zM170 84l56 130-52-14-12-64z"/><path fill="#ffb02e" d="M72 100L36 196l30-8 10-52zM168 100l36 96-30-8-10-52z"/>' : '',
+  front: (n >= 1 ? '<g><path fill="#dff6ff" d="M190 172l8-116 10-16 10 16 0 116z"/><path fill="#8fd4ef" d="M204 40l14 16v116h-14z"/><path fill="#0c2550" d="M182 168h44v11h-44zM198 178h14v22h-14z"/></g>' : '')
+    + (n >= 3 ? '<path fill="#8a94a8" d="M18 60h44v20H18z"/><path fill="#0c2550" d="M8 56h16v28H8z"/><circle cx="14" cy="70" r="6" fill="#7df3ff"/>' : '')
+    + (n >= 4 ? '<path fill="#ffe46b" stroke="#c98f00" stroke-width="3" stroke-linejoin="round" d="M92 28L86-6l18 14 16-20 16 20 18-14-6 34z"/><circle cx="120" cy="14" r="5" fill="#f0322b"/>' : '') }; };
 const FORM = {
   car: ([m, d, a]) => `<ellipse cx="120" cy="196" rx="104" ry="12" fill="#0003"/><path fill="${m}" d="M14 168q-2-42 34-48l30-4q22-44 66-44 36 0 54 46 32 6 32 34v20q0 10-10 10H26q-12 0-12-14z"/><path fill="${d}" d="M14 158h216v14q0 10-10 10H26q-12 0-12-14z"/><path fill="#aee6ff" d="M92 116q16-30 44-30v30zM146 86q26 2 36 30h-36z"/><path fill="#fff" d="M98 112q14-22 30-24l-20 24z" opacity=".7"/><path fill="${a}" d="M196 70h38v12h-14l-6 36h-12l4-36h-10zM18 132q12-6 26-4l-2 14H15zM78 126h60l-14 18H64z"/><g><circle cx="66" cy="176" r="29" fill="#1b2438"/><circle cx="180" cy="176" r="29" fill="#1b2438"/><circle cx="66" cy="176" r="14" fill="#dfe7f2"/><circle cx="180" cy="176" r="14" fill="#dfe7f2"/><circle cx="66" cy="176" r="5" fill="${a}"/><circle cx="180" cy="176" r="5" fill="${a}"/></g>`,
   dino: ([m, d, a]) => `<ellipse cx="126" cy="222" rx="80" ry="10" fill="#0003"/><path fill="${d}" d="M150 130q56 10 80 58-52-4-92-14z"/><path fill="${m}" d="M84 96h62q30 24 26 66-4 28-40 28H94q-26-34-10-94z"/><path fill="${a}" d="M148 92l24 4-14 16 24 8-18 14 22 14-20 10zM92 116h38v12H90zM90 138h42v12H92zM92 160h42v12H98z"/><path fill="${d}" d="M94 176h32v32h10v12H88v-12h6zM140 170h30v38h10v12h-46v-12h6z"/><path fill="${m}" d="M22 62q0-42 46-42h56q32 0 32 42 0 46-38 46H76V92H26q-6-12-4-30z"/><path fill="#fff" d="M28 78h70l-6 10-7-10-7 10-7-10-7 10-7-10-7 10-7-10-7 10z"/><path fill="${a}" d="M96 20l12-18 10 18zM122 20l16-14 4 20z"/><circle cx="92" cy="50" r="13" fill="#fff"/><circle cx="88" cy="51" r="7" fill="#0c2550"/><circle cx="36" cy="54" r="4" fill="${d}"/><path d="M84 122l-26 10 4 14M80 138l-22 12" stroke="${d}" stroke-width="10" fill="none" stroke-linecap="round"/><circle cx="150" cy="150" r="11" fill="#dfe7f2"/><circle cx="150" cy="150" r="4" fill="${a}"/>`,
@@ -209,21 +235,28 @@ const robot = (k, [m, d, a]) => `<ellipse cx="120" cy="230" rx="84" ry="9" fill=
 <path fill="${m}" d="M70 82h100l-10 62H80z"/><path fill="${d}" d="M80 144h80l-4 18H84z"/><rect x="108" y="146" width="24" height="14" rx="4" fill="${a}"/>
 <rect x="28" y="78" width="46" height="34" rx="10" fill="${m}"/><rect x="166" y="78" width="46" height="34" rx="10" fill="${m}"/>${k === 'tiger' ? '' : SIDE[k](m, d, a)}${CHEST[k](m, d, a)}
 <rect x="108" y="66" width="24" height="18" fill="${d}"/>${HEAD[k](m, d, a)}<path fill="#0c2550" d="M94 42h52v16H94z"/><path fill="#7df3ff" d="M98 45l18 3v7h-18zM142 45l-18 3v7h18z"/><path d="M110 68h20" stroke="#dfe7f2" stroke-width="5" stroke-linecap="round"/>`;
-const hero = (k, up) => k === 'teacher' ? icon('woman-teacher') : `<svg viewBox="0 0 240 240">${up ? robot(k, HERO[k]) : FORM[k](HERO[k])}</svg>`;
+const hero = (k, up, lv = 1) => { if (k === 'teacher') return icon('woman-teacher'); const g = GEAR(lv), c = skin(k, lv); return `<svg viewBox="0 0 240 240">${up ? g.back + robot(k, c) + g.front : FORM[k](c)}</svg>`; };
 
-/* 소리: voice.mp3 하나를 잘라 쓴다 */
-let ac, voice, src, stopWait;
-const loading = fetch('voice.mp3').then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null);
-async function unlock() {
+/* 소리: 묶음(voice.mp3, voice-2.mp3 ...)에서 잘라 쓴다. 필요한 묶음만 내려받는다 */
+let ac, src, stopWait; const packs = {}, files = {};
+const packOf = line => VOICE[line]?.[2] || 1;
+const fetchPack = n => files[n] ||= fetch(n === 1 ? 'voice.mp3' : `voice-${n}.mp3`).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => { delete files[n]; return null; });
+async function loadPack(n) { // 음성은 24kHz로 풀어 메모리를 아낀다
+  if (packs[n]) return; const b = await fetchPack(n); if (!b || packs[n]) return;
+  packs[n] = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(b.slice(0)); delete files[n];
+}
+const linesOf = q => ['t:' + q.q, 's:' + q.q, ...(q.intro ? ['t:' + q.intro] : []), ...q.a.map(a => 'k:' + ansText(a))];
+fetchPack(1);
+async function unlock(need = [1]) {
   try { if (navigator.audioSession) navigator.audioSession.type = save.mic ? 'play-and-record' : 'playback'; } catch {}
   ac ||= new (window.AudioContext || window.webkitAudioContext)();
   ac.resume();
-  if (!voice) { const b = await loading; if (b && !voice) voice = await ac.decodeAudioData(b.slice(0)); }
+  await Promise.all([...new Set([1, ...need])].map(loadPack));
 }
 function hush() { if (src) { try { src.stop(); } catch {} src = null; } stopWait?.(); stopWait = null; }
 function speak(line) { // 끝나면 resolve. 다른 말이 시작되면 끊긴다
   hush();
-  const v = VOICE[line], len = v ? v[1] : 1;
+  const v = VOICE[line], len = v ? v[1] : 1, voice = packs[packOf(line)];
   if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; src.connect(ac.destination); src.start(0, v[0], len + .12); }
   return new Promise(r => { const t = setTimeout(() => { src = null; r(); }, len * 1000 + 160); stopWait = () => { clearTimeout(t); r(); }; });
 }
@@ -241,28 +274,48 @@ const SFX = { tap: () => beep([[520, 0, .1]]), ok: () => beep([[660, 0, .12], [8
 /* 진행 */
 const CUE = { what: 'wrapped-gift', who: 'busts-in-silhouette', where: 'world-map', when: 'alarm-clock', why: 'thinking-face', how: 'speaking-head', do: 'thumbs-up' };
 const CALL = { id: 'call', hero: 'teacher', ko: '화상영어 놀이', qs: MISSIONS.flatMap(m => m.qs.filter(q => q.call)) };
-const ALL = [...MISSIONS, CALL], ROUNDS = 6;
-let run = 0, mis, qs, at, q, state = '', charge = 0, need = 1500, raf = 0, onFull, answer;
+const ALL = [...MISSIONS, CALL], ROUNDS = 6, MIX = 0;
+const lvOf = q => q.lv || 1, topLv = m => Math.max(...m.qs.map(lvOf)), openLv = m => Math.min(topLv(m), (save.clear[m.id] || 0) + 1);
+let run = 0, stage = 1, mis, qs, at, q, state = '', charge = 0, need = 1500, raf = 0, onFull, answer;
 
 const ansText = a => a[1] === 'AGE' ? `I'm ${AGE_WORDS[save.age]}!` : a[1];
 const isRight = a => q.open || a[2];
-const show = id => { for (const s of ['home', 'play']) $(s).hidden = s !== id; };
+const show = id => { for (const s of ['home', 'levels', 'play']) $(s).hidden = s !== id; };
 
 function home() {
   run++; hush(); stopHold(); closeMic(); $('win').hidden = true; show('home'); drawHome();
   const bg = { hello: '#ffb703', what: '#7ac943', why: '#2b59c3', call: '#8b5cf6' };
-  $('list').innerHTML = ALL.map((m, i) => { const n = save.stars[m.id] || 0;
-    return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 ? 'color:#0c2550' : ''}"><i>${hero(m.hero, n > 0)}</i><b>${m.ko}</b>${n ? `<span class="stars">${icon('star')}${n}</span>` : ''}</button>`; }).join('');
+  $('list').innerHTML = ALL.map((m, i) => { const n = save.stars[m.id] || 0, done = save.clear[m.id] || 0;
+    const st = m === CALL ? (n ? `<span class="stars">${icon('star')}${n}</span>` : '') : `<span class="stars dots">${[...Array(topLv(m))].map((_, k) => `<span class="${k < done ? '' : 'dim'}">${icon('star')}</span>`).join('')}</span>`;
+    return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 ? 'color:#0c2550' : ''}"><i>${hero(m.hero, done > 0, done || 1)}</i><b>${m.ko}</b>${st}</button>`; }).join('');
 }
-async function start(m) {
-  const my = ++run; mis = m; closeMic(); $('note').textContent = '';
-  await Promise.all([Promise.race([unlock().catch(() => {}), wait(6000)]), save.mic ? openMic(my) : 0]);
+function levels(m) { // 단계 고르기: 깬 단계의 별이 다음 단계를 연다
+  run++; hush(); stopHold(); closeMic(); mis = m; $('win').hidden = true; show('levels');
+  const done = save.clear[m.id] || 0, now = openLv(m), top = topLv(m);
+  $('lvname').textContent = m.ko;
+  $('path').innerHTML = [...Array(top)].map((_, i) => { const n = i + 1, shut = n > now;
+    return `<button class="lv ${shut ? 'shut' : n === now && done < top ? 'now' : ''}" data-n="${n}" aria-label="${n}단계${shut ? ' 잠김' : ''}"><i>${hero(m.hero, n <= done || shut, n)}</i><b>${n}</b><u>${n <= done ? icon('star') : shut ? icon('locked') : ''}</u></button>`; }).join('')
+    + `<button class="lv ${done < 2 ? 'shut' : ''}" data-n="${MIX}" aria-label="섞어서 하기${done < 2 ? ' 잠김' : ''}"><i>${icon('game-die')}</i><b>섞기</b><u>${done < 2 ? icon('locked') : ''}</u></button>`;
+}
+/* 문제 고르기: 덜 나온 질문부터, 섞을 때는 헷갈렸던 질문을 더 자주 */
+const seenKey = q => (mis === CALL ? 'call:' : '') + q.q + (q.lv || '');
+const fresh = list => shuffle(list).sort((a, b) => (save.seen[seenKey(a)] || 0) - (save.seen[seenKey(b)] || 0));
+function deal(m) {
+  if (m === CALL) return fresh(MISSIONS.flatMap(x => x.qs.filter(q => q.call && lvOf(q) <= openLv(x)))).slice(0, ROUNDS);
+  const weak = list => fresh(list).sort((a, b) => (save.miss[b.q] ? 1 : 0) - (save.miss[a.q] ? 1 : 0));
+  if (stage === MIX) { const pool = m.qs.filter(q => lvOf(q) <= (save.clear[m.id] || 0)), w = weak(pool.filter(q => save.miss[q.q])).slice(0, 2); return shuffle([...w, ...fresh(pool.filter(q => !w.includes(q)))].slice(0, ROUNDS)); }
+  const own = m.qs.filter(q => lvOf(q) === stage), first = stage > (save.clear[m.id] || 0);
+  if (first) { const must = own.filter(q => q.must), rest = fresh(own.filter(q => !q.must)), set = [...must, ...rest].slice(0, ROUNDS); return m.id === 'hello' && stage === 1 ? set : shuffle(set); }
+  const old = weak(m.qs.filter(q => lvOf(q) < stage)).slice(0, 2), mine = fresh(own); // 다시 할 때는 앞 단계 질문도 섞는다
+  return shuffle([...mine.slice(0, ROUNDS - old.length), ...old]);
+}
+async function start(m, lv = 1) {
+  const my = ++run; mis = m; stage = lv; closeMic(); qs = deal(m);
+  const need = [...new Set(qs.flatMap(linesOf).map(packOf))]; $('note').textContent = '';
+  await Promise.all([Promise.race([unlock(need).catch(() => {}), wait(12000)]), save.mic ? openMic(my) : 0]);
   if (my !== run) return;
-  const must = shuffle(m.qs.filter(x => x.must && m !== CALL)), rest = shuffle(m.qs.filter(x => !must.includes(x)));
-  qs = [...must, ...rest].slice(0, ROUNDS);
-  if (m !== CALL) qs = m.id === 'hello' ? [...qs.filter(x => x.must).sort((a, b) => m.qs.indexOf(a) - m.qs.indexOf(b)), ...qs.filter(x => !x.must)] : shuffle(qs);
   at = 0; qs.forEach(x => { x.won = false; }); show('play'); $('play').classList.toggle('call', m === CALL); $('win').hidden = true;
-  $('hero').innerHTML = m === CALL ? '' : hero(m.hero);
+  $('hero').innerHTML = m === CALL ? '' : hero(m.hero, 0, stage || openLv(m));
   $('cells').innerHTML = qs.map(() => '<span></span>').join('');
   $('dunno').hidden = false;
   if (m === CALL) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = "Hello! Let's talk!"; $('cards').innerHTML = ''; $('cards').hidden = false; $('talk').hidden = true; state = 'busy';
@@ -432,6 +485,7 @@ async function testAsr() { // 게임에 든 "At the zoo!" 음성을 마이크 �
   await unlock().catch(() => {}); startAsr(true);
   for (let i = 0; i < 240 && asr && !asrReady; i++) await wait(500);
   let msg = '이 기기에서는 단어 인식이 안 돼. 소리 크기와 길이로 별을 줄게.';
+  const voice = packs[1];
   if (asrReady && voice) { const [a, n] = VOICE['k:At the zoo!'], f = voice.sampleRate, id = ++asrId, t = performance.now();
     const v = await new Promise(ok => { asrWait.set(id, ok); asr.postMessage({ id, pcm: voice.getChannelData(0).slice(a * f, (a + n) * f), rate: f, want: ['At the zoo!'], other: ['Yesterday!', "It's a gorilla!"] }); });
     if (v?.level > 1) msg = `정상이야. "${v.text}"로 알아들었어 (${((performance.now() - t) / 1000).toFixed(1)}초).`; else if (v?.error) msg += ' ' + v.error; }
@@ -486,7 +540,7 @@ async function callFinish() {
   await speak('k:' + ansText(a)); if (my !== run) return;
   await wait(700); if (my !== run) return; advance();
 }
-function advance() { charge = 0; at++; at < qs.length ? ask() : win(); }
+function advance() { charge = 0; save.seen[seenKey(q)] = (save.seen[seenKey(q)] || 0) + 1; store(); at++; at < qs.length ? ask() : win(); }
 async function again() {
   if (rec || (state !== 'pick' && state !== 'talk')) return;
   const back = state, my = ++run; state = 'busy'; stopHold(); $('hold').disabled = back === 'talk';
@@ -515,17 +569,18 @@ async function dunno() {
 }
 async function win() {
   const my = ++run; state = 'busy';
-  save.stars[mis.id] = (save.stars[mis.id] || 0) + 1; store();
+  save.stars[mis.id] = (save.stars[mis.id] || 0) + 1; if (mis !== CALL && stage) save.clear[mis.id] = Math.max(save.clear[mis.id] || 0, stage); store();
   const who = mis === CALL ? ['car', 'dino', 'tiger'] : [mis.hero], call = mis === CALL;
+  const form = k => { const m = MISSIONS.find(x => x.hero === k), top = Math.max(1, save.clear[m.id] || 0); return call ? top : stage || top; };
   if (call) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = 'Bye bye! See you!'; await speak('t:Bye bye! See you!'); if (my !== run) return; }
-  $('bots').innerHTML = who.map(k => `<div>${hero(k)}</div>`).join('');
+  $('bots').innerHTML = who.map(k => `<div>${hero(k, 0, form(k))}</div>`).join('');
   $('next').hidden = true; $('win').hidden = false; $('flash').style.opacity = 0;
   await wait(400); if (my !== run) return;
   await speak('h:Transform!'); if (my !== run) return;
   $('win').classList.add('shake'); beep([...Array(10)].map((_, i) => [200 + i * 90, i * .09, .1]), 'sawtooth', .05);
   await wait(900); $('win').classList.remove('shake'); if (my !== run) return;
   $('flash').style.opacity = 1; await wait(380); if (my !== run) return;
-  $('bots').innerHTML = who.map(k => `<div>${hero(k, 1)}</div>`).join(''); $('flash').style.opacity = 0;
+  $('bots').innerHTML = who.map(k => `<div>${hero(k, 1, form(k))}</div>`).join(''); $('flash').style.opacity = 0;
   SFX.win(); $('bots').classList.remove('hop'); void $('bots').offsetWidth; $('bots').classList.add('hop');
   await wait(1700); if (my !== run) return;
   $('next').hidden = false; speak('h:Mission complete!');
@@ -535,7 +590,7 @@ async function win() {
 function parents() {
   hush();
   $('ages').innerHTML = Object.keys(AGE_WORDS).map(n => `<button data-n="${n}" aria-pressed="${n == save.age}">${n}</button>`).join('');
-  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문에 바로 대답. 앞의 셋이 익숙해지면 수업 직전에 한 판.</li>`;
+  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you. 뒤로 갈수록 Can you, Are you, 좋아하는 것 고르기</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기, 짧은 이야기 듣고 답하기</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문에 바로 대답. 열린 단계의 질문이 나와. 앞의 셋이 익숙해지면 수업 직전에 한 판.</li>`;
   const w = Object.entries(save.miss).sort((a, b) => b[1] - a[1]).slice(0, 5);
   $('weak').innerHTML = w.length ? w.map(() => '<li></li>').join('') : '<li>아직 없음</li>';
   w.forEach(([k, n], i) => $('weak').children[i].textContent = `${k} (${n}번)`);
@@ -545,9 +600,11 @@ function parents() {
 $('back').innerHTML = icon('house'); $('curtain').innerHTML = `<i>${icon('thinking-face')}</i>`;
 $('hold').firstElementChild.innerHTML = icon('MIC');
 $('again').innerHTML = `<i>${icon('ear')}</i>Again, please!`; $('dunno').innerHTML = `<i>${icon('thinking-face')}</i>I don't know!`;
-$('list').onclick = e => { const b = e.target.closest('.mis'); if (b) start(ALL[b.dataset.i]); };
+$('list').onclick = e => { const b = e.target.closest('.mis'); if (b) { const m = ALL[b.dataset.i]; m === CALL ? start(m) : levels(m); } };
+$('path').onclick = e => { const b = e.target.closest('.lv'); if (!b) return; if (b.classList.contains('shut')) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return; } start(mis, +b.dataset.n); };
+$('lvback').innerHTML = icon('house'); $('lvback').onclick = home;
 $('cards').onclick = e => { const b = e.target.closest('.card'); if (b) choose(b); };
-$('back').onclick = home; $('next').onclick = home; $('again').onclick = again; $('dunno').onclick = dunno;
+$('back').onclick = $('next').onclick = () => mis === CALL ? home() : levels(mis); $('again').onclick = again; $('dunno').onclick = dunno;
 $('parent').onclick = parents; $('micset').onclick = toggleMic; $('test').onclick = testAsr;
 $('ans').onclick = e => { if (state !== 'result') return; if (e.target.closest('#hearme')) { run++; playClip(); } else if (e.target.closest('#go')) { run++; hush(); $('curtain').classList.remove('on'); advance(); } }; $('close').onclick = () => $('dlg').close();
 $('ages').onclick = e => { const n = +e.target.dataset.n; if (n) { save.age = n; store(); parents(); } };

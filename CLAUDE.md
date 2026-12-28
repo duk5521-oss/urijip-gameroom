@@ -34,3 +34,4 @@
 - 루트 `index.html` 맨 앞에 아티팩트에서 붙은 래퍼 HTML이 한 줄 들어 있다. 동작에는 문제없지만 정리해도 된다.
 - 큰 음성은 게임별로 `voice.mp3` 한 파일 + `voice.json`(구간 정보)으로 묶어 쓴다.
 - `robot-question`은 Claude 아티팩트 "변신 로봇 질문 게임"을 옮긴 것이다. 두 곳이 자동으로 맞춰지지 않으니 고치면 양쪽에 반영한다. `model-1.bin`, `model-2.bin`은 말한 단어를 기기 안에서 알아듣는 모델(약 46MB)이고 마이크를 켤 때만 내려받는다.
+- `robot-question`은 로봇마다 단계(`data.js`의 `lv`)가 있다. 질문을 늘리려면 새 `lv`를 추가하고 `robot-question/tools/README.md`대로 그림과 음성을 만든다.
