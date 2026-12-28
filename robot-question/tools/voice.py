@@ -11,7 +11,7 @@ SPEED = {'t': .88, 's': .68, 'k': .85}  # t 선생님, s 천천히, k 답 문장
 
 def node(js): return json.loads(subprocess.run(['node', '-e', js], capture_output=True, check=True, text=True).stdout)
 
-data = node(f"const s=require('fs').readFileSync({json.dumps(str(HERE / 'data.js'))},'utf8');console.log(JSON.stringify(new Function(s+';return MISSIONS')()))")
+data = node(f"const s=require('fs').readFileSync({json.dumps(str(HERE / 'data.js'))},'utf8');console.log(JSON.stringify(new Function(s+';return[...MISSIONS,{{follow:allAsks(Object.values(FOLLOW).flat())}}]')()))")
 head, body = (HERE / 'voice.js').read_text().split('const VOICE = ')
 voice = json.loads(body.strip().rstrip(';'))
 
@@ -19,11 +19,13 @@ todo = {}  # 단계 -> 문장
 def want(lv, key):
     if key not in voice and not any(key in t for t in todo.values()): todo.setdefault(lv, []).append(key)
 # 교재 미션(units가 있는 것)은 과마다 따로 묶는다
-for lv, q in sorted((((i if m.get('units') else 0, q.get('lv', 1)), q) for i, m in enumerate(data) for q in m['qs']), key=lambda x: x[0]):
+for lv, q in sorted((((i if m.get('units') else 0, q.get('lv', 1)), q) for i, m in enumerate(data[:-1]) for q in m['qs']), key=lambda x: x[0]):
     want(lv, 't:' + q['q']); want(lv, 's:' + q['q'])
     if q.get('intro'): want(lv, 't:' + q['intro'])
     for a in q['a']:
         if a[1] != 'AGE': want(lv, 'k:' + a[1])
+for f in data[-1]['follow']:  # 꼬리 질문은 한 묶음
+    for key in ['t:' + f['say'], 't:' + f['q'], 's:' + f['q'], *('k:' + a[1] for a in f['a'])]: want((99, 0), key)
 if not todo: sys.exit('새 문장이 없음')
 
 tts = Kokoro(sys.argv[1], sys.argv[2])
@@ -42,5 +44,5 @@ for lv in sorted(todo):
     with tempfile.NamedTemporaryFile(suffix='.wav') as f:
         sf.write(f.name, np.concatenate(buf), R)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f.name, '-b:a', '48k', str(HERE / f'voice-{pack}.mp3')], check=True)
-    print(f'voice-{pack}.mp3: {lv[1]}단계, 문장 {len(todo[lv])}개, {pos / R:.0f}초', flush=True)
+    print(f'voice-{pack}.mp3: {'꼬리 질문' if lv[0] == 99 else f'{lv[1]}단계'}, 문장 {len(todo[lv])}개, {pos / R:.0f}초', flush=True)
 (HERE / 'voice.js').write_text('// [시작 초, 길이 초, 묶음]. 묶음이 없으면 voice.mp3, N이면 voice-N.mp3. t 선생님, s 천천히, h 로봇, k 답 문장\nconst VOICE = ' + json.dumps(voice, ensure_ascii=False, separators=(',', ':')).replace('],', '],\n') + ';\n')
