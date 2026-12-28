@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..');
 const { MISSIONS, PRIZES } = new Function(fs.readFileSync(path.join(dir, 'data.js'), 'utf8') + ';return{MISSIONS,PRIZES}')();
 const all = JSON.parse(fs.readFileSync(process.argv[2]));
-const drawn = n => /^([A-Z]|\d|AGE|ZOO|YESTERDAY)$/.test(n); // index.html이 직접 그리는 그림
+const drawn = n => /^([A-Z]|\d|AGE|ZOO|YESTERDAY|CASE|ERASER|GLUE|HAIR|IGLOO|S:.*|BOT:.*)$/.test(n); // index.html이 직접 그리는 그림
 const names = new Set(['woman-teacher', 'world-map', 'busts-in-silhouette', 'alarm-clock', 'thinking-face', 'wrapped-gift', 'speaking-head', 'star', 'house', 'gear', 'ear', 'telephone-receiver', 'waving-hand', 'speaker-high-volume', 'locked', 'game-die', 'thumbs-up', ...PRIZES]);
 for (const m of MISSIONS) for (const q of m.qs) for (const x of [...q.scene, ...q.a]) names.add(x[0]);
 const out = {}, missing = [];

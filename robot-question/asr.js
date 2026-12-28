@@ -61,10 +61,10 @@ function rate(parts, lines) {
 }
 /* 짧게 핵심만 말한 것도 인정한다: "At the zoo!" → "zoo" */
 const short = l => { const s = clean(l); return s === "i'm the king" ? 'me' : s.replace(/ is the king$/, '').replace(/^(yes|no) .*/, '$1').replace(/ please$/, '').replace(/^because (they're|it's his|it's my|it's|she's|he's|i love) /, '').replace(/^(i'm|it's an|it's a|it's|it was|it|in the|in my|in|at the|at|on the|the|by|i went to the|i went to|i like|i love|i feel|i ate an|i ate|i|an|a) /, ''); };
-/* 판정: 3 문장이 또렷함, 2 비슷하거나 핵심 단어만, 1 다른 말이거나 못 알아들음 */
+/* 판정: 3 문장이 맞게 들림, 2 비슷하거나 확실하지 않음, 1 다른 말을 한 것이 분명함. 애매하면 아이 편을 든다 */
 function verdict(full, brief, other) {
   const a = Math.max(...full), want = Math.max(a, ...brief), no = Math.max(-Infinity, ...other);
-  return a > -1.1 && a >= no - .2 ? 3 : want > -2.8 && want >= no ? 2 : 1;
+  return a > -1.8 && a >= no - .5 ? 3 : no > -.8 && no > want + .8 ? 1 : 2;
 }
 function decide(parts, want, other) {
   const has = d => want.some(w => clean(w).includes(clean(d)) || clean(d).includes(short(w)));
