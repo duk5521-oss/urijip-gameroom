@@ -1,6 +1,7 @@
 // 스테이지 1 관문: 지렛대로 바위 들기
 import { heroActor } from '../hero-svg.js';
-import { ground, plank } from './scenery.js';
+import { fitScene } from './fit.js';
+import { wideGround, backdrop, plank } from './scenery.js';
 import { LEVER_SLOTS, leverEffort, ROCK, HERO_FORCE } from '../science.js';
 
 export function initLever() {
@@ -49,8 +50,8 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   el.innerHTML = `
   <div class="gate lever" style="--bg:url(${img('bgt-1')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="지렛대 관문">
-      <image href="${img('bg-1')}" x="0" y="0" width="800" height="${GROUND_Y}" preserveAspectRatio="xMidYMax slice"/>
-      ${ground(img, 'trail', GROUND_Y)}
+      ${backdrop(img, 1, GROUND_Y)}
+      ${wideGround(img, 'trail', GROUND_Y)}
       <g class="slots">${LEVER_SLOTS.map((_, i) => `<circle cx="${slotX(i)}" cy="${GROUND_Y}" r="9" fill="#fff8" stroke="#30365b" stroke-width="3"/>`).join('')}</g>
       <g class="fulcrum" tabindex="0" role="slider" aria-label="받침대">
         <circle class="hit" cx="0" cy="${(GROUND_Y + BAR_Y) / 2 + 20}" r="66" fill="transparent"/>
@@ -63,6 +64,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     </svg>
     <button class="push-btn" type="button">꾹 밟기!</button>
   </div>`;
+  fitScene(el);
   const svg = el.querySelector('svg'), beam = el.querySelector('.beam'), ful = el.querySelector('.fulcrum'), btn = el.querySelector('.push-btn');
   const rockG = el.querySelector('.rock-g'), heroG = el.querySelector('.hero-g'), heroImg = el.querySelector('.hero-img'), actor = heroActor(heroImg, img);
   const heroHome = { x: 740, y: GROUND_Y };
@@ -81,7 +83,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   }
   drawBeam(0); placeHero(heroHome.x, heroHome.y);
 
-  function toSvgX(e) { const r = svg.getBoundingClientRect(); const s = Math.max(800 / r.width, 450 / r.height); return (e.clientX - r.left - (r.width - 800 / s) / 2) * s; }
+  function toSvgX(e) { const m = svg.getScreenCTM(); return m ? (e.clientX - m.e) / m.a : 0; }
   let dragging = false;
   ful.addEventListener('pointerdown', e => { if (busy) return; dragging = true; ful.setPointerCapture(e.pointerId); e.stopPropagation(); idle = 0; });
   ful.addEventListener('pointermove', e => {

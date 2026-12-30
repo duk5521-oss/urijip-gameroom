@@ -1,5 +1,7 @@
 // 스테이지 4 관문: 위에서 내려다본 동굴 바닥. 거울을 톡톡 돌려 등불 빛을 보석에 맞히면 돌문이 열림(3판)
 import { heroActor } from '../hero-svg.js';
+import { fitScene } from './fit.js';
+import { wideGround, backdrop, WIDE } from './scenery.js';
 // 빛은 곧게 가고, 거울에 부딪히면 들어온 각과 같은 각으로 튕긴다.
 
 export const ORIENT = ['/', '|', '\\', '—'];   // 톡 할 때마다 다음으로(45도씩)
@@ -81,8 +83,8 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   el.innerHTML = `
   <div class="gate light" style="--bg:url(${img('bgt-4')})">
     <svg class="gate-scene" viewBox="0 0 800 450" aria-label="거울 돌리기 관문">
-      <image href="${img('bg-4')}" x="0" y="0" width="800" height="450" preserveAspectRatio="xMidYMid slice"/>
-      <rect x="0" y="0" width="800" height="450" fill="#0b0820" opacity="0.45"/>
+      ${backdrop(img, 4, 440)}
+      <rect x="${WIDE.x0}" y="${WIDE.y0}" width="${WIDE.x1 - WIDE.x0}" height="${WIDE.y1 - WIDE.y0}" fill="#0b0820" opacity="0.45"/>${wideGround(img, 'cave', 426)}
       <rect x="${BX - 14}" y="${BY - 14}" width="${W + 28}" height="${H + 28}" rx="18" fill="#2a2445" stroke="#0f0b22" stroke-width="5"/>
       ${Array.from({ length: 35 }, (_, k) => { const c = k % 7, r = Math.floor(k / 7); return `<rect x="${BX + c * CELL + 2}" y="${BY + r * CELL + 2}" width="${CELL - 4}" height="${CELL - 4}" rx="8" fill="${(c + r) % 2 ? '#4a4270' : '#544b7d'}"/>`; }).join('')}
       <g class="pieces"></g>
@@ -97,6 +99,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       <text class="lv" x="${BX + W / 2}" y="${BY - 24}" text-anchor="middle"></text>
     </svg>
   </div>`;
+  fitScene(el);
   const $ = s => el.querySelector(s);
   const heroImg = $('.hero-img'), actor = heroActor(heroImg, img);
 

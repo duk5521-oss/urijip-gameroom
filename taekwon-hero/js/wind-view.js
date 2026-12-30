@@ -1,12 +1,12 @@
 // 바람섬 그리기: 하늘과 바다는 화면 어디에서든 끝이 없게(빈 공간 없음), 땅은 높이 함수를 그대로 따라 휘어지게 한 덩어리로 그린다.
 import { groundH, flowK } from './runner.js';
+import { stoneCut, motifFit, drawBlock } from './stone-edge.js';
 import { ART, SKINS } from './wind-art.js';
 
 const hash = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 const mod = (a, n) => ((a % n) + n) % n;
 const lerp = (a, b, k) => a + (b - a) * k;
 export const SEA = -0.1;
-const CAP = 0.045;               // 섬 끝 모서리 둥글기
 const CHUNK = 0.8;               // 미리 그려 두는 땅 조각의 폭
 
 // 땅을 섬(이어진 덩어리)으로 묶음. 틈이나 높은 턱에서만 나뉨
@@ -41,6 +41,30 @@ export function createWind(g, img, course, S = SKINS.wind) {
       const x = W * 0.74, y = v.horizon - v.unit0 * 0.5, r = v.unit0 * 0.12, h = g.createRadialGradient(x, y, r * 0.6, x, y, r * 4.6); h.addColorStop(0, 'rgba(255,250,215,.95)'); h.addColorStop(0.28, 'rgba(255,236,160,.5)'); h.addColorStop(1, 'rgba(255,226,140,0)');
       g.fillStyle = h; g.fillRect(x - r * 5, y - r * 5, r * 10, r * 10); g.fillStyle = '#fffbe6'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
+  }
+  // 밤하늘: 반짝이는 별, 달, 세 겹으로 너울거리는 오로라
+  let ribbons = null;
+  function night(v, st) {
+    const { W, unit0, horizon } = v, up = v.camY * 0.05 * unit0;
+    for (let i = 0; i < 90; i++) { const x = mod(hash(i) * (W + 60) - st.x * unit0 * 0.012, W + 60) - 30, y = hash(i + 200) * horizon * 0.86, a = 0.45 + 0.4 * Math.sin(t * (0.8 + hash(i + 9) * 2) + i); g.globalAlpha = Math.max(0.12, a) * (1 - 0.5 * y / horizon); g.fillStyle = i % 7 ? '#ffffff' : '#ffe9a8'; g.beginPath(); g.arc(x, y, unit0 * (0.0022 + 0.0034 * hash(i + 77)), 0, 7); g.fill(); }
+    g.globalAlpha = 1; if (S.space) return space(v, st, up);
+    if (!ribbons) ribbons = [['120,255,214', '80,190,255'], ['190,150,255', '110,230,255'], ['110,245,190', '170,130,255']].map(([a, b]) => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const q = cv.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, `rgba(${b},0)`); gr.addColorStop(0.45, `rgba(${b},.28)`); gr.addColorStop(0.86, `rgba(${a},.85)`); gr.addColorStop(1, `rgba(${a},0)`); q.fillStyle = gr; q.fillRect(0, 0, 4, 128); return cv; });
+    const s = Math.max(5, W / 170);
+    ribbons.forEach((cv, k) => { for (let x = -s; x < W + s; x += s) { const u = x / unit0 + st.x * 0.03 + k * 3.7, wv = Math.sin(u * 1.7 + t * 0.22 + k) + 0.55 * Math.sin(u * 3.9 - t * 0.31) + 0.25 * Math.sin(u * 9 + t * 0.6), h = unit0 * (0.3 + 0.1 * Math.sin(u * 2.3 + t * 0.4) + 0.05 * Math.sin(u * 21 + t * 1.1)), y = horizon * (0.3 + k * 0.14) + wv * unit0 * 0.065 + up; g.globalAlpha = (0.42 + 0.28 * Math.sin(u * 0.9 + t * 0.27 + k * 2)) * 0.85; g.drawImage(cv, x, y - h, s + 0.7, h); } });
+    g.globalAlpha = 1;
+    const x = W * 0.78, y = horizon - unit0 * 0.72 + up, r = unit0 * 0.085, h = g.createRadialGradient(x, y, r * 0.7, x, y, r * 4); h.addColorStop(0, 'rgba(255,246,205,.7)'); h.addColorStop(0.3, 'rgba(210,225,255,.25)'); h.addColorStop(1, 'rgba(190,210,255,0)');
+    g.fillStyle = h; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); g.fillStyle = '#fff6d2'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = 'rgba(226,205,150,.55)'; for (const [a, b, q] of [[-0.35, -0.2, 0.2], [0.3, 0.32, 0.26], [0.25, -0.45, 0.13]]) { g.beginPath(); g.arc(x + a * r, y + b * r, q * r, 0, 7); g.fill(); }
+  }
+  // 하늘 끝: 은하수, 고리 달린 큰 별, 가끔 지나가는 별똥별
+  let milky = null;
+  function space(v, st, up) {
+    const { W, unit0: u, horizon } = v;
+    if (!milky) { milky = document.createElement('canvas'); milky.width = 512; milky.height = 128; const q = milky.getContext('2d'); for (let i = 0; i < 90; i++) { const x = hash(i) * 512, y = 64 + (hash(i + 40) + hash(i + 80) - 1) * 46, r = 14 + 26 * hash(i + 120), gr = q.createRadialGradient(x, y, 0, x, y, r), a = 0.1 * (1 - Math.abs(y - 64) / 60) * Math.min(1, Math.min(x, 512 - x) / 90); gr.addColorStop(0, `rgba(${['190,150,255', '255,190,230', '150,200,255'][i % 3]},${a * 2.1})`); gr.addColorStop(1, 'rgba(190,150,255,0)'); q.fillStyle = gr; q.fillRect(x - r, y - r, r * 2, r * 2); } for (let i = 0; i < 150; i++) { q.fillStyle = `rgba(255,246,225,${0.3 + 0.6 * hash(i + 7)})`; q.beginPath(); q.arc(hash(i + 300) * 512, 64 + (hash(i + 500) + hash(i + 700) - 1) * 50, 0.35 + 0.7 * hash(i), 0, 7); q.fill(); } }
+    g.save(); g.translate(W * 0.42 - st.x * u * 0.01, horizon * 0.34 + up); g.rotate(-0.3); const mw = Math.max(W * 1.25, u * 2.4); g.globalAlpha = 0.9; g.drawImage(milky, -mw / 2, -mw * 0.17, mw, mw * 0.34); g.restore(); g.globalAlpha = 1;
+    const x = W * 0.8 - st.x * u * 0.008, y = horizon - u * 0.74 + up, r = u * 0.1, h = g.createRadialGradient(x, y, r * 0.8, x, y, r * 3.6); h.addColorStop(0, 'rgba(255,214,170,.5)'); h.addColorStop(1, 'rgba(255,190,200,0)'); g.fillStyle = h; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+    const ring = (a, b) => { g.save(); g.translate(x, y); g.rotate(-0.36); for (const [k, w, col] of [[1.9, 0.2, '#ffe2a6'], [1.58, 0.13, '#e8a25e']]) { g.strokeStyle = col; g.lineWidth = r * w; g.beginPath(); g.ellipse(0, 0, r * k, r * k * 0.27, 0, a, b); g.stroke(); } g.restore(); };
+    ring(Math.PI, Math.PI * 2); const b = g.createLinearGradient(x - r, y - r, x + r, y + r); b.addColorStop(0, '#ffe7b8'); b.addColorStop(0.5, '#f2a873'); b.addColorStop(1, '#a45a86'); g.fillStyle = b; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.save(); g.clip(); g.strokeStyle = 'rgba(255,240,205,.45)'; g.lineWidth = r * 0.13; for (const k of [-0.5, -0.05, 0.42]) { g.beginPath(); g.ellipse(x, y + k * r, r * 1.2, r * 0.24, -0.36, 0, Math.PI); g.stroke(); } g.restore(); ring(0, Math.PI);
+    const c0 = Math.floor(t / 4.2), q = (t / 4.2 - c0) * 4.2 / 0.9; if (q < 1) { const sx = W * (0.15 + 0.6 * hash(c0 + 3)) + q * u * 0.7, sy = horizon * (0.08 + 0.25 * hash(c0 + 8)) + q * u * 0.26 + up, gr = g.createLinearGradient(sx, sy, sx - u * 0.34, sy - u * 0.13); gr.addColorStop(0, `rgba(255,250,220,${Math.sin(Math.PI * q)})`); gr.addColorStop(1, 'rgba(255,250,220,0)'); g.strokeStyle = gr; g.lineWidth = u * 0.008; g.lineCap = 'round'; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx - u * 0.34, sy - u * 0.13); g.stroke(); }
   }
   // 구름: 가로로도 위로도 끝없이 이어지는 칸마다 하나씩. 카메라가 올라가면 위쪽 구름이 내려와 보임
   function clouds(v, st, par, size, seed, alpha) {
@@ -105,6 +129,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     const { W, H, unit, horizon } = v; if (horizon > H) return;
     const gr = g.createLinearGradient(0, horizon, 0, Math.max(horizon + 1, H)); S.seaBack.forEach((q, i) => gr.addColorStop([0, 0.12, 1][i], q));
     g.fillStyle = gr; g.fillRect(0, horizon, W, H - horizon + 1);
+    if (S.night) { const m = g.createLinearGradient(0, horizon - unit * 0.16, 0, horizon + unit * 0.02); m.addColorStop(0, `rgba(${S.mist || '169,191,236'},0)`); m.addColorStop(1, `rgba(${S.mist || '169,191,236'},.85)`); g.fillStyle = m; g.fillRect(0, horizon - unit * 0.16, W, unit * 0.18); }   // 구름 바다의 뽀얀 안개
     g.save(); g.beginPath(); g.rect(0, horizon + unit * 0.012, W, H); g.clip(); g.globalAlpha = 0.75;
     scales(seaTile(v.unit0).far, W, horizon + unit * 0.012, H, unit * 0.055, st.x * unit * 0.45, 0.05);
     g.restore(); g.globalAlpha = 1;
@@ -113,7 +138,8 @@ export function createWind(g, img, course, S = SKINS.wind) {
   // ---- 땅 ----
   // 땅 그림을 아주 얇은 세로 조각으로 잘라, 조각마다 그 자리 땅 높이에 맞춰 붙임 → 비탈에서도 풀, 단청, 돌이 끊기지 않고 휘어짐
   // 돌벽을 아래로 거울처럼 이어 붙여 높은 섬에서도 모자라지 않게(이음새 없음)
-  let tall = null;
+  const INK = `rgb(${S.shade.split(',').map(n => n * 0.55 | 0)})`;      // 테두리 색
+  let tall = null, cutAll = false;
   function groundTex() {
     const im = img[P + 'ground']; if (tall || !ready(im)) return tall;
     const W = im.naturalWidth, H = im.naturalHeight, y0 = S.ground.stoneY, sh = H - y0, N = Math.max(2, Math.ceil((2000 - H) / sh));
@@ -122,42 +148,44 @@ export function createWind(g, img, course, S = SKINS.wind) {
     for (let k = 0; k < N; k++) { if (k % 2) q.drawImage(im, 0, y0, W, sh, 0, H + sh * k - 1, W, sh + 1); else { q.save(); q.translate(0, H + sh * (k + 1)); q.scale(1, -1); q.drawImage(im, 0, y0, W, sh, 0, 0, W, sh + 1); q.restore(); } }
     return tall;
   }
+  // 섬 양쪽 끝에서 돌벽이 끝나는 선. 다른 땅과 맞붙은 끝(높은 턱)은 바위가 가려 주므로 곧게 둠
+  function cutsOf(is, im) {
+    const cut = (x, side) => isl.some(o => o !== is && Math.abs((side > 0 ? o.x1 : o.x0) - x) < 0.011) ? null : stoneCut(im, S.ground, x, side, is.uAt, a => islandH(is, a), islandH(is, x) - S.ground.band * 0.7, SEA - 0.12);
+    is.uAt = is.uAt || motifFit(is.x0, is.x1, S.ground, im.width / S.ground.w);
+    return is.cuts || (is.cuts = [[is.x0, 1, cut(is.x0, 1)], [is.x1, -1, cut(is.x1, -1)]]);
+  }
+  let made = 0;                                                     // 이번 화면에서 새로 그린 땅 조각 수
   function chunkOf(is, ii, n, unit, dpr) {
     const key = `${ii}:${n}:${Math.round(unit * dpr)}`; let ch = chunks.get(key);
     if (ch) { chunks.delete(key); chunks.set(key, ch); return ch; }
-    const im = groundTex(); if (!im) return null;
-    const x0 = n * CHUNK, x1 = x0 + CHUNK, px = unit * dpr, A = S.ground, ppu = im.width / A.w;      // 그림 px / 월드
+    const im = groundTex(); if (!im) return null; made++;
+    const x0 = n * CHUNK, x1 = x0 + CHUNK, px = unit * dpr, A = S.ground;
     let top = -9; for (let k = 0; k <= 16; k++) top = Math.max(top, islandH(is, x0 + CHUNK * k / 16));
     top += A.lip + 0.02; const bot = SEA - 0.1;
     const cv = document.createElement('canvas'); cv.width = Math.ceil(CHUNK * px) + 2; cv.height = Math.ceil((top - bot) * px);
     const q = cv.getContext('2d'); q.imageSmoothingQuality = 'high';
-    const toY = h => (top - h) * px, step = 2;
-    for (let p = 0; p < cv.width; p += step) {
-      const wx = x0 + (p + step / 2) / px; if (wx < is.x0 || wx > is.x1) continue;
-      const d = Math.min(wx - is.x0, is.x1 - wx), e = d < CAP ? CAP - Math.sqrt(CAP * CAP - (CAP - d) ** 2) : 0;   // 섬 끝은 둥글게
-      const h = islandH(is, wx) - e * 0.8, u = mod(wx, A.w) * ppu, uw = Math.min(step / px * ppu, im.width - u);
-      const inset = d < 0.035 ? 1 - Math.sqrt(1 - (1 - d / 0.035) ** 2) : 0;                                       // 돌벽은 단청보다 살짝 안쪽
-      const len = d < 0.035 ? A.lip + A.band * (1 - inset * 0.6) : h + A.lip - bot;
-      q.drawImage(im, u, 0, uw, len * ppu, p, toY(h + A.lip), step + 0.5, len * px);
-    }
-    // 그늘: 아래로 갈수록 바다빛으로 짙게, 섬 끝은 둥글게 보이도록 어둡게
-    q.globalCompositeOperation = 'source-atop';
-    for (let p = 0; p < cv.width; p += 4) {
-      const wx = x0 + p / px, y = toY(islandH(is, wx) - 0.12), gr = q.createLinearGradient(0, y, 0, y + 0.7 * px);
-      gr.addColorStop(0, `rgba(${S.shade},0)`); gr.addColorStop(1, `rgba(${S.shade},.62)`); q.fillStyle = gr; q.fillRect(p, y, 4, cv.height);
-    }
-    for (const [ex, dir] of [[is.x0, 1], [is.x1, -1]]) if (ex > x0 - 0.2 && ex < x1 + 0.2) {
-      const a = (ex - x0) * px, b = a + dir * 0.13 * px, gr = q.createLinearGradient(a, 0, b, 0); gr.addColorStop(0, 'rgba(15,20,45,.5)'); gr.addColorStop(1, 'rgba(15,20,45,0)');
-      q.fillStyle = gr; q.fillRect(Math.min(a, b), 0, Math.abs(b - a), cv.height);
-    }
-    q.globalCompositeOperation = 'source-over';
+    const toY = h => (top - h) * px, cuts = cutsOf(is, im);
+    const shade = () => {
+      // 그늘: 아래로 갈수록 바다빛으로 짙게, 섬 끝은 둥글게 보이도록 어둡게(돌벽에만)
+      q.globalCompositeOperation = 'source-atop';
+      for (let p = 0; p < cv.width; p += 4) {
+        const wx = x0 + p / px, y = toY(islandH(is, wx) - 0.12), gr = q.createLinearGradient(0, y, 0, y + 0.7 * px);
+        gr.addColorStop(0, `rgba(${S.shade},0)`); gr.addColorStop(1, `rgba(${S.shade},.62)`); q.fillStyle = gr; q.fillRect(p, y, 4, cv.height);
+      }
+      for (const [ex, dir] of [[is.x0, 1], [is.x1, -1]]) if (ex > x0 - 0.2 && ex < x1 + 0.2) {
+        const a = (ex - x0) * px, b = a + dir * 0.13 * px, gr = q.createLinearGradient(a, 0, b, 0); gr.addColorStop(0, 'rgba(15,20,45,.5)'); gr.addColorStop(1, 'rgba(15,20,45,0)');
+        const o = a - dir * 0.03 * px; q.fillStyle = gr; q.fillRect(Math.min(o, b), 0, Math.abs(b - o), cv.height);
+      }
+      q.globalCompositeOperation = 'source-over';
+    };
+    drawBlock(q, im, A, { a: x0, b: x0 + cv.width / px, x0: is.x0, x1: is.x1, uAt: is.uAt, hAt: x => islandH(is, x), ends: cuts, X: x => (x - x0) * px, Y: toY, px, bot, ink: INK, shade });
     ch = { cv, top, x0 }; chunks.set(key, ch);
-    while (chunks.size > 9) chunks.delete(chunks.keys().next().value);
+    while (chunks.size > 14) chunks.delete(chunks.keys().next().value);
     return ch;
   }
   // 섬 하나의 장식: 풀, 꽃, 바위, 소나무. 자리는 늘 같음
   const deco = isl.map((is, ii) => {
-    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x)];
+    const out = [], busy = [...c.hazards.map(h => h.home), ...c.mills.map(m => m.x), ...c.winds.filter(w => w.kind === 'up').map(w => (w.x0 + w.x1) / 2), ...(c.tramps || []).map(p => p.x), ...(c.slings || []).map(p => p.x), ...(c.balloons || []).map(b => b.x0 + 0.05), ...(c.plates || []).flatMap(p => [p.x0 - 0.42, p.x0, p.x1, p.fence ?? p.x1 + 0.1]), ...(c.cars || []).flatMap(b => [b.x0 - 0.1, b.x1 + 0.12]), ...(c.jet ? c.ground.flatMap(s => [s.x1 - 0.28]) : []), ...(c.rcarts || []).flatMap(b => [b.x0 - 0.28, b.x0 + 0.1, b.x0 + 0.45, b.x1 + 0.12, ...b.rocks.map(k => k.x), ...b.ramps.flatMap(r => [r.x0 - 0.1, r.x0 + 0.2, r.x0 + 0.5, r.to + 0.42])])];
     for (let k = 0, x = is.x0 + 0.12; x < is.x1 - 0.1; k++, x += 0.17 + hash(k + ii * 31) * 0.3) {
       const r = hash(k * 5 + ii * 77), near = busy.some(b => Math.abs(b - x) < 0.24); if (near) continue;
       const wide = is.x1 - is.x0 > 2 && x > is.x0 + 0.4 && x < is.x1 - 0.4;
@@ -172,7 +200,8 @@ export function createWind(g, img, course, S = SKINS.wind) {
     g.save(); g.translate(sx, v.yOf(y)); g.transform(flip ? -1 : 1, 0, skew, 1, 0, 0); g.drawImage(im, -w / 2, -hh, w, hh); g.restore();
   }
   function drawGround(v, st, dpr) {
-    const { toX, yOf, unit, W } = v, wx0 = st.x - v.heroOff / unit, wx1 = wx0 + W / unit;
+    const { toX, yOf, unit, W } = v, wx0 = st.x - v.heroOff / unit, wx1 = wx0 + W / unit; made = 0;
+    if (!cutAll && groundTex()) { cutAll = true; isl.forEach(is => cutsOf(is, tall)); }         // 시작할 때 모든 섬 끝을 미리 재어 둠
     // 오른쪽 섬부터 그려서, 턱의 바위 밑동이 앞쪽 낮은 땅에 자연스럽게 묻히게 함
     for (let ii = isl.length - 1; ii >= 0; ii--) {
       const is = isl[ii];
@@ -181,7 +210,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
         const push = flowK(c, d.x), wind = push > 1 ? -0.35 : push < 1 ? 0.4 : -0.05;                  // 바람 부는 쪽으로 눕는 풀
         stand(d.n, d.x, islandH(is, d.x) - 0.006, d.s, v, d.sway ? wind + 0.12 * Math.sin(t * 4 + d.x * 5) : 0);
       }
-      for (let n = Math.floor(Math.max(is.x0, wx0 - 0.02) / CHUNK); n * CHUNK < Math.min(is.x1, wx1 + 0.02); n++) {
+      for (let n = Math.floor(Math.max(is.x0 - 0.03, wx0 - 0.02) / CHUNK); n * CHUNK < Math.min(is.x1 + 0.03, wx1 + 0.02); n++) {
         const ch = chunkOf(is, ii, n, v.unit0, dpr); if (!ch) continue; const z = unit / v.unit0 / dpr;
         g.drawImage(ch.cv, toX(ch.x0), yOf(ch.top), ch.cv.width * z, ch.cv.height * z);
       }
@@ -190,15 +219,22 @@ export function createWind(g, img, course, S = SKINS.wind) {
       // 높은 턱: 네모난 벽 대신 이끼 낀 바위 절벽이 아래 땅과 이어 줌
       if (is.tuck !== null) {
         const lo = groundAtLow(is.tuck), hi = islandH(is, is.tuck), hgt = hi - lo;
-        if (S.tower) stand(P + 'tower', is.tuck + (hi - SEA) * 0.15, SEA - 0.06, hi - SEA + 0.1, v); else stand(P + 'cliff', is.tuck + 0.2, SEA - 0.06, hi - SEA + 0.02, v);
+        const th = S.space ? Math.min(0.85, hi - SEA + 0.1) : hi - SEA + 0.1;                         // 계단 탑처럼 높은 턱에서는 바위 기둥이 너무 커지지 않게
+        if (th < hi - SEA + 0.09) { const t2 = lo - SEA + 0.08; stand(P + 'tower', is.tuck + t2 * 0.12, SEA - 0.06, t2, v); }                     // 아래쪽 틈은 바위 기둥을 하나 더 받쳐서 메움
+        if (S.tower) stand(P + 'tower', is.tuck + (th - 0.1) * 0.15, hi + 0.04 - th, th, v); else stand(P + 'cliff', is.tuck + 0.2, SEA - 0.06, hi - SEA + 0.02, v);
         stand(P + 'grass', is.tuck + 0.02, hi - 0.02, 0.09, v, 0.1 * Math.sin(t * 4));
       }
     }
   }
+  // 곧 화면에 들어올 땅을 한 번에 한 조각씩 미리 그려서, 새 섬이 나타날 때 멈칫하지 않게
+  function aheadOf(v, st, dpr) {
+    if (made) return; const wx1 = st.x + (v.W - v.heroOff) / v.unit;
+    for (let ii = 0; ii < isl.length; ii++) { const is = isl[ii]; if (is.x1 < wx1 || is.x0 > wx1 + 0.9) continue; for (let n = Math.floor(Math.max(is.x0 - 0.03, wx1) / CHUNK); n * CHUNK < Math.min(is.x1 + 0.03, wx1 + 0.9); n++) { chunkOf(is, ii, n, v.unit0, dpr); if (made) return; } }
+  }
   const groundAtLow = x => { const p = isl.find(i => Math.abs(i.x1 - x) < 0.02); return p ? islandH(p, x) : 0; };
 
   // ---- 바람 ----
-  const COL = ['rgba(255,255,255,.85)', 'rgba(205,244,250,.7)', 'rgba(150,226,240,.6)'];
+  const COL = S.hot ? ['rgba(255,246,214,.9)', 'rgba(255,206,120,.75)', 'rgba(255,150,70,.7)'] : ['rgba(255,255,255,.85)', 'rgba(205,244,250,.7)', 'rgba(150,226,240,.6)'], GLOW = S.hot ? [255, 214, 130] : [214, 247, 252], LEAF = S.hot ? 'v-leaf' : 'w-leaf', FAN = S.hot ? 'v-vent' : 'w-fan';
   function upStream(w, v, st, front, noGlow = false) {
     const { toX, yOf, unit } = v, cx = (w.x0 + w.x1) / 2, wd = w.x1 - w.x0, x0 = toX(cx); if (x0 < -unit * 1.4 || x0 > v.W + unit * 1.4) return;
     const hgt = w.top + 0.42 - w.base, N = front ? 4 : 9;
@@ -215,7 +251,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
       g.globalAlpha = a; g.lineWidth = lw; g.beginPath(); g.moveTo(ex, ey);
       for (let m = 1; m <= 14; m++) { const an = m / 14 * Math.PI * 1.7, rr = r * (1 - m / 19); g.lineTo(ex + d * Math.sin(an) * rr, ey - r + Math.cos(an) * rr); }
       g.stroke();
-      if (!front && i % 3 === 0 && ready(img['w-leaf'])) { const im = img['w-leaf'], s = unit * 0.05; g.save(); g.translate(px(k) + d * unit * 0.06, py(k)); g.rotate(t * 3 + i); g.drawImage(im, -s / 2, -s / 2, s, s * im.naturalHeight / im.naturalWidth); g.restore(); }
+      if (!front && i % 3 === 0 && ready(img[LEAF])) { const im = img[LEAF], s = unit * 0.05; g.save(); g.translate(px(k) + d * unit * 0.06, py(k)); g.rotate(t * 3 + i); g.drawImage(im, -s / 2, -s / 2, s, s * im.naturalHeight / im.naturalWidth); g.restore(); }
     }
     g.globalAlpha = 1;
   }
@@ -223,7 +259,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
   let glowC = null;
   function glow() {
     if (glowC) return glowC; glowC = document.createElement('canvas'); glowC.width = 96; glowC.height = 128; const q = glowC.getContext('2d'), d = q.createImageData(96, 128);
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 96; x++) { const h = 1 - y / 127, wd = 0.42 + 0.5 * h, u = Math.abs(x - 47.5) / 47.5 / wd, a = u >= 1 ? 0 : (Math.cos(Math.PI * u) + 1) / 2; const i = (y * 96 + x) * 4; d.data[i] = 214; d.data[i + 1] = 247; d.data[i + 2] = 252; d.data[i + 3] = 255 * 0.62 * a * Math.min(1, (1 - h) * 1.5) * Math.min(1, h * 8 + 0.4); }
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 96; x++) { const h = 1 - y / 127, wd = 0.42 + 0.5 * h, u = Math.abs(x - 47.5) / 47.5 / wd, a = u >= 1 ? 0 : (Math.cos(Math.PI * u) + 1) / 2; const i = (y * 96 + x) * 4; d.data[i] = GLOW[0]; d.data[i + 1] = GLOW[1]; d.data[i + 2] = GLOW[2]; d.data[i + 3] = 255 * 0.62 * a * Math.min(1, (1 - h) * 1.5) * Math.min(1, h * 8 + 0.4); }
     q.putImageData(d, 0, 0); return glowC;
   }
   function flow(w, v, st) {
@@ -264,7 +300,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     });
   }
   function fans(v) {
-    for (const w of c.winds) if (w.kind === 'up') { const land = c.hAt((w.x0 + w.x1) / 2) !== undefined, wd = land ? 0.5 : 0.72, im = img['w-fan']; if (!ready(im)) continue;
+    for (const w of c.winds) if (w.kind === 'up') { const land = c.hAt((w.x0 + w.x1) / 2) !== undefined, wd = land ? 0.5 : 0.72, im = img[FAN]; if (!ready(im)) continue;
       const W = wd * v.unit, h = W * im.naturalHeight / im.naturalWidth, bob = land ? 0 : 0.008 * Math.sin(t * 1.6 + w.x0); g.drawImage(im, v.toX((w.x0 + w.x1) / 2) - W / 2, v.yOf((land ? w.base - 0.03 : SEA - 0.06) + bob) - h, W, h); }
   }
 
@@ -280,7 +316,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
     whoosh(x, y) { fxLeaves.push({ x, y, t: 0 }); },
     // 뒤: 하늘, 구름, 먼 섬, 바다, 풍차, 바람, 땅
     back(v, st, dpr) {
-      sky(v);
+      sky(v); if (S.night) night(v, st);
       clouds(v, st, 0.05, 0.42, 5, 0.75);
       farIsles(v, st, 0.09, 1.25, 0.42, 3, 0.56);
       clouds(v, st, 0.12, 0.6, 77, 0.95);
@@ -288,8 +324,8 @@ export function createWind(g, img, course, S = SKINS.wind) {
       backSea(v, st);
       mills(v, st); fans(v);
       for (const w of c.winds) if (w.kind === 'up') upStream(w, v, st, false);
-      drawGround(v, st, dpr); pinwheels(v);
-      const land = c.winds[0]; if (land && c.hAt((land.x0 + land.x1) / 2) !== undefined) { const im = img['w-fan']; if (ready(im)) { const W = 0.5 * v.unit; g.drawImage(im, v.toX(7.2) - W / 2, v.yOf(land.base - 0.02) - W * im.naturalHeight / im.naturalWidth, W, W * im.naturalHeight / im.naturalWidth); upStream(land, v, st, false, true); } }
+      drawGround(v, st, dpr); aheadOf(v, st, dpr); pinwheels(v);
+      const land = c.winds[0]; if (land && c.hAt((land.x0 + land.x1) / 2) !== undefined) { const im = img[FAN]; if (ready(im)) { const W = 0.5 * v.unit; g.drawImage(im, v.toX((land.x0 + land.x1) / 2) - W / 2, v.yOf(land.base - 0.02) - W * im.naturalHeight / im.naturalWidth, W, W * im.naturalHeight / im.naturalWidth); upStream(land, v, st, false, true); } }
       for (const w of c.winds) if (w.kind === 'flow') flow(w, v, st);
       const dg = img['w-dragon']; if (ready(dg)) stand('w-dragon', c.gateX + 0.55, c.hAt(c.gateX) - 0.01, 0.62, v);
     },
@@ -317,7 +353,7 @@ export function createWind(g, img, course, S = SKINS.wind) {
         const cr = img[P + 'wave']; if (ready(cr)) { const h = unit * 0.13, w = h * cr.naturalWidth / cr.naturalHeight, off = st.x + t * 0.03; for (let i = Math.floor((off - v.heroOff / unit) / 1.35) - 1; i * 1.35 < off + W / unit; i++) { const x = v.heroSX + (i * 1.35 + hash(i) * 0.5 - off) * unit; if (hash(i + 50) > 0.35) g.drawImage(cr, x, y - h * 0.78 + Math.sin(t * 1.4 + i) * unit * 0.012, w, h); } }
         scales(seaTile(v.unit0).near, W, y - unit * 0.02, H, unit * 0.085, st.x * unit, 0.03);
       }
-      for (const p of parts) { g.globalAlpha = Math.max(0, 1 - p.t / 0.8); g.fillStyle = p.dust ? '#fff3cf' : '#eafcff'; g.beginPath(); g.arc(v.toX(p.x), yOf(p.y), unit * (p.dust ? 0.02 : 0.014), 0, 7); g.fill(); }
+      for (const p of parts) { g.globalAlpha = Math.max(0, 1 - p.t / 0.8); g.fillStyle = p.dust ? '#fff3cf' : S.hot ? '#ffd24a' : '#eafcff'; g.beginPath(); g.arc(v.toX(p.x), yOf(p.y), unit * (p.dust ? 0.02 : 0.014), 0, 7); g.fill(); }
       for (const p of fxLeaves) { const k = p.t / 0.5; g.globalAlpha = (1 - k) * 0.9; g.strokeStyle = '#fff'; g.lineWidth = unit * 0.014 * (1 - k); g.beginPath(); g.ellipse(v.toX(st.x), yOf(st.y + 0.17), unit * (0.12 + 0.22 * k), unit * (0.05 + 0.1 * k), 0, 0, 7); g.stroke(); }
       g.globalAlpha = 1;
     },

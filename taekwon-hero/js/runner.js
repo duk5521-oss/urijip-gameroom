@@ -1,6 +1,7 @@
 // 달리기 구간 물리. 월드 단위: 무대 높이 = 1, 기본 땅 높이 = 0, 위가 +.
 // 코스: ground(땅 구간, 높이 h) 사이의 빈 곳은 구덩이, platforms는 떠 있는 발판(위에서만 올라섬),
 //       hazards(가시, 굴러오는 통), bolts(번개 조각), gateX(관문).
+import { stationCourse, stationState, stepStation } from './station-run.js';
 export const SPEED = 0.6;
 export const JUMP_V = 2.0;
 export const G = 4.6;
@@ -76,6 +77,8 @@ export function drawbridgeLift(c, st) {
   const b = c.chase.bridge, a = st.chase.on ? Math.min(DRAW.max, DRAW.rate * st.chase.t) : 0;
   return (b.x1 - b.x0) * Math.sin(a);
 }
+// 번개 질주: 켜진 빛의 다리 위에서는 빨라짐
+export const lightK = (c, st) => { if (st.fly) return 1; for (let i = 0; i < c.plates.length; i++) { const b = c.plates[i].bridge; if (b?.k && st.plates[i].on && st.x >= b.x0 && st.x <= b.x1) return b.k; } return 1; };
 const portWalls = (c, st) => (c.portcullis || []).filter(p => p.base + portBottom(p, st.t) < st.y + HERO_H - 0.01).map(p => ({ x0: p.x - PORT.hw, x1: p.x + PORT.hw, h: 9, gate: true }));
 const gateWalls = (c, st) => (c.handles || []).filter((h, i) => st.handles[i].k < GATE_OPEN_K).map(h => ({ x0: h.gx, x1: h.gx + GATE_W, h: 9, gate: true }));
 
@@ -142,7 +145,38 @@ export const bandSag = (s, x) => s.sag * 4 * Math.min(1, Math.max(0, (x - s.x0) 
 // 고무공: 통통 튀며 다가옴. 높이 떴을 때는 밑으로 지나갈 수 있음
 export const BALL = { H: 0.62, T: Math.sqrt(8 * 0.62 / 4.6), v: 0.3, head: 0.27 };
 export const ballY = bt => { const u = (bt % BALL.T + BALL.T) % BALL.T / BALL.T; return 4 * BALL.H * u * (1 - u); };
-const floatBase = (c, x) => { const f = (c.floats || []).find(f => x >= f.x0 && x <= f.x1); return f ? floatTop(f, {}) : 0; };
+// ---- 8스테이지 화산섬 ----
+// balloons: { x0, x1, top, spires:[{x,h,hw}], colds:[{x,y}] } 벼랑 끝(x0)에 매인 작은 열기구. 다가가면 저절로 타고, 건너편 벼랑(x1)에서 내림
+// 꾹(또는 톡톡) = 불을 때서 공기가 더워짐(heat 0~1) → 위로. 떼면 식어서 → 천천히 아래로. 다치거나 떨어지는 일은 없음
+export const BALLOON = { v: 0.55, warm: 0.75, cool: 1.5, up: 0.72, down: -0.42, tap: 0.3, ease: 3.2, low: 0.12, cold: 1.0, coldR: 0.24, autoAfter: 4, deck: 0.05, tall: 0.95 };
+export const balloonGoal = heat => BALLOON.down + (BALLOON.up - BALLOON.down) * heat;      // 더울수록 빨리 올라가고, 식으면 내려감
+// 앞을 막는 것(돌기둥, 건너편 벼랑)보다 낮으면 그 앞에서 기다림
+export function balloonWall(c, i, x, nx, y) {
+  const b = c.balloons[i];
+  for (const s of b.spires || []) { const a = s.x - (s.hw ?? 0.1) - 0.13, e = s.x + (s.hw ?? 0.1) + 0.13; if (x <= a + 1e-9 && nx > a && y < s.h) return a; if (x > a && x < e && y < s.h) return null; }
+  return nx > b.x1 - 0.17 && y < b.h1 - 0.02 ? b.x1 - 0.17 : null;
+}
+// ---- 9스테이지 번개 구름섬 ----
+// plates: { x0, x1, base, bridge:{x0,x1,h}?, T?, fence? } 스위치 발판. 턱이 있어 뛰어올라야 하고, 올라서면 눌려 전기 길이 이어짐(fence가 있으면 거꾸로 끊어짐)
+//   bridge: 전기가 흐르는 동안만 있는 빛의 다리. T: 켜져 있는 시간(없으면 계속). bridge.k: 번개 질주 빠르기, bridge.to: 끝에서 저절로 날아가 내릴 곳
+// cars: { x0, x1, arc, storms:[{x, phase}] } 케이블카. 톡 = 스위치를 켜고 끔. 먹구름이 번개를 칠 때 밑에 있으면 잠깐 정전(다치지 않음)
+export const PLATE = { up: 0.15, down: 0.03, press: 0.12, retry: 0.75 };
+export const plateTop = (p, s) => p.base + PLATE.up + (PLATE.down - PLATE.up) * Math.min(1, s.k);
+export const bridgeOn = (c, st, i) => !!c.plates[i].bridge && st.plates[i].on;
+export const CAR = { v: 0.62, ease: 4, autoStart: 6, autoGo: 7, zapT: 1.3, hw: 0.15, deck: 0.05 };
+export const STORM = { calm: 2.1, warn: 1.0, hit: 0.35 };
+export const STORM_T = STORM.calm + STORM.warn + STORM.hit;
+export const stormAt = (s, t) => { const u = ((t + (s.phase || 0)) % STORM_T + STORM_T) % STORM_T; return u < STORM.calm ? { state: 'calm', k: u / STORM.calm, left: STORM_T - STORM.hit - u } : u < STORM.calm + STORM.warn ? { state: 'warn', k: (u - STORM.calm) / STORM.warn, left: STORM_T - STORM.hit - u } : { state: 'hit', k: (u - STORM.calm - STORM.warn) / STORM.hit, left: 0 }; };
+export const carY = (b, x) => { const k = Math.min(1, Math.max(0, (x - b.x0) / (b.x1 - b.x0))); return b.h0 + (b.h1 - b.h0) * smooth(k) + (b.arc || 0) * Math.sin(Math.PI * k) ** 2; };
+const plateWalls = (c, st) => c.plates.flatMap((p, i) => [...(st.plates[i].on ? [] : [{ x0: p.x0, x1: p.x1, h: p.base + PLATE.up }]), ...(p.fence !== undefined && !st.plates[i].on ? [{ x0: p.fence - 0.05, x1: p.fence + 0.05, h: 9, gate: true }] : [])]);
+
+// ---- 10스테이지 로켓섬 ----
+// jet: true인 섬에서는 물로켓 신발: 공중에서 톡 = 물을 아래로 뿜어 한 번 더 솟음(한 번 뜰 때 한 번). q: 너무 빨리 톡 했으면 이만큼 느려졌을 때 뿜음
+export const JET = { v: 1.95, q: 0.9, show: 0.4, helpAfter: 2, wallAfter: 3 };
+// rcarts: { x0, x1, ramps:[{x0 발치, x1 끝, to 내릴 곳, arc 높이}], rocks:[{x}] } 물로켓 수레. 저절로 타고, 꾹 = 뒤로 물을 뿜어 앞으로 빨라짐
+export const RCART = { min: 0.55, max: 1.5, acc: 1.6, drag: 1.1, tap: 0.25, need: 1.15, charge: 0.7, go: 1.35, autoAfter: 4, fly: 1.25, smash: 1.0, board: 0.42 };
+
+const floatBase = (c, x) => { const f = (c.floats || []).find(f => x >= f.x0 && x <= f.x1); if (f) return floatTop(f, {}); const p = (c.plates || []).find(p => p.bridge && x >= p.bridge.x0 && x <= p.bridge.x1); return p ? p.bridge.h : 0; };
 
 // 예전 형식({length, traps})도 받아서 새 형식으로 바꾼다
 export function normalize(course) {
@@ -154,12 +188,17 @@ export function normalize(course) {
   }
   const c = { ...course, ground, platforms: course.platforms || [], bolts: course.bolts || [], prompts: course.prompts || [], seesaw: course.seesaw || null, bridge: course.bridge || null,
     floats: course.floats || [], frogs: course.frogs || [], water: !!course.water, lifts: course.lifts || [], handles: course.handles || [], swings: course.swings || [],
-    beams: course.beams || [], cart: course.cart || null, winds: course.winds || [], mills: course.mills || [], bands: course.bands || [] };
+    beams: course.beams || [], cart: course.cart || null, winds: course.winds || [], mills: course.mills || [], bands: course.bands || [], spouts: course.spouts || [] };
   c.tramps = (course.tramps || []).map(p => ({ hw: 0.16, v: 2.75, vs: 3.35, ...p, base: p.base ?? groundHAt(c, p.x) ?? 0 }));
   c.slings = (course.slings || []).map(p => ({ ...p, base: groundHAt(c, p.x) ?? 0 }));
+  c.balloons = (course.balloons || []).map(b => ({ top: 2, spires: [], colds: [], ...b, h0: groundHAt(c, b.x0) ?? 0, h1: groundHAt(c, b.x1 + 0.02) ?? 0 }));
+  c.plates = (course.plates || []).map(p => ({ ...p, base: groundHAt(c, p.x0) ?? 0 }));
+  c.rcarts = (course.rcarts || []).map(b => ({ ramps: [], rocks: [], ...b, h0: groundHAt(c, b.x0) ?? 0 }));
+  c.cars = (course.cars || []).map(b => ({ arc: 0, storms: [], ...b, h0: groundHAt(c, b.x0) ?? 0, h1: groundHAt(c, b.x1 + 0.02) ?? 0 }));
   const raw = course.hazards || (course.traps || []).filter(t => t.kind !== 'pit');
   c.ceils = c.ceils || []; c.pads = (c.pads || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 })); c.portcullis = (c.portcullis || []).map(p => ({ ...p, base: groundAt(c, p.x)?.h ?? 0 }));
   c.hazards = raw.map(h => ({ ...h, home: h.x, base: groundHAt(c, h.x) ?? floatBase(c, h.x) }));
+  if (c.theme === 'station') stationCourse(c);
   return c;
 }
 
@@ -182,6 +221,10 @@ export function createRun(course) {
     hang: null, bonked: false, chase: c.chase ? { on: false, t: 0, done: false } : null, knight: null,
     glideT: 0, holdT: 0, upI: -1, windFails: c.winds.map(() => 0), mills: c.mills.map(m => ({ a: m.a0 || 0, w: MILL.idle })), mill: null,
     tramp: null, tramps: c.tramps.map(() => ({ n: 0, t: 9, amp: 0 })), sling: null, slings: c.slings.map(() => ({ done: false, fails: 0, t: 9 })), fly: null, bandT: c.bands.map(() => 9),
+    plates: c.plates.map(() => ({ on: false, t: 0, k: 0, n: 0 })), car: null, cars: c.cars.map(b => ({ done: false, t: 0, x: b.x0 + 0.17, y: b.h0 })),
+    jetUsed: false, jetQ: false, jetT: 0, jetFail: 0, wallN: 0, rcart: null, rcarts: c.rcarts.map(b => ({ done: false, t: 0, x: b.x0 + 0.17, y: b.h0, rocks: {} })),
+    sta: c.theme === 'station' ? stationState(c) : null,
+    balloon: null, balloons: c.balloons.map(b => ({ done: false, t: 0, x: b.x0 + 0.17, y: b.h0 })),
   };
 }
 
@@ -213,6 +256,7 @@ export function levers(c, st) {
   }
   (c.bands || []).forEach((b, i) => out.push({ ...b, kind: 'band', ni: i }));
   (c.tramps || []).forEach((p, i) => out.push({ x0: p.x - p.hw, x1: p.x + p.hw, h: trampTop(p), kind: 'tramp', ti: i }));
+  (c.plates || []).forEach((p, i) => { out.push({ x0: p.x0, x1: p.x1, h: plateTop(p, st.plates[i]), kind: 'plate', pi: i }); if (bridgeOn(c, st, i)) out.push({ ...p.bridge, kind: 'light', bi: i }); });
   (c.beams || []).forEach((b, i) => { if (st.beams?.[i]?.on) out.push({ ...b.bridge, kind: 'beam', bi: i, safe: true }); });
   return out;
 }
@@ -243,6 +287,7 @@ export function stepRun(state, dt, input) {
   if (st.bumpT > 0) st.bumpT = Math.max(0, st.bumpT - dt);
 
   const tap = input.jump;
+  if (st.sta) { stepStation(c, st, dt, tap, events); return { state: st, events }; }      // 11번: 둥둥 떠 있는 곳은 따로 계산
   if (c.tramps.length) st.tramps = st.tramps.map(p => ({ ...p, t: p.t + dt }));
   if (c.slings.length) st.slings = st.slings.map(p => ({ ...p, t: p.t + dt }));
   if (c.bands.length) st.bandT = st.bandT.map(v => v + dt);
@@ -259,6 +304,74 @@ export function stepRun(state, dt, input) {
       if (p.to !== undefined) { const h = (p.toH ?? trampTop(p)) - st.y, T = (st.vy + Math.sqrt(st.vy * st.vy - 2 * G * h)) / G; st.fly = { vx: (p.to - p.x) / T, tramp: true }; }
       events.push(m.hi ? 'bouncehi' : 'bounce');
     }
+    return pass();
+  }
+  // 작은 열기구: 앞으로는 저절로, 높이는 불로
+  if (c.balloons.length) st.balloons = st.balloons.map(b => ({ ...b, t: b.t + dt }));
+  if (st.balloon) {
+    const m = { ...st.balloon, t: st.balloon.t + dt }, b = c.balloons[m.i]; st.balloon = m;
+    m.cold = Math.max(0, m.cold - dt); m.tapT = Math.max(0, m.tapT - dt); if (tap) m.tapT = BALLOON.tap;
+    m.auto = m.stuck > BALLOON.autoAfter || (m.auto && m.stuck > 0);                           // 오래 못 뜨면 저절로 불이 붙음
+    const fire = m.cold <= 0 && m.t > 0.25 && (input.hold || m.tapT > 0 || m.auto);
+    if (fire && !m.fire) events.push('burn'); m.fire = fire;
+    m.heat = Math.min(1, Math.max(0, m.heat + (fire ? dt / BALLOON.warm : -dt / (m.cold > 0 ? 0.35 : BALLOON.cool))));
+    let goal = balloonGoal(m.heat);
+    goal = Math.min(goal, (b.top - st.y) * 3); if (st.y < BALLOON.low + 0.12) goal = Math.max(goal, (BALLOON.low - st.y) * 3);   // 맨 위와 용암 바로 위에서는 부드럽게 멈춤
+    st.vy += (goal - st.vy) * Math.min(1, BALLOON.ease * dt); st.y += st.vy * dt;
+    m.v += (BALLOON.v - m.v) * Math.min(1, dt * 2.5);
+    const nx = st.x + m.v * dt, w = balloonWall(c, m.i, st.x, nx, st.y);
+    if (w !== null) { st.x = Math.min(nx, w); if (m.stuck === 0) events.push(w > b.x1 - 0.2 ? 'cliffwait' : 'spirewait'); m.stuck += dt; m.v = 0; } else { st.x = nx; m.stuck = 0; }
+    // 돌기둥 위를 지나는 동안에는 그 아래로 내려가지 않음
+    for (const s of b.spires) if (Math.abs(st.x - s.x) < (s.hw ?? 0.1) + 0.129 && st.y < s.h && st.x > s.x - (s.hw ?? 0.1) - 0.129) { st.y = s.h; st.vy = Math.max(0, st.vy); }
+    b.colds.forEach((q, k) => { if (!m.hit[k] && Math.abs(st.x - q.x) < BALLOON.coldR + 0.1 && st.y < q.y + 0.14 && st.y + BALLOON.tall > q.y - 0.14) { m.hit = { ...m.hit, [k]: true }; m.cold = BALLOON.cold; events.push('cold'); } });
+    st.onGround = false; st.blocked = false; st.blockedT = 0; st.bumpT = 0;
+    st.balloons[m.i] = { done: false, t: 0, x: st.x, y: st.y, heat: m.heat };
+    if (st.x >= b.x1 - 0.1 && st.y >= b.h1 - 0.03) { st.balloon = null; st.balloons[m.i] = { done: true, t: 0, x: st.x, y: st.y, heat: 1 }; st.vy = 1.15; st.y = Math.max(st.y, b.h1); events.push('balloonout'); }
+    return pass();
+  }
+  // 스위치 발판: 켜져 있는 시간이 다 되면 꺼지고 다시 올라옴
+  if (c.plates.length) st.plates = st.plates.map((p, i) => {
+    const T = c.plates[i].T, t = p.t + dt; if (p.on && T && t >= T) { events.push('lightoff'); return { ...p, on: false, t: 0 }; }
+    return { ...p, t, k: Math.min(1, Math.max(0, p.k + (p.on ? dt : -dt) / PLATE.press)) };
+  });
+  // 케이블카: 켜면 가고 끄면 멈춤
+  if (c.cars.length) st.cars = st.cars.map(b => ({ ...b, t: b.t + dt }));
+  if (st.car) {
+    const m = { ...st.car, t: st.car.t + dt }, b = c.cars[m.i]; st.car = m;
+    if (m.zap > 0) { m.zap = Math.max(0, m.zap - dt); if (m.zap === 0) events.push('caron'); }
+    else if (tap && m.t > 0.45) { m.on = !m.on; m.off = 0; m.tapped = true; events.push(m.on ? 'caron' : 'caroff'); }
+    else if (!m.on) { m.off += dt; if (m.off > (m.tapped ? CAR.autoGo : CAR.autoStart)) { m.on = true; m.off = 0; events.push('caron'); } }   // 오래 멈춰 있으면 저절로 켜짐
+    m.v += ((m.on && m.zap <= 0 ? CAR.v : 0) - m.v) * Math.min(1, dt * CAR.ease * (m.zap > 0 ? 3 : 1));
+    st.x += m.v * dt; const y = carY(b, st.x); st.vy = (y - st.y) / Math.max(dt, 1e-3); st.y = y;
+    b.storms.forEach((s, k) => { const z = stormAt(s, st.t); if (z.state === 'hit' && m.zap <= 0 && !m.hit[k] && Math.abs(st.x - s.x) < CAR.hw) { m.hit = { ...m.hit, [k]: true }; m.zap = CAR.zapT; m.on = true; events.push('carzap'); } });
+    st.onGround = false; st.blocked = false; st.blockedT = 0; st.bumpT = 0;
+    st.cars[m.i] = { done: false, t: 0, x: st.x, y: st.y };
+    if (st.x >= b.x1 - 0.1) { st.car = null; st.cars[m.i] = { done: true, t: 0, x: st.x, y: st.y }; st.vy = 1.15; st.y = Math.max(st.y, b.h1); events.push('carout'); }
+    return pass();
+  }
+  // 물로켓 수레: 물을 뒤로 뿜으면 앞으로. 비탈은 충분히 빨라야 오름
+  if (c.rcarts.length) st.rcarts = st.rcarts.map(b => ({ ...b, t: b.t + dt }));
+  if (st.rcart) {
+    const m = { ...st.rcart, t: st.rcart.t + dt }, b = c.rcarts[m.i]; st.rcart = m;
+    m.tapT = Math.max(0, m.tapT - dt); if (tap) m.tapT = RCART.tap; m.land = Math.max(0, (m.land || 0) - dt);
+    const push = m.t > RCART.board * 0.8 && (input.hold || m.tapT > 0 || m.wait > RCART.autoAfter); if (push && !m.push) events.push('spray'); m.push = push;
+    if (m.fly) {
+      const f = m.fly = { ...m.fly }; f.q = Math.min(1, f.q + RCART.fly * dt / (f.x1 - f.x0));
+      const y = f.h0 + (f.h1 - f.h0) * f.q + f.arc * 4 * f.q * (1 - f.q); st.vy = (y - st.y) / Math.max(dt, 1e-3); st.x = f.x0 + (f.x1 - f.x0) * f.q; st.y = y;
+      if (f.q >= 1) { m.fly = null; m.land = 0.3; m.v = 1.1; st.vy = 0; events.push('rcartland'); }
+    } else if (m.wait > 0) {                                            // 비탈 발치에서 기다림: 꾹 누르면 힘이 모임
+      m.wait += dt; m.v = 0; m.charge = Math.min(1, Math.max(0, m.charge + (push ? dt / RCART.charge : -dt * 0.6)));
+      if (m.charge >= 1) { m.wait = 0; m.charge = 0; m.v = RCART.go; m.climb = true; events.push('rcartgo'); }
+    } else {
+      m.v += push ? RCART.acc * dt : (RCART.min - m.v) * Math.min(1, dt * (m.v < RCART.min ? 2.2 : RCART.drag)); m.v = Math.min(RCART.max, m.v); if (m.climb) m.v = Math.max(m.v, RCART.need);
+      const px = st.x; let nx = px + m.v * dt; const up = b.ramps.find(r => px < r.x0 + 1e-9 && nx > r.x0), top = b.ramps.find(r => px < r.x1 && nx >= r.x1);
+      if (up && !m.climb) { if (m.v < RCART.need) { nx = up.x0; m.wait = dt; m.v = 0; events.push('rcartwait'); } else m.climb = true; }
+      st.x = nx; b.rocks.forEach((k, j) => { if (m.rocks[j] || nx < k.x - 0.2 || px > k.x) return; const hit = m.v >= RCART.smash; m.rocks = { ...m.rocks, [j]: hit ? 1 : 2 }; if (!hit) m.v = 0.2; events.push(hit ? 'rockbreak' : 'rockbonk'); });
+      if (top) { st.x = top.x1; m.climb = false; m.fly = { q: 0, x0: top.x1, x1: top.to, h0: groundHAt(c, top.x1), h1: groundHAt(c, top.to), arc: top.arc ?? 0.3 }; events.push('rcartfly'); }
+      const y = groundHAt(c, st.x); if (y !== undefined) st.y = y; st.vy = 0;
+    }
+    st.onGround = false; st.blocked = false; st.blockedT = 0; st.bumpT = 0; st.rcarts[m.i] = { done: false, t: 0, x: st.x, y: st.y, rocks: m.rocks };
+    if (!m.fly && st.x >= b.x1) { st.rcart = null; st.rcarts[m.i] = { done: true, t: 0, x: st.x, y: st.y, rocks: m.rocks }; st.vy = 1.15; events.push('rcartout'); }
     return pass();
   }
   // 새총: 줄에 걸려 멈춤. 꾹 = 당기기, 떼면 = 발사
@@ -279,6 +392,17 @@ export function stepRun(state, dt, input) {
     return pass();
   }
   if (input.jump && st.onGround) { const nb = c.bands.findIndex(b => st.x >= b.x0 && st.x <= b.x1 && st.y < b.h - 0.004); if (nb >= 0) st.bandT[nb] = 0; st.vy = JUMP_V * (nb >= 0 ? BAND.jump : 1); st.onGround = false; events.push('jump'); }
+
+  // 물로켓 신발: 공중에서 톡
+  if (c.jet) {
+    st.jetT = Math.max(0, st.jetT - dt); const jumped = events.includes('jump');
+    if (jumped && st.blockedT > 0) st.wallN++; if (st.onGround || jumped) { st.jetUsed = false; st.jetQ = false; }
+    else if (!jumped && !st.jetUsed && !(st.bumpT > 0.4)) {
+      if (tap) st.jetQ = true;
+      const wide = groundHAt(c, st.x + 0.02) === undefined, help = st.vy < -0.1 && ((st.jetFail >= JET.helpAfter && wide) || (st.wallN >= JET.wallAfter && st.blocked));   // 자꾸 못 넘으면 저절로 뿜어 줌
+      if ((st.jetQ && st.vy <= JET.q) || help) { st.vy = JET.v; st.jetUsed = true; st.jetQ = false; st.jetT = JET.show; events.push('jet'); }
+    }
+  }
 
   // 줄 그네: 매달린 동안은 줄 끝을 따라감(탭해도 안 떨어짐). 끝까지 가면 앞으로 폴짝 놓음
   if (c.swings.length) st.swings = st.swings.map(sw => {
@@ -377,14 +501,37 @@ export function stepRun(state, dt, input) {
     st.boulder = b;
   }
   const x0 = st.x;
-  let nx = st.x + (st.fly ? st.fly.vx : SPEED) * (st.cart?.on ? CART.k : st.chase?.on ? KNIGHT.k : 1) * flowK(c, st.x) * dt;
-  const wall = c.ground.concat(gateWalls(c, st), portWalls(c, st)).find(g => nx + HERO_HW >= g.x0 && st.x + HERO_HW < g.x0 + 1e-9 && g.h > st.y + STEP_MAX);
+  let nx = st.x + (st.fly ? st.fly.vx : SPEED) * (st.cart?.on ? CART.k : st.chase?.on ? KNIGHT.k : 1) * flowK(c, st.x) * lightK(c, st) * dt;
+  const wall = c.ground.concat(gateWalls(c, st), portWalls(c, st), plateWalls(c, st)).find(g => nx + HERO_HW >= g.x0 && st.x + HERO_HW < g.x0 + 1e-9 && g.h > st.y + STEP_MAX);
   if (wall) {
     nx = Math.min(nx, wall.x0 - HERO_HW);
     if (!st.blocked) events.push('blocked');
     st.blocked = true; st.blockedT += dt;
   } else { st.blocked = false; st.blockedT = 0; }
   st.x = nx;
+  // 열기구에 저절로 폴짝(뛰는 중이어도 탐)
+  c.balloons.forEach((b, i) => {
+    if (st.balloon || st.balloons[i].done || !(x0 < b.x0 && st.x >= b.x0)) return;
+    st.balloon = { i, t: 0, heat: 0.45, v: 0.1, stuck: 0, cold: 0, tapT: 0, fire: false, hit: {}, x0: st.x, y0: st.y }; st.vy = 0; st.onGround = false; events.push('balloonin');
+  });
+  if (st.balloon) return { state: st, events };
+  // 케이블카에 저절로 폴짝(처음에는 스위치가 꺼져 있음)
+  c.cars.forEach((b, i) => {
+    if (st.car || st.cars[i].done || !(x0 < b.x0 && st.x >= b.x0)) return;
+    st.car = { i, t: 0, v: 0, on: false, off: 0, zap: 0, hit: {}, x0: st.x, y0: st.y }; st.vy = 0; st.onGround = false; events.push('carin');
+  });
+  if (st.car) return { state: st, events };
+  // 물로켓 수레에 저절로 폴짝
+  c.rcarts.forEach((b, i) => {
+    if (st.rcart || st.rcarts[i].done || !(x0 < b.x0 && st.x >= b.x0)) return;
+    st.rcart = { i, t: 0, v: 0.1, charge: 0, wait: 0, tapT: 0, push: false, rocks: {}, x0: st.x, y0: st.y }; st.y = groundHAt(c, st.x) ?? st.y; st.vy = 0; st.onGround = false; st.jetT = 0; events.push('rcartin');
+  });
+  if (st.rcart) return { state: st, events };
+  // 번개 질주 다리의 끝: 저절로 크게 날아오름
+  if (!st.fly) c.plates.forEach((p, i) => {
+    const b = p.bridge; if (!b?.to || !st.plates[i].on || !(x0 < b.x1 && st.x >= b.x1) || st.y > b.h + 0.75 || st.y < b.h - 0.05) return;
+    const h = groundHAt(c, b.to) ?? b.h; st.vy = b.vy ?? 2.6; const T = (st.vy + Math.sqrt(st.vy * st.vy + 2 * G * (st.y - h))) / G; st.fly = { vx: (b.to - st.x) / T, dash: true, t: 0 }; st.onGround = false; events.push('dash');
+  });
   // 새총 줄에 걸림(뛰어넘지 못함)
   if (!st.fly) c.slings.forEach((sl, i) => {
     if (st.sling || st.slings[i].done || !(x0 < sl.x && st.x >= sl.x) || st.y > sl.base + 0.6) return;
@@ -408,13 +555,14 @@ export function stepRun(state, dt, input) {
     const impact = st.vy;
     st.y = floor.h; st.vy = 0; st.onGround = true;
     if (floor.ground || floor.safe) st.safe = floor;
-    if (floor.ground) st.lastSeg = floor;
+    if (floor.ground) { st.lastSeg = floor; if (st.jetSeg !== floor.x0) { st.jetSeg = floor.x0; st.jetFail = 0; st.wallN = 0; } }
     if (st.fly) { if (st.fly.sling !== undefined) events.push('slingland'); st.fly = null; }
     if (floor.ti !== undefined && !st.tramp) {
       const n = st.tramps[floor.ti].n, hi = n >= TRAMP.autoAfter;
       st.tramp = { i: floor.ti, t: 0, amp: 0.04, hi }; events.push('tramp');
     }
     if (floor.ni !== undefined && !wasGround) events.push('bandland');
+    if (floor.pi !== undefined && !st.plates[floor.pi].on) { st.plates = st.plates.map((p, i) => i === floor.pi ? { on: true, t: 0, k: p.k, n: p.n + 1 } : p); events.push(c.plates[floor.pi].fence !== undefined ? 'cut' : 'switch'); }
     if (floor.fi !== undefined) {
       const f = c.floats[floor.fi];
       if (!st.floats[floor.fi].on) { st.floats = st.floats.map((s, i) => i === floor.fi ? { ...s, on: true, t: 0, squash: 1 } : s); events.push(f.kind); }
@@ -529,10 +677,12 @@ export function stepRun(state, dt, input) {
   if (st.y < (c.water ? WATER_Y - 0.22 : c.sea !== undefined ? c.sea - 0.3 : FALL_Y)) {
     if (c.winds.length) { const u = upWind(c, st.x); if (u >= 0) st.windFails = st.windFails.map((n, i) => i === u ? n + 1 : n); st.glideT = 0; }
     if (st.fly?.sling !== undefined) { const i = st.fly.sling; st.slings = st.slings.map((q, k) => k === i ? { ...q, done: false, fails: q.fails + 1 } : q); events.push('slingmiss'); }
-    st.fly = null; st.tramp = null;
+    st.fly = null; st.tramp = null; st.jetFail++; st.jetUsed = false; st.jetQ = false; st.jetT = 0;
     const seg = st.safe;
     st.x = Math.max(seg.x0, seg.x1 - (seg.safe ? 0.6 : 0.45)); st.y = seg.safe && seg.fi !== undefined ? floatTop(c.floats[seg.fi], {}) : seg.seg ? groundH(seg.seg, st.x) : seg.h; st.vy = 0; st.onGround = true; st.bumpT = 0.8;
     c.slings.forEach((sl, i) => { if (!st.slings[i].done && sl.x >= seg.x0 && sl.x <= seg.x1 && st.x > sl.x - 0.3) { st.x = sl.x - 0.3; st.y = groundHAt(c, st.x) ?? st.y; } });   // 새총 앞에서 다시
+    // 꺼진 빛의 다리 앞에서는 스위치 앞에서 다시(스위치를 지나친 채로 살아나면 못 건넘)
+    c.plates.forEach((p, i) => { if (!st.plates[i].on && p.x0 >= seg.x0 - 0.01 && p.x1 <= seg.x1 + 0.01 && st.x > p.x0 - PLATE.retry) { st.x = Math.max(seg.x0 + 0.05, p.x0 - PLATE.retry); st.y = groundHAt(c, st.x) ?? st.y; } });
     // 아직 안 켜진 빛다리 앞이면, 안 친 첫 거울보다 앞에서 다시 시작(거울을 지나친 채로 살아나면 영영 못 깸)
     c.beams.forEach((b, i) => {
       if (st.beams[i].on || b.bridge.x0 < st.x - 0.01) return;
@@ -646,6 +796,7 @@ export function stepRun(state, dt, input) {
     }
     if (st.cleared[i]) return;
     if (h.kind === 'fish' && (!h.landed || h.gone)) return;
+    if (h.on !== undefined && !st.plates[h.on].on) return;                     // 꺼진 다리 위의 찌릿이
     const spec = HAZARD[h.kind];
     if (st.x > h.x + spec.hw + HERO_HW) { st.cleared[i] = true; return; }
     if (st.bumpT > 0) return;
@@ -671,10 +822,12 @@ function moveBall(c, st, h, dt, events) {
   const b = groundHAt(c, h.x); if (b === undefined) { h.fallV = (h.fallV || 0) - G * dt; h.y += h.fallV * dt; if (h.y < (c.sea ?? FALL_Y)) h.gone = true; return; }
   h.base = b; h.y = b + ballY(h.bt); if (hit && h.active && Math.abs(h.x - st.x) < 1.2) events.push('ballhit'); h.sq = hit ? 1 : Math.max(0, (h.sq || 0) - dt * 7);
 }
-// 번개 조각: 몸(발-머리)에 닿으면 먹음
+// 번개 조각: 몸(발-머리)에 닿으면 먹음. 열기구를 타면 방향을 바로 못 바꾸므로 바구니와 버너까지 넉넉하게
+const REACH = { x: 0.08, down: 0.1, up: 0.36 }, REACH_FLY = { x: 0.17, down: 0.2, up: 0.5 };
 function collectBolts(c, st, events) {
+  const r = st.balloon ? REACH_FLY : REACH;
   c.bolts.forEach((b, i) => {
     const by = boltY(b, st.t);
-    if (!b.box && !st.got[i] && Math.abs(st.x - b.x) < 0.08 && by >= st.y - 0.1 && by <= st.y + 0.36) { st.got[i] = true; events.push('bolt'); if (b.bottle) events.push('bottle'); if (b.basket) events.push('basket'); }
+    if (!b.box && !st.got[i] && Math.abs(st.x - b.x) < r.x && by >= st.y - r.down && by <= st.y + r.up) { st.got[i] = true; events.push('bolt'); if (b.bottle) events.push('bottle'); if (b.basket) events.push('basket'); }
   });
 }

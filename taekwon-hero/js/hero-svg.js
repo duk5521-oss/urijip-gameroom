@@ -14,7 +14,7 @@ export function heroActor(im, img) {
   return {
     pose(n) { stop(); box.style.display = 'none'; im.style.display = ''; if (im.getAttribute('href') !== img(n)) im.setAttribute('href', img(n)); },
     hop(q) { stop(); frame(hopFrame(q)); },
-    run(per = 560) { stop(); const t0 = performance.now(); const f = t => { if (!im.isConnected) return; frame(F.run[Math.floor((t - t0) / per * 8) % 8 | 0]); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); },
+    run(per = 560) { stop(); const t0 = performance.now(); const f = t => { if (!im.isConnected) return; frame(F.run[Math.floor(Math.max(0, t - t0) / per * 8) % 8]); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); },
     stop,
   };
 }

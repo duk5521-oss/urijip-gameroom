@@ -1,5 +1,5 @@
 // 별 저장과 스테이지 잠금 해제
-export const STAGE_COUNT = 10;
+export const STAGE_COUNT = 15;
 export const PROGRESS_KEY = 'taekwon-hero-v1';
 
 export function emptyProgress() {

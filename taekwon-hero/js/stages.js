@@ -1,3 +1,5 @@
+import { STATION_SCENES } from './learn/station.js';
+import { ROCKET_SCENES } from './learn/rocket.js';
 import { LEVER_SCENES } from './learn/lever.js';
 import { FLOAT_SCENES } from './learn/float.js';
 import { PULLEY_SCENES } from './learn/pulley.js';
@@ -5,6 +7,8 @@ import { LIGHT_SCENES } from './learn/light.js';
 import { MAGNET_SCENES } from './learn/magnet.js';
 import { WIND_SCENES } from './learn/wind.js';
 import { BAND_SCENES } from './learn/band.js';
+import { FIRE_SCENES } from './learn/fire.js';
+import { STORM_SCENES } from './learn/storm.js';
 // 스테이지 정의. 지도 길 순서(산, 강 다리, 탑, 동굴, 성)를 따른다. 시연 범위: 1번만 관문이 있고 2-5는 준비 중
 const G = (x0, x1, h = 0) => ({ x0, x1, h });
 const R = (x0, x1, h, h1) => ({ x0, x1, h, h1 });      // 부드러운 비탈
@@ -107,7 +111,7 @@ export const STAGES = [
       'w-isles', 'w-ground', 'w-cloud1', 'w-cloud2', 'w-cloud3', 'w-cloud4', 'w-fan', 'w-mill', 'w-blade', 'w-tumble', 'w-cone', 'w-pinwheel', 'w-spike',
       'w-cliff', 'w-rock1', 'w-rock2', 'w-pine', 'w-flower1', 'w-flower2', 'w-grass', 'w-wave', 'w-leaf', 'w-dragon', 'w-boat', 'w-sail-flat', 'w-sail-big', 'w-sail-small', 'w-sail-net'],
     course: {
-      gateX: 37, theme: 'wind', sea: -0.1, startSay: 's6-form',
+      gateX: 37, theme: 'wind', sea: -0.1,
       ground: [G(-1, 3.2), G(3.5, 4.1), R(4.1, 4.9, 0, 0.12), G(4.9, 5.6, 0.12), R(5.6, 6.4, 0.12, 0), G(6.4, 7.8),       // 모래톱: 야트막한 언덕, 첫 바람 기둥
         G(7.8, 9.4, 0.7), R(9.4, 10.6, 0.7, 0.3), G(10.6, 13.0, 0.3), R(13.0, 13.7, 0.3, 0.38), R(13.7, 14.4, 0.38, 0.3), G(14.4, 15.6, 0.3),   // 맞바람 길
         G(16.8, 18.2, 0.9),                                                                                                 // 바람 기둥 사이 섬
@@ -128,7 +132,7 @@ export const STAGES = [
       'e-isles', 'e-ground', 'e-cloud1', 'e-cloud2', 'e-cloud3', 'e-cloud4', 'e-tree', 'e-persimmon', 'e-rock1', 'e-rock2', 'e-tower', 'e-flower1', 'e-flower2', 'e-grass', 'e-leaf',
       'e-wave', 'e-spike', 'e-ball', 'e-tramp', 'e-post', 'e-big', 'e-pouch', 'e-volcano', 'w-boat', 'w-sail-flat'],
     course: {
-      gateX: 37, theme: 'band', sea: -0.1, startSay: 's7-form',
+      gateX: 37, theme: 'band', sea: -0.1,
       ground: [G(-1, 2.6), R(2.6, 3.4, 0, 0.1), G(3.4, 3.9, 0.1), R(3.9, 4.5, 0.1, 0), G(4.5, 5.2),                    // 도착 해변, 첫 발판
         G(5.2, 7.4, 0.7), R(7.4, 8.6, 0.7, 0.2), G(8.6, 11.0, 0.2),                                                          // 은행나무 언덕, 고무공
         G(11.0, 12.6, 1.3), G(14.2, 15.6, 1.3), G(17.3, 17.9, 1.3), R(17.9, 19.1, 1.3, 0.6), G(19.1, 20.0, 0.6),             // 높은 절벽, 고무줄 다리 둘, 첫 새총
@@ -141,10 +145,89 @@ export const STAGES = [
       bolts: [B(2.0, 0.45), B(5.15, 1.15), B(6.3, 1.15), B(10.95, 1.65), B(13.4, 1.75), B(16.45, 1.75), B(20.8, 1.55), B(28.9, 1.25), B(29.45, 1.35), B(32.22, 1.95)],
       prompts: [{ x: 4.3, voice: 'tramp' }, { x: 8.5, voice: 'ball' }, { x: 10.55, voice: 'tramp-hi' }, { x: 13.3, voice: 'band' }, { x: 19.6, voice: 'sling' }],
     } },
-  { id: 8, name: '화산섬', principle: '더운 공기' },
-  { id: 9, name: '번개 구름섬', principle: '전기 길' },
-  { id: 10, name: '로켓섬', principle: '로켓의 힘' },
+  { id: 8, name: '화산섬', principle: '더운 공기', gate: 'balloon', bgm: 'run8', voice: 'voice8.mp3', gateSprite: 'none', bg: 'v-isles', hero: 'h8', formVoice: 's8-form',
+    learn: { title: '더운 공기의 비밀', scenes: FIRE_SCENES },
+    sprites: ['h8-stand', 'h8-bump', 'h8-kick', 'h8-cheer', 'h8-glide', 'h8-ride', 'h8-anim',
+      'v-isles', 'v-ground', 'v-cloud1', 'v-cloud2', 'v-cloud3', 'v-cloud4', 'v-tree', 'v-tree2', 'v-rock1', 'v-rock2', 'v-tower', 'v-spire', 'v-flower1', 'v-flower2', 'v-grass', 'v-leaf',
+      'v-wave', 'v-spike', 'v-bomb', 'v-hot', 'v-vent', 'v-balloon', 'v-basket', 'v-burner', 'v-cold', 'v-sky'],
+    course: {
+      gateX: 44, theme: 'fire', sea: -0.1,
+      ground: [G(-1, 3.0), G(3.3, 4.4), R(4.4, 5.2, 0, 0.12), G(5.2, 5.6, 0.12), R(5.6, 6.3, 0.12, 0), G(6.3, 7.8),        // 도착, 좁은 용암 틈, 더운 공기 구멍
+        G(7.8, 9.2, 0.7), R(9.2, 10.3, 0.7, 0.35), G(10.3, 12.9, 0.35),                                                        // 뜨거운 돌 비탈, 첫 나루
+        G(15.5, 17.4, 0.7), R(17.4, 18.3, 0.7, 0.3), G(18.3, 19.0, 0.3), G(21.45, 23.2, 0.3),                                 // 화산돌 길, 징검돌, 큰 나루
+        G(28.4, 30.0, 1.0), G(31.2, 32.4, 1.1), R(32.4, 32.9, 1.1, 0.95), G(32.9, 33.6, 0.95),                               // 높은 길, 더운 공기 기둥
+        G(39.4, 41.0, 1.3), R(41.0, 42.0, 1.3, 0.95), G(42.0, 45.8, 0.95)],                                                    // 분화구 언덕
+      platforms: [G(19.25, 19.7, 0.34), G(19.98, 20.43, 0.42), G(20.71, 21.16, 0.36)],
+      winds: [{ kind: 'up', x0: 6.6, x1: 7.8, base: 0, top: 1.0 }, { kind: 'up', x0: 30.0, x1: 31.2, base: -0.1, top: 1.65 }],
+      balloons: [{ x0: 12.75, x1: 15.5, top: 1.6 }, { x0: 23.05, x1: 28.4, top: 2.0, spires: [{ x: 24.95, h: 0.85 }, { x: 26.95, h: 1.3 }] },
+        { x0: 33.45, x1: 39.4, top: 1.95, colds: [{ x: 35.3, y: 1.95 }, { x: 37.3, y: 0.95 }] }],
+      spouts: [3.15, 14.2, 19.12, 21.3, 25.9, 27.8, 30.6, 34.4, 36.3, 38.6],
+      hazards: [H(2.2, 'spike'), H(8.7, 'spike'), { ...H(11.6, 'tumble'), look: 'hot' }, { ...H(16.9, 'stalactite'), look: 'bomb' }, { ...H(22.5, 'tumble'), look: 'hot' },
+        H(29.2, 'spike'), H(40.2, 'spike'), { ...H(42.4, 'stalactite'), look: 'bomb' }, { ...H(43.4, 'tumble'), look: 'hot' }],
+      bolts: [B(2.2, 0.45), B(7.2, 0.62), B(14.1, 1.05), B(20.2, 0.92), B(24.95, 1.35), B(26.0, 0.75), B(26.95, 1.8), B(30.6, 1.6), B(35.3, 0.95), B(37.3, 1.75)],
+      prompts: [{ x: 4.0, voice: 'vent' }, { x: 10.3, voice: 'hotrock' }, { x: 12.6, voice: 'balloon' }, { x: 19.0, voice: 'steps' }],
+    } },
+  { id: 9, name: '번개 구름섬', principle: '전기 길', gate: 'circuit', bgm: 'run9', voice: 'voice9.mp3', gateSprite: 'none', bg: 'n-isles', hero: 'h9', formVoice: 's9-form',
+    learn: { title: '전기 길의 비밀', scenes: STORM_SCENES },
+    sprites: ['h9-stand', 'h9-bump', 'h9-kick', 'h9-cheer', 'h9-ride', 'h9-fly', 'h9-anim',
+      'n-isles', 'n-ground', 'n-cloud1', 'n-cloud2', 'n-cloud3', 'n-cloud4', 'n-tree', 'n-tree2', 'n-rock1', 'n-rock2', 'n-tower', 'n-flower1', 'n-flower2', 'n-grass', 'n-star',
+      'n-wave', 'n-spike', 'n-storm', 'n-ball', 'n-car', 'n-roof', 'n-pulley', 'n-battery', 'n-lamp', 'n-lampon', 'n-plate', 'n-clamp', 'n-post', 'n-lift', 'n-step', 'n-watch', 'n-rocket'],
+    course: {
+      gateX: 49.6, theme: 'storm', sea: -0.1,
+      ground: [G(-1, 3.0), G(3.35, 4.1), R(4.1, 4.8, 0, 0.1), R(4.8, 5.5, 0.1, 0), G(5.5, 7.2),                    // 도착, 첫 스위치
+        G(9.2, 11.6), G(12.25, 14.6, 0.8),                                                                              // 먹구름 길, 전기 승강기, 첫 케이블카
+        G(18.2, 19.3, 0.6), R(19.3, 20.2, 0.6, 0.3), G(20.2, 21.8, 0.3),                                               // 찌릿공 비탈, 번개 질주 다리
+        G(27.0, 29.2, 0.5), G(31.7, 34.4, 0.4),                                                                         // 구름 징검다리, 찌릿 문, 큰 케이블카
+        G(40.4, 42.9, 1.1), G(47.5, 51.4, 0.9)],                                                                        // 마지막 질주 다리, 케이블카 정거장
+      platforms: [G(29.47, 29.92, 0.54), G(30.22, 30.67, 0.62), G(30.97, 31.42, 0.54)],
+      plates: [{ x0: 6.1, x1: 6.75, bridge: { x0: 7.2, x1: 9.2, h: 0 } }, { x0: 20.9, x1: 21.55, T: 8, bridge: { x0: 21.8, x1: 25.4, h: 0.3, k: 1.7, to: 27.4, vy: 2.8 } },
+        { x0: 32.3, x1: 32.95, fence: 33.4 }, { x0: 42.0, x1: 42.65, T: 8, bridge: { x0: 42.9, x1: 46.0, h: 1.1, k: 1.7, to: 48.0, vy: 2.8 } }],
+      lifts: [{ x0: 11.6, x1: 12.25, h0: 0, h1: 0.8 }],
+      cars: [{ x0: 14.45, x1: 18.2, arc: 0.2, storms: [{ x: 16.5, phase: 0 }] }, { x0: 34.25, x1: 40.4, arc: 0.4, storms: [{ x: 35.95, phase: 0.8 }, { x: 37.5, phase: 2.3 }, { x: 39.05, phase: 1.2 }] }],
+      hazards: [H(2.0, 'spike'), { ...H(10.6, 'stalactite'), look: 'strike' }, H(13.3, 'spike'), { ...H(20.0, 'tumble'), look: 'spark' }, { ...H(23.6, 'spike'), look: 'spark', on: 1 },
+        { ...H(28.6, 'stalactite'), look: 'strike' }, H(41.2, 'spike'), { ...H(44.5, 'spike'), look: 'spark', on: 3 }],
+      bolts: [B(2.0, 0.45), B(8.2, 0.22), B(11.95, 0.95), B(15.6, 1.1), B(23.6, 0.78), B(26.35, 1.25), B(30.45, 0.86), B(36.7, 1.1), B(38.3, 1.35), B(47.0, 2.05)],
+      prompts: [{ x: 5.7, voice: 'switch' }, { x: 9.6, voice: 'strike' }, { x: 14.0, voice: 'car' }, { x: 18.9, voice: 'sparkball' }, { x: 29.2, voice: 'clouds' }, { x: 31.9, voice: 'fence' }],
+    } },
+  { id: 10, name: '로켓섬', principle: '로켓의 힘', gate: 'launch', bgm: 'run10', voice: 'voice10.mp3', gateSprite: 'none', bg: 'r-isles', hero: 'h10', formVoice: 's10-form',
+    learn: { title: '로켓의 비밀', scenes: ROCKET_SCENES },
+    sprites: ['h10-stand', 'h10-bump', 'h10-kick', 'h10-cheer', 'h10-cart', 'h10-jet', 'h10-anim',
+      'r-isles', 'r-ground', 'r-cloud1', 'r-cloud2', 'r-cloud3', 'r-cloud4', 'r-tree', 'r-tree2', 'r-rock1', 'r-rock2', 'r-tower', 'r-flower1', 'r-flower2', 'r-grass', 'r-star', 'r-wave', 'r-spike',
+      'r-meteor', 'r-ball', 'r-cart', 'r-wheel', 'r-tank', 'r-sign', 'r-step', 'r-pad', 'r-banner', 'r-obs', 'r-drop', 'r-puff', 'r-arch', 'r-trophy', 'r-rocket', 'r-dragon'],
+    course: {
+      gateX: 50.2, theme: 'rocket', sea: -0.1, jet: true,
+      ground: [G(-1, 4.6), G(4.6, 6.4, 0.62), R(6.4, 7.3, 0.62, 0.25), G(7.3, 8.6, 0.25), G(9.32, 11.0, 0.25),                        // 도착, 높은 벽(공중 톡), 넓은 구덩이
+        G(13.95, 16.2, 0.6), R(16.2, 17.4, 0.6, 0.2), G(17.4, 18.8, 0.2), R(18.8, 19.5, 0.2, 0.6),                                      // 뜬 돌판 뒤 첫 물로켓 수레
+        G(21.2, 24.8, 0.5), G(24.8, 25.7, 1.1), G(25.7, 27.0, 1.7), R(27.0, 28.6, 1.7, 1.0), G(28.6, 30.0, 1.0),                         // 계단 탑
+        G(30.75, 31.6, 1.0), G(32.35, 34.6, 0.9), R(34.6, 36.0, 0.9, 0.35), G(36.0, 37.4, 0.35), R(37.4, 38.2, 0.35, 0.8),              // 구덩이 둘, 두 번째 수레
+        G(40.0, 41.6, 0.6), R(41.6, 42.6, 0.6, 0.25), G(42.6, 43.6, 0.25), R(43.6, 44.5, 0.25, 0.85), G(46.8, 52.2, 0.7)],               // 크게 두 번 날아서 로켓 앞
+      platforms: [G(11.7, 12.15, 0.45), G(12.85, 13.3, 0.7)],
+      rcarts: [{ x0: 15.0, x1: 22.4, ramps: [{ x0: 18.8, x1: 19.5, to: 21.5, arc: 0.4 }], rocks: [{ x: 18.0 }] },
+        { x0: 33.6, x1: 47.9, ramps: [{ x0: 37.4, x1: 38.2, to: 40.3, arc: 0.42 }, { x0: 43.6, x1: 44.5, to: 47.1, arc: 0.55 }], rocks: [{ x: 36.7 }, { x: 41.3 }, { x: 42.9 }] }],
+      hazards: [H(2.0, 'spike'), { ...H(10.2, 'stalactite'), look: 'meteor' }, { ...H(24.0, 'tumble'), look: 'starball' }, { ...H(29.4, 'stalactite'), look: 'meteor' }, H(49.0, 'spike')],
+      bolts: [B(2.0, 0.45), B(4.85, 1.05), B(8.96, 0.95), B(12.5, 1.15), B(18.0, 0.42), B(20.5, 1.1), B(26.3, 2.05), B(30.37, 1.75), B(39.25, 1.25), B(45.8, 1.45)],
+      prompts: [{ x: 4.2, voice: 'jet' }, { x: 8.2, voice: 'jet-pit' }, { x: 10.0, voice: 'meteor' }, { x: 14.9, voice: 'wcart' }, { x: 23.3, voice: 'starball' }, { x: 24.9, voice: 'tower10' }, { x: 35.7, voice: 'rock10' }],
+    } },
+  { id: 11, name: '우주 정거장', principle: '계속 가는 힘', gate: 'dock', bgm: 'run11', voice: 'voice11.mp3', gateSprite: 'none', bg: 'k-space', hero: 'h11', formVoice: 's11-form',
+    learn: { title: '둥둥 떠 있는 비밀', scenes: STATION_SCENES },
+    sprites: ['h11-stand', 'h11-bump', 'h11-kick', 'h11-cheer', 'h11-fly', 'h11-hang', 'h11-push', 'h11-seat', 'h11-anim', 'k-space', 'k-wall', 'k-floor', 'k-water', 'k-bowl', 'k-pot', 'k-book', 'k-box', 'k-zap', 'k-bot', 'k-ring',
+      'k-wrench', 'k-star', 'k-fan', 'k-ship', 'k-port'],
+    course: {
+      gateX: 49.4, theme: 'station', ceil: 0.95, ground: [G(-3, 54)],
+      gaps: [{ x0: 11.4, x1: 13.8, side: 0 }, { x0: 30.2, x1: 32.0, side: 0 }, { x0: 30.2, x1: 32.0, side: 1 }],                              // 유리 자리
+      blocks: [{ x0: 9.2, x1: 9.8, h: 0.3, side: 0 }, { x0: 34.2, x1: 34.8, h: 0.3, side: 1 }],                                             // 묶어 둔 짐
+      pushes: [{ x: 18.6, to: 22.3 }, { x: 36.6, to: 40.0 }],
+      rooms: [{ x0: 24.0, x1: 27.8, y0: -0.16, y1: 1.11, rings: [{ x: 24.7, y: 0.42 }, { x: 25.75, y: 0.8 }, { x: 26.85, y: 0.3 }] },
+        { x0: 41.6, x1: 46.4, y0: -0.16, y1: 1.11, rings: [{ x: 42.3, y: 0.5 }, { x: 43.3, y: 0.2 }, { x: 44.35, y: 0.78 }, { x: 45.45, y: 0.36 }] }],
+      hazards: [{ x: 5.9, kind: 'zap', side: 0 }, { x: 7.7, kind: 'zap', side: 1 }, { x: 15.2, kind: 'bot', y: 0.475, amp: 0.27, T: 3.2, phase: 0 }, { x: 16.5, kind: 'zap', side: 1 },
+        { x: 20.3, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.2 }, { x: 21.5, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.6 }, { x: 29.2, kind: 'zap', side: 0 }, { x: 33.2, kind: 'bot', y: 0.475, amp: 0.27, T: 3.2, phase: 0.4 },
+        { x: 37.9, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.1 }, { x: 39.0, kind: 'bot', y: 0.475, amp: 0.2, T: 2.4, phase: 0.5 }, { x: 47.7, kind: 'zap', side: 0 }],
+      bolts: [B(3.0, 0.78), B(5.9, 0.62), B(9.5, 0.76), B(12.6, 0.17), B(16.5, 0.17), B(21.0, 0.78), B(25.22, 0.61), B(31.1, 0.17), B(34.5, 0.17), B(43.85, 0.5)],
+      prompts: [{ x: 1.0, voice: 'magboot' }, { x: 5.0, voice: 'zap11' }, { x: 10.9, voice: 'glassgap' }, { x: 14.6, voice: 'bot11' }, { x: 18.6, voice: 'push11' }, { x: 24.0, voice: 'ring11' }],
+    } },
+  // 12~15번은 지금 만드는 중(지도 자리만)
+  ...[[12, '달'], [13, '햇빛 돛길'], [14, '고리 행성'], [15, '지구로!']].map(([id, name]) => ({ id, name, principle: '곧 만나요', hero: 'h11' })),
 ];
-// 지도를 장으로 나눔. 나중에 3장(우주)은 여기에 한 줄 더하면 됨
-export const CHAPTERS = [{ from: 0, to: 4, map: 'bg-map', path: 0 }, { from: 5, to: 9, map: 'bg-map2', path: 1 }];
+// 지도를 장으로 나눔(산길, 바다, 우주)
+export const CHAPTERS = [{ from: 0, to: 4, map: 'bg-map', path: 0 }, { from: 5, to: 9, map: 'bg-map2', path: 1 }, { from: 10, to: 14, map: 'bg-map3', path: 2 }];
 export const chapterOf = i => Math.max(0, CHAPTERS.findIndex(c => i >= c.from && i <= c.to));
