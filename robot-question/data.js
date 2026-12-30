@@ -8,6 +8,8 @@ const AM = ['thumbs-up', 'Yes, I am!'], AMNOT = ['thumbs-down', "No, I'm not!"];
 const ITIS = ['thumbs-up', 'Yes, it is!'], ISNT = ['thumbs-down', "No, it isn't!"];
 const AGE_WORDS = { 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight' };
 const STORY = 'Look! Yesterday, Daddy saw a lion at the zoo!', ZOO_DAY = [['ZOO', 50, 40, 90], ['man', 30, 70, 40], ['lion', 70, 70, 40]];
+// How many 질문은 정답과 보기를 모두 10 이상으로 한다. many: 그림을 cols칸씩 줄 맞춰 놓는다
+const many = (n, cols, size, ...pics) => [...Array(n)].map((_, i) => { const rows = Math.ceil(n / cols), r = i / cols | 0, wide = r === rows - 1 ? n - r * cols : cols; return [pics[i % pics.length], 50 + (i % cols - (wide - 1) / 2) * 96 / cols, 50 + (r - (rows - 1) / 2) * 94 / rows, size]; });
 const MISSIONS = [
   { id: 'hello', hero: 'car', ko: '인사와 Do you', qs: [
     { q: 'How are you?', must: 1, open: 1, call: 1, scene: [['waving-hand', 50, 50, 46]], a: [['grinning-face-with-big-eyes', "I'm happy!"], ['sleeping-face', "I'm sleepy!"], ['face-savoring-food', "I'm hungry!"]] },
@@ -93,7 +95,7 @@ const MISSIONS = [
     { q: 'Why is the dinosaur happy?', scene: [['t-rex', 36, 52, 56], ['birthday-cake', 74, 62, 36], ['balloon', 74, 24, 30]], a: [['birthday-cake', "Because it's his birthday!", 1], ['crescent-moon', 'At night!'], ['deciduous-tree', 'In the tree!']] },
     { q: 'Why do you like robots?', must: 1, open: 1, call: 1, scene: [['robot', 50, 50, 60]], a: [['flexed-biceps', "Because they're strong!"], ['smiling-face-with-sunglasses', "Because they're cool!"], ['star-struck', "Because they're fun!"]] },
     { q: 'How do you go to school?', open: 1, call: 1, scene: [['school', 50, 50, 62]], a: [['bus', 'By bus!'], ['automobile', 'By car!'], ['running-shoe', 'I walk!']] },
-    { q: 'How many dinosaurs?', scene: [['t-rex', 22, 56, 38], ['sauropod', 52, 46, 40], ['t-rex', 80, 58, 36]], a: [['3', 'Three!', 1], ['2', 'Two!'], ['5', 'Five!']] },
+    { q: 'How many dinosaurs?', scene: many(10, 5, 27, 't-rex', 'sauropod'), a: [['10', 'Ten!', 1], ['12', 'Twelve!'], ['20', 'Twenty!']] },
     { q: 'How is the weather?', call: 1, scene: [['sun', 50, 48, 64]], a: [['sun', "It's sunny!", 1], ['umbrella-with-rain-drops', "It's rainy!"], ['t-rex', 'The dinosaur!']] },
     { q: 'Where did you see the gorilla?', must: 1, call: 1, intro: 'Look! Yesterday, you saw a gorilla at the zoo!', scene: [['ZOO', 50, 40, 90], ['gorilla', 50, 66, 42]], a: [['ZOO', 'At the zoo!', 1], ['YESTERDAY', 'Yesterday!'], ['gorilla', "It's a gorilla!"]] },
     { q: 'When did you see the gorilla?', call: 1, intro: 'Look! Yesterday, you saw a gorilla at the zoo!', scene: [['ZOO', 50, 40, 90], ['gorilla', 50, 66, 42]], a: [['YESTERDAY', 'Yesterday!', 1], ['ZOO', 'At the zoo!'], ['gorilla', "It's a gorilla!"]] },
@@ -101,7 +103,7 @@ const MISSIONS = [
     { lv: 2, q: 'When do you see the moon?', call: 1, scene: [['crescent-moon', 50, 50, 58]], a: [['night-with-stars', 'At night!', 1], ['crescent-moon', 'Moon!'], ['package', 'In the box!']] },
     { lv: 2, q: 'When do you brush your teeth?', call: 1, scene: [['toothbrush', 50, 50, 58]], a: [['sunrise', 'In the morning!', 1], ['crescent-moon', 'At night!', 1], ['bear', 'The bear!']] },
     { lv: 2, q: 'Why is the bear sleeping?', scene: [['bear', 46, 56, 58], ['zzz', 78, 24, 28]], a: [['yawning-face', "Because it's tired!", 1], ['bear', 'The bear!'], ['bed', 'In my bed!']] },
-    { lv: 2, q: 'How many apples?', scene: [['red-apple', 32, 52, 42], ['red-apple', 68, 52, 42]], a: [['2', 'Two!', 1], ['3', 'Three!'], ['5', 'Five!']] },
+    { lv: 2, q: 'How many apples?', scene: many(12, 4, 29, 'red-apple'), a: [['12', 'Twelve!', 1], ['10', 'Ten!'], ['15', 'Fifteen!']] },
     { lv: 2, q: 'How is the weather?', scene: [['cloud-with-rain', 50, 48, 68]], a: [['umbrella-with-rain-drops', "It's rainy!", 1], ['sun', "It's sunny!"], ['bear', 'The bear!']] },
     { lv: 2, q: 'How is the pizza?', call: 1, scene: [['pizza', 50, 50, 60]], a: [['face-savoring-food', "It's yummy!", 1], ['fire', "It's hot!", 1], ['crescent-moon', 'At night!']] },
     /* 3단계 */
@@ -109,7 +111,7 @@ const MISSIONS = [
     { lv: 3, q: 'Why are you happy?', open: 1, call: 1, scene: [['grinning-face-with-big-eyes', 50, 50, 58]], a: [['birthday-cake', "Because it's my birthday!"], ['star-struck', "Because it's fun!"]] },
     { lv: 3, q: 'Why is the boy wet?', scene: [['cloud-with-rain', 50, 26, 46], ['boy', 50, 70, 46]], a: [['umbrella-with-rain-drops', "Because it's rainy!", 1], ['boy', 'The boy!'], ['crescent-moon', 'At night!']] },
     { lv: 3, q: 'How do you feel?', open: 1, call: 1, scene: [['red-heart', 50, 50, 54]], a: [['grinning-face-with-big-eyes', 'I feel good!'], ['crying-face', 'I feel sad!'], ['sleeping-face', 'I feel sleepy!']] },
-    { lv: 3, q: 'How many cats?', scene: [['cat-face', 16, 34, 32], ['cat-face', 50, 30, 32], ['cat-face', 84, 34, 32], ['cat-face', 32, 72, 32], ['cat-face', 68, 72, 32]], a: [['5', 'Five!', 1], ['3', 'Three!'], ['2', 'Two!']] },
+    { lv: 3, q: 'How many cats?', scene: many(15, 5, 26, 'cat-face'), a: [['15', 'Fifteen!', 1], ['11', 'Eleven!'], ['20', 'Twenty!']] },
     { lv: 3, q: 'When do you play?', open: 1, call: 1, scene: [['soccer-ball', 50, 50, 54]], a: [['school', 'After school!'], ['sun', 'Every day!'], ['sunrise', 'In the morning!']] },
     /* 4단계: 본 것 기억하기 */
     { lv: 4, q: 'Where did you see the monkey?', intro: 'Look! Last night, you saw a monkey on the bus!', scene: [['bus', 50, 60, 66], ['monkey', 50, 22, 36], ['crescent-moon', 88, 18, 22]], a: [['bus', 'On the bus!', 1], ['night-with-stars', 'Last night!'], ['monkey', "It's a monkey!"]] },
@@ -186,7 +188,7 @@ const MISSIONS = [
     { lv: 7, q: 'What can you see?', scene: [['mouth', 50, 50, 60]], a: [['mouth', 'I can see my mouth!', 1], ['eyes', 'I can see my eyes!'], ['ear', 'I can see my ears!']] },
     { lv: 7, q: 'What can you see?', scene: [['HAIR', 50, 50, 60]], a: [['HAIR', 'I can see your hair!', 1], ['nose', 'I can see my nose!'], ['mouth', 'I can see my mouth!']] },
     { lv: 7, q: 'Where is your nose?', open: 1, call: 1, scene: [['nose', 50, 50, 60]], a: [['waving-hand', 'Here it is!'], ['grinning-face-with-big-eyes', 'On my face!']] },
-    { lv: 7, q: 'How many eyes do you have?', call: 1, scene: [['eyes', 50, 50, 60]], a: [['2', 'I have two eyes!', 1], ['5', 'I have five eyes!'], ['nose', 'I can see my nose!']] },
+    { lv: 7, q: 'How many faces can you see?', scene: many(11, 4, 29, 'grinning-face-with-big-eyes', 'slightly-smiling-face', 'star-struck'), a: [['11', 'I can see eleven faces!', 1], ['12', 'I can see twelve faces!'], ['20', 'I can see twenty faces!']] },
     /* 8과: 몸과 로봇 */
     { lv: 8, q: 'What can you see?', scene: [['BOT:head', 50, 50, 86]], a: [['BOT:head', 'I can see the head!', 1], ['BOT:leg', 'I can see the legs!'], ['BOT:hand', 'I can see the hands!']] },
     { lv: 8, q: 'What can you see?', scene: [['BOT:arm', 50, 50, 86]], a: [['BOT:arm', 'I can see the arms!', 1], ['BOT:head', 'I can see the head!'], ['BOT:foot', 'I can see the feet!']] },
@@ -195,7 +197,8 @@ const MISSIONS = [
     { lv: 8, q: 'What can you see?', scene: [['BOT:body', 50, 50, 86]], a: [['BOT:body', 'I can see the body!', 1], ['BOT:foot', 'I can see the feet!'], ['BOT:hand', 'I can see the hands!']] },
     { lv: 8, q: 'What can you see?', scene: [['BOT:leg', 50, 50, 86]], a: [['BOT:leg', 'I can see the legs!', 1], ['BOT:head', 'I can see the head!'], ['BOT:arm', 'I can see the arms!']] },
     { lv: 8, q: 'Can you make a robot?', open: 1, call: 1, scene: [['robot', 50, 50, 60]], a: [CAN, CANT] },
-    { lv: 8, q: 'How many arms do you have?', call: 1, scene: [['flexed-biceps', 50, 50, 60]], a: [['2', 'I have two arms!', 1], ['3', 'I have three arms!'], ['robot', 'I can see a robot!']] },
+    { lv: 8, q: 'How many fingers do you have?', call: 1, scene: [['raised-hand', 30, 50, 60], ['raised-hand', 70, 50, 60]], a: [['10', 'I have ten fingers!', 1], ['12', 'I have twelve fingers!'], ['20', 'I have twenty fingers!']] },
+    { lv: 8, q: 'How many toes do you have?', call: 1, scene: [['foot', 30, 50, 60], ['foot', 70, 50, 60]], a: [['10', 'I have ten toes!', 1], ['11', 'I have eleven toes!'], ['20', 'I have twenty toes!']] },
   ] },
   // 교재 파닉스의 단원별 알파벳. 문장과 그림은 직접 만든 것
   { id: 'abc', hero: 'rocket', ko: '알파벳 소리', units: ['A B C D', 'E F G H', 'I J K', 'L M N', 'O P Q', 'R S T', 'U V W', 'X Y Z'], qs: [
