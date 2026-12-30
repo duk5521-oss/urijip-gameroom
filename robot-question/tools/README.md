@@ -6,6 +6,7 @@
    - 오답 카드는 다른 의문사의 답으로 넣는다. (Where 질문이면 "It's Daddy!" 같은 것)
    - 그림 없이도 답할 수 있는 질문은 `call: 1`을 붙이면 화상영어 놀이에도 나온다.
    - 꼬리 질문: 화상영어 놀이에서 대답에 따라 이어 묻게 하려면 `data.js`의 `FOLLOW`에 그 질문 문장을 열쇠로 갈래를 적는다. `on`은 들려야 하는 말, 마지막 갈래는 `on` 없이 어떤 대답 뒤에도 말이 되는 것으로.
+   - "How many" 질문은 정답과 보기를 모두 10 이상으로 한다. 그림은 `many(개수, 한 줄 칸 수, 크기, 그림...)`로 놓는다. thirteen/thirty처럼 헷갈리는 짝은 같이 두지 않는다.
 2. 그림: (`S:blue:square`, `BOT:arm`처럼 대문자로 시작하는 것은 `index.html`이 직접 그린다) `npm pack @iconify-json/fluent-emoji-flat`을 풀어서 `node tools/icons.cjs <icons.json>`
 3. 음성: `pip install kokoro-onnx soundfile` 후 `python tools/voice.py <kokoro-v1.0.onnx> <voices-v1.0.bin>`
    (모델은 github.com/thewh1teagle/kokoro-onnx 릴리스 `model-files-v1.0`). 새 문장만 새 묶음으로 만든다.

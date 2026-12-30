@@ -208,7 +208,7 @@ const drawn = n => { const [k, a, b] = n.split(':'); // S:색:모양, BOT:로봇
     : Object.entries(BOT).map(([p, d]) => `<g fill="${p === a ? '#ff5a1f' : '#a9b6cb'}" stroke="#0c2550" stroke-width=".7">${d}</g>`).join('') + '<circle cx="13.500" cy="6" r="1.300" fill="#0c2550"/><circle cx="18.500" cy="6" r="1.300" fill="#0c2550"/>'; };
 const icon = n => n.includes(':') ? `<svg viewBox="0 0 32 32">${drawn(n)}</svg>` : n === 'AGE'
   ? `<svg viewBox="0 0 32 32">${ICONS['birthday-cake']}<circle cx="24" cy="9" r="8.500" fill="#f0322b"/><text x="24" y="9.700" text-anchor="middle" dominant-baseline="central" font-family="Jua,sans-serif" font-size="13" fill="#fff">${save.age}</text></svg>`
-  : `<svg viewBox="0 0 32 32">${DRAWN[n] || ICONS[n] || (/^([A-Z]|\d)$/.test(n) ? text(n, ['#f0322b', '#0b57c4', '#e07b00', '#12844a'][n.charCodeAt(0) % 4], 34) : '')}</svg>`;
+  : `<svg viewBox="0 0 32 32">${DRAWN[n] || ICONS[n] || (/^([A-Z]|\d+)$/.test(n) ? text(n, ['#f0322b', '#0b57c4', '#e07b00', '#12844a'][n.charCodeAt(n.length - 1) % 4], n.length > 1 ? 25 : 34) : '')}</svg>`;
 
 /* 주인공: 변신 전(FORM)과 변신 후(robot) */
 const HERO = { car: ['#ef2f2a', '#a8130f', '#ffd21f'], dino: ['#22a565', '#0d6a3e', '#ff8a1f'], tiger: ['#ff8f1c', '#bd5600', '#14284f'], truck: ['#1f6fe0', '#0d3f8f', '#ffd21f'], rocket: ['#e9eef6', '#7f8fab', '#f0322b'], teacher: ['#7a55e0', '#4b2ca8', '#ffd21f'] };
@@ -366,6 +366,7 @@ function nextTalk(branch = -1) {
 async function ask() {
   const my = ++run; q = tail ? { ...tail, tail: 1, open: 1, won: true, scene: [['woman-teacher', 34, 52, 84], [tail.pic, 80, 40, 46]] } : qs[at]; tail = null; hint = ''; state = 'busy'; answer = null; charge = 0; clip = null; misses = 0; tries = 0; stopHold();
   const call = mis === CALL;
+  $('hero').hidden = q.scene.length >= 10; // 세어야 할 그림을 가리지 않게
   scene(q.scene); $('curtain').classList.remove('on'); $('say').textContent = '...';
   $('talk').hidden = true; $('cards').hidden = false; $('cards').innerHTML = '';
   if (call && !q.intro && !q.tail) scene([['woman-teacher', 50, 52, 84]]);

@@ -26,6 +26,7 @@ for lv, q in sorted((((i if m.get('units') else 0, q.get('lv', 1)), q) for i, m 
         if a[1] != 'AGE': want(lv, 'k:' + a[1])
 for f in data[-1]['follow']:  # 꼬리 질문은 한 묶음
     for key in ['t:' + f['say'], 't:' + f['q'], 's:' + f['q'], *('k:' + a[1] for a in f['a'])]: want((99, 0), key)
+if len(sum(todo.values(), [])) < 40: todo = {(100, 0): sum((todo[k] for k in sorted(todo)), [])} if todo else {}  # 조금만 늘렸으면 한 묶음으로
 if not todo: sys.exit('새 문장이 없음')
 
 tts = Kokoro(sys.argv[1], sys.argv[2])
@@ -44,5 +45,5 @@ for lv in sorted(todo):
     with tempfile.NamedTemporaryFile(suffix='.wav') as f:
         sf.write(f.name, np.concatenate(buf), R)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f.name, '-b:a', '48k', str(HERE / f'voice-{pack}.mp3')], check=True)
-    print(f'voice-{pack}.mp3: {'꼬리 질문' if lv[0] == 99 else f'{lv[1]}단계'}, 문장 {len(todo[lv])}개, {pos / R:.0f}초', flush=True)
+    print(f'voice-{pack}.mp3: {'추가분' if lv[0] == 100 else '꼬리 질문' if lv[0] == 99 else f'{lv[1]}단계'}, 문장 {len(todo[lv])}개, {pos / R:.0f}초', flush=True)
 (HERE / 'voice.js').write_text('// [시작 초, 길이 초, 묶음]. 묶음이 없으면 voice.mp3, N이면 voice-N.mp3. t 선생님, s 천천히, h 로봇, k 답 문장\nconst VOICE = ' + json.dumps(voice, ensure_ascii=False, separators=(',', ':')).replace('],', '],\n') + ';\n')
