@@ -1,6 +1,6 @@
 // 질문 데이터. 질문을 늘리는 법은 tools/README.md
 // lv: 단계(없으면 1). 한 단계를 깨면 다음 단계가 열린다.
-//  카드: [그림, 답 문장, 정답이면 1]. open: 모든 카드가 정답(아이 마음대로 답하는 질문)
+//  카드: [그림, 답 문장, 정답이면 1]. 그림을 'robot+kite'처럼 이으면 둘이 나란히 나온다. open: 모든 카드가 정답(아이 마음대로 답하는 질문)
 // scene: [그림, x%, y%, 크기%] / intro: 질문 전에 들려주는 이야기 / call: 화상영어 놀이에도 나옴
 const YES = ['thumbs-up', 'Yes, I do!'], NO = ['thumbs-down', "No, I don't!"];
 const CAN = ['thumbs-up', 'Yes, I can!'], CANT = ['thumbs-down', "No, I can't!"];
@@ -49,6 +49,30 @@ const MISSIONS = [
     { lv: 5, q: 'Are you okay?', open: 1, call: 1, scene: [['adhesive-bandage', 50, 50, 56]], a: [['ok-hand', "I'm okay!"], ['face-with-thermometer', "I'm sick!"]] },
     { lv: 5, q: 'Do you have a question?', open: 1, call: 1, scene: [['red-question-mark', 50, 50, 58]], a: [YES, NO] },
     { lv: 5, q: 'What did you eat today?', open: 1, call: 1, scene: [['fork-and-knife-with-plate', 50, 50, 60]], a: [['cooked-rice', 'I ate rice!'], ['bread', 'I ate bread!'], ['egg', 'I ate an egg!']] },
+    /* 6단계: 인사에 대답하기 */
+    { lv: 6, q: 'Nice to meet you!', call: 1, scene: [['handshake', 50, 50, 60]], a: [['handshake', 'Nice to meet you, too!', 1], ['crescent-moon', 'At night!'], ['cat-face', "It's a cat!"]] },
+    { lv: 6, q: 'How are you today?', open: 1, call: 1, scene: [['sun-with-face', 50, 50, 60]], a: [['star-struck', "I'm great!"], ['ok-hand', "I'm okay!"], ['yawning-face', "I'm tired!"]] },
+    { lv: 6, q: 'Thank you!', call: 1, scene: [['wrapped-gift', 34, 54, 46], ['red-heart', 72, 44, 34]], a: [['hugging-face', "You're welcome!", 1], ['birthday-cake', 'Happy birthday!'], ['crescent-moon', 'Good night!']] },
+    { lv: 6, q: "I'm sorry!", call: 1, scene: [['pensive-face', 50, 50, 60]], a: [['ok-hand', "That's okay!", 1], ['pizza', "It's pizza!"], ['sunrise', 'Good morning!']] },
+    { lv: 6, q: 'Good night!', scene: [['night-with-stars', 50, 50, 70]], a: [['crescent-moon', 'Good night!', 1], ['sunrise', 'Good morning!'], ['pizza', "It's pizza!"]] },
+    { lv: 6, q: 'Happy birthday!', call: 1, scene: [['birthday-cake', 34, 56, 50], ['balloon', 72, 40, 44]], a: [['red-heart', 'Thank you!', 1], ['pensive-face', "I'm sorry!"], ['crescent-moon', 'Good night!']] },
+    { lv: 6, q: 'See you tomorrow!', call: 1, scene: [['waving-hand', 50, 50, 56]], a: [['waving-hand', 'See you!', 1], ['face-savoring-food', "It's yummy!"], ['robot', "It's a robot!"]] },
+    /* 7단계: 부탁하고 도와주기 */
+    { lv: 7, q: 'Do you want some water?', open: 1, call: 1, scene: [['droplet', 50, 50, 56]], a: [['thumbs-up', 'Yes, please!'], ['thumbs-down', 'No, thank you!']] },
+    { lv: 7, q: 'Can you help me?', open: 1, call: 1, scene: [['folded-hands', 50, 50, 56]], a: [['thumbs-up', 'Sure!'], ['thumbs-down', "Sorry, I can't!"]] },
+    { lv: 7, q: 'Do you need help?', open: 1, call: 1, scene: [['backpack', 34, 54, 48], ['weary-face', 72, 46, 42]], a: [['thumbs-up', 'Yes, please!'], ['ok-hand', "No, I'm okay!"]] },
+    { lv: 7, q: 'Can you open the door?', open: 1, call: 1, scene: [['door', 50, 50, 70]], a: [['thumbs-up', 'Sure!'], ['thumbs-down', "Sorry, I can't!"]] },
+    { lv: 7, q: 'Do you want more?', open: 1, call: 1, scene: [['cooked-rice', 34, 54, 46], ['poultry-leg', 72, 48, 42]], a: [['fork-and-knife', 'More, please!'], ['thumbs-down', "No, I'm full!"]] },
+    { lv: 7, q: 'What do you say?', intro: 'Look! This is for you!', scene: [['wrapped-gift', 50, 50, 60]], a: [['red-heart', 'Thank you!', 1], ['pensive-face', "I'm sorry!"], ['crescent-moon', 'Good night!']] },
+    { lv: 7, q: 'Can I play with you?', open: 1, call: 1, scene: [['boy', 32, 54, 48], ['soccer-ball', 72, 58, 36]], a: [['thumbs-up', "Yes, let's play!"], ['thumbs-down', "Sorry, I can't!"]] },
+    /* 8단계: 놀이와 날씨 이야기 */
+    { lv: 8, q: 'Do you like to sing?', open: 1, call: 1, scene: [['microphone', 36, 52, 50], ['musical-notes', 72, 40, 38]], a: [YES, NO] },
+    { lv: 8, q: 'Do you like to draw?', open: 1, call: 1, scene: [['crayon', 34, 52, 46], ['artist-palette', 70, 52, 48]], a: [YES, NO] },
+    { lv: 8, q: 'Can you ride a bike?', open: 1, call: 1, scene: [['bicycle', 50, 52, 66]], a: [CAN, CANT] },
+    { lv: 8, q: 'Are you cold?', open: 1, call: 1, scene: [['cold-face', 50, 50, 60]], a: [AM, AMNOT] },
+    { lv: 8, q: 'Do you like snow or rain?', open: 1, call: 1, scene: [['snowman', 32, 52, 50], ['cloud-with-rain', 72, 50, 50]], a: [['snowflake', 'I like snow!'], ['cloud-with-rain', 'I like rain!']] },
+    { lv: 8, q: 'What is your favorite season?', open: 1, call: 1, scene: [['deciduous-tree', 50, 50, 74]], a: [['cherry-blossom', 'I like spring!'], ['beach-with-umbrella', 'I like summer!'], ['snowman', 'I like winter!']] },
+    { lv: 8, q: 'Do you want to play a game?', open: 1, call: 1, scene: [['video-game', 50, 50, 64]], a: [['thumbs-up', "Yes, let's play!"], ['thumbs-down', 'No, thank you!']] },
   ] },
   { id: 'what', hero: 'dino', ko: 'What, Who, Where', qs: [
     { q: 'What is it?', scene: [['gorilla', 50, 52, 62]], a: [['gorilla', "It's a gorilla!", 1], ['bathtub', 'In the bath!'], ['woman', "It's Mommy!"]] },
@@ -88,6 +112,30 @@ const MISSIONS = [
     { lv: 5, q: 'What toy do you like?', open: 1, call: 1, scene: [['teddy-bear', 50, 50, 58]], a: [['robot', 'I like robots!'], ['automobile', 'I like cars!'], ['soccer-ball', 'I like balls!']] },
     { lv: 5, q: 'What word starts with M?', call: 1, scene: [['M', 50, 50, 70]], a: [['crescent-moon', 'Moon!', 1], ['sun', 'Sun!'], ['dog-face', 'Dog!']] },
     { lv: 5, q: 'Where did you go yesterday?', open: 1, call: 1, scene: [['YESTERDAY', 50, 50, 56]], a: [['school', 'I went to school!'], ['playground-slide', 'I went to the park!'], ['ZOO', 'I went to the zoo!']] },
+    /* 6단계: 우리 집 하루 */
+    { lv: 6, q: 'Where do you sleep?', call: 1, scene: [['sleeping-face', 50, 50, 56]], a: [['bed', 'In my bed!', 1], ['crescent-moon', 'At night!'], ['bear', 'The bear!']] },
+    { lv: 6, q: 'Where do you wash your hands?', call: 1, scene: [['soap', 34, 54, 42], ['droplet', 70, 46, 40]], a: [['bathtub', 'In the bathroom!', 1], ['soap', "It's soap!"], ['bus', 'On the bus!']] },
+    { lv: 6, q: 'Who cooks dinner?', open: 1, call: 1, scene: [['cooking', 50, 50, 62]], a: [['woman', 'Mommy cooks!'], ['man', 'Daddy cooks!']] },
+    { lv: 6, q: 'What is the girl doing?', scene: [['girl', 34, 52, 54], ['open-book', 72, 58, 40]], a: [['open-book', 'She is reading!', 1], ['sleeping-face', 'She is sleeping!'], ['house', 'At home!']] },
+    { lv: 6, q: 'What is the boy doing?', scene: [['boy', 34, 52, 54], ['cooked-rice', 72, 60, 40]], a: [['cooked-rice', 'He is eating!', 1], ['open-book', 'He is reading!'], ['boy', 'The boy!']] },
+    { lv: 6, q: 'What time is it?', scene: [['seven-oclock', 50, 50, 70]], a: [['7', "It's seven o'clock!", 1], ['3', "It's three o'clock!"], ['sun', "It's sunny!"]] },
+    { lv: 6, q: 'What do you do at home?', open: 1, call: 1, scene: [['house', 50, 50, 66]], a: [['television', 'I watch TV!'], ['open-book', 'I read books!'], ['robot', 'I play with toys!']] },
+    /* 7단계: 먹는 것과 입는 것 */
+    { lv: 7, q: 'What do you want for lunch?', open: 1, call: 1, scene: [['fork-and-knife-with-plate', 50, 50, 60]], a: [['cooked-rice', 'Rice, please!'], ['steaming-bowl', 'Noodles, please!'], ['sandwich', 'A sandwich, please!']] },
+    { lv: 7, q: 'What do you want to drink?', open: 1, call: 1, scene: [['cup-with-straw', 50, 50, 62]], a: [['glass-of-milk', 'Milk, please!'], ['droplet', 'Water, please!'], ['beverage-box', 'Juice, please!']] },
+    { lv: 7, q: 'What fruit do you like?', open: 1, call: 1, scene: [['basket', 50, 54, 62]], a: [['red-apple', 'I like apples!'], ['grapes', 'I like grapes!'], ['strawberry', 'I like strawberries!']] },
+    { lv: 7, q: 'What are you wearing?', open: 1, call: 1, scene: [['t-shirt', 32, 48, 48], ['jeans', 72, 54, 50]], a: [['t-shirt', "I'm wearing a T-shirt!"], ['jeans', "I'm wearing pants!"], ['socks', "I'm wearing socks!"]] },
+    { lv: 7, q: 'What do you need?', scene: [['cloud-with-rain', 50, 28, 52], ['boy', 50, 72, 46]], a: [['umbrella', 'I need an umbrella!', 1], ['spoon', 'I need a spoon!'], ['sunglasses', 'I need sunglasses!']] },
+    { lv: 7, q: 'What do you wear in winter?', call: 1, scene: [['snowman', 34, 52, 50], ['snowflake', 72, 40, 36]], a: [['coat', 'A coat!', 1], ['shorts', 'Shorts!'], ['cloud-with-rain', "It's rainy!"]] },
+    { lv: 7, q: 'Who is cold?', scene: [['penguin', 34, 54, 50], ['snowflake', 70, 38, 36]], a: [['penguin', 'The penguin!', 1], ['snowflake', "It's cold!"], ['coat', 'A coat!']] },
+    /* 8단계: 우리 동네 */
+    { lv: 8, q: 'Where do you buy milk?', call: 1, scene: [['glass-of-milk', 50, 50, 60]], a: [['convenience-store', 'At the store!', 1], ['glass-of-milk', "It's milk!"], ['deciduous-tree', 'In the tree!']] },
+    { lv: 8, q: "You're sick! Where do you go?", call: 1, scene: [['face-with-thermometer', 50, 50, 60]], a: [['hospital', 'To the hospital!', 1], ['ZOO', 'To the zoo!'], ['bread', "It's bread!"]] },
+    { lv: 8, q: 'Who can stop the fire?', call: 1, scene: [['fire', 34, 52, 50], ['fire-engine', 72, 56, 46]], a: [['firefighter', 'The firefighter!', 1], ['cook', 'The cook!'], ['house', 'At home!']] },
+    { lv: 8, q: 'Who do you see?', scene: [['police-officer', 50, 50, 64]], a: [['police-officer', 'A police officer!', 1], ['pilot', 'A pilot!'], ['hospital', 'To the hospital!']] },
+    { lv: 8, q: 'What do you want to be?', open: 1, call: 1, scene: [['thinking-face', 50, 50, 58]], a: [['firefighter', 'A firefighter!'], ['pilot', 'A pilot!'], ['police-officer', 'A police officer!']] },
+    { lv: 8, q: 'Where do you want to go?', open: 1, call: 1, scene: [['automobile', 50, 54, 60]], a: [['beach-with-umbrella', 'To the beach!'], ['ZOO', 'To the zoo!'], ['playground-slide', 'To the park!']] },
+    { lv: 8, q: 'Who is your teacher?', call: 1, scene: [['school', 50, 50, 64]], a: [['woman-teacher', "She's my teacher!", 1], ['school', 'At school!'], ['notebook', "It's a notebook!"]] },
   ] },
   { id: 'why', hero: 'tiger', ko: 'When, Why, How', qs: [
     { q: 'When do you sleep?', call: 1, scene: [['sleeping-face', 50, 50, 54]], a: [['crescent-moon', 'At night!', 1], ['bed', 'In my bed!'], ['soft-ice-cream', 'Ice cream!']] },
@@ -127,9 +175,33 @@ const MISSIONS = [
     { lv: 5, q: 'When did Daddy see the lion?', intro: STORY, scene: ZOO_DAY, a: [['YESTERDAY', 'Yesterday!', 1], ['man', 'Daddy!'], ['lion', 'A lion!']] },
     { lv: 5, q: 'What did you do yesterday?', open: 1, call: 1, scene: [['YESTERDAY', 50, 50, 56]], a: [['soccer-ball', 'I played!'], ['pizza', 'I ate pizza!'], ['sleeping-face', 'I slept!']] },
     { lv: 5, q: 'Why do you like Daddy?', open: 1, call: 1, scene: [['man', 40, 52, 58], ['red-heart', 76, 32, 30]], a: [['star-struck', "Because he's fun!"], ['flexed-biceps', "Because he's strong!"], ['red-heart', 'Because I love Daddy!']] },
+    /* 6단계: 언제 하나요 */
+    { lv: 6, q: 'When do you get up?', call: 1, scene: [['alarm-clock', 50, 50, 60]], a: [['sunrise', 'In the morning!', 1], ['crescent-moon', 'At night!'], ['bed', 'In my bed!']] },
+    { lv: 6, q: 'When do you eat dinner?', call: 1, scene: [['cooked-rice', 34, 56, 44], ['poultry-leg', 70, 50, 42]], a: [['sunset', 'In the evening!', 1], ['sunrise', 'In the morning!'], ['cooked-rice', "It's rice!"]] },
+    { lv: 6, q: 'When do you take a bath?', open: 1, call: 1, scene: [['bathtub', 50, 54, 64]], a: [['night-with-stars', 'At night!'], ['sunrise', 'In the morning!'], ['fork-and-knife', 'After dinner!']] },
+    { lv: 6, q: 'When do you watch TV?', open: 1, call: 1, scene: [['television', 50, 50, 64]], a: [['school', 'After school!'], ['fork-and-knife', 'After dinner!'], ['spiral-calendar', 'On Sunday!']] },
+    { lv: 6, q: 'When do you wash your hands?', open: 1, call: 1, scene: [['soap', 34, 54, 44], ['raised-hand', 70, 50, 48]], a: [['fork-and-knife', 'Before I eat!'], ['soccer-ball', 'After I play!']] },
+    { lv: 6, q: 'When do you use an umbrella?', call: 1, scene: [['umbrella', 50, 50, 64]], a: [['cloud-with-rain', "When it's rainy!", 1], ['sun', "When it's sunny!"], ['umbrella', "It's an umbrella!"]] },
+    { lv: 6, q: 'When do you make a snowman?', call: 1, scene: [['snowman', 50, 50, 66]], a: [['snowflake', 'In winter!', 1], ['beach-with-umbrella', 'In summer!'], ['snowman', "It's a snowman!"]] },
+    /* 7단계: 왜 그런가요 */
+    { lv: 7, q: 'Why do you drink water?', call: 1, scene: [['droplet', 50, 50, 56]], a: [['hot-face', "Because I'm thirsty!", 1], ['sleeping-face', "Because I'm sleepy!"], ['crescent-moon', 'At night!']] },
+    { lv: 7, q: 'Why do you go to bed?', call: 1, scene: [['bed', 50, 52, 64]], a: [['sleeping-face', "Because I'm sleepy!", 1], ['fork-and-knife', "Because I'm hungry!"], ['house', 'At home!']] },
+    { lv: 7, q: 'Why do you eat?', call: 1, scene: [['fork-and-knife-with-plate', 50, 50, 62]], a: [['fork-and-knife', "Because I'm hungry!", 1], ['sleeping-face', "Because I'm sleepy!"], ['bus', 'By bus!']] },
+    { lv: 7, q: 'Why do you wear a coat?', call: 1, scene: [['coat', 50, 50, 64]], a: [['cold-face', "Because it's cold!", 1], ['hot-face', "Because it's hot!"], ['man', "It's Daddy!"]] },
+    { lv: 7, q: 'Why do you wash your hands?', call: 1, scene: [['raised-hand', 34, 50, 48], ['soap', 72, 54, 42]], a: [['raised-hand', "Because they're dirty!", 1], ['sleeping-face', "Because I'm sleepy!"], ['sunrise', 'In the morning!']] },
+    { lv: 7, q: 'Why is he running?', scene: [['bus', 30, 50, 50], ['person-running', 74, 58, 44]], a: [['alarm-clock', "Because he's late!", 1], ['sleeping-face', "Because he's sleepy!"], ['bus', 'On the bus!']] },
+    { lv: 7, q: 'Why do you like summer?', open: 1, call: 1, scene: [['beach-with-umbrella', 50, 50, 70]], a: [['water-wave', 'Because I can swim!'], ['soft-ice-cream', 'Because I eat ice cream!']] },
+    /* 8단계: 어떻게, 얼마나 */
+    { lv: 8, q: 'How do you feel today?', open: 1, call: 1, scene: [['red-heart', 50, 50, 56]], a: [['star-struck', 'I feel great!'], ['yawning-face', 'I feel tired!'], ['slightly-smiling-face', 'I feel okay!']] },
+    { lv: 8, q: 'How do you say goodbye?', call: 1, scene: [['waving-hand', 50, 50, 56]], a: [['waving-hand', 'Bye bye!', 1], ['red-heart', 'Thank you!'], ['sunrise', 'Good morning!']] },
+    { lv: 8, q: 'How is the soup?', call: 1, scene: [['pot-of-food', 50, 50, 62]], a: [['fire', "It's hot!", 1], ['face-savoring-food', "It's yummy!", 1], ['bus', 'By bus!']] },
+    { lv: 8, q: 'How is the weather today?', scene: [['snowman', 34, 54, 52], ['snowflake', 72, 36, 36]], a: [['snowflake', "It's snowy!", 1], ['sun', "It's sunny!"], ['cloud-with-rain', "It's rainy!"]] },
+    { lv: 8, q: 'How much is it?', scene: [['robot', 32, 52, 54], ['12', 74, 50, 46]], a: [['12', "It's twelve dollars!", 1], ['20', "It's twenty dollars!"], ['robot', "It's a robot!"]] },
+    { lv: 8, q: 'How many books?', scene: many(14, 5, 26, 'blue-book', 'green-book', 'orange-book'), a: [['14', 'Fourteen!', 1], ['11', 'Eleven!'], ['20', 'Twenty!']] },
+    { lv: 8, q: 'How many cars?', scene: many(16, 4, 23, 'automobile', 'taxi'), a: [['16', 'Sixteen!', 1], ['12', 'Twelve!'], ['20', 'Twenty!']] },
   ] },
   // 교재 학생책의 과별 질문. 과를 마음대로 고를 수 있다. 문장과 그림은 직접 만든 것
-  { id: 'book', hero: 'truck', ko: '수업 질문', units: ['기분', '장난감', '책가방', '색깔', '모양', '색과 모양', '얼굴', '몸과 로봇'], qs: [
+  { id: 'book', hero: 'truck', ko: '수업 질문', units: ['기분', '장난감', '책가방', '색깔', '모양', '색과 모양', '얼굴', '몸과 로봇', '장난감 둘', '가방 속 둘', '색깔 둘', '모양 찾기', '할 수 있어', '모두 섞기'], qs: [
     /* 1과: 기분 */
     { lv: 1, q: 'How are you?', scene: [['grinning-face-with-big-eyes', 50, 50, 60]], a: [['grinning-face-with-big-eyes', 'I am happy!', 1], ['crying-face', 'I am sad!'], ['sleeping-face', 'I am sleepy!']] },
     { lv: 1, q: 'How are you?', scene: [['sleeping-face', 50, 50, 60]], a: [['sleeping-face', 'I am sleepy!', 1], ['angry-face', 'I am angry!'], ['grinning-face-with-big-eyes', 'I am happy!']] },
@@ -199,9 +271,63 @@ const MISSIONS = [
     { lv: 8, q: 'Can you make a robot?', open: 1, call: 1, scene: [['robot', 50, 50, 60]], a: [CAN, CANT] },
     { lv: 8, q: 'How many fingers do you have?', call: 1, scene: [['raised-hand', 30, 50, 60], ['raised-hand', 70, 50, 60]], a: [['10', 'I have ten fingers!', 1], ['12', 'I have twelve fingers!'], ['20', 'I have twenty fingers!']] },
     { lv: 8, q: 'How many toes do you have?', call: 1, scene: [['foot', 30, 50, 60], ['foot', 70, 50, 60]], a: [['10', 'I have ten toes!', 1], ['11', 'I have eleven toes!'], ['20', 'I have twenty toes!']] },
+    /* 9과: 장난감 둘. 그림 이름을 +로 이으면 한 카드에 나란히 나온다 */
+    { lv: 9, q: 'What can you see?', scene: [['robot', 30, 50, 50], ['locomotive', 72, 54, 46]], a: [['robot+locomotive', 'I can see a robot and a train!', 1], ['robot+kite', 'I can see a robot and a kite!'], ['basketball+yo-yo', 'I can see a ball and a yo-yo!']] },
+    { lv: 9, q: 'What can you see?', scene: [['basketball', 30, 54, 46], ['yo-yo', 72, 50, 46]], a: [['basketball+yo-yo', 'I can see a ball and a yo-yo!', 1], ['teddy-bear+kite', 'I can see a teddy bear and a kite!'], ['robot+locomotive', 'I can see a robot and a train!']] },
+    { lv: 9, q: 'What can you see?', scene: [['teddy-bear', 30, 52, 50], ['kite', 72, 46, 48]], a: [['teddy-bear+kite', 'I can see a teddy bear and a kite!', 1], ['basketball+yo-yo', 'I can see a ball and a yo-yo!'], ['robot+kite', 'I can see a robot and a kite!']] },
+    { lv: 9, q: 'What can you see?', scene: [['kite', 72, 44, 48], ['robot', 30, 52, 50]], a: [['robot+kite', 'I can see a robot and a kite!', 1], ['robot+locomotive', 'I can see a robot and a train!'], ['teddy-bear+kite', 'I can see a teddy bear and a kite!']] },
+    { lv: 9, q: 'Is it a robot?', scene: [['teddy-bear', 50, 50, 60]], a: [ITIS, [...ISNT, 1]] },
+    { lv: 9, q: 'What toys do you have?', open: 1, call: 1, scene: [['wrapped-gift', 50, 50, 60]], a: [['robot', 'I have a robot!'], ['automobile', 'I have a car!'], ['basketball', 'I have a ball!']] },
+    { lv: 9, q: 'Do you want a new toy?', open: 1, call: 1, scene: [['yo-yo', 32, 54, 44], ['wrapped-gift', 70, 48, 50]], a: [YES, NO] },
+    { lv: 9, q: 'How many balls can you see?', scene: many(13, 5, 27, 'basketball', 'soccer-ball'), a: [['13', 'I can see thirteen balls!', 1], ['10', 'I can see ten balls!'], ['18', 'I can see eighteen balls!']] },
+    /* 10과: 가방 속 둘 */
+    { lv: 10, q: 'What do you have?', scene: [['pencil', 30, 50, 48], ['ERASER', 72, 54, 42]], a: [['pencil+ERASER', 'I have a pencil and an eraser!', 1], ['pen+notebook', 'I have a pen and a notebook!'], ['GLUE+scissors', 'I have glue and scissors!']] },
+    { lv: 10, q: 'What do you have?', scene: [['GLUE', 30, 50, 48], ['scissors', 72, 52, 46]], a: [['GLUE+scissors', 'I have glue and scissors!', 1], ['straight-ruler+pen', 'I have a ruler and a pen!'], ['pencil+ERASER', 'I have a pencil and an eraser!']] },
+    { lv: 10, q: 'What do you have?', scene: [['notebook', 72, 52, 48], ['pen', 30, 50, 46]], a: [['pen+notebook', 'I have a pen and a notebook!', 1], ['GLUE+scissors', 'I have glue and scissors!'], ['pencil+ERASER', 'I have a pencil and an eraser!']] },
+    { lv: 10, q: 'What do you have?', scene: [['straight-ruler', 30, 50, 48], ['pen', 72, 50, 46]], a: [['straight-ruler+pen', 'I have a ruler and a pen!', 1], ['pencil+ERASER', 'I have a pencil and an eraser!'], ['pen+notebook', 'I have a pen and a notebook!']] },
+    { lv: 10, q: 'Is it a pencil case?', scene: [['CASE', 50, 50, 60]], a: [[...ITIS, 1], ISNT] },
+    { lv: 10, q: 'What do you need to draw?', open: 1, call: 1, scene: [['artist-palette', 50, 50, 60]], a: [['pencil', 'I need a pencil!'], ['crayon', 'I need crayons!'], ['notebook', 'I need paper!']] },
+    { lv: 10, q: 'Do you have scissors?', open: 1, call: 1, scene: [['scissors', 50, 50, 60]], a: [YES, NO] },
+    { lv: 10, q: 'How many pencils can you see?', scene: many(12, 4, 29, 'pencil'), a: [['12', 'I can see twelve pencils!', 1], ['10', 'I can see ten pencils!'], ['15', 'I can see fifteen pencils!']] },
+    /* 11과: 색깔 둘 */
+    { lv: 11, q: 'What color is the watermelon?', scene: [['watermelon', 50, 50, 62]], a: [['red-circle+green-circle', "It's red and green!", 1], ['blue-circle+yellow-circle', "It's blue and yellow!"], ['black-circle+white-circle', "It's black and white!"]] },
+    { lv: 11, q: 'What color is the panda?', scene: [['panda', 50, 50, 62]], a: [['black-circle+white-circle', "It's black and white!", 1], ['red-circle+green-circle', "It's red and green!"], ['orange-circle+black-circle', "It's orange and black!"]] },
+    { lv: 11, q: 'What color is the tiger?', scene: [['tiger', 50, 52, 64]], a: [['orange-circle+black-circle', "It's orange and black!", 1], ['blue-circle+yellow-circle', "It's blue and yellow!"], ['red-circle+green-circle', "It's red and green!"]] },
+    { lv: 11, q: 'What two colors do you like?', open: 1, call: 1, scene: [['artist-palette', 50, 50, 62]], a: [['red-circle+blue-circle', 'I like red and blue!'], ['green-circle+yellow-circle', 'I like green and yellow!'], ['black-circle+white-circle', 'I like black and white!']] },
+    { lv: 11, q: 'What is red?', call: 1, scene: [['red-circle', 50, 50, 56]], a: [['red-apple', 'An apple is red!', 1], ['frog', 'A frog is red!'], ['banana', 'A banana is red!']] },
+    { lv: 11, q: 'What is yellow?', call: 1, scene: [['yellow-circle', 50, 50, 56]], a: [['banana', 'A banana is yellow!', 1], ['strawberry', 'A strawberry is yellow!'], ['frog', 'A frog is yellow!']] },
+    { lv: 11, q: 'Is the frog green?', scene: [['frog', 50, 50, 60]], a: [[...ITIS, 1], ISNT] },
+    { lv: 11, q: 'Is the banana blue?', scene: [['banana', 50, 50, 60]], a: [ITIS, [...ISNT, 1]] },
+    /* 12과: 모양 찾기 */
+    { lv: 12, q: 'What can you see?', scene: [['S:red:heart', 30, 50, 46], ['S:yellow:star', 72, 50, 46]], a: [['S:red:heart+S:yellow:star', 'I can see a heart and a star!', 1], ['S:blue:circle+S:green:square', 'I can see a circle and a square!'], ['S:orange:diamond+S:pink:oval', 'I can see a diamond and an oval!']] },
+    { lv: 12, q: 'What can you see?', scene: [['S:blue:circle', 30, 50, 46], ['S:green:square', 72, 50, 44]], a: [['S:blue:circle+S:green:square', 'I can see a circle and a square!', 1], ['S:orange:diamond+S:pink:oval', 'I can see a diamond and an oval!'], ['S:red:heart+S:yellow:star', 'I can see a heart and a star!']] },
+    { lv: 12, q: 'What can you see?', scene: [['S:orange:diamond', 30, 50, 46], ['S:pink:oval', 72, 50, 46]], a: [['S:orange:diamond+S:pink:oval', 'I can see a diamond and an oval!', 1], ['S:red:heart+S:yellow:star', 'I can see a heart and a star!'], ['S:blue:circle+S:green:square', 'I can see a circle and a square!']] },
+    { lv: 12, q: 'What shape is the ball?', scene: [['soccer-ball', 50, 50, 60]], a: [['S:red:circle', "It's a circle!", 1], ['S:green:triangle', "It's a triangle!"], ['S:blue:square', "It's a square!"]] },
+    { lv: 12, q: 'What shape is the pizza?', scene: [['pizza', 50, 50, 62]], a: [['S:green:triangle', "It's a triangle!", 1], ['S:red:heart', "It's a heart!"], ['S:blue:square', "It's a square!"]] },
+    { lv: 12, q: 'What shape is the door?', scene: [['door', 50, 50, 74]], a: [['S:purple:rectangle', "It's a rectangle!", 1], ['S:red:circle', "It's a circle!"], ['S:yellow:star', "It's a star!"]] },
+    { lv: 12, q: 'Can you draw a robot?', open: 1, call: 1, scene: [['pencil', 30, 52, 44], ['robot', 70, 50, 52]], a: [CAN, CANT] },
+    { lv: 12, q: 'What shape do you like?', open: 1, call: 1, scene: [['crayon', 50, 50, 60]], a: [['S:yellow:star', 'I like stars!'], ['S:red:heart', 'I like hearts!'], ['S:blue:circle', 'I like circles!']] },
+    /* 13과: 내 몸으로 할 수 있는 일 */
+    { lv: 13, q: 'What can you do with your eyes?', call: 1, scene: [['eyes', 50, 50, 60]], a: [['eyes', 'I can see!', 1], ['ear', 'I can hear!'], ['nose', 'I can smell!']] },
+    { lv: 13, q: 'What can you do with your ears?', call: 1, scene: [['ear', 50, 50, 60]], a: [['ear', 'I can hear!', 1], ['mouth', 'I can eat!'], ['eyes', 'I can see!']] },
+    { lv: 13, q: 'What can you do with your nose?', call: 1, scene: [['nose', 50, 50, 60]], a: [['nose', 'I can smell!', 1], ['running-shoe', 'I can run!'], ['ear', 'I can hear!']] },
+    { lv: 13, q: 'What can you do with your mouth?', call: 1, scene: [['mouth', 50, 50, 60]], a: [['fork-and-knife', 'I can eat!', 1], ['microphone', 'I can sing!', 1], ['eyes', 'I can see!']] },
+    { lv: 13, q: 'What can you do with your hands?', call: 1, scene: [['raised-hand', 50, 50, 60]], a: [['clapping-hands', 'I can clap!', 1], ['pencil', 'I can draw!', 1], ['ear', 'I can hear!']] },
+    { lv: 13, q: 'What can you do with your feet?', call: 1, scene: [['foot', 50, 50, 60]], a: [['running-shoe', 'I can run!', 1], ['soccer-ball', 'I can kick!', 1], ['nose', 'I can smell!']] },
+    { lv: 13, q: 'Can you touch your nose?', open: 1, call: 1, scene: [['nose', 34, 50, 48], ['raised-hand', 72, 52, 44]], a: [CAN, CANT] },
+    { lv: 13, q: 'What color is your hair?', open: 1, call: 1, scene: [['HAIR', 50, 50, 62]], a: [['black-circle', "It's black!"], ['brown-circle', "It's brown!"], ['yellow-circle', "It's yellow!"]] },
+    /* 14과: 모두 섞기 */
+    { lv: 14, q: 'What can you see?', scene: [['eyes', 30, 48, 50], ['mouth', 72, 54, 46]], a: [['eyes+mouth', 'I can see eyes and a mouth!', 1], ['ear+nose', 'I can see an ear and a nose!'], ['robot+kite', 'I can see a robot and a kite!']] },
+    { lv: 14, q: 'Is it a yellow star?', scene: [['S:yellow:star', 50, 50, 60]], a: [[...ITIS, 1], ISNT] },
+    { lv: 14, q: 'What is it?', scene: [['S:blue:heart', 50, 50, 60]], a: [['S:blue:heart', "It's a blue heart!", 1], ['S:blue:star', "It's a blue star!"], ['S:pink:heart', "It's a pink heart!"]] },
+    { lv: 14, q: 'Is it a green heart?', scene: [['S:red:heart', 50, 50, 60]], a: [ITIS, [...ISNT, 1]] },
+    { lv: 14, q: 'What color is your robot?', open: 1, call: 1, scene: [['robot', 50, 50, 62]], a: [['red-circle', "It's red!"], ['blue-circle', "It's blue!"], ['green-circle', "It's green!"]] },
+    { lv: 14, q: 'What can your robot do?', open: 1, call: 1, scene: [['robot', 34, 50, 54], ['thinking-face', 74, 44, 38]], a: [['airplane', 'It can fly!'], ['running-shoe', 'It can run!'], ['automobile', 'It can be a car!']] },
+    { lv: 14, q: 'Is your robot big?', open: 1, call: 1, scene: [['robot', 50, 48, 84]], a: [ITIS, ISNT] },
+    { lv: 14, q: 'What is in your school bag today?', open: 1, call: 1, scene: [['backpack', 50, 50, 62]], a: [['open-book', 'I have a book!'], ['notebook+pencil', 'I have a notebook and a pencil!'], ['CASE', 'I have my pencil case!']] },
   ] },
-  // 교재 파닉스의 단원별 알파벳. 문장과 그림은 직접 만든 것
-  { id: 'abc', hero: 'rocket', ko: '알파벳 소리', units: ['A B C D', 'E F G H', 'I J K', 'L M N', 'O P Q', 'R S T', 'U V W', 'X Y Z'], qs: [
+  // 교재 파닉스의 단원별 알파벳(1-8과). 9과부터는 새 낱말. 문장과 그림은 직접 만든 것
+  { id: 'abc', hero: 'rocket', ko: '알파벳 소리', units: ['A B C D', 'E F G H', 'I J K', 'L M N', 'O P Q', 'R S T', 'U V W', 'X Y Z', 'A-H 새 낱말', 'I-P 새 낱말', 'R-Z 새 낱말'], qs: [
     /* 1과: A B C D */
     { lv: 1, q: 'What word starts with A?', call: 1, scene: [['A', 50, 50, 70]], a: [['ant', 'Ant!', 1], ['open-book', 'Book!'], ['teacup-without-handle', 'Cup!']] },
     { lv: 1, q: 'What word starts with B?', call: 1, scene: [['B', 50, 50, 70]], a: [['open-book', 'Book!', 1], ['duck', 'Duck!'], ['red-apple', 'Apple!']] },
@@ -266,6 +392,38 @@ const MISSIONS = [
     { lv: 8, q: 'What is it?', scene: [['zebra', 50, 50, 60]], a: [['zebra', "It's a zebra!", 1], ['yo-yo', "It's a yo-yo!"], ['package', "It's a box!"]] },
     { lv: 8, q: 'Can you see a fox?', scene: [['fox', 32, 52, 50], ['package', 72, 46, 40]], a: [[...CAN, 1], CANT] },
     { lv: 8, q: 'Do you want to go to the zoo?', open: 1, call: 1, scene: [['ZOO', 50, 50, 60]], a: [YES, NO] },
+    /* 9과: 앞에서 배운 글자, 새 낱말 */
+    { lv: 9, q: 'What word starts with A?', scene: [['A', 50, 50, 70]], a: [['airplane', 'Airplane!', 1], ['bear', 'Bear!'], ['fish', 'Fish!']] },
+    { lv: 9, q: 'What word starts with B?', scene: [['B', 50, 50, 70]], a: [['bear', 'Bear!', 1], ['t-rex', 'Dinosaur!'], ['egg', 'Egg!']] },
+    { lv: 9, q: 'What word starts with C?', scene: [['C', 50, 50, 70]], a: [['birthday-cake', 'Cake!', 1], ['bear', 'Bear!'], ['grapes', 'Grapes!']] },
+    { lv: 9, q: 'What word starts with D?', scene: [['D', 50, 50, 70]], a: [['t-rex', 'Dinosaur!', 1], ['birthday-cake', 'Cake!'], ['house', 'House!']] },
+    { lv: 9, q: 'What word starts with E?', scene: [['E', 50, 50, 70]], a: [['egg', 'Egg!', 1], ['airplane', 'Airplane!'], ['fish', 'Fish!']] },
+    { lv: 9, q: 'What word starts with F?', scene: [['F', 50, 50, 70]], a: [['fish', 'Fish!', 1], ['house', 'House!'], ['bear', 'Bear!']] },
+    { lv: 9, q: 'What word starts with G?', scene: [['G', 50, 50, 70]], a: [['grapes', 'Grapes!', 1], ['birthday-cake', 'Cake!'], ['t-rex', 'Dinosaur!']] },
+    { lv: 9, q: 'What word starts with H?', scene: [['H', 50, 50, 70]], a: [['house', 'House!', 1], ['grapes', 'Grapes!'], ['fish', 'Fish!']] },
+    { lv: 9, q: 'Does cake start with C?', scene: [['birthday-cake', 32, 52, 48], ['C', 74, 50, 46]], a: [['thumbs-up', 'Yes, it does!', 1], ['thumbs-down', "No, it doesn't!"]] },
+    { lv: 9, q: 'Does fish start with H?', scene: [['fish', 32, 52, 48], ['H', 74, 50, 46]], a: [['thumbs-up', 'Yes, it does!'], ['thumbs-down', "No, it doesn't!", 1]] },
+    /* 10과 */
+    { lv: 10, q: 'What word starts with I?', scene: [['I', 50, 50, 70]], a: [['soft-ice-cream', 'Ice cream!', 1], ['lion', 'Lion!'], ['nose', 'Nose!']] },
+    { lv: 10, q: 'What word starts with J?', scene: [['J', 50, 50, 70]], a: [['beverage-box', 'Juice!', 1], ['old-key', 'Key!'], ['monkey', 'Monkey!']] },
+    { lv: 10, q: 'What word starts with K?', scene: [['K', 50, 50, 70]], a: [['old-key', 'Key!', 1], ['beverage-box', 'Juice!'], ['pizza', 'Pizza!']] },
+    { lv: 10, q: 'What word starts with L?', scene: [['L', 50, 50, 70]], a: [['lion', 'Lion!', 1], ['monkey', 'Monkey!'], ['tangerine', 'Orange!']] },
+    { lv: 10, q: 'What word starts with M?', scene: [['M', 50, 50, 70]], a: [['monkey', 'Monkey!', 1], ['nose', 'Nose!'], ['lion', 'Lion!']] },
+    { lv: 10, q: 'What word starts with N?', scene: [['N', 50, 50, 70]], a: [['nose', 'Nose!', 1], ['monkey', 'Monkey!'], ['pizza', 'Pizza!']] },
+    { lv: 10, q: 'What word starts with O?', scene: [['O', 50, 50, 70]], a: [['tangerine', 'Orange!', 1], ['soft-ice-cream', 'Ice cream!'], ['lion', 'Lion!']] },
+    { lv: 10, q: 'What word starts with P?', scene: [['P', 50, 50, 70]], a: [['pizza', 'Pizza!', 1], ['bear', 'Bear!'], ['tangerine', 'Orange!']] },
+    { lv: 10, q: 'Does monkey start with M?', scene: [['monkey', 32, 52, 48], ['M', 74, 50, 46]], a: [['thumbs-up', 'Yes, it does!', 1], ['thumbs-down', "No, it doesn't!"]] },
+    { lv: 10, q: 'Does pizza start with K?', scene: [['pizza', 32, 52, 48], ['K', 74, 50, 46]], a: [['thumbs-up', 'Yes, it does!'], ['thumbs-down', "No, it doesn't!", 1]] },
+    /* 11과 */
+    { lv: 11, q: 'What word starts with R?', scene: [['R', 50, 50, 70]], a: [['robot', 'Robot!', 1], ['lion', 'Lion!'], ['watch', 'Watch!']] },
+    { lv: 11, q: 'What word starts with S?', scene: [['S', 50, 50, 70]], a: [['star', 'Star!', 1], ['ZOO', 'Zoo!'], ['locomotive', 'Train!']] },
+    { lv: 11, q: 'What word starts with T?', scene: [['T', 50, 50, 70]], a: [['locomotive', 'Train!', 1], ['t-rex', 'Dinosaur!'], ['robot', 'Robot!']] },
+    { lv: 11, q: 'What word starts with V?', scene: [['V', 50, 50, 70]], a: [['safety-vest', 'Vest!', 1], ['bear', 'Bear!'], ['watch', 'Watch!']] },
+    { lv: 11, q: 'What word starts with W?', scene: [['W', 50, 50, 70]], a: [['watch', 'Watch!', 1], ['safety-vest', 'Vest!'], ['yellow-circle', 'Yellow!']] },
+    { lv: 11, q: 'What word starts with Y?', scene: [['Y', 50, 50, 70]], a: [['yellow-circle', 'Yellow!', 1], ['watch', 'Watch!'], ['beverage-box', 'Juice!']] },
+    { lv: 11, q: 'What word starts with Z?', scene: [['Z', 50, 50, 70]], a: [['ZOO', 'Zoo!', 1], ['star', 'Star!'], ['safety-vest', 'Vest!']] },
+    { lv: 11, q: 'Does robot start with R?', scene: [['robot', 32, 52, 48], ['R', 74, 50, 46]], a: [['thumbs-up', 'Yes, it does!', 1], ['thumbs-down', "No, it doesn't!"]] },
+    { lv: 11, q: 'Does train start with S?', scene: [['locomotive', 32, 52, 48], ['S', 74, 50, 46]], a: [['thumbs-up', 'Yes, it does!'], ['thumbs-down', "No, it doesn't!", 1]] },
   ] },
 ];
 /* 화상영어 놀이의 꼬리 질문. 열쇠는 call: 1인 질문의 문장이다.
@@ -344,6 +502,31 @@ const FOLLOW = {
     { say: 'I see!', q: 'Was it fun?', pic: 'star-struck', a: [['thumbs-up', 'Yes, it was!'], ['thumbs-down', "No, it wasn't!"]] }],
   'When do you play?': [{ say: 'So fun!', ...ASK.who }],
   'Why do you like dinosaurs?': [{ say: 'Me too! So cool!', ...ASK.dino }],
+  /* 일상 회화와 새 교재 과의 꼬리 질문 */
+  'How are you today?': [{ on: ["I'm great!", "I'm okay!", "I'm happy!", "I'm good!"], say: 'Great!', ...ASK.did }, { on: ["I'm tired!", "I'm sleepy!"], say: 'Oh, take a rest!', q: 'When do you go to bed?', pic: 'sleeping-face', a: [['crescent-moon', 'At nine!'], ['night-with-stars', 'At night!']] }, { say: 'I see!', ...ASK.did }],
+  'Do you want some water?': [{ on: ['Yes, please!', 'Yes, I do!', 'Yes!'], say: 'Here you are!', q: 'What do you say?', pic: 'droplet', a: [['red-heart', 'Thank you!']] }, { on: ['No, thank you!', "No, I don't!", 'No!'], say: 'Okay!', q: 'What do you want to drink?', pic: 'cup-with-straw', a: [['glass-of-milk', 'Milk, please!'], ['beverage-box', 'Juice, please!']] }, { say: 'I see!', ...ASK.eat }],
+  'Do you like to sing?': [{ on: YEP, say: 'Me too!', q: 'Do you dance, too?', pic: 'musical-notes', a: [YES, NO] }, { on: NOPE, say: "That's okay!", q: 'Do you like to draw?', pic: 'crayon', a: [YES, NO] }, { say: 'I see!', q: 'Do you like to draw?', pic: 'crayon', a: [YES, NO] }],
+  'Can you ride a bike?': [{ on: YEP, say: 'Wow! Great!', q: 'Where do you ride it?', pic: 'bicycle', a: [['playground-slide', 'At the park!'], ['school', 'At school!']] }, { on: NOPE, say: "That's okay!", q: 'Can you run?', pic: 'running-shoe', a: [CAN, CANT] }, { say: 'I see!', q: 'Can you run?', pic: 'running-shoe', a: [CAN, CANT] }],
+  'Do you like snow or rain?': [
+    { on: ['I like snow!', 'Snow!'], say: 'Snow is fun!', q: 'Can you make a snowman?', pic: 'snowman', a: [CAN, CANT] },
+    { on: ['I like rain!', 'Rain!'], say: 'Rain is nice!', q: 'What color is your umbrella?', pic: 'umbrella', a: [['blue-circle', "It's blue!"], ['yellow-circle', "It's yellow!"]] }, { say: 'I see!', q: 'How is the weather today?', pic: 'sun', a: [['sun', "It's sunny!"], ['snowflake', "It's cold!"]] }],
+  'What do you want for lunch?': [
+    { on: ['Rice, please!', 'Rice!'], say: 'Rice! Yummy!', q: 'Who do you eat with?', pic: 'cooked-rice', a: [['woman', 'With Mommy!'], ['boy', 'With my friend!']] },
+    { on: ['Noodles, please!', 'Noodles!'], say: 'Noodles! Yummy!', q: 'Are they hot?', pic: 'steaming-bowl', a: [['thumbs-up', 'Yes, they are!'], ['thumbs-down', "No, they aren't!"]] },
+    { on: ['A sandwich, please!', 'Sandwich!'], say: 'Yummy!', q: 'What do you want to drink?', pic: 'cup-with-straw', a: [['glass-of-milk', 'Milk, please!'], ['beverage-box', 'Juice, please!']] }, { say: 'Yummy!', ...ASK.eat }],
+  'What fruit do you like?': [
+    { on: ['I like apples!', 'Apple!', 'Apples!'], say: 'Apples! Yummy!', q: 'What color is an apple?', pic: 'red-apple', a: [['red-circle', "It's red!"], ['green-circle', "It's green!"]] },
+    { on: ['I like grapes!', 'Grapes!'], say: 'Grapes! Yummy!', q: 'What color are grapes?', pic: 'grapes', a: [['purple-circle', "They're purple!"], ['green-circle', "They're green!"]] },
+    { say: 'Yummy!', q: 'Do you like bananas, too?', pic: 'banana', a: [YES, NO] }],
+  'What do you want to be?': [
+    { on: ['A firefighter!', 'Firefighter!'], say: 'Wow! So brave!', q: 'What color is a fire truck?', pic: 'fire-engine', a: [['red-circle', "It's red!"]] },
+    { on: ['A pilot!', 'Pilot!'], say: 'Wow! So cool!', q: 'Where do you want to go?', pic: 'airplane', a: [['beach-with-umbrella', 'To the beach!'], ['crescent-moon', 'To the moon!']] },
+    { say: 'Wow! So cool!', q: 'Why do you like it?', pic: 'star-struck', a: [['star-struck', "Because it's fun!"], ['smiling-face-with-sunglasses', "Because it's cool!"]] }],
+  'Where do you want to go?': [
+    { on: ['To the beach!', 'Beach!'], say: 'The beach! So fun!', q: 'Can you swim?', pic: 'water-wave', a: [CAN, CANT] },
+    { on: ['To the zoo!', 'Zoo!'], say: 'The zoo! So fun!', ...ASK.animal }, { say: 'So fun!', q: 'Who do you go with?', pic: 'automobile', a: [['woman', 'With Mommy!'], ['man', 'With Daddy!']] }],
+  'What color is your robot?': [{ say: 'So cool!', ...ASK.robot }],
+  'What toys do you have?': [{ on: ['I have a robot!', 'Robot!'], say: 'Robots are cool!', ...ASK.robot }, { say: 'So fun!', ...ASK.who }],
 };
 const allAsks = o => o.flatMap(f => [f, ...allAsks(f.then || [])]); // 꼬리 질문을 모두 펼친다
 const PRAISE = ['Great!', 'Awesome!', 'Good job!', 'Wow!'];

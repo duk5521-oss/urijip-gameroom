@@ -6,6 +6,7 @@ const drawn = n => /^([A-Z]|\d+|AGE|ZOO|YESTERDAY|CASE|ERASER|GLUE|HAIR|IGLOO|S:
 const names = new Set(['woman-teacher', 'world-map', 'busts-in-silhouette', 'alarm-clock', 'thinking-face', 'wrapped-gift', 'speaking-head', 'star', 'house', 'gear', 'ear', 'telephone-receiver', 'waving-hand', 'speaker-high-volume', 'locked', 'game-die', 'thumbs-up', ...PRIZES]);
 for (const m of MISSIONS) for (const q of m.qs) for (const x of [...q.scene, ...q.a]) names.add(x[0]);
 for (const f of allAsks(Object.values(FOLLOW).flat())) for (const n of [f.pic, ...f.a.map(a => a[0])]) names.add(n);
+for (const n of [...names]) if (n.includes('+')) { names.delete(n); n.split('+').forEach(x => names.add(x)); } // 'robot+kite'는 둘로 나눈다
 const out = {}, missing = [];
 for (const n of names) if (!drawn(n)) { const i = all.icons[all.aliases?.[n]?.parent || n]; i ? out[n] = i.body : missing.push(n); }
 if (missing.length) { console.error('없는 그림 이름:', missing.join(', ')); process.exit(1); }
