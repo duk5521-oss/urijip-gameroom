@@ -11,3 +11,13 @@
 3. 음성: `pip install kokoro-onnx soundfile` 후 `python tools/voice.py <kokoro-v1.0.onnx> <voices-v1.0.bin>`
    (모델은 github.com/thewh1teagle/kokoro-onnx 릴리스 `model-files-v1.0`). 새 문장만 새 묶음으로 만든다.
 4. 아티팩트 "변신 로봇 질문 게임"에도 같은 파일을 반영한다.
+
+# 3D 로봇과 상점
+
+- `robot3d.js`는 `tools/3d/src/`를 묶은 결과다. 직접 고치지 말고 소스를 고친 뒤 저장소 밖 폴더에서 다시 묶는다:
+  `mkdir /tmp/b && cd /tmp/b && npm i three@0.188 esbuild && cp <저장소>/robot-question/tools/3d/build.mjs . && node build.mjs <저장소>/robot-question/tools/3d`
+- 소스: `kit.js`(도형, 재질, 단계별 색 `LV`), `robot.js`(로봇 뼈대, 얼굴), `car/dino/tiger/truck/rocket.js`(변신 조각), `gear.js`(상점 물건 모양), `engine.js`(게임이 쓰는 `window.R3`)
+- 상점 물건 늘리기: `data.js`의 `SHOP`에 한 줄(이름표, 한글, 영어, 상 개수), `gear.js`에 같은 이름표로 모양을 더하고 다시 묶은 뒤 `tools/voice.py`로 영어 이름 음성을 만든다. 값만 바꿀 때는 `data.js`만 고치면 된다.
+- 단계(`lv`)가 늘면 `kit.js`의 `LV`에 그 로봇의 색을 한 줄 더한다. 없으면 처음 색부터 다시 쓴다.
+- 산 물건은 `save.gear = { own: [이름표], wear: { 로봇: { 자리: 이름표 } } }`에 저장된다. 이름표를 바꾸면 산 물건이 사라지니 바꾸지 않는다.
+- 3D를 못 쓰는 기기에서는 예전 그림 로봇이 나오고 상점 단추가 숨는다.

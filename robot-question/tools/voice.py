@@ -11,7 +11,7 @@ SPEED = {'t': .88, 's': .68, 'k': .85}  # t 선생님, s 천천히, k 답 문장
 
 def node(js): return json.loads(subprocess.run(['node', '-e', js], capture_output=True, check=True, text=True).stdout)
 
-data = node(f"const s=require('fs').readFileSync({json.dumps(str(HERE / 'data.js'))},'utf8');console.log(JSON.stringify(new Function(s+';return[...MISSIONS,{{follow:allAsks(Object.values(FOLLOW).flat())}}]')()))")
+data = node(f"const s=require('fs').readFileSync({json.dumps(str(HERE / 'data.js'))},'utf8');console.log(JSON.stringify(new Function(s+';return[...MISSIONS,{{follow:allAsks(Object.values(FOLLOW).flat()),shop:Object.values(SHOP).flatMap(s=>s[1].map(i=>i[2]))}}]')()))")
 head, body = (HERE / 'voice.js').read_text().split('const VOICE = ')
 voice = json.loads(body.strip().rstrip(';'))
 
@@ -26,7 +26,8 @@ for lv, q in sorted((((i if m.get('units') else 0, q.get('lv', 1)), q) for i, m 
         if a[1] != 'AGE': want(lv, 'k:' + a[1])
 for f in data[-1]['follow']:  # 꼬리 질문은 한 묶음
     for key in ['t:' + f['say'], 't:' + f['q'], 's:' + f['q'], *('k:' + a[1] for a in f['a'])]: want((99, 0), key)
-if len(sum(todo.values(), [])) < 40: todo = {(100, 0): sum((todo[k] for k in sorted(todo)), [])} if todo else {}  # 조금만 늘렸으면 한 묶음으로
+for key in ['t:What do you want?', *('k:' + n + '!' for n in data[-1]['shop'])]: want((98, 0), key)  # 상점 물건 이름은 한 묶음
+if len(sum(todo.values(), [])) < 40 or list(todo) == [(98, 0)]: todo = {(100, 0): sum((todo[k] for k in sorted(todo)), [])} if todo else {}  # 조금만 늘렸으면 한 묶음으로
 if not todo: sys.exit('새 문장이 없음')
 
 tts = Kokoro(sys.argv[1], sys.argv[2])
