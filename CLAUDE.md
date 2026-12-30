@@ -38,3 +38,4 @@
 - `robot-question`의 마이크: 한 번 누르면 녹음되고 말이 끝나면 저절로 멈춘다(꾹 누르기 아님). 초록색은 소리가 실제로 들어올 때만 켠다. 판정은 아이 편으로 너그럽게 한다.
 - `robot-question`의 `book`, `abc` 미션은 화상영어 교재의 과 순서에 맞춘 것이다. 저장소가 공개라서 교재 파일·그림·지문은 넣지 않는다.
 - `robot-question`의 로봇은 3D다(`robot3d.js`, three.js 포함 0.85MB). 소스는 `robot-question/tools/3d/src`, 다시 묶는 법과 상점 물건 늘리는 법은 `robot-question/tools/README.md`. 상점에서 사면 모은 상이 실제로 줄어든다.
+- `chess-teacher`는 Claude 아티팩트 "체스 선생님"을 옮긴 것이다. 두 곳이 자동으로 맞춰지지 않으니 고치면 양쪽에 반영한다. 게임방 쪽만 다른 점: `three.min.js`를 폴더 안에 둠, 홈 화면 앱용 meta, "게임방으로" 버튼.

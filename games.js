@@ -16,4 +16,5 @@ window.IPAD_GAMES = [
   {slug:"baseball-class", title:"꼬마 야구 교실", description:"움직이는 그림으로 야구 규칙을 하나씩 배우고, 전광판 놀이와 퀴즈도 해요.", type:"야구 규칙", color:"#dff3d8"},
   {slug:"robot-lab", title:"대장님의 로봇랩", description:"파츠를 끼워 나만의 로봇을 만들고 화성, 바다, 식당, 마을로 출동해요.", type:"로봇 조립", color:"#d8f3ff"},
   {slug:"robot-question", title:"변신 로봇 질문 게임", description:"영어 질문을 듣고 대답해서 로봇을 변신시켜요.", type:"영어 말하기", color:"#d3eeff"},
+  {slug:"chess-teacher", title:"체스 선생님", description:"체스 말을 하나씩 배우고, 왕을 잡고, 둘이서 한 판 둬요.", type:"체스", color:"#f3e3c3"},
 ];
