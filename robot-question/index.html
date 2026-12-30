@@ -89,14 +89,37 @@ h1{margin:0;font-size:clamp(30px,6vw,52px);line-height:1.05;font-weight:400;colo
 #shelf{display:flex;gap:6px;overflow-x:auto;background:#fff;border-radius:18px;padding:8px 12px;min-height:60px;flex:none;align-items:center;box-shadow:0 5px 0 #0b3f8655}#shelf i{width:42px;height:42px;flex:none;position:relative}#shelf i b{position:absolute;right:-3px;bottom:-4px;background:var(--red);color:#fff;border-radius:9px;font:400 14px/18px Jua,sans-serif;padding:0 5px}
 #play.call #screen{background:#ffe1cf}#play.call #screen::after{background:#8a5a44}
 
+.bot{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .25s}.bot[src]{opacity:1}.lv.shut .bot[src]{opacity:.55}
+.mis .bot,.lv .bot{transform:scale(1.2)}#who .bot{transform:scale(1.35)}
+
+/* 상점 */
+#mine{display:flex;gap:12px;flex:none;align-items:stretch}#mine #shelf{flex:1}#shopgo{flex:none;display:flex;align-items:center;gap:10px;background:var(--sun);border-radius:18px;box-shadow:0 5px 0 #c98f00;font-size:clamp(19px,2.8vw,26px);padding:6px 18px;min-height:60px}#shopgo i{width:40px;height:40px}#shopgo:active{transform:translateY(4px)}
+#shop{position:fixed;inset:0;max-width:none;padding:0;color:#fff;background:#0a0f2e radial-gradient(circle at 36% 42%,#4b62ff 0,#2434a8 26%,#101a5c 52%,#070b26 80%);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) min(430px,46vw)}
+#view{position:relative;overflow:hidden}#cage{position:absolute;inset:0}
+#who{position:absolute;left:82px;right:10px;top:12px;display:flex;gap:8px}#who button{flex:0 1 76px;aspect-ratio:1;background:#0b1547b0;border:3px solid #4a63d0;border-radius:18px;padding:3px}#who .on{background:#ffd21f;border-color:#fff}
+#out{position:absolute;z-index:2;left:14px;top:14px;width:56px;height:56px;border-radius:50%;background:#fff;padding:12px}
+#act{position:absolute;left:0;right:0;bottom:16px;display:flex;gap:14px;justify-content:center;pointer-events:none}#act button{pointer-events:auto;font-size:clamp(21px,3vw,30px);padding:10px 26px;border-radius:24px;background:linear-gradient(#ffe45c,#ff9d0a);color:#3a1500;box-shadow:0 6px 0 #a84e00}#act button:active{transform:translateY(4px)}#act #hit{background:linear-gradient(#ff7a6a,#e01030);color:#fff;box-shadow:0 6px 0 #7a0018}
+#panel{background:#0a1240e6;border-left:3px solid #3c55c0;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+#bank{display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;color:var(--ink);border-radius:99px;font-size:25px;padding:4px 16px;flex:none}#bank i{width:32px;height:32px}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;flex:none}#tabs button{font-size:19px;padding:9px 0;border-radius:14px;background:#22348c}#tabs .on{background:#ffd21f;color:var(--ink)}
+#goods{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-content:start;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+#goods button{touch-action:pan-y;background:linear-gradient(#2a3f9c,#18256a);border:3px solid #4a63d0;border-radius:18px;padding:7px 5px;display:flex;flex-direction:column;align-items:center;gap:3px}#goods .on{border-color:#ffd21f;box-shadow:0 0 14px #ffd21f88}#goods .try{border-color:#fff;background:linear-gradient(#5a7bff,#2c44b8)}#goods .poor{opacity:.55}
+#goods i{width:100%;height:92px;border-radius:12px;overflow:hidden}#goods i img{width:100%;height:100%;object-fit:contain;display:block}#goods .sw{width:66px;height:66px;margin:13px 0;border-radius:50%;border:3px solid #fff}#goods span{font-size:18px;line-height:1.1}#goods small{font-size:14px;line-height:1.05;opacity:.8}#goods em{font-style:normal;font-size:17px;background:#fff;color:var(--ink);border-radius:99px;padding:1px 12px;display:flex;align-items:center;gap:4px}#goods em svg{width:19px;height:19px}#goods .on em{background:#ffd21f}
+#buy{flex:none;min-height:62px;border-radius:20px;background:#12a150;box-shadow:0 6px 0 #0a6a34;font-size:25px;display:flex;align-items:center;justify-content:center;gap:9px;color:#fff;margin-bottom:6px}#buy i{width:32px;height:32px}#buy:active{transform:translateY(4px)}#buy.poor{background:#55608a;box-shadow:0 6px 0 #353d60;font-size:21px}#buy.no{animation:no .4s}
+.fly{position:fixed;left:0;top:0;width:40px;height:40px;pointer-events:none;z-index:30}
+@media(orientation:portrait){#shop{grid-template:minmax(0,1fr) minmax(0,46%)/minmax(0,1fr)}#panel{border-left:0;border-top:3px solid #3c55c0;padding:9px;gap:7px}#goods{grid-template-columns:repeat(3,minmax(0,1fr))}#tabs{gap:5px}#tabs button{font-size:17px;padding:6px 0}#bank{position:absolute;right:10px;bottom:calc(46% + 12px);font-size:21px;padding:2px 13px}#act{justify-content:flex-start;left:12px;bottom:12px}#act button{padding:8px 18px}#buy{min-height:52px;font-size:22px}}
+@media(orientation:portrait) and (min-width:700px){#tabs{grid-template-columns:repeat(8,1fr)}#goods{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-height:560px) and (orientation:landscape){#panel{padding:7px;gap:6px}#tabs button{font-size:16px;padding:5px 0}#bank{position:absolute;left:12px;bottom:14px;font-size:19px;padding:2px 12px}#bank i{width:24px;height:24px}#goods i{height:62px}#goods .sw{width:46px;height:46px;margin:8px 0}#goods span{font-size:16px}#buy{min-height:46px;font-size:20px;margin-bottom:5px}#who button{flex-basis:54px;border-radius:13px}#act{bottom:12px;left:auto;right:12px}#act button{padding:6px 14px}}
+
 /* 변신 */
 #win{position:fixed;inset:0;z-index:20;background:var(--deep);display:grid;place-items:center;overflow:hidden}
 #rays{position:absolute;width:220vmax;aspect-ratio:1;background:repeating-conic-gradient(var(--sun) 0 9deg,#ffb800 9deg 18deg)}
 #bots{position:relative;display:flex;justify-content:center;width:min(86vw,64vh);aspect-ratio:1}
 #bots>div{flex:1}
+#win.d3{background:#0a0f2e radial-gradient(circle at 50% 46%,#5a72ff 0,#2434a8 30%,#101a5c 58%,#070b26 90%)}#win.d3 #rays{background:repeating-conic-gradient(#ffffff14 0 6deg,#0000 6deg 15deg)}#win.d3 #bots{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;display:block}
 #win.shake #bots{animation:no .18s infinite}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
-#next{position:absolute;bottom:4vh;background:var(--red);color:#fff;font-size:28px;border-radius:99px;padding:12px 42px;box-shadow:0 7px 0 #8d110c}
+#done{position:absolute;bottom:4vh;display:flex;gap:16px;align-items:center}#toshop{background:var(--sun);color:var(--ink);font-size:24px;border-radius:99px;padding:13px 28px;box-shadow:0 7px 0 #c98f00}#next{background:var(--red);color:#fff;font-size:28px;border-radius:99px;padding:12px 42px;box-shadow:0 7px 0 #8d110c}
 
 /* 부모님 */
 dialog{border:0;border-radius:24px;padding:22px;width:min(620px,calc(100vw - 24px));max-height:88vh;overflow:auto;color:var(--ink);background:#fff;font:16px/1.6 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;user-select:text}
@@ -112,7 +135,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
 @keyframes hop{50%{transform:translateY(-9%)}}
 .hop{animation:hop .5s 2}
 @media(min-width:900px){#list{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:560px){#list{min-height:520px}#path{min-height:440px;gap:10px}.lv{padding:8px}.lv b{font-size:17px}#home header{flex-wrap:wrap}#res{flex:none}#res button{min-width:64px;padding:8px}#talk{padding:12px;gap:10px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:6px}#screen{border-width:7px}#home{padding-inline:12px}}
+@media(max-width:560px){#list{min-height:520px}#path{min-height:440px;gap:10px}.lv{padding:8px}.lv b{font-size:17px}#home header{flex-wrap:wrap}#shopgo{padding:6px 12px;font-size:18px}#shopgo i{width:30px;height:30px}#res{flex:none}#res button{min-width:64px;padding:8px}#talk{padding:12px;gap:10px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:6px}#screen{border-width:7px}#home{padding-inline:12px}}
 @media(max-height:560px){#low{min-height:140px}#stage{min-height:120px}#play{gap:8px;padding-block:8px}#help button{min-height:46px}#hold{width:128px}#list{grid-template-columns:repeat(3,minmax(0,1fr));min-height:300px}#path{grid-template-columns:repeat(5,minmax(0,1fr));min-height:240px}#play{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,1.15fr)}#bar,#help{grid-column:1/-1}#low,#stage{min-height:0}#say{font-size:18px}#hero{width:64px}#shelf{display:none}#res .won i.prize{width:44px}#res button{height:46px;min-width:58px}.card span{font-size:14px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:4px;font-size:22px}#talk{padding:10px;gap:8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -129,7 +152,12 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <header><h1>변신 로봇 질문 게임</h1><div class="mics"><button class="pill" id="micset"></button><button class="pill" id="parent">부모님</button></div></header>
   <p id="note" role="status"></p><p id="load" role="status"></p>
   <div id="list"></div>
-  <div id="shelf" aria-label="모은 상" hidden></div>
+  <div id="mine"><button id="shopgo" hidden></button><div id="shelf" aria-label="모은 상" hidden></div></div>
+</main>
+
+<main id="shop" hidden>
+  <div id="view"><div id="cage"></div><button id="out" aria-label="처음으로"></button><div id="who"></div><div id="act"><button id="go3"></button><button id="hit"></button></div></div>
+  <div id="panel"><div id="bank"></div><div id="tabs"></div><div id="goods"></div><button id="buy" hidden></button></div>
 </main>
 
 <main id="levels" hidden>
@@ -150,7 +178,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <div id="help"><button id="again"></button><button id="dunno"></button></div>
 </main>
 
-<div id="win" hidden><div id="rays"></div><div id="bots"></div><div id="flash"></div><button id="next">OK!</button></div>
+<div id="win" hidden><div id="rays"></div><div id="bots"></div><div id="flash"></div><div id="done"><button id="toshop">로봇 꾸미기</button><button id="next">OK!</button></div></div>
 
 <dialog id="dlg">
   <h2>부모님 안내</h2>
@@ -165,6 +193,8 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <h3>놀이 순서</h3>
   <ul id="info"></ul>
   <p>자동차, 공룡, 호랑이는 5단계씩 있어. 한 단계를 끝내면 별을 받고 다음 단계와 새 로봇이 열려. 깬 단계를 다시 하면 앞 단계 질문이 조금 섞여 나와. <b>섞기</b>는 2단계까지 깨면 열리고, 자주 헷갈린 질문이 더 나와.</p>
+  <h3>로봇 꾸미기 상점</h3>
+  <p>모은 상으로 날개, 무기, 모자, 친구, 색깔, 무대 같은 걸 사서 로봇에 입혀. <b>사면 모은 상이 그만큼 줄어들어.</b> 물건을 누르면 먼저 입혀 보고, 초록 버튼을 눌러야 사져. 많이 모은 상부터 쓰고, 한 번 산 물건은 로봇 다섯이 같이 쓸 수 있어. 물건을 누르면 영어 이름도 들려줘.</p>
   <h3>노란 버튼 두 개</h3>
   <p>"Again, please!"는 질문을 천천히 다시 들려주고, "I don't know!"는 힌트를 줘. 누르기 전에 아이가 직접 말하게 하면 수업에서 그대로 써먹을 수 있어.</p>
   <h3>자주 헷갈린 질문</h3>
@@ -180,7 +210,7 @@ const shuffle = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Ma
 const pick = a => a[Math.random() * a.length | 0];
 
 /* 저장: 나이, 별, 틀린 횟수 */
-const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false, clear: null, units: {}, seen: {} };
+const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false, clear: null, units: {}, seen: {}, gear: { own: [], wear: {} } };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 if (!save.clear) save.clear = Object.fromEntries(MISSIONS.map(m => [m.id, save.stars[m.id] ? 1 : 0])); // 단계가 생기기 전 기록: 별이 있으면 1단계는 깬 것으로
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
@@ -258,7 +288,24 @@ const robot = (k, [m, d, a]) => `<ellipse cx="120" cy="230" rx="84" ry="9" fill=
 <path fill="${m}" d="M70 82h100l-10 62H80z"/><path fill="${d}" d="M80 144h80l-4 18H84z"/><rect x="108" y="146" width="24" height="14" rx="4" fill="${a}"/>
 <rect x="28" y="78" width="46" height="34" rx="10" fill="${m}"/><rect x="166" y="78" width="46" height="34" rx="10" fill="${m}"/>${k === 'tiger' ? '' : SIDE[k](m, d, a)}${CHEST[k](m, d, a)}
 <rect x="108" y="66" width="24" height="18" fill="${d}"/>${HEAD[k](m, d, a)}<path fill="#0c2550" d="M94 42h52v16H94z"/><path fill="#7df3ff" d="M98 45l18 3v7h-18zM142 45l-18 3v7h18z"/><path d="M110 68h20" stroke="#dfe7f2" stroke-width="5" stroke-linecap="round"/>`;
-const hero = (k, up, lv = 1) => { if (k === 'teacher') return icon('woman-teacher'); const g = GEAR(lv), c = skin(k, lv); return `<svg viewBox="0 0 240 240">${up ? g.back + robot(k, c) + g.front : FORM[k](c)}</svg>`; };
+const flat = (k, up, lv = 1) => { const g = GEAR(lv), c = skin(k, lv); return `<svg viewBox="0 0 240 240">${up ? g.back + robot(k, c) + g.front : FORM[k](c)}</svg>`; };
+
+/* 3D 로봇(robot3d.js, 소스는 tools/3d). 화면에는 미리 찍은 사진을 쓰고, 변신 장면과 상점에서만 실제로 움직인다. 3D를 못 쓰는 기기에서는 위의 그림 로봇이 나온다 */
+let R3 = null;
+const r3 = new Promise(ok => { const s = document.createElement('script'); s.src = 'robot3d.js'; s.onload = () => { R3 = window.R3 || null; if (R3) R3.ac = () => ac; ok(); }; s.onerror = ok; document.head.append(s); });
+const worn = k => save.gear.wear[k] || {};
+const hero = (k, up, lv = 1, w = {}) => k === 'teacher' ? icon('woman-teacher') : `<img class="bot" alt="" data-bot='${JSON.stringify([k, up ? 1 : 0, lv, w])}'>`;
+let painting = false;
+async function paintBots() { // 하나씩 그려서 화면이 멈추지 않게 한다
+  if (painting) return; painting = true; await r3;
+  for (let el; el = document.querySelector('img[data-bot]');) {
+    const a = JSON.parse(el.dataset.bot); delete el.dataset.bot;
+    try { el.src = R3.snap(...a); } catch (e) { if (R3) console.error(e); el.outerHTML = flat(...a); }
+    await new Promise(r => setTimeout(r, 0));
+  }
+  painting = false;
+}
+new MutationObserver(paintBots).observe(document.body, { childList: true, subtree: true });
 
 /* 소리: 묶음(voice.mp3, voice-2.mp3 ...)에서 잘라 쓴다. 필요한 묶음만 내려받는다 */
 let ac, src, stopWait; const packs = {}, files = {};
@@ -305,14 +352,14 @@ let run = 0, stage = 1, mis, qs, at, q, state = '', charge = 0, need = 1500, raf
 
 const ansText = a => a[1] === 'AGE' ? `I'm ${AGE_WORDS[save.age]}!` : a[1];
 const isRight = a => q.open || a[2];
-const show = id => { for (const s of ['home', 'levels', 'play']) $(s).hidden = s !== id; };
+const show = id => { if (id !== 'shop') R3?.stop(); for (const s of ['home', 'levels', 'play', 'shop']) $(s).hidden = s !== id; };
 
 function home() {
   run++; tail = null; hush(); stopHold(); micOn = false; closeMic(); $('win').hidden = true; show('home'); drawHome();
   const bg = { hello: '#ffb703', what: '#7ac943', why: '#2b59c3', book: '#ff8fb8', abc: '#12a5a0', call: '#8b5cf6' };
   $('list').innerHTML = ALL.map((m, i) => { const n = save.stars[m.id] || 0, done = m === CALL ? [] : doneLv(m), best = Math.max(0, ...done);
     const st = m === CALL ? (n ? `<span class="stars">${icon('star')}${n}</span>` : '') : `<span class="stars dots${m.units ? ' many' : ''}">${[...Array(topLv(m))].map((_, k) => `<span class="${done.includes(k + 1) ? '' : 'dim'}">${icon('star')}</span>`).join('')}</span>`;
-    return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 || m.id === 'book' ? 'color:#0c2550' : ''}"><i>${hero(m.hero, best > 0, best || 1)}</i><b>${m.ko}</b>${st}</button>`; }).join('');
+    return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 || m.id === 'book' ? 'color:#0c2550' : ''}"><i>${hero(m.hero, best > 0, best || 1, worn(m.hero))}</i><b>${m.ko}</b>${st}</button>`; }).join('');
 }
 function levels(m) { // 단계 고르기: 깬 단계의 별이 다음 단계를 연다
   run++; tail = null; hush(); stopHold(); micOn = false; closeMic(); mis = m; $('win').hidden = true; show('levels');
@@ -343,7 +390,7 @@ async function start(m, lv = 1) {
   await Promise.all([Promise.race([unlock(need).catch(() => {}), wait(12000)]), save.mic ? openMic(my) : 0]);
   if (my !== run) return;
   at = 0; qs.forEach(x => { x.won = false; }); show('play'); $('play').classList.toggle('call', m === CALL); $('win').hidden = true;
-  $('hero').innerHTML = m === CALL ? '' : hero(m.hero, 0, stage || openLv(m));
+  $('hero').innerHTML = m === CALL ? '' : hero(m.hero, 0, stage || openLv(m), worn(m.hero));
   $('cells').innerHTML = qs.map(() => '<span></span>').join('');
   $('dunno').hidden = false;
   if (m === CALL) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = "Hello! Let's talk!"; $('cards').innerHTML = ''; $('cards').hidden = false; $('talk').hidden = true; state = 'busy';
@@ -574,6 +621,7 @@ function result(n) {
 function drawHome() {
   $('micset').textContent = save.mic ? '마이크 켜짐' : '마이크 켜기'; $('micset').classList.toggle('on', save.mic); $('micset').setAttribute('aria-pressed', save.mic);
   const p = Object.entries(save.prizes).filter(([k]) => PRIZES.includes(k)); $('shelf').hidden = !p.length;
+  $('shopgo').innerHTML = `<i>${icon('trophy')}</i>로봇 꾸미기`; r3.then(() => { $('shopgo').hidden = !R3; });
   $('shelf').innerHTML = p.map(([k, n]) => `<i>${icon(k)}${n > 1 ? `<b>${+n}</b>` : ''}</i>`).join('');
 }
 async function toggleMic() {
@@ -632,23 +680,97 @@ async function dunno() {
   readCards(my);
 }
 async function win() {
-  const my = ++run; state = 'busy';
+  const my = ++run; state = 'busy'; const first = mis !== CALL && stage && !doneLv(mis).includes(stage);
   save.stars[mis.id] = (save.stars[mis.id] || 0) + 1; if (mis !== CALL && stage) { if (mis.units) save.units[mis.id] = [...new Set([...doneLv(mis), stage])]; else save.clear[mis.id] = Math.max(save.clear[mis.id] || 0, stage); } store();
   const who = mis === CALL ? ['car', 'dino', 'tiger'] : [mis.hero], call = mis === CALL;
   const form = k => { const m = MISSIONS.find(x => x.hero === k), top = Math.max(1, ...doneLv(m)); return call ? top : stage || top; };
   if (call) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = 'Bye bye! See you!'; await speak('t:Bye bye! See you!'); if (my !== run) return; }
-  $('bots').innerHTML = who.map(k => `<div>${hero(k, 0, form(k))}</div>`).join('');
-  $('next').hidden = true; $('win').hidden = false; $('flash').style.opacity = 0;
+  $('done').hidden = true; $('win').hidden = false; $('flash').style.opacity = 0; $('toshop').hidden = !R3 || bank() < 4;
+  $('win').classList.toggle('d3', !!R3); $('win').style.background = ''; $('rays').hidden = false;
+  if (R3) return win3d(my, who.map(k => ({ kind: k, lv: form(k), wear: first ? { ...worn(k), color: undefined } : worn(k) }))); // 처음 깬 단계는 새 색을 보여 준다
+  $('bots').innerHTML = who.map(k => `<div>${flat(k, 0, form(k))}</div>`).join('');
   await wait(400); if (my !== run) return;
   await speak('h:Transform!'); if (my !== run) return;
   $('win').classList.add('shake'); beep([...Array(10)].map((_, i) => [200 + i * 90, i * .09, .1]), 'sawtooth', .05);
   await wait(900); $('win').classList.remove('shake'); if (my !== run) return;
   $('flash').style.opacity = 1; await wait(380); if (my !== run) return;
-  $('bots').innerHTML = who.map(k => `<div>${hero(k, 1, form(k))}</div>`).join(''); $('flash').style.opacity = 0;
+  $('bots').innerHTML = who.map(k => `<div>${flat(k, 1, form(k))}</div>`).join(''); $('flash').style.opacity = 0;
   SFX.win(); $('bots').classList.remove('hop'); void $('bots').offsetWidth; $('bots').classList.add('hop');
   await wait(1700); if (my !== run) return;
-  $('next').hidden = false; speak('h:Mission complete!');
+  $('done').hidden = false; speak('h:Mission complete!');
 }
+async function win3d(my, list) {
+  const place = list.length === 1 && R3.bg(list[0].wear.bg);
+  $('bots').innerHTML = ''; if (place) { $('win').style.background = place; $('rays').hidden = true; }
+  R3.live($('bots'), list, { k: 0, yaw: -.45, bg: place ? list[0].wear.bg : '' });
+  await wait(700); if (my !== run) return;
+  await speak('h:Transform!'); if (my !== run) return;
+  await Promise.race([R3.morph(), wait(6000)]); if (my !== run) return;
+  SFX.win(); await wait(1500); if (my !== run) return;
+  if (list.length === 1) { R3.act(); await wait(1500); if (my !== run) return; }
+  $('done').hidden = false; speak('h:Mission complete!');
+}
+
+/* 상점: 모은 상을 내고 로봇을 꾸민다. 사면 상이 정말로 줄어든다 */
+const bank = () => PRIZES.reduce((s, p) => s + (+save.prizes[p] || 0), 0);
+function spend(n) { // 많이 모은 것부터 하나씩 쓴다. 쓴 상의 그림을 돌려준다
+  const used = []; while (used.length < n) { const p = PRIZES.filter(p => save.prizes[p] > 0).sort((a, b) => save.prizes[b] - save.prizes[a])[0]; if (!p) break; if (!--save.prizes[p]) delete save.prizes[p]; used.push(p); } return used;
+}
+const BOTS = [['car', '자동차 로봇'], ['dino', '공룡 로봇'], ['tiger', '호랑이 로봇'], ['truck', '트럭 로봇'], ['rocket', '로켓 로봇']];
+const CRY = { car: '부릉!', dino: '크아앙!', tiger: '어흥!', truck: '빵빵!', rocket: '발사!' };
+let bot = 'car', tab = 'wing', trying = null, back3 = home;
+const botLvs = k => { const d = doneLv(MISSIONS.find(m => m.hero === k)); return d.length ? d : [1]; }, botLv = k => Math.max(...botLvs(k));
+const look = () => ({ ...worn(bot), ...(trying ? { [tab]: trying } : {}) });
+const goodsOf = t => [...(t === 'color' ? botLvs(bot).map(n => ['lv' + n, `${n}단계 색`, '', 0]) : []), ...SHOP[t][1]];
+const owns = id => /^lv\d+$/.test(id) || save.gear.own.includes(id), wears = id => worn(bot)[tab] === id || (tab === 'color' && !worn(bot).color && id === 'lv' + botLv(bot));
+function dressUp(o) { const w = look(); R3.live($('cage'), [{ kind: bot, lv: botLv(bot), wear: w }], { bg: w.bg, ...o }); $('shop').style.background = R3.bg(w.bg); }
+async function shop(k, from = home) {
+  if (!R3) return; const my = ++run; hush(); tail = null; stopHold(); micOn = false; closeMic(); $('win').hidden = true; R3.stop(); back3 = from; bot = k || bot; trying = null; show('shop');
+  $('who').innerHTML = BOTS.map(([k, n]) => `<button data-k="${k}" aria-label="${n}">${hero(k, 1, botLv(k))}</button>`).join('');
+  $('tabs').innerHTML = Object.entries(SHOP).map(([t, [n]]) => `<button data-t="${t}">${n}</button>`).join('');
+  dressUp({ k: 1, yaw: -.45 }); drawShop();
+  await unlock([packOf('k:' + SHOP.wing[1][0][2] + '!')]).catch(() => {}); if (my === run) speak('t:What do you want?');
+}
+const FXD = { stars: 'M0-9l2.600 5.800 6.400.7-4.800 4.200 1.400 6.300L0 3.800-5.600 7l1.400-6.300L-9-3.500l6.400-.7z', love: 'M0 8C-14-2-5-11 0-4 5-11 14-2 0 8z', flame: 'M1-10C10-1 9 9 0 9S-9 2-4-3c0 3 4 2 5-7z' };
+const fxPic = (id, c) => `<svg viewBox="0 0 100 60" style="background:#0b1240">${id === 'bow' ? c.map((k, i) => `<ellipse cx="50" cy="30" rx="${26 + i * 3}" ry="${7 + i * 3}" fill="none" stroke="${k}" stroke-width="2.600"/>`).join('')
+  : id === 'bolt' ? `<path d="M30 4l-9 24h9l-7 27 21-33H34l8-18zM72 6l-7 19h8l-7 25 19-29h-9l7-15z" fill="${c[0]}" stroke="#fff" stroke-width="1.500"/>`
+  : [[18, 20, 1], [44, 38, 1.4], [72, 18, 1.2], [86, 44, .9], [16, 48, .8], [52, 12, .7]].map(([x, y, s], i) => `<g transform="translate(${x} ${y}) scale(${s})">${FXD[id] ? `<path d="${FXD[id]}" fill="${c[i % c.length]}"/>` : `<path d="M0-9V9M-8-4.500L8 4.500M-8 4.500L8-4.500" stroke="${c[i % c.length]}" stroke-width="2.500" stroke-linecap="round"/>`}</g>`).join('')}</svg>`;
+let drawing = 0;
+function drawShop() {
+  const n = bank(), my = ++drawing; $('bank').innerHTML = `<i>${icon('trophy')}</i>내 상 ${n}개`;
+  for (const b of $('who').children) b.classList.toggle('on', b.dataset.k === bot); for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === tab);
+  const top = $('goods').scrollTop;
+  $('goods').innerHTML = goodsOf(tab).map(([id, ko, en, cost]) => { const has = owns(id), on = wears(id), c = tab === 'color' && R3.colors(bot, id), f = tab === 'fx' && R3.fx(id);
+    const pic = c ? `<i class="sw" style="background:${id === 'rainbow' ? 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)' : `linear-gradient(135deg,${c.main} 0 45%,${c.sub} 45% 72%,${c.trim} 72%)`}"></i>`
+      : f ? `<i>${fxPic(id, f)}</i>` : `<i${tab === 'bg' ? ` style="background:${R3.bg(id)}"` : ''}><img alt="" data-pic="${id}"${tab === 'bg' ? ' style="object-fit:cover"' : ''}></i>`;
+    return `<button data-i="${id}" class="${on ? 'on' : ''} ${trying === id ? 'try' : ''} ${!has && cost > n ? 'poor' : ''}">${pic}<span>${ko}</span>${en ? `<small>${en}</small>` : ''}<em>${on ? '입는 중' : has ? '내 것' : icon('trophy') + cost}</em></button>`; }).join('');
+  $('goods').scrollTop = top;
+  const it = trying && goodsOf(tab).find(i => i[0] === trying); $('buy').hidden = !it;
+  if (it) { const poor = it[3] > n; $('buy').classList.toggle('poor', poor); $('buy').innerHTML = poor ? `상이 ${it[3] - n}개 더 필요해` : `<i>${icon('trophy')}</i>${it[3]}개 내고 사기`; }
+  $('go3').textContent = R3.up ? { car: '자동차로!', dino: '공룡으로!', tiger: '호랑이로!', truck: '트럭으로!', rocket: '로켓으로!' }[bot] : '변신!'; $('hit').textContent = R3.up ? '공격!' : CRY[bot];
+  (async () => { for (const el of $('goods').querySelectorAll('[data-pic]')) { if (my !== drawing || $('shop').hidden) return; try { el.src = R3.pic(el.dataset.pic); } catch {} await wait(0); } })();
+}
+function tapGood(b) {
+  if (R3.busy) return; const id = b.dataset.i, it = goodsOf(tab).find(i => i[0] === id), w = save.gear.wear[bot] ||= {}; run++;
+  if (owns(id)) { trying = null; if (w[tab] === id && tab !== 'color') delete w[tab]; else w[tab] = id; store(); SFX.ok(); refreshWho(); } else { trying = trying === id ? null : id; SFX.tap(); }
+  dressUp(); drawShop(); R3.face(); $('goods').querySelector('.try')?.scrollIntoView({ block: 'nearest' }); if (!R3.up && !['color', 'bg', 'fx', 'pet'].includes(tab)) { R3.morph(); drawShop(); } else R3.up && R3.act('pose');
+  if (it[2]) speak('k:' + it[2] + '!');
+}
+const refreshWho = () => { const b = $('who').querySelector('.on'); if (b) b.innerHTML = hero(bot, 1, botLv(bot), { color: worn(bot).color }); };
+async function buy() {
+  const it = trying && goodsOf(tab).find(i => i[0] === trying); if (!it || owns(trying)) return;
+  if (bank() < it[3]) { SFX.no(); $('buy').classList.remove('no'); void $('buy').offsetWidth; $('buy').classList.add('no'); return; }
+  const my = ++run, from = $('bank').getBoundingClientRect(), to = $('buy').getBoundingClientRect(), used = spend(it[3]);
+  save.gear.own.push(trying); (save.gear.wear[bot] ||= {})[tab] = trying; trying = null; store();
+  used.slice(0, 15).forEach((p, i) => { const e = document.createElement('div'); e.className = 'fly'; e.innerHTML = icon(p); document.body.append(e); const x = from.left + from.width / 2 - 20, y = from.top, u = to.left + to.width / 2 - 20, v = to.top;
+    e.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: `translate(${(x + u) / 2 - 80 + Math.random() * 160}px,${(y + v) / 2 - 50}px) scale(1.5)`, offset: .5 }, { transform: `translate(${u}px,${v}px) scale(.3)`, opacity: .2 }], { duration: 800, delay: i * 45, fill: 'both', easing: 'ease-in-out' }).onfinish = () => e.remove(); });
+  dressUp(); drawShop(); refreshWho(); R3.shine(); R3.act('pose'); SFX.full(); await wait(600); if (my === run) speak('t:' + pick(PRAISE));
+}
+$('out').innerHTML = icon('house'); $('out').onclick = () => { run++; hush(); back3(); }; $('shopgo').onclick = () => shop(); $('toshop').onclick = () => { const m = mis; shop(m === CALL ? null : m.hero, m === CALL ? home : () => levels(m)); };
+$('goods').onclick = e => { const b = e.target.closest('button'); if (b) tapGood(b); }; $('buy').onclick = buy;
+$('tabs').onclick = e => { const t = e.target.dataset.t; if (!t || R3.busy) return; tab = t; const was = trying; trying = null; if (was) dressUp(); $('goods').scrollTop = 0; drawShop(); };
+$('who').onclick = e => { const b = e.target.closest('button'); if (!b || R3.busy || b.dataset.k === bot) return; bot = b.dataset.k; trying = null; dressUp({ k: 1 }); R3.shine(); R3.act('pose'); drawShop(); };
+$('go3').onclick = () => { if (!R3.busy) { R3.morph(); drawShop(); } }; $('hit').onclick = () => R3.act();
 
 /* 부모님 창 */
 function parents() {
