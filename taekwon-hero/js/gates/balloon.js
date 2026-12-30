@@ -1,6 +1,7 @@
 // 스테이지 8 관문: 태권 번개가 열기구 바구니에 먼저 타고, 풍선에 넣을 공기를 골라 꾹 눌러 넣어서 번개 구름섬까지 둥실 떠오름
 import { heroActor } from '../hero-svg.js';
 import { fitScene } from './fit.js';
+import { mountLayers } from './layers.js';
 import { waves, isleGround, highClouds, skyRect, wideStars, WIDE } from './scenery.js';
 export const AIRS = [{ id: 'cold', label: '찬 공기' }, { id: 'plain', label: '그냥 공기' }, { id: 'hot', label: '더운 공기' }];
 export const RISE = { fill: 1.3, warm: 1.2, cool: 1.5, up: 0.24, down: -0.4, ease: 2.6, say: 0.5 };
@@ -40,13 +41,13 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       <defs><linearGradient id="s8sky" gradientUnits="userSpaceOnUse" x1="0" y1="-760" x2="0" y2="330"><stop offset="0" stop-color="#1d1b4e"/><stop offset=".42" stop-color="#5a4590"/><stop offset=".7" stop-color="#d9706a"/><stop offset=".88" stop-color="#ffb35e"/><stop offset="1" stop-color="#ffe3a0"/></linearGradient>
         <radialGradient id="s8sun"><stop offset=".2" stop-color="#fff6cf"/><stop offset=".24" stop-color="#ffdf8a" stop-opacity=".7"/><stop offset="1" stop-color="#ffb35e" stop-opacity="0"/></radialGradient>
         <radialGradient id="s8glow" cx=".5" cy=".82" r=".75"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ff9a2e" stop-opacity=".75"/><stop offset="1" stop-color="#ff5a1a" stop-opacity="0"/></radialGradient></defs>
-      <g class="cam">${skyRect('s8sky', 330)}${wideStars(150, -2100, -260)}${highClouds(img, 'v')}<circle cx="600" cy="212" r="150" fill="url(#s8sun)"/>
+      <g class="scene">${skyRect('s8sky', 330)}${wideStars(150, -2100, -260)}${highClouds(img, 'v')}<circle cx="600" cy="212" r="150" fill="url(#s8sun)"/>
         <image href="${img('v-cloud1')}" x="60" y="60" width="170" height="60"/><image href="${img('v-cloud3')}" x="610" y="-40" width="150" height="50" opacity=".9"/><image href="${img('v-cloud2')}" x="70" y="-170" width="190" height="66" opacity=".95"/><image href="${img('v-cloud4')}" x="560" y="-250" width="170" height="58" opacity=".85"/>
         <g opacity=".85">${[0, -1, 1].map(k => `<g transform="translate(${k ? (k < 0 ? 0 : 1600) : 0} 0) scale(${k ? -1 : 1} 1)"><image href="${img('v-isles')}" x="-1" y="142" width="802" height="190" preserveAspectRatio="none"/></g>`).join('')}</g>
         <rect x="${WIDE.x0}" y="328" width="${WIDE.x1 - WIDE.x0}" height="2000" fill="#a5321c"/>${waves('s8w1', 330, 26, '#e0632a', 'rgba(255,220,120,.6)', 0.85)}
         <g class="isle"><image class="sky-isle" href="${img('v-sky')}" x="436" y="-326" width="330" height="250" preserveAspectRatio="none"/></g>
-        ${isleGround(img('v-ground'), 1157, GY - 55 * G, '#3a0c1e', 448)}<image href="${img('v-grass')}" x="4" y="${GY - 56}" width="74" height="54"/><image href="${img('v-flower1')}" x="386" y="${GY - 36}" width="50" height="35"/><image href="${img('v-rock2')}" x="392" y="388" width="120" height="54"/>${waves('s8w2', 424, 40, '#d8451c', 'rgba(255,214,90,.9)')}
-        <g class="tie" stroke="#6b3d16" stroke-width="5" stroke-linecap="round" fill="none"><path d="M${BX - 45} ${GY - 26} L${BX - 82} ${GY + 2}"/><path d="M${BX + 45} ${GY - 26} L${BX + 82} ${GY + 2}"/></g>
+        ${isleGround(img('v-ground'), 1157, GY - 55 * G, '#3a0c1e', 448)}<image href="${img('v-grass')}" x="4" y="${GY - 56}" width="74" height="54"/><image href="${img('v-flower1')}" x="386" y="${GY - 36}" width="50" height="35"/><image href="${img('v-rock2')}" x="392" y="388" width="120" height="54"/>${waves('s8w2', 424, 40, '#d8451c', 'rgba(255,214,90,.9)')}</g>
+      <g class="cam"><g class="tie" stroke="#6b3d16" stroke-width="5" stroke-linecap="round" fill="none"><path d="M${BX - 45} ${GY - 26} L${BX - 82} ${GY + 2}"/><path d="M${BX + 45} ${GY - 26} L${BX + 82} ${GY + 2}"/></g>
         <g class="puffs"></g><g class="craft"><g class="bag"><image class="bag-img" href="${img('v-balloon')}" x="-128" y="-268" width="256" height="256"/><ellipse class="bag-glow" cx="0" cy="-128" rx="96" ry="112" fill="url(#s8glow)" opacity="0"/><ellipse class="bag-chill" cx="0" cy="-128" rx="96" ry="112" fill="#8fd0ff" opacity="0"/><g class="dots"></g></g>
           <g class="ropes" stroke="#3a1c08" stroke-width="6" stroke-linecap="round"></g><g class="ropes2" stroke="#e2a24a" stroke-width="2.6" stroke-linecap="round"></g>
           <g class="flame" opacity="0"><path d="M0 -46 C10 -24 24 -16 22 4 A22 18 0 0 1 -22 4 C-22 -8 -12 -12 -10 -24 C-4 -20 -2 -14 -2 -10 C2 -20 3 -32 0 -46Z" fill="#ff7a1f" stroke="#a52a08" stroke-width="4" stroke-linejoin="round"/><path d="M0 -20 C4 -10 11 -6 10 4 A10 9 0 0 1 -10 4 C-10 -4 -2 -6 0 -20Z" fill="#fff0a0"/></g>
@@ -61,6 +62,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     <button class="push-btn blow" type="button" disabled>꾹 넣기!</button></div></div>`;
   fitScene(el);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img), hg = $('.hero-g');
+  const back = mountLayers($('.gate-scene'), [{ g: $('.scene'), dy: [0, UP + 10] }]);
   const btns = [...el.querySelectorAll('.item-btn')], blow = $('.blow');
   const mk = (n, box) => Array.from({ length: n }, () => { const c = document.createElementNS(NS, 'circle'); box.append(c); return c; });
   const dots = mk(16, $('.dots')), puffs = mk(10, $('.puffs')).map(c => { c.setAttribute('opacity', 0); return { c, t: 9 }; });
@@ -74,7 +76,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   function draw(dt) {
     const y = GY - 6 - UP * ease(st.alt) * 0.5 - UP * st.alt * 0.5 + (st.alt > 0.01 ? Math.sin(t * 1.8) * 4 : 0), x = BX + slide, f = st.full, limp = 1 - f, sway = Math.sin(t * 1.3) * (st.alt > 0.01 ? 2.2 : 0.7);
     // 화면이 열기구를 따라 올라감
-    cam += (st.won ? 556 : Math.max(0, GY - y - 16)) * Math.min(1, dt * (st.won ? 2.5 : 5)) - cam * Math.min(1, dt * (st.won ? 2.5 : 5)); $('.cam').setAttribute('transform', `translate(0 ${cam.toFixed(1)})`);
+    cam += (st.won ? 556 : Math.max(0, GY - y - 16)) * Math.min(1, dt * (st.won ? 2.5 : 5)) - cam * Math.min(1, dt * (st.won ? 2.5 : 5)); $('.cam').setAttribute('transform', `translate(0 ${cam.toFixed(1)})`); back.fit(); back.move(0, 0, cam);
     $('.craft').setAttribute('transform', `translate(${x} ${y}) rotate(${sway}) scale(${SC})`); $('.tie').style.opacity = st.alt > 0.005 || slide ? 0 : 1;
     // 풍선: 덜 찼을 때는 쭈글쭈글 처져 있고, 차면 빵빵
     const by = -132 + 18 * limp, sx = 0.55 + 0.45 * f + (holding ? 0.012 * Math.sin(t * 22) : 0), sy = 0.5 + 0.5 * f; $('.bag').setAttribute('transform', `translate(0 ${by}) rotate(${(limp * 9 * Math.sin(t * 1.1)).toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)})`);
@@ -134,5 +136,5 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   raf = requestAnimationFrame(loop);
   Promise.all([Promise.race([say('s8-intro'), wait(10000)]), board()]).then(() => { if (alive) { busy = false; enable(); } });      // 처음 설명이 끝나야 고를 수 있음
   const timer = setInterval(() => { if (busy || holding || st.won || st.alt > 0) return; if (++idle >= 14) { idle = 0; hint(!!st.air); talk(st.air ? 's8-hint' : 's8-intro'); } }, 1000);
-  return { destroy() { alive = false; actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release); el.innerHTML = ''; } };
+  return { destroy() { alive = false; back.destroy(); actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release); el.innerHTML = ''; } };
 }

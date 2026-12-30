@@ -1,6 +1,7 @@
 // 스테이지 10 관문: 태권 번개가 로켓에 먼저 타고, 불을 어느 쪽으로 뿜을지 고른 뒤 힘을 가득 채워 우주로 솟아오름
 import { heroActor } from '../hero-svg.js';
 import { fitScene } from './fit.js';
+import { mountLayers } from './layers.js';
 import { waves, isleGround, skyRect, wideStars, WIDE } from './scenery.js';
 export const DIRS = [{ id: 'up', label: '위로 뿜기' }, { id: 'side', label: '옆으로 뿜기' }, { id: 'down', label: '아래로 뿜기' }];
 export const FUEL = { fill: 2.2, leak: 0.16 };       // 꾹 누르는 시간(초), 떼면 1초에 새는 만큼
@@ -30,13 +31,13 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
         <g transform="translate(655 ${-SPACE * 0.62 + 96})"><circle r="120" fill="url(#s10gl)" opacity=".3"/><path d="M-92 26 A96 26 -20 0 1 88 -34" fill="none" stroke="#ffe2a6" stroke-width="12"/><circle r="52" fill="url(#s10pl)" stroke="#1f1638" stroke-width="5"/><path d="M-92 26 C-60 52 74 6 88 -34" fill="none" stroke="#1f1638" stroke-width="20" stroke-linecap="round"/><path d="M-92 26 C-60 52 74 6 88 -34" fill="none" stroke="#ffe2a6" stroke-width="12" stroke-linecap="round"/></g>
         <g transform="translate(120 ${-SPACE * 0.62 + 330})"><circle r="30" fill="#8fd0ff" stroke="#1f1638" stroke-width="5"/><path d="M-22 -8 Q-6 -18 6 -8 T24 -4 M-20 12 Q-4 4 10 14" fill="none" stroke="#e9f8ff" stroke-width="6" stroke-linecap="round"/></g></g>
       <g class="far">${[-1, 0, 1, 2].map(k => `<g transform="translate(${k % 2 ? k * 800 + 800 : k * 800} 0) scale(${k % 2 ? -1 : 1} 1)"><image href="${img('r-isles')}" x="-1" y="196" width="802" height="150" preserveAspectRatio="none" opacity=".85"/></g>`).join('')}</g>
-      <g class="cam">${waves('s10w1', 338, 26, '#cf9fd2', 'rgba(255,236,190,.6)', 0.95)}
+      <g class="land">${waves('s10w1', 338, 26, '#cf9fd2', 'rgba(255,236,190,.6)', 0.95)}
         ${isleGround(img('r-ground'), 1378, GY - 60 * G, '#1a0c3a')}
         <image href="${img('r-tree')}" x="-40" y="${GY - 158}" width="222" height="164"/><image href="${img('r-tree2')}" x="690" y="${GY - 150}" width="214" height="156"/><image href="${img('r-obs')}" x="-270" y="${GY - 190}" width="170" height="196"/>
         <image href="${img('r-tank')}" x="${RX + 128}" y="${GY - 112}" width="78" height="116"/><path d="M${RX + 132} ${GY - 24} C${RX + 104} ${GY - 6} ${RX + 90} ${GY - 40} ${RX + 34} ${GY - 34}" fill="none" stroke="#1f1638" stroke-width="13" stroke-linecap="round"/><path d="M${RX + 132} ${GY - 24} C${RX + 104} ${GY - 6} ${RX + 90} ${GY - 40} ${RX + 34} ${GY - 34}" fill="none" stroke="#f0b63a" stroke-width="6" stroke-linecap="round"/>
-        <image href="${img('r-banner')}" x="${RX - 218}" y="${GY - 122}" width="70" height="126"/><image href="${img('r-pad')}" x="${RX - 112}" y="${GY - 36}" width="224" height="74"/>
-        <g class="clouds">${[[-90, -230, 1, 330], [560, -420, 2, 360], [90, -760, 3, 300], [610, -980, 1, 280], [-140, -1220, 2, 320]].map(([x, y, n, w]) => `<image href="${img('r-cloud' + n)}" x="${x}" y="${y}" width="${w}" height="${w * 0.42}" opacity=".92"/>`).join('')}</g>
-        <g class="smoke"></g>
+        <image href="${img('r-banner')}" x="${RX - 218}" y="${GY - 122}" width="70" height="126"/><image href="${img('r-pad')}" x="${RX - 112}" y="${GY - 36}" width="224" height="74"/></g>
+      <g class="clouds">${[[-90, -230, 1, 330], [560, -420, 2, 360], [90, -760, 3, 300], [610, -980, 1, 280], [-140, -1220, 2, 320]].map(([x, y, n, w]) => `<image href="${img('r-cloud' + n)}" x="${x}" y="${y}" width="${w}" height="${w * 0.42}" opacity=".92"/>`).join('')}</g>
+      <g class="cam"><g class="smoke"></g>
         <g class="drg" opacity="0"><image href="${img('r-dragon')}" x="-215" y="-90" width="430" height="180"/></g>
         <g class="rk"><g class="fl"></g><image href="${img('r-rocket')}" x="${-RW / 2}" y="${-RH}" width="${RW}" height="${RH}"/>
           <g class="win" transform="translate(0 ${WY - NZ})" opacity="0"><circle r="${WR.toFixed(1)}" fill="#bfe8ff"/><g clip-path="url(#s10w)"><g class="face"><image href="${img('hero-stand')}" x="${-WR * 3.05}" y="${-WR * 1.25}" width="${WR * 5.4}" height="${WR * 5.6}" preserveAspectRatio="xMidYMin meet"/></g><path d="M${-WR} ${-WR * 0.1} L${-WR * 0.1} ${-WR} H${WR * 0.35} L${-WR} ${WR * 0.7}Z" fill="#fff" opacity=".28"/></g><circle r="${WR.toFixed(1)}" fill="none" stroke="#1f1638" stroke-width="4"/></g></g>
@@ -51,6 +52,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     <button class="push-btn blow" type="button" disabled>꾹 눌러 힘 채우기!</button></div></div>`;
   fitScene(el, [104, 0, 592, 450]);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img), hg = $('.hero-g'), blow = $('.blow'), btns = [...el.querySelectorAll('.item-btn')], cnt = $('.cnt');
+  const back = mountLayers($('.gate-scene'), [{ g: $('.sky'), dy: [-6, SPACE * 0.62] }, { g: $('.far'), box: [-1e4, 190, 1e4, 352], dy: [-6, SPACE * 0.8] }, { g: $('.land'), box: [-1e4, 130, 1e4, 1e4], dy: [-6, SPACE] }, { g: $('.clouds'), box: [-1e4, -1230, 1e4, -60], dy: [-6, SPACE] }]);
   const mk = (tag, at, to) => { const c = document.createElementNS(NS, tag); for (const k in at) c.setAttribute(k, at[k]); to.append(c); return c; };
   const puffs = Array.from({ length: 46 }, () => ({ t: 9, life: 1, c: mk('image', { href: img('r-puff'), opacity: 0 }, $('.smoke')) })), flames = [['#ff5a2a', 1], ['#ffab2e', 0.7], ['#fff3b8', 0.36]].map(([c, k]) => ({ k, p: mk('path', { fill: c, 'stroke-linejoin': 'round', ...(k === 1 ? { stroke: '#1f1638', 'stroke-width': 5 } : {}) }, $('.fl')) }));
   const enable = () => { const r = !busy && !st.ready; btns.forEach(b => (b.disabled = !r || !!st.dir)); blow.disabled = !(r && st.dir); blow.classList.toggle('pulse', r && !!st.dir && !holding); $('.shelf').style.display = st.dir ? 'none' : ''; blow.style.display = st.dir ? '' : 'none'; };
@@ -68,7 +70,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
 
   function draw(dt) {
     const cam = Math.max(0, alt - 24 * clamp(alt / 300, 0, 1)), sx = shake ? Math.sin(t * 71) * shake : 0, sy = shake ? Math.cos(t * 59) * shake * 0.6 : 0;
-    $('.cam').setAttribute('transform', `translate(${sx.toFixed(1)} ${(cam + sy).toFixed(1)})`); $('.sky').setAttribute('transform', `translate(0 ${(cam * 0.62).toFixed(1)})`); $('.far').setAttribute('transform', `translate(0 ${(cam * 0.8).toFixed(1)})`);
+    $('.cam').setAttribute('transform', `translate(${sx.toFixed(1)} ${(cam + sy).toFixed(1)})`); back.fit(); back.move(0, 0, cam * 0.62); back.move(1, 0, cam * 0.8); back.move(2, sx, cam + sy); back.move(3, sx, cam + sy);
     const tremble = holding ? 1.4 * st.power : 0; $('.rk').setAttribute('transform', `translate(${(RX + Math.sin(t * 60) * tremble).toFixed(1)} ${(NZ - alt).toFixed(1)}) rotate(${lean.toFixed(2)}) scale(${(1 + squash * 0.5).toFixed(3)} ${(1 - squash).toFixed(3)})`);
     $('.face').setAttribute('transform', `translate(${(Math.sin(t * 2) * 1.2).toFixed(1)} ${(Math.abs(Math.sin(t * 3)) * -1.6).toFixed(1)})`);
     jetK += ((jet ? 1 : 0) - jetK) * Math.min(1, dt * 14); flame(thrust || jetK * 0.62 || (holding ? 0.16 + 0.12 * st.power : 0), thrust || !jet && holding ? 'down' : jet || 'down');
@@ -117,5 +119,5 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   enable(); raf = requestAnimationFrame(loop);
   Promise.all([Promise.race([say('s10-intro'), wait(12000)]), board()]).then(() => { if (alive) { busy = false; enable(); } });      // 설명이 끝나야 고를 수 있음
   const timer = setInterval(() => { if (busy || holding || st.ready) return; if (++idle >= 14) { idle = 0; if (st.dir) hint(true); talk(st.dir ? 's10-fill' : 's10-hint'); } }, 1000);
-  return { destroy() { alive = false; actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release); el.innerHTML = ''; } };
+  return { destroy() { alive = false; back.destroy(); actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release); el.innerHTML = ''; } };
 }

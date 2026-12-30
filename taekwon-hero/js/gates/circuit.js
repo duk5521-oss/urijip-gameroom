@@ -1,6 +1,7 @@
 // 스테이지 9 관문: 태권 번개가 케이블카에 먼저 타고, 끊어진 전기 길 두 군데를 물건으로 이은 뒤 스위치를 켜서 로켓섬으로 감
 import { heroActor } from '../hero-svg.js';
 import { fitScene } from './fit.js';
+import { mountLayers } from './layers.js';
 import { waves, isleGround, highClouds, skyRect, wideStars, WIDE } from './scenery.js';
 export const THINGS = [{ id: 'spoon', label: '쇠숟가락', metal: true }, { id: 'stick', label: '나무 막대', metal: false, why: 's9-wood' }, { id: 'coin', label: '동전', metal: true }, { id: 'eraser', label: '지우개', metal: false, why: 's9-rubber' }];
 const thing = id => THINGS.find(q => q.id === id);
@@ -36,15 +37,16 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
       <defs><linearGradient id="s9sky" gradientUnits="userSpaceOnUse" x1="0" y1="-60" x2="0" y2="500"><stop offset="0" stop-color="#121a56"/><stop offset=".45" stop-color="#26388c"/><stop offset=".8" stop-color="#4a68b8"/><stop offset="1" stop-color="#9fbde4"/></linearGradient>
         <linearGradient id="s9au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fc8ff" stop-opacity="0"/><stop offset=".8" stop-color="#7dffd8" stop-opacity=".6"/><stop offset="1" stop-color="#7dffd8" stop-opacity="0"/></linearGradient>
         <radialGradient id="s9gl"><stop offset="0" stop-color="#ffe98a" stop-opacity=".95"/><stop offset="1" stop-color="#ffd84a" stop-opacity="0"/></radialGradient></defs>
-      <g class="back">${skyRect('s9sky', 500)}${wideStars(150, -1500, 260)}${highClouds(img, 'n')}<path class="au" d="M-400 60 C-160 10 60 120 300 66 S760 10 1200 84 V170 C860 100 620 190 320 150 S-120 130 -400 180Z" fill="url(#s9au)"/><path class="au" d="M-400 150 C-100 90 180 190 420 140 S900 110 1200 160 V236 C900 180 640 250 380 214 S-100 210 -400 250Z" fill="url(#s9au)" opacity=".7"/>
-        <g class="far" opacity=".8">${[-1, 0, 1, 2].map(k => `<g transform="translate(${k % 2 ? k * 800 + 800 : k * 800} 0) scale(${k % 2 ? -1 : 1} 1)"><image href="${img('n-isles')}" x="-1" y="176" width="802" height="170" preserveAspectRatio="none"/></g>`).join('')}</g></g>
-      <g class="cam">${waves('s9w1', 338, 26, '#6f86d8', 'rgba(255,240,190,.55)', 0.9, 2900)}
+      <g class="back">${skyRect('s9sky', 500)}${wideStars(150, -1500, 260)}${highClouds(img, 'n')}</g>
+      <g class="aur"><path class="au" d="M-400 60 C-160 10 60 120 300 66 S760 10 1200 84 V170 C860 100 620 190 320 150 S-120 130 -400 180Z" fill="url(#s9au)"/></g><g class="aur"><path class="au" d="M-400 150 C-100 90 180 190 420 140 S900 110 1200 160 V236 C900 180 640 250 380 214 S-100 210 -400 250Z" fill="url(#s9au)" opacity=".7"/></g>
+      <g class="far" opacity=".8">${[-1, 0, 1, 2].map(k => `<g transform="translate(${k % 2 ? k * 800 + 800 : k * 800} 0) scale(${k % 2 ? -1 : 1} 1)"><image href="${img('n-isles')}" x="-1" y="176" width="802" height="170" preserveAspectRatio="none"/></g>`).join('')}</g>
+      <g class="land">${waves('s9w1', 338, 26, '#6f86d8', 'rgba(255,240,190,.55)', 0.9, 2900)}
         <g class="isle"><image href="${img('n-rocket')}" x="${CX + FAR + 66}" y="118" width="470" height="442" preserveAspectRatio="none"/></g>
         ${isleGround(img('n-ground'), 1285, GY - 55 * G, '#0a0c32', 672)}<image href="${img('n-rock2')}" x="606" y="394" width="130" height="58"/><image href="${img('n-tree')}" x="-140" y="${GY - 150}" width="215" height="150"/>${waves('s9w2', 424, 40, '#5a6ecb', 'rgba(255,234,165,.8)', 1, 2900)}
         <image href="${img('n-post')}" x="${CX - 178}" y="${LINE - 26}" width="112" height="${GY - LINE + 28}" preserveAspectRatio="none"/><image href="${img('n-post')}" x="${W1 - 58}" y="${LINE - 48}" width="116" height="${GY - LINE + 50}" preserveAspectRatio="none"/>
         <path class="line" d="M${CX - 122} ${LINE} H${W1} L${CX + FAR + 330} ${LINE - 4}" fill="none" stroke="#0d1330" stroke-width="11"/><path d="M${CX - 122} ${LINE} H${W1} L${CX + FAR + 330} ${LINE - 4}" fill="none" stroke="#aeb9d8" stroke-width="4.5"/>
-        <g fill="none" stroke-linecap="round" stroke-linejoin="round">${segs.map(d => `<path d="${d}" stroke="#0d1330" stroke-width="15"/>`).join('')}${segs.map(d => `<path class="cu" d="${d}" stroke="#d98a4e" stroke-width="8"/>`).join('')}</g>
-        <g class="lamps">${[150, 349, 548].map(x => `<g class="lamp" transform="translate(${x} ${TOP})"><circle class="gl" cy="30" r="52" fill="url(#s9gl)" opacity="0"/><path d="M0 0V14" stroke="#0d1330" stroke-width="6"/><image class="off" href="${img('n-lamp')}" x="-19" y="8" width="38" height="65"/><image class="on" href="${img('n-lampon')}" x="-19" y="8" width="38" height="65" opacity="0"/></g>`).join('')}</g>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">${segs.map(d => `<path d="${d}" stroke="#0d1330" stroke-width="15"/>`).join('')}${segs.map(d => `<path class="cu" d="${d}" stroke="#d98a4e" stroke-width="8"/>`).join('')}</g></g>
+      <g class="cam"><g class="lamps">${[150, 349, 548].map(x => `<g class="lamp" transform="translate(${x} ${TOP})"><circle class="gl" cy="30" r="52" fill="url(#s9gl)" opacity="0"/><path d="M0 0V14" stroke="#0d1330" stroke-width="6"/><image class="off" href="${img('n-lamp')}" x="-19" y="8" width="38" height="65"/><image class="on" href="${img('n-lampon')}" x="-19" y="8" width="38" height="65" opacity="0"/></g>`).join('')}</g>
         <image href="${img('n-battery')}" x="${W0 - 34}" y="250" width="68" height="104"/><rect x="${W0 - 40}" y="350" width="80" height="16" rx="5" fill="#6b3d16" stroke="#0d1330" stroke-width="4"/>
         <g class="wheel" transform="translate(${W1} ${LINE})"><circle r="38" fill="#f0b63a" stroke="#0d1330" stroke-width="6"/><circle r="27" fill="#2f4aa0" stroke="#0d1330" stroke-width="4"/><path d="M0 -25V25M-25 0H25M-18 -18L18 18M18 -18L-18 18" stroke="#ffe08a" stroke-width="6"/><circle r="9" fill="#fff3c0" stroke="#0d1330" stroke-width="4"/></g>
         ${GAPS.map(([a, b], i) => `<g class="gap" data-i="${i}" transform="translate(${(a + b) / 2} ${TOP})"><rect x="-54" y="-34" width="108" height="68" rx="16" fill="rgba(13,19,48,.55)" stroke="#ffe08a" stroke-width="5" stroke-dasharray="11 9"/><text class="q" y="13" text-anchor="middle">?</text><g class="it" transform="translate(-50 -34)"></g><image href="${img('n-clamp')}" x="-66" y="-26" width="30" height="42"/><image href="${img('n-clamp')}" x="-66" y="-26" width="30" height="42" transform="scale(-1 1)"/></g>`).join('')}
@@ -60,6 +62,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
     <button class="push-btn blow" type="button" disabled>스위치 켜기!</button></div></div>`;
   fitScene(el);
   const $ = s => el.querySelector(s), NS = 'http://www.w3.org/2000/svg', actor = heroActor($('.hero-img'), img), hg = $('.hero-g');
+  const aur = [...el.querySelectorAll('.aur')], back = mountLayers($('.gate-scene'), [{ g: $('.back') }, { g: aur[0], box: [-420, 0, 1220, 200], dx: [-60, 60], dy: [-8, 8] }, { g: aur[1], box: [-420, 80, 1220, 270], dx: [-60, 60], dy: [-8, 8] }, { g: $('.far'), box: [-1e4, 170, 1e4, 350], dx: [-(FAR + 150) * 0.16, 0] }, { g: $('.land'), dx: [-FAR - 150, 0] }]);
   const btns = [...el.querySelectorAll('.item-btn')], go = $('.blow'), gaps = [...el.querySelectorAll('.gap')], lamps = [...el.querySelectorAll('.lamp')];
   const loopP = document.createElementNS(NS, 'path'); loopP.setAttribute('d', LOOP); const LEN = loopP.getTotalLength(), up = 262 - TOP, at = x => up + x - W0;       // 전기 길 길이로 잰 자리
   const dots = Array.from({ length: 34 }, () => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 7); c.setAttribute('fill', '#ffe04a'); c.setAttribute('stroke', '#fff'); c.setAttribute('stroke-width', 2.5); c.setAttribute('opacity', 0); $('.dots').append(c); return c; });
@@ -71,8 +74,7 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   const arm = on => { closed = on; $('.arm').setAttribute('transform', `rotate(${on ? 0 : -38} -44 -8)`); };
 
   function draw(dt) {
-    const cam = Math.max(0, trip * FAR + 150 * trip * trip); $('.cam').setAttribute('transform', `translate(${-cam.toFixed(1)} 0)`); $('.far').setAttribute('transform', `translate(${(-cam * 0.16).toFixed(1)} 0)`);
-    el.querySelectorAll('.au').forEach((p, i) => p.setAttribute('transform', `translate(${(Math.sin(t * 0.25 + i * 2) * 60).toFixed(1)} ${(Math.sin(t * 0.4 + i) * 8).toFixed(1)})`));
+    const cam = Math.max(0, trip * FAR + 150 * trip * trip); $('.cam').setAttribute('transform', `translate(${-cam.toFixed(1)} 0)`); back.fit(); back.move(3, -cam * 0.16, 0); back.move(4, -cam, 0); for (const i of [0, 1]) back.move(1 + i, Math.sin(t * 0.25 + i * 2) * 60, Math.sin(t * 0.4 + i) * 8);
     const x = CX + FAR * trip, bob = aboard ? Math.sin(t * 1.7) * 1.6 : 0, sway = Math.sin(t * 1.3) * 0.8 + (live && trip > 0 && trip < 1 ? -2.6 : 0), tr = `translate(${x.toFixed(1)} ${GY + 2}) rotate(${sway.toFixed(2)} 0 ${LINE - GY})`;
     $('.car-b').setAttribute('transform', tr); $('.car-f').setAttribute('transform', tr);
     if (aboard && !ending) { hero.x = x - sway * 2.6; hero.y = GY - 17 + bob * 0.3; place(); }
@@ -117,5 +119,5 @@ export function mount(el, { say, sfx, onWin, img = n => `assets/img/${n}.webp` }
   show(); raf = requestAnimationFrame(loop);
   Promise.all([Promise.race([say('s9-intro'), wait(13000)]), board()]).then(async () => { if (!alive) return; await talk('s9-hint'); });      // 설명이 끝나야 고를 수 있음
   const timer = setInterval(() => { if (busy || st.won) return; if (++idle >= 14) { idle = 0; if (isFull(st)) hint(436, GY - 60); talk(isFull(st) ? 's9-ready' : 's9-hint'); } }, 1000);
-  return { destroy() { alive = false; actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); el.innerHTML = ''; } };
+  return { destroy() { alive = false; back.destroy(); actor.stop(); cancelAnimationFrame(raf); clearInterval(timer); el.innerHTML = ''; } };
 }
