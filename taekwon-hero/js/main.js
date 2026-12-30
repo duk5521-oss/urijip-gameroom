@@ -1,4 +1,5 @@
 // 화면 전환: 시작 → 지도 → 달리기 → 관문 → 격파 → 클리어 → 지도 (5개 다 깨면 엔딩)
+import { installClock } from './pause.js';
 import { createAudio } from './audio.js';
 import { loadProgress, saveProgress, addStar, recordBolts, isUnlocked, allCleared } from './progress.js';
 import { STAGES, CHAPTERS, chapterOf } from './stages.js';
@@ -22,6 +23,7 @@ import { mountWorld } from './world.js';
 import { loadImages } from './assets.js';
 
 const GATES = { lever, float, pulley, light, magnet, sail, sling, balloon, circuit, launch, dock };
+const clock = installClock();      // 일시정지할 수 있는 시계
 const $ = s => document.querySelector(s);
 const IMG = n => `assets/img/${n}.webp`;
 
@@ -51,7 +53,9 @@ function warp(course, x) {
 let mapAt = 0;   // 지도에서 태권 번개가 서 있는 정류장
 
 let current = null;   // 지금 화면이 쓰는 정리 함수
+let visit = 0;        // 화면을 옮길 때마다 하나씩 늘어남: 떠난 스테이지의 늦은 일이 끼어들지 않게
 function show(id) {
+  visit++;
   if (current) { current(); current = null; }
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
 }
@@ -97,12 +101,13 @@ function openMap(ch = chapterOf(mapAt), sailTo = null, lit = null) {   // sailTo
 let bolts = { got: 0, total: 0 };
 async function startStage(i, warpX = null) {
   const s = STAGES[i];
-  show('stage');
+  show('stage'); const my = visit, here = () => my === visit;
   const area = $('#run-area'), gateEl = $('#gate-area');
   gateEl.hidden = true; area.hidden = false;
   $('#loading').hidden = false;
   if (chapterOf(i) > 0) audio.preload(['voice2.mp3', s.voice, s.bgm && `bgm/${s.bgm}.mp3`].filter(Boolean));
   const images = await loadImages(stageImages(s), { cache: imgCache });   // 그림을 다 불러온 뒤 시작(네모 방지)
+  if (!here()) return;
   images.bg = images[s.bg];
   if (s.hero) for (const k of Object.keys(images)) if (k.startsWith(s.hero + '-')) images[k.replace(s.hero, 'hero')] = images[k];
   const img = imgOf(s);
@@ -118,22 +123,24 @@ async function startStage(i, warpX = null) {
   async function toGate() {
     audio.bgm('gate');
     await Promise.all([sayAndWait('gate', 3500), wait(1100)]);   // "앗, 길이 막혔다!"를 다 듣고 관문으로
-    if (!run) return;
+    if (!run || !here()) return;
     run.destroy(); run = null; area.hidden = true; gateEl.hidden = false;
     gate = GATES[s.gate].mount(gateEl, { say: k => audio.say(k), sfx: n => audio.sfx(n), onWin: toLearn, img });
   }
   let learn = null;
   current = () => { run?.destroy(); gate?.destroy(); learn?.destroy(); brk?.destroy(); };
   function toLearn() {
+    if (!here() || !gate) return;
     gate.destroy(); gate = null;
     if (!s.learn) { toBreak(); return; }
     audio.bgm(null);
     learn = mountLearn(gateEl, { ...s.learn, say: k => audio.say(k), onDone: () => { audio.hush(); toBreak(); }, img });
   }
   function toBreak() {
+    if (!here()) return;
     learn?.destroy(); learn = null;
     audio.bgm(s.bgm || 'run');   // 스테이지마다 다른 달리기 곡
-    brk = mountBreak(gateEl, { say: k => audio.say(k), sfx: n => audio.sfx(n), onDone: () => clear(i), img });
+    brk = mountBreak(gateEl, { say: k => audio.say(k), sfx: n => audio.sfx(n), onDone: () => { if (here()) clear(i); }, img });
   }
 }
 
@@ -173,11 +180,26 @@ muteBtn.addEventListener('click', () => { audio.setMuted(!audio.muted()); drawMu
 drawMute();
 
 // 다른 앱에 갔다 오면 멈췄다가 이어서
-document.addEventListener('visibilitychange', () => (document.hidden ? audio.pauseAll() : audio.resumeAll()));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.pauseAll(); } else audio.resumeAll(); });
+
+// 일시정지(스테이지에서만): 시계, 소리, 움직이는 그림을 모두 그 자리에서 멈춤
+const pauseEl = $('#pause'), smil = on => document.querySelectorAll('#stage svg').forEach(s => { if (!s.ownerSVGElement) s[on ? 'unpauseAnimations' : 'pauseAnimations']?.(); });
+function pause() {
+  if (clock.paused() || $('#stage').hidden) return;
+  clock.pause(); audio.hold(); smil(false); document.body.classList.add('paused'); pauseEl.hidden = false;
+}
+function resume(play = true) {
+  if (!clock.paused()) return;
+  pauseEl.hidden = true; document.body.classList.remove('paused'); smil(true); if (!play) audio.hush(); clock.resume(); audio.release();
+}
+$('#pause-btn').addEventListener('click', pause);
+$('#pause-go').addEventListener('click', () => resume());
+$('#pause-map').addEventListener('click', () => { resume(false); openMap(); });
+window.addEventListener('resize', () => clock.redraw());
 
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2400); }
 
 // 시연/테스트용 훅
-window.__game = { audio, startStage, openMap, clear: (i, got, total) => { bolts = { got, total }; clear(i); }, get progress() { return progress; } };
+window.__game = { audio, clock, pause, resume, startStage, openMap, clear: (i, got, total) => { bolts = { got, total }; clear(i); }, get progress() { return progress; } };
 show('title');

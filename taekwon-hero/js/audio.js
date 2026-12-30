@@ -12,6 +12,7 @@ export function createAudio({ makeAudio = () => new Audio(), makeContext = defau
   // sprite, sfxSprite: { 이름: [시작초, 길이초] }. 게임방 파일 수 제한 때문에 목소리는 voice.mp3, 효과음은 sfx.mp3 한 파일에서 잘라 쓴다
   let muted = false;
   try { muted = storage.getItem(MUTE_KEY) === '1'; } catch {}
+  let held = false;      // 일시정지 중
   let unlocked = false, ctx = null, master = null, bgmGain = null;
   let bgmName = null, bgmSrc = null, bgmToken = 0;
   let pending = null, finish = null;
@@ -118,8 +119,11 @@ export function createAudio({ makeAudio = () => new Audio(), makeContext = defau
     },
     hush() { stopVoice(); },
     muted: () => muted,
-    pauseAll() { stopVoice(); if (ctx) ctx.suspend(); },
-    resumeAll() { if (ctx && unlocked) ctx.resume(); },
+    pauseAll() { if (!held) stopVoice(); if (ctx) ctx.suspend(); },
+    resumeAll() { if (ctx && unlocked && !held) ctx.resume(); },
+    // 일시정지: 말과 노래를 그 자리에서 멈췄다가 이어서
+    hold() { held = true; if (ctx) ctx.suspend(); },
+    release() { held = false; if (ctx && unlocked) ctx.resume(); },
     preload(paths) { if (ensureCtx()) for (const p of paths) buffer(p); },
     _bgmGain: () => bgmGain,
     _master: () => master,

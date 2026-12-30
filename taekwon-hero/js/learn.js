@@ -2,7 +2,7 @@
 // 장면마다 최소 MIN_SCENE_MS는 보여 준다(소리를 꺼도 그림 애니메이션은 끝까지 보이게).
 export const MIN_SCENE_MS = 4500;
 const realWait = ms => new Promise(r => setTimeout(r, ms));
-const realNow = () => Date.now();
+const realNow = () => performance.now();      // 일시정지하면 함께 멈추는 시계
 export async function playScenes(scenes, { say, show, cancelled, wait = realWait, now = realNow }) {
   for (let i = 0; i < scenes.length; i++) {
     if (cancelled()) return 'cancelled';
