@@ -34,7 +34,7 @@ h1{margin:0;font-size:clamp(30px,6vw,52px);line-height:1.05;font-weight:400;colo
 #levels{overflow-y:auto;gap:12px}#levels header{display:flex;align-items:center;gap:14px}#levels header .rnd{width:52px;height:52px;border-radius:50%;background:var(--paper);padding:11px;box-shadow:0 5px 0 #0b3f8655;flex:none}
 #levels h2{margin:0;font-weight:400;color:#fff;font-size:clamp(24px,4.4vw,40px);line-height:1.1;text-shadow:0 3px 0 var(--deep)}
 .lv em{font-style:normal;color:var(--red)}
-#path{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);min-height:330px;gap:14px;padding-bottom:8px}
+#path{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(104px,1fr);min-height:330px;gap:14px;padding-bottom:8px}@media(min-width:900px){#path.many{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .lv{position:relative;border-radius:26px;background:var(--paper);box-shadow:0 7px 0 #0b3f8677;padding:12px;display:flex;flex-direction:column;align-items:center;color:var(--ink)}
 .lv i{flex:1;width:100%;min-height:0}.lv b{font-weight:400;font-size:clamp(18px,2.8vw,26px)}
 .lv.now{background:var(--sun);animation:pulse 1.4s infinite}.lv.shut{background:#7fa9cf}.lv.shut i{opacity:.28;filter:brightness(0)}
@@ -192,7 +192,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <div id="ages"></div>
   <h3>놀이 순서</h3>
   <ul id="info"></ul>
-  <p>자동차, 공룡, 호랑이는 5단계씩 있어. 한 단계를 끝내면 별을 받고 다음 단계와 새 로봇이 열려. 깬 단계를 다시 하면 앞 단계 질문이 조금 섞여 나와. <b>섞기</b>는 2단계까지 깨면 열리고, 자주 헷갈린 질문이 더 나와.</p>
+  <p>자동차, 공룡, 호랑이는 8단계씩 있어. 6단계부터는 일상 회화야(인사에 대답하기, 부탁하기, 우리 집, 음식과 옷, 동네, 하루 일과). 한 단계를 끝내면 별을 받고 다음 단계와 새 로봇이 열려. 깬 단계를 다시 하면 앞 단계 질문이 조금 섞여 나와. <b>섞기</b>는 2단계까지 깨면 열리고, 자주 헷갈린 질문이 더 나와.</p>
   <h3>로봇 꾸미기 상점</h3>
   <p>모은 상으로 날개, 무기, 모자, 친구, 색깔, 무대 같은 걸 사서 로봇에 입혀. <b>사면 모은 상이 그만큼 줄어들어.</b> 물건을 누르면 먼저 입혀 보고, 초록 버튼을 눌러야 사져. 많이 모은 상부터 쓰고, 한 번 산 물건은 로봇 다섯이 같이 쓸 수 있어. 물건을 누르면 영어 이름도 들려줘.</p>
   <h3>노란 버튼 두 개</h3>
@@ -236,7 +236,7 @@ const BOT = { leg: '<path d="M11 21h3.500v7H11zM17.500 21H21v7h-3.500z"/>', foot
 const drawn = n => { const [k, a, b] = n.split(':'); // S:색:모양, BOT:로봇에서 색칠할 부분
   return k === 'S' ? `<g fill="${HUE[a]}" stroke="#0c2550" stroke-width="1.200" stroke-linejoin="round">${SHAPE[b]}</g>`
     : Object.entries(BOT).map(([p, d]) => `<g fill="${p === a ? '#ff5a1f' : '#a9b6cb'}" stroke="#0c2550" stroke-width=".7">${d}</g>`).join('') + '<circle cx="13.500" cy="6" r="1.300" fill="#0c2550"/><circle cx="18.500" cy="6" r="1.300" fill="#0c2550"/>'; };
-const icon = n => n.includes(':') ? `<svg viewBox="0 0 32 32">${drawn(n)}</svg>` : n === 'AGE'
+const icon = n => n.includes('+') ? `<svg viewBox="0 0 32 32">${n.split('+').map((p, i) => icon(p).replace('<svg ', `<svg x="${i * 14.5}" y="${i * 9 + 2.5}" width="17.5" height="17.5" `)).join('')}</svg>` : n.includes(':') ? `<svg viewBox="0 0 32 32">${drawn(n)}</svg>` : n === 'AGE'
   ? `<svg viewBox="0 0 32 32">${ICONS['birthday-cake']}<circle cx="24" cy="9" r="8.500" fill="#f0322b"/><text x="24" y="9.700" text-anchor="middle" dominant-baseline="central" font-family="Jua,sans-serif" font-size="13" fill="#fff">${save.age}</text></svg>`
   : `<svg viewBox="0 0 32 32">${DRAWN[n] || ICONS[n] || (/^([A-Z]|\d+)$/.test(n) ? text(n, ['#f0322b', '#0b57c4', '#e07b00', '#12844a'][n.charCodeAt(n.length - 1) % 4], n.length > 1 ? 25 : 34) : '')}</svg>`;
 
@@ -358,14 +358,14 @@ function home() {
   run++; tail = null; hush(); stopHold(); micOn = false; closeMic(); $('win').hidden = true; show('home'); drawHome();
   const bg = { hello: '#ffb703', what: '#7ac943', why: '#2b59c3', book: '#ff8fb8', abc: '#12a5a0', call: '#8b5cf6' };
   $('list').innerHTML = ALL.map((m, i) => { const n = save.stars[m.id] || 0, done = m === CALL ? [] : doneLv(m), best = Math.max(0, ...done);
-    const st = m === CALL ? (n ? `<span class="stars">${icon('star')}${n}</span>` : '') : `<span class="stars dots${m.units ? ' many' : ''}">${[...Array(topLv(m))].map((_, k) => `<span class="${done.includes(k + 1) ? '' : 'dim'}">${icon('star')}</span>`).join('')}</span>`;
+    const st = m === CALL ? (n ? `<span class="stars">${icon('star')}${n}</span>` : '') : `<span class="stars dots${topLv(m) > 5 ? ' many' : ''}">${[...Array(topLv(m))].map((_, k) => `<span class="${done.includes(k + 1) ? '' : 'dim'}">${icon('star')}</span>`).join('')}</span>`;
     return `<button class="mis" data-i="${i}" style="background:${bg[m.id]};${i < 2 || m.id === 'book' ? 'color:#0c2550' : ''}"><i>${hero(m.hero, best > 0, best || 1, worn(m.hero))}</i><b>${m.ko}</b>${st}</button>`; }).join('');
 }
 function levels(m) { // 단계 고르기: 깬 단계의 별이 다음 단계를 연다
   run++; tail = null; hush(); stopHold(); micOn = false; closeMic(); mis = m; $('win').hidden = true; show('levels');
   const did = doneLv(m), done = did.length, top = topLv(m), open = openLv(m), now = [...Array(top)].findIndex((_, i) => !did.includes(i + 1)) + 1;
   $('lvname').textContent = m.ko;
-  $('path').innerHTML = [...Array(top)].map((_, i) => { const n = i + 1, shut = n > open, ok = did.includes(n);
+  $('path').classList.toggle('many', top > 8); $('path').innerHTML = [...Array(top)].map((_, i) => { const n = i + 1, shut = n > open, ok = did.includes(n);
     return `<button class="lv ${shut ? 'shut' : n === now ? 'now' : ''}" data-n="${n}" aria-label="${n}단계${shut ? ' 잠김' : ''}"><i>${hero(m.hero, ok || shut, n)}</i><b>${m.units ? `<em>${n}</em> ${m.units[i]}` : n}</b><u>${ok ? icon('star') : shut ? icon('locked') : ''}</u></button>`; }).join('')
     + `<button class="lv ${done < 2 ? 'shut' : ''}" data-n="${MIX}" aria-label="섞어서 하기${done < 2 ? ' 잠김' : ''}"><i>${icon('game-die')}</i><b>섞기</b><u>${done < 2 ? icon('locked') : ''}</u></button>`;
 }
@@ -776,7 +776,7 @@ $('go3').onclick = () => { if (!R3.busy) { R3.morph(); drawShop(); } }; $('hit')
 function parents() {
   hush();
   $('ages').innerHTML = Object.keys(AGE_WORDS).map(n => `<button data-n="${n}" aria-pressed="${n == save.age}">${n}</button>`).join('');
-  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you. 뒤로 갈수록 Can you, Are you, 좋아하는 것 고르기</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기, 짧은 이야기 듣고 답하기</li><li><b>수업 질문</b>: 교재 학생책 Grow 1의 1-8과 순서. 배우는 과를 바로 고를 수 있어</li><li><b>알파벳 소리</b>: 파닉스 Grow 1의 1-8단원 순서. 역시 바로 고를 수 있어</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문 5개에 바로 대답. 대답에 맞춰 선생님이 이어서 되묻기도 해. 못 알아들었을 때는 어떤 대답에도 맞는 질문으로 이어가. 열린 단계와 끝낸 과의 질문이 나와. 앞의 놀이가 익숙해지면 수업 직전에 한 판.</li>`;
+  $('info').innerHTML = `<li><b>자동차</b>: How are you, How old, Do you. 뒤로 갈수록 Can you, Are you, 좋아하는 것 고르기, 인사와 부탁</li><li><b>공룡</b>: What, Who, Where, What word starts with</li><li><b>호랑이</b>: When, Why, How, 본 것 기억해서 말하기, 짧은 이야기 듣고 답하기</li><li><b>수업 질문</b>: 1-8은 교재 학생책 Grow 1의 과 순서, 9-14는 배운 말을 두 개씩 이어서 길게 말하기와 모두 섞기. 배우는 과를 바로 고를 수 있어</li><li><b>알파벳 소리</b>: 1-8은 파닉스 Grow 1의 단원 순서, 9-11은 같은 글자로 새 낱말 찾기. 역시 바로 고를 수 있어</li><li><b>화상영어 놀이</b>: 그림 카드 없이 선생님 질문 5개에 바로 대답. 대답에 맞춰 선생님이 이어서 되묻기도 해. 못 알아들었을 때는 어떤 대답에도 맞는 질문으로 이어가. 열린 단계와 끝낸 과의 질문이 나와. 앞의 놀이가 익숙해지면 수업 직전에 한 판.</li>`;
   const w = Object.entries(save.miss).sort((a, b) => b[1] - a[1]).slice(0, 5);
   $('weak').innerHTML = w.length ? w.map(() => '<li></li>').join('') : '<li>아직 없음</li>';
   w.forEach(([k, n], i) => $('weak').children[i].textContent = `${k} (${n}번)`);
