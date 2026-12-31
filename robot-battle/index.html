@@ -80,14 +80,14 @@ h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-heigh
 <body>
 <div id="stage"></div>
 <div class="bar" id="b1"></div><div class="bar" id="b2"></div>
-<a id="back" href="../index.html" aria-label="게임방으로">←</a>
+<a id="back" href="../robot-question/index.html" aria-label="질문 게임으로">←</a>
 <div id="hud" hidden><b>KING CRUSHER</b><div id="hp" role="img" aria-label="보스 체력"><i></i><i></i></div></div>
 <div id="pops" aria-hidden="true"></div>
 <div id="name" hidden></div>
 <button id="say" hidden></button>
 <div id="dock" hidden><div id="cards"></div><button id="mic" aria-label="누르고 말하기"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V5a4 4 0 0 0-8 0v6a4 4 0 0 0 4 4zm7-4a1.2 1.2 0 0 0-2.4 0 4.6 4.6 0 0 1-9.2 0A1.2 1.2 0 0 0 5 11a7 7 0 0 0 5.8 6.9V20H8.5a1.2 1.2 0 0 0 0 2.4h7a1.2 1.2 0 0 0 0-2.4h-2.3v-2.1A7 7 0 0 0 19 11z"/></svg></button></div>
 <main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="kit"></div><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p><p id="by">Voices: elevenlabs.io</p></div></main>
-<div id="win" hidden><h2>YOU WIN!</h2><div style="display:grid;gap:20px;justify-items:center"><div id="gift"></div><div class="row"><button class="big-btn" id="again">한 번 더!</button><button class="big-btn alt" id="swap">로봇 바꾸기</button></div></div></div>
+<div id="win" hidden><h2>YOU WIN!</h2><div style="display:grid;gap:20px;justify-items:center"><div id="gift"></div><div class="row"><button class="big-btn" id="again">한 번 더!</button><button class="big-btn alt" id="swap">로봇 바꾸기</button><button class="big-btn" id="quiz" hidden>질문하러 가기</button></div></div></div>
 
 <script>const Q = '../robot-question/';</script>
 <script src="../robot-question/icons.js"></script><script src="../robot-question/data.js"></script>
@@ -114,7 +114,9 @@ const KEY = 'robot-battle', save = { bot: 'car', wins: 0 }, read = k => { try { 
 Object.assign(save, read(KEY));
 const quiz = () => read('robot-questions'), TRY = Q[0] !== '.', TRYON = { car: { off: 'hex', arm: 'hammer', wing: 'jet', pet: 'drone' }, dino: { off: 'lionsh', arm: 'axe', wing: 'drag', pet: 'chick' }, tiger: { off: 'saw', arm: 'sword', wing: 'fire', pet: 'kitty' }, truck: { off: 'bubble', arm: 'minigun', wing: 'heli', pet: 'dog' }, rocket: { off: 'starsh', arm: 'gun', wing: 'pack', pet: 'ufo' } }, // 질문 게임과 기록이 이어지지 않는 곳에서는 장비를 다 써 볼 수 있게 한다
   wearOf = k => TRY ? ((save.fits ||= {})[k] ||= { ...TRYON[k] }) : quiz().gear?.wear?.[k] || {}, goods = (s, id) => SHOP[s][1].find(g => g[0] === id), ownOf = s => SHOP[s][1].map(g => g[0]).filter(id => TRY || quiz().gear?.own?.includes(id)), moveOf = n => { const s = SLOTS[n - 1], g = goods(s, wearOf(save.bot)[s]); return g ? g[2].toUpperCase() + '!' : NAMES[n - 1]; }, lvOf = k => { const m = MISSIONS.find(m => m.hero === k), q = quiz(), l = (m?.units ? q.units?.[m.id] : [...Array(Math.min(+q.clear?.[m?.id] || 0, 14))].map((_, i) => i + 1)) || []; return Math.max(1, ...l); };
-function reward() { const q = quiz(), out = []; q.prizes ||= {}; for (let i = 0; i < 3; i++) { const p = pick(PRIZES.filter(p => !out.includes(p))); q.prizes[p] = (+q.prizes[p] || 0) + 1; out.push(p); } put('robot-questions', q); return out; }
+/* 입장권: 질문 한 판을 끝내면 질문 게임이 한 장 준다. 이겼을 때만 한 장을 쓴다 */
+const tickets = () => TRY ? 1 : quiz().tickets ?? 1, toQuiz = () => { location.href = Q + 'index.html'; };
+function reward() { const q = quiz(), out = []; q.tickets = Math.max(0, (q.tickets ?? 1) - 1); q.prizes ||= {}; for (let i = 0; i < 3; i++) { const p = pick(PRIZES.filter(p => !out.includes(p))); q.prizes[p] = (+q.prizes[p] || 0) + 1; out.push(p); } put('robot-questions', q); return out; }
 
 /* 소리 */
 let ac, voice, src, stopWait, hushed = 0, talkT; B3.ac = () => ac; const S = B3.snd;
@@ -232,7 +234,7 @@ async function fight() {
   S.level(.3); bubble('No! No! No!'); await Promise.all([B3.weak(), speak('boss:No! No! No!')]); bubble(); dock([[0, FINAL]]); askLine = ''; S.level(0); B3.listen(.1); await speak('help:Final attack! Shout!'); const c = $('cards').children[0]; c.classList.add('hear'); await speak('say:' + FINAL); c.classList.remove('hear');
   let clip = null; for (let n = 0; n < 3; n++) { const r = await turn(); if (r) { clip = r.buf || null; break; } B3.charge(); if (n < 2) { await speak('help:One more time!'); await speak('say:' + FINAL); } }
   $('dock').hidden = true; S.level(1); title('FINAL ATTACK!', 1500); await speak('move:FINAL ATTACK!'); await B3.finale(clip); setHp(0); S.music(false); $('hud').hidden = true;
-  save.wins++; put(KEY, save); $('gift').innerHTML = reward().map(p => `<i>${icon(p)}</i>`).join(''); $('win').hidden = false; $('again').disabled = $('swap').disabled = true; await wait(900); await speak('help:You win! Awesome!'); $('again').disabled = $('swap').disabled = false;
+  save.wins++; put(KEY, save); $('gift').innerHTML = reward().map(p => `<i>${icon(p)}</i>`).join(''); $('again').hidden = $('swap').hidden = !tickets(); $('quiz').hidden = TRY; $('win').hidden = false; $('again').disabled = $('swap').disabled = true; await wait(900); await speak('help:You win! Awesome!'); $('again').disabled = $('swap').disabled = false;
 }
 function choosing(k) { save.bot = k; put(KEY, save); $('who').innerHTML = BOTS.map(([id, ic, n]) => `<button data-k="${id}" class="${id === k ? 'on' : ''}" aria-label="${n}">${icon(ic)}</button>`).join(''); B3.pick(k, lvOf(k), wearOf(k)); kit(); }
 /* 장비 바꾸기: 산 것만 돌아가며 나온다. 질문 게임 상점과 같은 기록을 쓴다 */
@@ -266,9 +268,11 @@ $('start').onclick = async () => {
   }
 };
 $('again').onclick = () => { $('win').hidden = true; B3.pick(save.bot, lvOf(save.bot), wearOf(save.bot)); $('start').onclick(); };
-$('swap').onclick = () => { $('win').hidden = true; $('home').hidden = false; choosing(save.bot); };
+$('quiz').onclick = toQuiz; $('swap').onclick = () => { $('win').hidden = true; $('home').hidden = false; choosing(save.bot); };
 document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
-$('note').textContent = asked() ? '이제 출동을 한 번 더 눌러줘!' : '답이 길수록 공격이 세져. 마이크를 허용하면 말로 싸워.'; asked(false); B3.mount($('stage')); choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
+$('note').textContent = asked() ? '이제 출동을 한 번 더 눌러줘!' : '답이 길수록 공격이 세져. 마이크를 허용하면 말로 싸워.'; asked(false); B3.mount($('stage')); const want = new URLSearchParams(location.search).get('bot'); if (BOTS.some(b => b[0] === want)) save.bot = want;
+if (!tickets()) { $('start').textContent = '질문하러 가기'; $('start').onclick = toQuiz; $('note').textContent = '질문 한 판을 끝내면 보스전이 열려!'; }
+choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
 </script>
 </body>
 </html>

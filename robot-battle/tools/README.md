@@ -4,7 +4,7 @@
 
 - 질문과 답: `index.html`의 `DUEL`(질문 하나에 답 셋, 짧은 것부터), 마지막 외침 `FINAL`, 세기 `DMG`, 필살기 이름 `NAMES`. 그림 이름은 `robot-question/data.js`와 같다.
 - 음성: 일레븐랩스(elevenlabs.io, 모델 eleven_v4)로 `lines.json`의 한 종류를 한 번에 읽히고(문장 사이에 `[long pause]`) `boss.mp3`, `move.mp3`, `help.mp3`, `say.mp3`로 받아 `python voice.py <폴더>`로 자르고 묶는다. 폴더에 없는 종류는 지금 소리를 그대로 둔다. `voice.js`에 없는 문장은 소리가 안 난다.
-  - 목소리: 보스 Callum(낮게 바꿈), 필살기 외침 Harry, 도움말 Jessica. `say`(따라 말할 답)는 아직 Kokoro 목소리다. 무료 등급이라 첫 화면의 출처 표시를 지우지 않는다.
+  - 목소리: 보스 Callum(낮게 바꿈), 필살기 외침 Harry, 도움말 Jessica. `say`(따라 말할 답)는 Liam. 무료 등급이라 첫 화면의 출처 표시를 지우지 않는다.
 - 장비 공격: 질문 게임 상점의 방패는 1단계, 무기는 2단계, 날개는 3단계 공격을 바꾸고 친구는 먼저 세 발을 쏜다. 장비가 없으면 기본 공격이다. 새 장비를 늘리면 `tools/3d/src/arms.js`의 `KIND`에 성질(번개, 불, 물 등)을 적고, 영어 이름을 `lines.json`의 `move`에 넣어 외침을 녹음한다.
 - 3D: `battle3d.js`는 묶은 결과라 직접 고치지 않는다. 소스를 고친 뒤 저장소 밖에서 다시 묶는다:
   `mkdir /tmp/b && cd /tmp/b && npm i three@0.188 esbuild && cp <저장소>/robot-battle/tools/3d/build.mjs . && node build.mjs <저장소>/robot-battle/tools/3d`
