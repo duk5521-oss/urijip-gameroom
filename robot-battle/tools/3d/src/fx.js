@@ -78,7 +78,7 @@ export function makeFx(S) {
     for (const q of [b1, b2]) q.material.uniforms.t.value = t;
   }
   const sv = V();
-  return { add, sparks, smoke, fire, star, ring, zap, boom, wave, crack, rubble, spike, beam, arc, step };
+  return { rock: dm.material, add, sparks, smoke, fire, star, ring, zap, boom, wave, crack, rubble, spike, beam, arc, step };
 }
 
 /* 로봇 한 대를 통째로 다시 그리는 껍데기: 잔상과 기운에 쓴다 */
