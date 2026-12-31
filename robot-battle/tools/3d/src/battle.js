@@ -1,10 +1,11 @@
 /* 변신 로봇 보스전 무대. window.B3 하나만 내보낸다. 이야기 진행과 말하기는 index.html이 맡는다 */
 import { T, A_POSE, build, place, pose, POSE, stage, ease, D } from '../../../../robot-question/tools/3d/src/main.js';
-import { GEAR, HAT, COLOR } from '../../../../robot-question/tools/3d/src/gear.js';
+import { GEAR, HAT, COLOR, FX } from '../../../../robot-question/tools/3d/src/gear.js';
 import { mats, use, LV, tint } from '../../../../robot-question/tools/3d/src/kit.js';
 import { buildBoss, PAL } from './boss.js';
-import { makeFx, makePost, shell, NOISE, GLOW, STREAK, SMOKE, FIRE } from './fx.js';
+import { makeFx, makePost, shell, NOISE, GLOW, STREAK, SMOKE, FIRE, STAR } from './fx.js';
 import { makeSound } from './sound.js';
+import { makeArms } from './arms.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), R = Math.random, lerp = (a, b, t) => a + (b - a) * t, cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const E = { lin: x => x, out: x => 1 - (1 - x) ** 3, in: x => x * x * x, io: ease, back: x => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2, snap: x => 1 - 2 ** (-9 * x) };
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches ? .25 : 1;
@@ -52,7 +53,7 @@ const P = { hero: POSE.hero,
   boss: { hip: [8, 14, 0], waist: [8, 6, 0], chest: [12, 6, 0], head: [-18, -18, 0], shL: [-24, 0, 34], elL: [-58, 0, -10], shR: [-6, 0, -38], elR: [-46, 0, 8], thL: [-26, 0, 22], knL: [36, 0, 0], anL: [-14, 0, -16], thR: [2, -10, -24], knR: [30, 0, 0], anR: [-26, 0, 16] },
   roar: { hip: [4, 0, 0], waist: [2, 0, 0], chest: [-6, 0, 0], head: [2, 0, 0], shL: [-34, 0, 74], elL: [-72, 0, 0], shR: [-34, 0, -74], elR: [-72, 0, 0], thL: [-26, 0, 26], knL: [40, 0, 0], anL: [-10, 0, -20], thR: [-18, 0, -28], knR: [40, 0, 0], anR: [-18, 0, 20] },
   point: { hip: [8, 10, 0], waist: [6, 10, 0], chest: [6, 20, 0], head: [-10, -28, 0], shL: [18, 0, 30], elL: [-80, 0, 0], shR: [-92, 0, -4], elR: [-6, 0, 0], thL: [-24, 0, 22], knL: [32, 0, 0], anL: [-12, 0, -16], thR: [4, 0, -24], knR: [26, 0, 0], anR: [-24, 0, 16] } };
-P.windR = mirP(P.windL); P.punchR = mirP(P.punchL);
+P.lift = { ...P.win, head: [-6, 20, 0], shL: [-118, 0, 14], elL: [-6, 0, 0] }; P.windR = mirP(P.windL); P.punchR = mirP(P.punchL);
 const beast = (b, w, q) => { const s = Math.sin(w), c = Math.cos(w), A = b.A; if (b.kind === 'dino') { pose({ J: A }, { neck: [-8 + s * 2 - q * 14, 0, 0], head: [14 + c * 2 - q * 16, 0, 0], jaw: [10 + q * 34, 0, 0], body: [-q * 10, s * 2, s * 1.5], t1: [6, s * 9, 0], t2: [3, Math.sin(w - .6) * 11, 0], t3: [-5, Math.sin(w - 1.2) * 13, 0], t4: [-8, Math.sin(w - 1.8) * 15, 0], thL: [s * 34 - 4, 0, 0], thR: [-s * 34 - 4, 0, 0], knL: [Math.max(0, c) * 40, 0, 0], knR: [Math.max(0, -c) * 40, 0, 0], anL: [-s * 24 - Math.max(0, c) * 24, 0, 0], anR: [s * 24 - Math.max(0, -c) * 24, 0, 0], arL: [s * 14, 0, 0], arR: [-s * 14, 0, 0] }); A.body.position.y = 4.1 + Math.abs(c) * .3; }
   else if (b.kind === 'tiger') { const u = Math.max(0, c) * 36, v = Math.max(0, -c) * 36; pose({ J: A }, { body: [-q * 8, s * 1.5, 0], neck: [-4 - q * 10, 0, 0], head: [6 - q * 14, 0, 0], jaw: [q * 36, 0, 0], t1: [26 + c * 4, s * 12, 0], t2: [-14, Math.sin(w - .7) * 16, 0], t3: [-22, Math.sin(w - 1.4) * 18, 0], fL: [s * 32, 0, 0], fR: [-s * 32, 0, 0], fkL: [-u, 0, 0], fkR: [-v, 0, 0], fpL: [-s * 32 + u, 0, 0], fpR: [s * 32 + v, 0, 0], thL: [-s * 32, 0, 0], thR: [s * 32, 0, 0], knL: [v, 0, 0], knR: [u, 0, 0], anL: [s * 32 - v, 0, 0], anR: [-s * 32 - u, 0, 0] }); A.body.position.y = 3.75 + Math.abs(c) * .3; } };
 
@@ -70,14 +71,16 @@ class Fighter {
     const j = this.shiver * .16; b.g.position.set((R() - .5) * j, -MID, (R() - .5) * j); this.shiver = Math.max(0, this.shiver - dt * 2.4); place(b, this.k); this.sh.shade();
     this.flash = Math.max(0, this.flash - dt * 6.5); for (const n of ['main', 'sub', 'trim', 'gold', 'dark', 'chrome', 'steel']) { const m = b.mt[n]; if (m?.emissive) m.emissive.copy(this.fc).multiplyScalar(this.flash * 1.1); }
     const gk = this.k > .85 ? this.gs : 0; for (const g of this.gear) { g.v = lerp(g.v, g.on ? gk : 0, 1 - Math.exp(-14 * dt)); g.o.visible = g.v > .02; g.o.scale.setScalar(Math.max(.001, g.v * (g.big || 1))); } for (const s of this.spin) { s.o.rotation.x += s.v[0] * dt; s.o.rotation.y += s.v[1] * dt; s.o.rotation.z += s.v[2] * dt; }
+    if (this.pet) { const q = this.pet, h = q.hop = Math.max(0, q.hop - dt * 4), a = this.root.rotation.y; const side = a > 1; tv.set(side ? this.p.x - 3.4 : 6, (side ? 12.6 : 5) + this.p.y * .5 + Math.sin(t * 3) * .4 + h, side ? this.p.z - 4.5 : 1); q.position.lerp(tv, 1 - Math.exp(-5 * dt)); q.rotation.set(-h * .5, a - .35, Math.sin(t * 2.2) * .1); q.scale.setScalar(1.15 + h * .3); }
+    if (this.fx && this.k > .5 && R() < dt * 16) { const a = R() * 6.28, m = this.fx.m, p = V(this.p.x + Math.cos(a) * 4, this.p.y + R() * 10, this.p.z + Math.sin(a) * 4); fx.add(p, this.fx.c[R() * this.fx.c.length | 0], m === 'fire' ? { v: V(0, 5, 0), s: .7, grow: 1.4, t: FIRE, l: .5, a: .7 } : { v: V(0, m === 'down' ? -3 : 3, 0), s: .3 + R() * .3, t: m === 'bolt' ? GLOW : STAR, l: .9, b: 1.2 }); }
     this.sh.step(dt, t); const bh = Math.max(0, 1 - this.p.y / 26); this.blob.position.set(this.p.x, .05, this.p.z); this.blob.scale.setScalar(this.s * (1.5 - bh * .5)); this.blob.material.opacity = bh;
   }
   at(n, x = 0, y = 0, z = 0) { return this.b.J[n].localToWorld(V(x, y, z)); }
   get mid() { return V(this.p.x, this.p.y + MID * this.s * 1.15, this.p.z); }
-  wear(slot, id, pal, on = true, big = 1) { const q = GEAR[id]; if (!q) return []; use(mats({ ...pal, ...q.own })); const out = []; for (const [j, p, o, spin] of q.make()) { if (j === 'pet') continue; const w = new T.Group, [x, y, z, a = 0, b = 0, c = 0] = p === 'hat' ? HAT(this.b.kind) : p; w.position.set(x, y, z); w.rotation.set(a * D, b * D, c * D); w.add(o); this.b.J[j].add(w); const e = { slot, o: w, v: 0, on, big }; this.gear.push(e); out.push(e); if (spin) this.spin.push({ o, v: spin }); } return out; }
+  wear(slot, id, pal, on = true, big = 1) { const q = GEAR[id]; if (!q) return []; use(mats({ ...pal, ...q.own })); const out = []; for (const [j, p, o, spin] of q.make()) { const w = new T.Group, [x, y, z, a = 0, b = 0, c = 0] = p === 'hat' ? HAT(this.b.kind) : p; w.position.set(x, y, z); w.rotation.set(a * D, b * D, c * D); w.add(o); if (j === 'pet') { if (!this.pet) { this.pet = new T.Group; this.pet.hop = 0; S.add(this.pet); } this.pet.add(w); if (spin) this.spin.push({ o, v: spin }); continue; } this.b.J[j].add(w); const e = { slot, o: w, v: 0, on, big }; this.gear.push(e); out.push(e); if (spin) this.spin.push({ o, v: spin }); } return out; }
   shatter(v = 26) { this.dead = 1; this.sh.aura = 0; this.blob.visible = false; this.b.g.updateMatrixWorld(true); const c = this.mid; this.bits = this.b.L.map(e => { const m = e.o.matrixWorld.clone(); S.attach(e.o); e.o.matrixAutoUpdate = true; m.decompose(e.o.position, e.o.quaternion, e.o.scale); const d = e.o.position.clone().sub(c).add(V(R() - .5, R() * .8, R() - .5).multiplyScalar(3)).normalize(); return { o: e.o, v: d.multiplyScalar(v * (.5 + R() * .9)).add(V(0, 11, 0)), w: V(R() - .5, R() - .5, R() - .5).normalize(), r: 4 + R() * 12, l: 4 }; }); }
   scatter(dt) { this.sh.shade(); for (const q of this.bits) { q.v.y -= 30 * dt; q.o.position.addScaledVector(q.v, dt); q.o.quaternion.premultiply(tq.setFromAxisAngle(q.w, q.r * dt)); if (q.o.position.y < .7 && q.v.y < 0) { q.o.position.y = .7; if (q.v.y < -6) { fx.sparks(q.o.position, 5, '#ffb040', 12); snd.play('clank', .16, .6 + R() * .6); } q.v.y *= -.35; q.v.x *= .6; q.v.z *= .6; q.r *= .5; } else if (R() < dt * 9 && q.v.length() > 9) fx.smoke(q.o.position, 1, '#3a3644', 1.2, 1); } }
-  drop() { for (const q of this.bits || []) q.o.removeFromParent(); this.root.removeFromParent(); this.blob.removeFromParent(); this.sh.dispose(); this.root.traverse(m => m.geometry?.dispose()); }
+  drop() { for (const q of this.bits || []) q.o.removeFromParent(); this.root.removeFromParent(); this.pet?.removeFromParent(); this.pet?.traverse(m => m.geometry?.dispose()); this.blob.removeFromParent(); this.sh.dispose(); this.root.traverse(m => m.geometry?.dispose()); }
 }
 
 /* 시간: 때리는 순간 멈추고, 큰 장면은 느리게 */
@@ -108,7 +111,7 @@ const land = (f, r = 9, w = 1) => { const p = V(f.p.x, .1, f.p.z); fx.wave(p, r,
 const leap = (f, x, h, d, flips = 0, e = E.lin) => { const a = f.p.x, y = f.p.y; return tw(d, k => { f.p.x = lerp(a, x, k); f.p.y = y * (1 - k) + 4 * h * k * (1 - k); f.piv.rotation.x = flips * 6.2832 * k; }, e).then(() => { f.p.y = 0; f.piv.rotation.x = 0; }); };
 const homeP = f => tw(.5, (a => k => { f.p.x = lerp(a, f.home, k); })(f.p.x));
 const settle = async () => { hero.pose('guard', .25); if (boss && !boss.dead) { boss.pose('boss', .4); if (Math.abs(boss.p.x - boss.home) > .4) { const a = boss.p.x; let n = 0; await tw(.55, k => { boss.p.x = lerp(a, boss.home, k); boss.p.y = Math.abs(Math.sin(k * 6.28)) * .4; if (k > .5 * n + .24) { n++; snd.play('step', .6, .8); shake(.18); dust(boss.p.x, 3); } }); boss.p.y = 0; } } };
-const melee = on => { for (const g of hero.gear) if (g.slot === 'blade') g.on = on; };
+const melee = on => { for (const g of hero.gear) if (g.slot === 'blade') g.on = on || g.keep; };
 
 /* 1단계: 달려들어 연속 주먹, 발차기, 올려치기 */
 async function combo() {
@@ -127,16 +130,16 @@ async function combo() {
   hero.pose('tuck', .1); wide(.6); await leap(hero, hero.home, 5.5, .5, -1); hero.sh.aura = 0; land(hero, 7); await settle();
 }
 /* 2단계: 하늘로 뛰어올라 칼로 내리긋기 */
-async function slash() {
-  const c = hero.b.pal.glow; hero.pose('crouch', .18); melee(true); hero.sh.aura = 1.1; snd.play('charge', .6, 2); go([-15, 2, 9.5], [-8, 6.5, 0], 44, .3, E.out); for (let i = 0; i < 5; i++) { fx.zap(hero.at('haL'), hero.at('haL', 0, 0, 6), c, .09, 7, 1.3); await wait(.07); }
+async function slash(id) {
+  const c = id ? glowOf(id) : hero.b.pal.glow; hero.pose('crouch', .18); melee(true); hero.sh.aura = 1.1; snd.play('charge', .6, 2); go([-15, 2, 9.5], [-8, 6.5, 0], 44, .3, E.out); for (let i = 0; i < 5; i++) { fx.zap(hero.at('haL'), hero.at('haL', 0, 0, 6), c, .09, 7, 1.3); await wait(.07); }
   snd.play('whoosh', 1.2, .8); fx.wave(hero.p, 12, c, .45); fx.crack(hero.p, 4, c); dust(hero.p.x, 14); shake(.5); hero.sh.on = true; pf.lines = .6; hero.pose('up', .16); const y = 15, x0 = hero.p.x;
   follow(() => [V(-13, 2.4, 13), V(hero.p.x + 2, hero.p.y + 6, 0)], 56, -.08); await tw(.42, k => { hero.p.x = lerp(x0, 1, k); hero.p.y = y * E.out(k); hero.piv.rotation.x = 6.2832 * E.out(k); }, E.lin); hero.piv.rotation.x = 0; pf.lines = 0;
   // 꼭대기에서 잠깐 느리게
   slow = .16; go([-9, 23, 14], [4, 18.5, 0], 42, .12, E.out, .12); snd.play('ting', .9); fx.star(hero.at('haL', 0, 0, 5.4), 6, '#fff', .3); await wait(.11); slow = 1;
   pf.lines = 1; hero.pose('down', .1, E.in); snd.play('slash', 1.2); follow(() => [V(-5, 4.5, 17), V(hero.p.x + 4, hero.p.y * .6 + 6, 0)], 50, -.05); await tw(.13, k => { hero.p.y = y * (1 - k); hero.p.x = lerp(1, 3.6, k); }, E.in); hero.p.y = 0; pf.lines = 0;
-  fx.arc(V(5.4, 7.6, 1.5), 0, .2, -1.35, 1.15, c, .34); fx.arc(V(5.4, 7.6, 1.2), 0, .3, -1.25, 1.35, '#ffffff', .22); fx.crack(V(7, 0, 0), 7, c); fx.wave(V(6, 0, 0), 24, c, .6); fx.rubble(V(6.5, .4, 0), 26, 22, 1); smack(V(boss.p.x - 1.8, 8, 2.6), 3, { share: .6, vx: 24 }); await wait(.34);
+  fx.arc(V(5.4, 7.6, 1.5), 0, .2, -1.35, 1.15, c, .34); fx.arc(V(5.4, 7.6, 1.2), 0, .3, -1.25, 1.35, '#ffffff', .22); fx.crack(V(7, 0, 0), 7, c); fx.wave(V(6, 0, 0), 24, c, .6); fx.rubble(V(6.5, .4, 0), 26, 22, 1); smack(V(boss.p.x - 1.8, 8, 2.6), 3, { share: id ? .35 : .6, vx: id ? 8 : 24, c }); await wait(.34); if (id) { hero.pose('lift', .16); await arms.skill(id, c); }
   // 되받아 올려 긋기
-  hero.pose('windL', .1); await wait(.12); go([3, 3, 18], [12, 7, 0], 42, .18, E.out, .08); snd.play('slash', 1, 1.25); hero.pose('dash', .05); await tw(.11, (a => k => { hero.p.x = lerp(a, boss.p.x - 6, k); })(hero.p.x)); hero.pose('punchL', .05, E.snap); fx.arc(V(boss.p.x - 1.5, 7, 2), 0, 0, 1.0, 1.1, '#fff', .3); fx.arc(V(boss.p.x - 1.5, 7, 2.3), 0, 0, -.9, 1.1, c, .34); smack(V(boss.p.x - 1.6, 7.6, 2.6), 2, { share: .4, vx: 15, last: true, pose: 'gut' }); hero.sh.on = false; await wait(.45);
+  hero.pose('windL', .1); await wait(.12); go([3, 3, 18], [12, 7, 0], 42, .18, E.out, .08); snd.play('slash', 1, 1.25); hero.pose('dash', .05); await tw(.11, (a => k => { hero.p.x = lerp(a, boss.p.x - 6, k); })(hero.p.x)); hero.pose('punchL', .05, E.snap); fx.arc(V(boss.p.x - 1.5, 7, 2), 0, 0, 1.0, 1.1, '#fff', .3); fx.arc(V(boss.p.x - 1.5, 7, 2.3), 0, 0, -.9, 1.1, c, .34); smack(V(boss.p.x - 1.6, 7.6, 2.6), 2, { share: .4, vx: 15, last: true, pose: 'gut', c }); if (id) arms.burst(id, V(boss.p.x - 1.6, 8, 2.6), c, 1.6); hero.sh.on = false; await wait(.45);
   snd.play('roar', .4, 1.3); hero.pose('tuck', .1); wide(.7); await leap(hero, hero.home, 8, .6, -2); land(hero, 8); melee(false); hero.sh.aura = 0; await settle();
 }
 /* 3단계: 변신해서 들이받고, 하늘에서 내리찍기 */
@@ -219,12 +222,16 @@ function draw(real, dt) {
 }
 function loop(now) { if (!L.on || B3.manual) return; const dt = (now - tick0) / 1000; tick0 = now; if (!document.hidden && dt > 0) { step(dt); if (dt < .2) ms.push(dt); if (ms.length > 45) { const a = ms.reduce((x, y) => x + y) / ms.length; ms.length = 0; if (a > .024) { if (dpr > 1) { dpr = Math.max(1, dpr - .3); size(); } else if (good === 2) { good = 1; st.L.shadow.mapSize.set(1024, 1024); st.L.shadow.map?.dispose(); st.L.shadow.map = null; } else if (good === 1 && a > .032) { good = 0; dpr = .8; size(); } } } } requestAnimationFrame(loop); }
 
+/* 장비 공격 연결: 방패 1단계, 무기 2단계, 날개 3단계. 없으면 기본 공격 */
+const glowOf = id => GEAR[id]?.own?.glow || hero.b.pal.glow;
+const arms = makeArms({ fx, snd, tw, wait, go, follow, smack, shake, light, pf, E, S, land, leap, wide, settle, dust, melee, cut, crash, slowTo: v => { slow = v; }, oncut: v => B3.oncut?.(v), hero: () => hero, boss: () => boss });
+const strike = async n => { const w = hero.wearing || {}, id = w[['off', 'arm', 'wing'][n - 1]]; if (w.pet) await arms.pet(glowOf(w.pet)); if (!id || !GEAR[id]) return [combo, slash, ultimate][n - 1](); const c = glowOf(id); if (n === 1) return arms.shield(id, c); if (n === 3) return arms.wings(id, c); return id === 'drill' ? arms.drill(id, c) : GUNS.includes(id) ? arms.guns(id, c) : slash(id); };
 const palette = (kind, lv, id) => COLOR[id] ? { gold: '#ffb924', ...COLOR[id].c, _: COLOR[id] } : LV[kind][((/^lv(\d+)$/.exec(id || '')?.[1] || lv || 1) - 1) % LV[kind].length];
 const GUNS = ['gun', 'minigun', 'drill'];
 Object.assign(B3, {
   snd, mount(el) { L.el = el; el.append(cv); ro.observe(el); L.on = true; size(); tick0 = performance.now(); requestAnimationFrame(loop); },
   /* 로봇 고르기 화면 */
-  pick(kind, lv = 1, wear = {}) { hero?.drop(); boss?.drop(); boss = null; jobs = []; slow = 1; stop = 0; Object.assign(pf, { lines: 0, night: 0 }); fx.beam(V(), V(), 0); const b = build(kind), pal = palette(kind, lv, wear.color); b.pal = pal; tint(b.mt, pal, pal._?.metal); hero = new Fighter(b, 1, .5, -8.6, P.hero); hero.p.set(0, 0, 0); for (const s of ['wing', 'off', 'head']) if (wear[s]) hero.wear(s, wear[s], pal); const own = wear.arm && !GUNS.includes(wear.arm); if (wear.arm && !own) hero.wear('arm', wear.arm, pal); hero.wear('blade', own ? wear.arm : 'sword', pal, false, 1.25); L.charge = undefined;
+  pick(kind, lv = 1, wear = {}) { hero?.drop(); boss?.drop(); boss = null; jobs = []; slow = 1; stop = 0; Object.assign(pf, { lines: 0, night: 0 }); fx.beam(V(), V(), 0); const b = build(kind), pal = palette(kind, lv, wear.color); b.pal = pal; tint(b.mt, pal, pal._?.metal); hero = new Fighter(b, 1, .5, -8.6, P.hero); hero.p.set(0, 0, 0); for (const s of ['wing', 'off', 'head']) if (wear[s]) hero.wear(s, wear[s], pal); const own = wear.arm && !GUNS.includes(wear.arm); if (wear.arm && !own) hero.wear('arm', wear.arm, pal); hero.wear('blade', own ? wear.arm : 'sword', pal, false, 1.25).forEach(g => { g.keep = g.on = !!own; }); if (wear.pet) hero.wear('pet', wear.pet, pal); hero.wearing = wear; hero.fx = FX[wear.fx]; L.charge = undefined;
     cam.lift = .1; go([-5, 4.4, 26], [0, 5.6, 0], 36); hero.k = 0; hero.speed = .1; kick(k => { hero.k = k; }, .9, E.lin); snd.play('morph', .7); hero.pose('hero', .3); wait(.9).then(() => { land(hero, 9); snd.play('clank', .8, .7); }); },
   async start() { const h = hero; h.root.rotation.y = Math.PI / 2; h.p.set(h.home, 0, 0); h.base = P.guard; boss?.drop(); boss = new Fighter(buildBoss(), 1.32, -Math.PI / 2, 8.8, P.boss); boss.sh.color = '#ff3018'; cam.lift = 0; for (const b of town) { b.fall = 0; b.m.position.y = -.1; b.m.rotation.x = b.m.rotation.z = 0; } await intro(); },
   /* 보스가 묻는다 */
@@ -233,7 +240,7 @@ Object.assign(B3, {
   hint() { boss.pose('roar', .3); snd.play('roar', .35, 1.7); setTimeout(() => boss?.pose('boss', .4), 700); },
   charge(v) { if (v === undefined) { L.charge = undefined; if (hero) hero.sh.aura = 0; return; } if (L.charge === undefined) { hero.pose('crouch', .3); L.charge = 0; } L.charge = cl(v); },
   talk(on) { if (boss && !boss.dead) boss.b.mt.glow.emissiveIntensity = on ? 1.7 + R() * 3 : 1.7; if (on) boss.shiver = Math.max(boss.shiver, .16); },
-  async attack(n, voice) { L.charge = undefined; tw(.25, (a => k => { cam.lift = lerp(a, 0, k); })(cam.lift)); snd.shout(voice); await [combo, slash, ultimate][n - 1](); },
+  async attack(n, voice) { L.charge = undefined; tw(.25, (a => k => { cam.lift = lerp(a, 0, k); })(cam.lift)); snd.shout(voice); await strike(n); },
   async finale(voice) { L.charge = undefined; cam.lift = 0; snd.shout(voice, 1.3); await finale(); }, dodge,
   async weak() { boss.pose('crouch', .5); boss.shiver = 1; for (let i = 0; i < 4; i++) { const p = boss.mid.add(V((R() - .5) * 5, (R() - .5) * 6, 2.5)); fx.boom(p, .25); snd.play('hit', .4, 1.2); await wait(.14); } B3.smoky = 1; await go([-24, 9.4, 19], [0.6, 8.8, -1], 43, .5); },
   frames(n, dt = 1 / 30) { for (let i = 0; i < n; i++) step(dt); }, dbg: { get hero() { return hero; }, get boss() { return boss; }, go, cam, S, C, G, fx, smack, P, wide, get jobs() { return jobs.length; }, info: () => G.info.render, get dpr() { return dpr; } },

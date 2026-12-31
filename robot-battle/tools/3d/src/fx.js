@@ -14,7 +14,7 @@ export function makeFx(S) {
   /* 알갱이: 한 번에 다 그린다 */
   const N = 1500, g = new T.InstancedBufferGeometry; g.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   const A = {}; for (const [n, k] of [['iP', 3], ['iV', 3], ['iC', 4], ['iD', 4]]) { A[n] = new T.InstancedBufferAttribute(new Float32Array(N * k), k).setUsage(T.DynamicDrawUsage); g.setAttribute(n, A[n]); }
-  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, toneMapped: false,
+  const m = new T.ShaderMaterial({ side: 2, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, toneMapped: false,
     vertexShader: `attribute vec3 iP,iV;attribute vec4 iC,iD;varying vec2 q;varying vec4 c;varying vec2 d;void main(){q=position.xy;c=iC;d=iD.zw;vec4 v=viewMatrix*vec4(iP,1.);float s=iD.x;
       if(iD.y>0.){vec2 e=(viewMatrix*vec4(iV,0.)).xy;float l=length(e)+1e-4;e/=l;v.xy+=e*q.y*(s+l*iD.y)+vec2(-e.y,e.x)*q.x*s;}else{float a=iD.w,k=cos(a),n=sin(a);v.xy+=mat2(k,n,-n,k)*q*s;}
       gl_Position=projectionMatrix*v;if(iC.a<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,

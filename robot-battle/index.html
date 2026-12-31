@@ -63,6 +63,8 @@ svg{display:block;width:100%;height:100%}
 h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-height:1;text-align:center;text-shadow:0 5px 0 #7a1530}
 #low{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
 #who{display:flex;gap:10px;justify-content:center;width:100%}#who button{width:clamp(56px,11vw,86px);aspect-ratio:1;padding:9px;border-radius:18px;background:#1b2150e0;border:3px solid var(--line)}#who .on{background:#fff;border-color:var(--p2)}
+#kit{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}#kit button{min-height:58px;padding:7px 16px 8px;border-radius:16px;background:#1b2150e0;border:3px solid var(--line);font-size:clamp(17px,2.4vw,23px);line-height:1.15}#kit .on{border-color:var(--p2)}#kit small{display:block;font-size:15px;color:#ffd58a}#kit p{margin:0;font-size:18px;text-shadow:0 1px 3px #000}#kit button:active{transform:scale(.96)}
+#by{margin:-8px 0 0;font:12px/1 sans-serif;color:#b9c0e6}
 #start,.big-btn{font-size:clamp(28px,4.4vw,42px);line-height:1;padding:18px 46px;border-radius:20px;background:var(--hot);box-shadow:0 8px 0 #7a0d1c}#start:active,.big-btn:active{transform:translateY(5px);box-shadow:0 3px 0 #7a0d1c}#start:disabled{opacity:.6}
 #note{margin:0;font:16px/1.45 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#dfe4ff;text-align:center;min-height:1.45em;text-shadow:0 1px 3px #000}
 #win{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--top) + 12px) var(--side) calc(var(--bot) + 8px);pointer-events:none}#win>*{pointer-events:auto}
@@ -84,7 +86,7 @@ h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-heigh
 <div id="name" hidden></div>
 <button id="say" hidden></button>
 <div id="dock" hidden><div id="cards"></div><button id="mic" aria-label="누르고 말하기"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V5a4 4 0 0 0-8 0v6a4 4 0 0 0 4 4zm7-4a1.2 1.2 0 0 0-2.4 0 4.6 4.6 0 0 1-9.2 0A1.2 1.2 0 0 0 5 11a7 7 0 0 0 5.8 6.9V20H8.5a1.2 1.2 0 0 0 0 2.4h7a1.2 1.2 0 0 0 0-2.4h-2.3v-2.1A7 7 0 0 0 19 11z"/></svg></button></div>
-<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p></div></main>
+<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="kit"></div><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p><p id="by">Voices: elevenlabs.io</p></div></main>
 <div id="win" hidden><h2>YOU WIN!</h2><div style="display:grid;gap:20px;justify-items:center"><div id="gift"></div><div class="row"><button class="big-btn" id="again">한 번 더!</button><button class="big-btn alt" id="swap">로봇 바꾸기</button></div></div></div>
 
 <script>const Q = '../robot-question/';</script>
@@ -105,12 +107,13 @@ const DUEL = [
   ['Where are you going?', ['house', 'Home!'], ['house', "I'm going home!"], ['pizza', "I'm going home to eat pizza!"]],
   ['When do you sleep?', ['crescent-moon', 'At night!'], ['sleeping-face', 'I sleep at night!'], ['robot', 'I sleep at night with my robot!']],
 ];
-const FINAL = 'Super robot, power up!', DMG = [14, 24, 38], NAMES = ['MEGA COMBO!', 'POWER SLASH!', 'ULTRA CRASH!'], WORDS = ['POW!', 'BAM!', 'WHAM!', 'BOOM!', 'SMASH!', 'BANG!'];
+const FINAL = 'Super robot, power up!', DMG = [14, 24, 38], NAMES = ['MEGA COMBO!', 'POWER SLASH!', 'ULTRA CRASH!'], SLOTS = ['off', 'arm', 'wing', 'pet'], WORDS = ['POW!', 'BAM!', 'WHAM!', 'BOOM!', 'SMASH!', 'BANG!'];
 
 /* 기록: 꾸민 로봇과 모은 상은 질문 게임과 함께 쓴다 */
 const KEY = 'robot-battle', save = { bot: 'car', wins: 0 }, read = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 Object.assign(save, read(KEY));
-const quiz = () => read('robot-questions'), wearOf = k => quiz().gear?.wear?.[k] || {}, lvOf = k => { const m = MISSIONS.find(m => m.hero === k), q = quiz(), l = (m?.units ? q.units?.[m.id] : [...Array(Math.min(+q.clear?.[m?.id] || 0, 14))].map((_, i) => i + 1)) || []; return Math.max(1, ...l); };
+const quiz = () => read('robot-questions'), TRY = Q[0] !== '.', // 질문 게임과 기록이 이어지지 않는 곳에서는 장비를 다 써 볼 수 있게 한다
+  wearOf = k => TRY ? (save.wear ||= { off: 'hex', arm: 'hammer', wing: 'drag', pet: 'drone' }) : quiz().gear?.wear?.[k] || {}, goods = (s, id) => SHOP[s][1].find(g => g[0] === id), ownOf = s => SHOP[s][1].map(g => g[0]).filter(id => TRY || quiz().gear?.own?.includes(id)), moveOf = n => { const s = SLOTS[n - 1], g = goods(s, wearOf(save.bot)[s]); return g ? g[2].toUpperCase() + '!' : NAMES[n - 1]; }, lvOf = k => { const m = MISSIONS.find(m => m.hero === k), q = quiz(), l = (m?.units ? q.units?.[m.id] : [...Array(Math.min(+q.clear?.[m?.id] || 0, 14))].map((_, i) => i + 1)) || []; return Math.max(1, ...l); };
 function reward() { const q = quiz(), out = []; q.prizes ||= {}; for (let i = 0; i < 3; i++) { const p = pick(PRIZES.filter(p => !out.includes(p))); q.prizes[p] = (+q.prizes[p] || 0) + 1; out.push(p); } put('robot-questions', q); return out; }
 
 /* 소리 */
@@ -213,7 +216,7 @@ async function round([q, ...cards]) {
     B3.hint(); await speak('help:You can say,'); const c = $('cards').children[Math.min(1, 1 - n)]; c.classList.add('hear'); await speak('say:' + lines[Math.min(1, 1 - n)]); c.classList.remove('hear');
   }
   $('dock').classList.add('dim'); $('cards').children[tier - 1].classList.add('hit'); S.play('up', .8); await speak('help:' + ['Nice!', 'Great power!', 'Super power!'][tier - 1]);
-  $('dock').hidden = true; bubble(); S.level(1); dmg = left = Math.min(DMG[tier - 1], hp - 1); title(NAMES[tier - 1], tier === 3 ? 1500 : 900); await B3.attack(tier, clip); dmg = 0; rounds++;
+  $('dock').hidden = true; bubble(); S.level(1); dmg = left = Math.min(DMG[tier - 1], hp - 1); const move = moveOf(tier); B3.charge(1); title(move, 1300); await speak('move:' + move); await B3.attack(tier, clip); dmg = 0; rounds++;
 }
 let rounds = 0;
 async function fight() {
@@ -228,10 +231,13 @@ async function fight() {
   // 마지막 필살기: 크게 외치기
   S.level(.3); bubble('No! No! No!'); await Promise.all([B3.weak(), speak('boss:No! No! No!')]); bubble(); dock([[0, FINAL]]); askLine = ''; S.level(0); B3.listen(.1); await speak('help:Final attack! Shout!'); const c = $('cards').children[0]; c.classList.add('hear'); await speak('say:' + FINAL); c.classList.remove('hear');
   let clip = null; for (let n = 0; n < 3; n++) { const r = await turn(); if (r) { clip = r.buf || null; break; } B3.charge(); if (n < 2) { await speak('help:One more time!'); await speak('say:' + FINAL); } }
-  $('dock').hidden = true; S.level(1); title('FINAL ATTACK!', 1600); await B3.finale(clip); setHp(0); S.music(false); $('hud').hidden = true;
+  $('dock').hidden = true; S.level(1); title('FINAL ATTACK!', 1500); await speak('move:FINAL ATTACK!'); await B3.finale(clip); setHp(0); S.music(false); $('hud').hidden = true;
   save.wins++; put(KEY, save); $('gift').innerHTML = reward().map(p => `<i>${icon(p)}</i>`).join(''); $('win').hidden = false; $('again').disabled = $('swap').disabled = true; await wait(900); await speak('help:You win! Awesome!'); $('again').disabled = $('swap').disabled = false;
 }
-function choosing(k) { save.bot = k; put(KEY, save); $('who').innerHTML = BOTS.map(([id, ic, n]) => `<button data-k="${id}" class="${id === k ? 'on' : ''}" aria-label="${n}">${icon(ic)}</button>`).join(''); B3.pick(k, lvOf(k), wearOf(k)); }
+function choosing(k) { save.bot = k; put(KEY, save); $('who').innerHTML = BOTS.map(([id, ic, n]) => `<button data-k="${id}" class="${id === k ? 'on' : ''}" aria-label="${n}">${icon(ic)}</button>`).join(''); B3.pick(k, lvOf(k), wearOf(k)); kit(); }
+/* 장비 바꾸기: 산 것만 돌아가며 나온다. 질문 게임 상점과 같은 기록을 쓴다 */
+function kit() { const w = wearOf(save.bot), have = SLOTS.filter(s => ownOf(s).length); $('kit').innerHTML = have.map(s => `<button data-s="${s}" class="${w[s] ? 'on' : ''}"><small>${SHOP[s][0]}</small>${goods(s, w[s])?.[1] || '없음'}</button>`).join('') || '<p>질문 게임 상점에서 장비를 사면 그 장비로 필살기를 써!</p>'; }
+$('kit').onclick = e => { const b = e.target.closest('button'); if (!b) return; unlock(); const s = b.dataset.s, k = save.bot, w = { ...wearOf(k) }, l = [undefined, ...ownOf(s)]; w[s] = l[(l.indexOf(w[s]) + 1) % l.length]; if (!w[s]) delete w[s]; if (TRY) { save.wear = w; put(KEY, save); } else { const q = quiz(); ((q.gear ||= { own: [], wear: {} }).wear ||= {})[k] = w; put('robot-questions', q); } choosing(k); };
 $('who').onclick = async e => { const b = e.target.closest('button'); if (!b) return; unlock(); choosing(b.dataset.k); };
 /* 출동: 마이크 답을 기다리느라 멈추지 않는다. 답이 없으면 카드로 먼저 시작하고, 늦게 허용되면 그때부터 말로 싸운다.
    어떤 곳에서는 허용하면 화면이 새로 열려서, 돌아왔을 때 무엇을 할지 알려 준다 */
