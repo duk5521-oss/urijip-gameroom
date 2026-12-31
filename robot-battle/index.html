@@ -84,7 +84,7 @@ h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-heigh
 <div id="name" hidden></div>
 <button id="say" hidden></button>
 <div id="dock" hidden><div id="cards"></div><button id="mic" aria-label="누르고 말하기"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V5a4 4 0 0 0-8 0v6a4 4 0 0 0 4 4zm7-4a1.2 1.2 0 0 0-2.4 0 4.6 4.6 0 0 1-9.2 0A1.2 1.2 0 0 0 5 11a7 7 0 0 0 5.8 6.9V20H8.5a1.2 1.2 0 0 0 0 2.4h7a1.2 1.2 0 0 0 0-2.4h-2.3v-2.1A7 7 0 0 0 19 11z"/></svg></button></div>
-<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="who"></div><button id="start">출동!</button><p id="note" role="status"></p></div></main>
+<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p></div></main>
 <div id="win" hidden><h2>YOU WIN!</h2><div style="display:grid;gap:20px;justify-items:center"><div id="gift"></div><div class="row"><button class="big-btn" id="again">한 번 더!</button><button class="big-btn alt" id="swap">로봇 바꾸기</button></div></div></div>
 
 <script>const Q = '../robot-question/';</script>
@@ -116,7 +116,7 @@ function reward() { const q = quiz(), out = []; q.prizes ||= {}; for (let i = 0;
 /* 소리 */
 let ac, voice, src, stopWait, hushed = 0, talkT; B3.ac = () => ac; const S = B3.snd;
 const voiceFile = fetch('voice.mp3').then(r => r.arrayBuffer()).catch(() => null);
-async function unlock() { try { if (navigator.audioSession) navigator.audioSession.type = micOk === false ? 'playback' : 'play-and-record'; } catch {} ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!voice) { const b = await voiceFile; if (b) voice = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(b.slice(0)).catch(() => null); } }
+async function unlock() { try { if (navigator.audioSession) navigator.audioSession.type = micOk === false ? 'playback' : 'play-and-record'; } catch {} ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!voice) { const b = await voiceFile; if (b) voice ||= await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(b.slice(0)).catch(() => null); } }
 function hush() { if (src) { hushed = performance.now(); try { src.stop(); } catch {} src = null; } stopWait?.(); stopWait = null; }
 function speak(line) { // 끝나면 resolve
   hush(); const v = VOICE[line], len = v ? v[1] : 1, boss = line.startsWith('boss:');
@@ -130,7 +130,7 @@ let mic = null, micOk, rec = null, floor = .004, pre = [], beat = 0, blank = 0, 
 async function openMic() {
   let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); } catch { return false; }
   const from = ac.createMediaStreamSource(st); let tap;
-  try { await ac.audioWorklet.addModule(Q + 'tap.js'); tap = new AudioWorkletNode(ac, 'tap'); tap.port.onmessage = e => hear(e.data); }
+  try { await Promise.race([ac.audioWorklet.addModule(Q + 'tap.js'), wait(3000).then(() => { throw 0; })]); tap = new AudioWorkletNode(ac, 'tap'); tap.port.onmessage = e => hear(e.data); }
   catch { tap = ac.createScriptProcessor(1024, 1, 1); tap.onaudioprocess = e => hear(new Float32Array(e.inputBuffer.getChannelData(0))); }
   closeMic(); from.connect(tap); tap.connect(ac.destination); mic = { st, from, tap }; pre = []; beat = performance.now(); blank = 0; return true;
 }
@@ -233,15 +233,36 @@ async function fight() {
 }
 function choosing(k) { save.bot = k; put(KEY, save); $('who').innerHTML = BOTS.map(([id, ic, n]) => `<button data-k="${id}" class="${id === k ? 'on' : ''}" aria-label="${n}">${icon(ic)}</button>`).join(''); B3.pick(k, lvOf(k), wearOf(k)); }
 $('who').onclick = async e => { const b = e.target.closest('button'); if (!b) return; unlock(); choosing(b.dataset.k); };
+/* 출동: 마이크 답을 기다리느라 멈추지 않는다. 답이 없으면 카드로 먼저 시작하고, 늦게 허용되면 그때부터 말로 싸운다.
+   어떤 곳에서는 허용하면 화면이 새로 열려서, 돌아왔을 때 무엇을 할지 알려 준다 */
+const MIC_KEY = 'robot-battle-mic', asked = v => { try { if (v === undefined) return Date.now() - (+localStorage.getItem(MIC_KEY) || 0) < 60000; v ? localStorage.setItem(MIC_KEY, Date.now()) : localStorage.removeItem(MIC_KEY); } catch {} return false; };
+let asking = null;
+function askMic() {
+  asked(true); return asking ||= openMic().then(ok => {
+    asking = null; micOk = ok; if (!ok) { setTimeout(() => asked(false), 2500); return ok; }
+    asked(false); startAsr(); if (!$('dock').hidden) { $('mic').hidden = false; micGo(!!choose && !choose.busy); } return ok;
+  });
+}
 $('start').onclick = async () => {
-  $('start').disabled = true; if (micOk === undefined && !navigator.mediaDevices?.getUserMedia) micOk = false; await unlock(); S.ready();
-  if (micOk !== false && !mic) { $('note').textContent = '마이크 허용을 눌러줘.'; micOk = await openMic(); if (micOk) startAsr(); else { $('note').textContent = '마이크를 못 써서 카드를 눌러 공격할게.'; await unlock(); await wait(1500); } }
-  $('start').disabled = false; fight().catch(e => { console.error(e); location.reload(); });
+  if ($('start').disabled) return; $('start').disabled = true; $('note').textContent = '출동 준비 중!';
+  try {
+    if (micOk === undefined && !navigator.mediaDevices?.getUserMedia) micOk = false;
+    await Promise.race([unlock(), wait(4000)]); S.ready();
+    if (micOk === undefined && !$('home').hidden) {
+      $('note').textContent = '마이크 허용을 눌러줘. 화면이 새로 열리면 출동을 한 번 더!'; $('nomic').hidden = false;
+      const got = await Promise.race([askMic(), wait(12000), new Promise(r => { $('nomic').onclick = () => r('skip'); })]); $('nomic').hidden = true;
+      if (got === false) { $('note').textContent = '마이크를 못 써서 카드를 눌러 공격할게.'; await wait(1500); }
+    }
+    $('start').disabled = false; await fight();
+  } catch (e) {
+    console.error(e); S.music(false); $('nomic').hidden = $('dock').hidden = $('hud').hidden = $('win').hidden = true; $('home').hidden = false; $('start').disabled = false;
+    $('note').textContent = `앗, 문제가 생겼어. 다시 눌러줘. (${String(e?.message || e).slice(0, 80)})`;
+  }
 };
-$('again').onclick = () => { $('win').hidden = true; B3.pick(save.bot, lvOf(save.bot), wearOf(save.bot)); fight(); };
+$('again').onclick = () => { $('win').hidden = true; B3.pick(save.bot, lvOf(save.bot), wearOf(save.bot)); $('start').onclick(); };
 $('swap').onclick = () => { $('win').hidden = true; $('home').hidden = false; choosing(save.bot); };
 document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
-$('note').textContent = '답이 길수록 공격이 세져. 마이크를 허용하면 말로 싸워.'; B3.mount($('stage')); choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
+$('note').textContent = asked() ? '이제 출동을 한 번 더 눌러줘!' : '답이 길수록 공격이 세져. 마이크를 허용하면 말로 싸워.'; asked(false); B3.mount($('stage')); choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
 </script>
 </body>
 </html>

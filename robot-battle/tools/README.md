@@ -8,4 +8,4 @@
   `mkdir /tmp/b && cd /tmp/b && npm i three@0.188 esbuild && cp <저장소>/robot-battle/tools/3d/build.mjs . && node build.mjs <저장소>/robot-battle/tools/3d`
   - `battle.js`: 싸움터, 카메라, 공격 동작 / `boss.js`: 악당 모양 / `fx.js`: 빛, 폭발, 잔상, 화면 효과 / `sound.js`: 효과음과 음악
   - 로봇 모양은 `robot-question/tools/3d/src`에서 가져온다. 거기를 고쳤으면 여기도 다시 묶는다.
-- 점검: `node test/play.mjs mic 1180 820 /tmp`(가짜 마이크로 한 판), `tap`(마이크 없이 카드), `quiet`(아무 말 안 할 때), `rec`(인식 정확도).
+- 점검: `node test/play.mjs mic 1180 820 /tmp`(가짜 마이크로 한 판), `tap`(마이크 없이 카드), `quiet`(아무 말 안 할 때), `rec`(인식 정확도). `node test/mic.mjs`는 마이크 답이 늦거나 거절되거나 화면이 새로 열려도 출동이 되는지 본다.
