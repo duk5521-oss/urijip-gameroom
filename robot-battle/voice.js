@@ -161,4 +161,7 @@ const VOICE = {"boss:I am King Crusher! Let's fight!":[0.0,2.866],
 "say:No, I can't help a bad robot!":[239.577,1.846],
 "say:Robot!":[241.673,0.676],
 "say:R is for robot!":[242.599,1.286],
-"say:Robot and red start with R!":[244.135,1.896]};
+"say:Robot and red start with R!":[244.135,1.896],
+"boss:I am Mega Shark! Let's fight!":[246.281,2.736],
+"boss:I am Thunder Dragon! Let's fight!":[249.267,2.936],
+"boss:I am Ice Scorpion! Let's fight!":[252.452,2.916]};
