@@ -2,7 +2,7 @@
 const R = () => Math.random() * 2 - 1, sat = x => Math.tanh(x);
 const lp = () => { let y = 0; return (x, k) => y += (x - y) * k; };
 export function makeSound(getAc) {
-  let ac, out, wet, buf = {}, mus = null, musG, duck = 1;
+  let ac, ok = false, out, wet, buf = {}, mus = null, musG, duck = 1;
   const DEF = {
     // 주먹: 낮은 북 + 쇳소리 + 터지는 잡음
     hit: [.42, (t, s) => { const f = 46 + 170 * Math.exp(-t * 34); s.p += f / 44100; return sat(3.2 * Math.sin(s.p * 6.283) * Math.exp(-t * 11) + s.a(R(), .5) * 3.4 * Math.exp(-t * 32) + (Math.sin(t * 6.283 * 1130) + Math.sin(t * 6.283 * 1733) * .7 + Math.sin(t * 6.283 * 2611) * .5) * .28 * Math.exp(-t * 17)) * .95; }],
@@ -26,12 +26,15 @@ export function makeSound(getAc) {
     hat: [.05, (t, s) => { const n = R(); return (n - s.a(n, .6)) * .5 * Math.exp(-t * 90); }],
   };
   function ready() { // 소리는 처음 쓸 때가 아니라 미리 만들어 둔다
-    const now = getAc(); if (!now) return false; if (ac === now) return true; ac = now; buf = {};
+    const now = getAc(); if (!now) return false; if (ac === now) return ok; ac = now; ok = false; try { build(); ok = true; } catch (e) { console.error(e); } return ok;
+  }
+  function build() {
+    buf = {};
     out = ac.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 5; out.attack.value = .002; out.release.value = .16; const g = ac.createGain(); g.gain.value = .9; out.connect(g).connect(ac.destination);
     for (const n in DEF) { const [d, f] = DEF[n], b = ac.createBuffer(1, d * 44100 | 0, 44100), a = b.getChannelData(0), s = { p: 0, a: lp(), b: lp() }; for (let i = 0; i < a.length; i++) a[i] = f(i / 44100, s) * Math.min(1, (a.length - i) / 300); buf[n] = b; }
-    // 울림
-    const c = ac.createConvolver(), ir = ac.createBuffer(2, 44100 * 1.6 | 0, 44100); for (let k = 0; k < 2; k++) { const a = ir.getChannelData(k); for (let i = 0; i < a.length; i++) a[i] = R() * Math.exp(-i / 44100 * 4.2); } c.buffer = ir; wet = ac.createGain(); wet.gain.value = .16; wet.connect(c).connect(out);
-    musG = ac.createGain(); musG.gain.value = 0; musG.connect(out); return true;
+    // 울림. 이 버퍼만은 기기와 같은 샘플레이트여야 한다(PC와 아이패드는 48000이 많다)
+    const c = ac.createConvolver(), sr = ac.sampleRate, ir = ac.createBuffer(2, sr * 1.6 | 0, sr); for (let k = 0; k < 2; k++) { const a = ir.getChannelData(k); for (let i = 0; i < a.length; i++) a[i] = R() * Math.exp(-i / sr * 4.2); } c.buffer = ir; wet = ac.createGain(); wet.gain.value = .16; wet.connect(c).connect(out);
+    musG = ac.createGain(); musG.gain.value = 0; musG.connect(out);
   }
   const play = (n, v = 1, r = 1, at = 0) => { if (!ready() || ac.state !== 'running') return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[n]; s.playbackRate.value = r * (.96 + Math.random() * .08); g.gain.value = v; s.connect(g); g.connect(out); g.connect(wet); s.start(ac.currentTime + at); return s; };
   // 아이 목소리를 로봇의 기합으로: 조금 낮추고 메아리를 넣는다
@@ -41,11 +44,11 @@ export function makeSound(getAc) {
   const note = (f, t, d, v, type, cut) => { const o = ac.createOscillator(), g = ac.createGain(), q = ac.createBiquadFilter(); o.type = type; o.frequency.value = f; q.type = 'lowpass'; q.frequency.setValueAtTime(cut, t); q.frequency.exponentialRampToValueAtTime(cut * .3, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(q).connect(g).connect(musG); o.start(t); o.stop(t + d); };
   const drum = (n, t, v) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[n]; g.gain.value = v; s.connect(g).connect(musG); s.start(t); };
   function music(on) {
-    if (!on) { clearInterval(mus); mus = null; if (musG) musG.gain.setTargetAtTime(0, ac.currentTime, .15); return; }
+    if (!on) { clearInterval(mus); mus = null; if (ok) musG.gain.setTargetAtTime(0, ac.currentTime, .15); return; }
     if (!ready() || mus) return; let i = 0, t = ac.currentTime + .1; const S = 60 / 150 / 4; level(duck);
     mus = setInterval(() => { if (ac.state !== 'running') return; if (t < ac.currentTime) t = ac.currentTime + .05; while (t < ac.currentTime + .3) { const k = i % 16, bar = Math.floor(i / 16) % 8; if (k % 4 === 0) drum('kick', t, .9); if (k % 8 === 4) drum('snare', t, .7); if (k % 2) drum('hat', t, .5); if (bar === 7 && k > 11) drum('snare', t, .5);
       note(hz(BASS[(bar % 2 * 8 + (k >> 1)) % 16]), t, S * 1.7, .34, 'sawtooth', k % 4 ? 700 : 1300); const l = LEAD[(k + bar * 3) % 16]; if (l && bar > 1) note(hz(l + (bar > 5 ? 12 : 0)), t, S * 2.4, .09, 'square', 2600); i++; t += S; } }, 90);
   }
-  const level = v => { duck = v; if (musG) musG.gain.setTargetAtTime(v * .5, ac.currentTime, .06); };
+  const level = v => { duck = v; if (ok) musG.gain.setTargetAtTime(v * .5, ac.currentTime, .06); };
   return { play, shout, music, level, ready, get names() { return Object.keys(DEF); } };
 }
