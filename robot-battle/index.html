@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>변신 로봇 보스전</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0a20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="로봇 보스전">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Jua&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#0b0a20;--steel:#20264a;--line:#5c6bb5;--p1:#38b6ff;--p2:#ffb21f;--p3:#ff3b62;--hot:#ff2f3f;--go:#19c46b;--top:max(12px,env(safe-area-inset-top));--side:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));--bot:max(14px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--ink);color:#fff;font:20px/1.25 Jua,'Apple SD Gothic Neo',sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:fixed;inset:0}
+button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+svg{display:block;width:100%;height:100%}
+#stage{position:absolute;inset:0}
+.bar{position:absolute;left:0;right:0;height:0;background:#000;transition:height .25s;z-index:3;pointer-events:none}#b1{top:0}#b2{bottom:0}.cut .bar{height:9%}
+#back{position:absolute;z-index:9;left:var(--side);top:var(--top);width:54px;height:54px;border-radius:14px;background:#0b0a20b8;border:2px solid var(--line);display:grid;place-items:center;text-decoration:none;color:#fff;font-size:28px}
+
+/* 보스 체력 */
+#hud{position:absolute;z-index:4;top:var(--top);right:var(--side);width:min(560px,calc(100% - 100px - var(--side)));transition:opacity .25s}
+#hud b{display:block;text-align:right;font:400 clamp(24px,3.6vw,36px)/1 Bangers,Jua,sans-serif;letter-spacing:.05em;text-shadow:0 3px 0 #000}
+#hp{height:26px;margin-top:5px;background:#000a;border:3px solid #fff;transform:skewX(-18deg);position:relative;overflow:hidden}
+#hp i{position:absolute;inset:0;transform-origin:right;background:#fff;transition:transform .7s .35s cubic-bezier(.2,.8,.2,1)}#hp i+i{background:linear-gradient(#ff7a5c,#e0102e);transition:transform .08s}
+.cut #hud,.cut #back{opacity:0}
+
+/* 보스의 말 */
+#say{position:absolute;z-index:5;right:var(--side);top:calc(var(--top) + 78px);max-width:min(620px,calc(100% - 2*var(--side)));background:#fff;color:#150d2c;border-radius:20px;padding:12px 22px;font-size:clamp(28px,4.8vw,50px);line-height:1.1;text-align:center;box-shadow:0 0 0 5px #7a1530,0 10px 0 #0007;animation:pop .25s cubic-bezier(.2,1.6,.4,1)}
+#say::after{content:'';position:absolute;right:23%;bottom:-23px;border:12px solid #0000;border-top:16px solid #fff}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+
+/* 답 카드와 마이크 */
+#dock{position:absolute;z-index:5;left:0;right:0;bottom:0;padding:34px calc(var(--side) + 12px) calc(var(--bot) + 6px) var(--side);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;background:linear-gradient(#0b0a2000,#0b0a20d9 45%);animation:rise .3s cubic-bezier(.2,.9,.3,1)}
+@keyframes rise{from{transform:translateY(60%);opacity:0}}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{--c:var(--p1);position:relative;min-height:150px;background:linear-gradient(160deg,#2b3264,#141736);border:3px solid var(--c);border-radius:18px;padding:12px 10px 10px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;font-size:clamp(19px,2.35vw,27px);line-height:1.1;text-align:center;transition:transform .12s,opacity .2s}
+.card:nth-child(2){--c:var(--p2)}.card:nth-child(3){--c:var(--p3)}
+.card i{width:50px;height:50px;flex:none}.card span{flex:1;display:grid;place-items:center}
+.card u{text-decoration:none;display:flex;gap:3px}.card u svg{width:22px;height:26px;fill:var(--c)}
+.card:active{transform:scale(.97)}.card.hear{transform:translateY(-10px);background:linear-gradient(160deg,#4a559c,#222a63)}.card.hit{background:var(--c);color:#0b0a20;transform:translateY(-12px) scale(1.03)}.card.hit u svg{fill:#0b0a20}.dim .card:not(.hit){opacity:.3}
+#mic{--v:0;width:150px;height:150px;border-radius:50%;background:var(--hot);padding:38px;position:relative;box-shadow:0 0 0 7px #fff,0 12px 0 4px #0008;fill:#fff}
+#mic::before{content:'';position:absolute;inset:-7px;border-radius:50%;box-shadow:0 0 0 calc(var(--v)*34px) #19c46b66}
+#mic.go{animation:beat .9s infinite}@keyframes beat{50%{transform:scale(1.08)}}
+#mic.wait{background:#7a819c}#mic.rec{background:var(--go)}#mic:disabled{background:#4a5072;box-shadow:0 0 0 7px #8a90ad}
+#solo #cards{display:none}
+#dock.shout{grid-template-columns:1fr;justify-items:center;gap:22px}#dock.shout #cards{display:block}#dock.shout .card{min-height:0;border-color:var(--p2);font-size:clamp(30px,5vw,52px);padding:14px 30px;display:block}#dock.shout #mic{width:170px;height:170px;padding:44px}
+
+/* 타격 글자 */
+#pops{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+#pops div{position:absolute;font:400 clamp(44px,8vw,92px)/1 Bangers,Jua,sans-serif;letter-spacing:.03em;color:#ffe14a;-webkit-text-stroke:clamp(5px,.9vw,10px) #1a0628;paint-order:stroke fill;translate:-50% -50%;animation:hit .75s forwards cubic-bezier(.1,.9,.2,1)}
+#pops .big{font-size:clamp(76px,16vw,190px);color:#ff4b2e;-webkit-text-stroke-color:#fff}
+@keyframes hit{0%{transform:scale(2.4) rotate(var(--r));opacity:0}14%{transform:scale(.92) rotate(var(--r));opacity:1}22%,62%{transform:scale(1) rotate(var(--r));opacity:1}100%{transform:scale(1.08) translateY(-30px) rotate(var(--r));opacity:0}}
+#name{position:absolute;z-index:4;left:0;right:0;bottom:15%;text-align:center;font:400 clamp(54px,11vw,140px)/1 Bangers,Jua,sans-serif;letter-spacing:.04em;color:#fff;-webkit-text-stroke:clamp(6px,1vw,12px) #101a5c;paint-order:stroke fill;animation:slam .35s cubic-bezier(.1,1.3,.3,1);pointer-events:none}
+@keyframes slam{from{transform:translateX(-60%) skewX(-30deg);opacity:0}}
+
+/* 시작과 승리 */
+#home{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:var(--top) var(--side) var(--bot);pointer-events:none;background:linear-gradient(#0b0a20b0,#0b0a2000 34%,#0b0a2000 60%,#0b0a20d0)}#home>*{pointer-events:auto}
+h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-height:1;text-align:center;text-shadow:0 5px 0 #7a1530}
+#low{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
+#who{display:flex;gap:10px;justify-content:center;width:100%}#who button{width:clamp(56px,11vw,86px);aspect-ratio:1;padding:9px;border-radius:18px;background:#1b2150e0;border:3px solid var(--line)}#who .on{background:#fff;border-color:var(--p2)}
+#kit{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}#kit button{min-height:58px;padding:7px 16px 8px;border-radius:16px;background:#1b2150e0;border:3px solid var(--line);font-size:clamp(17px,2.4vw,23px);line-height:1.15}#kit .on{border-color:var(--p2)}#kit small{display:block;font-size:15px;color:#ffd58a}#kit p{margin:0;font-size:18px;text-shadow:0 1px 3px #000}#kit button:active{transform:scale(.96)}
+#by{margin:-8px 0 0;font:12px/1 sans-serif;color:#b9c0e6}
+#start,.big-btn{font-size:clamp(28px,4.4vw,42px);line-height:1;padding:18px 46px;border-radius:20px;background:var(--hot);box-shadow:0 8px 0 #7a0d1c}#start:active,.big-btn:active{transform:translateY(5px);box-shadow:0 3px 0 #7a0d1c}#start:disabled{opacity:.6}
+#note{margin:0;font:16px/1.45 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#dfe4ff;text-align:center;min-height:1.45em;text-shadow:0 1px 3px #000}
+#win{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--top) + 12px) var(--side) calc(var(--bot) + 8px);pointer-events:none}#win>*{pointer-events:auto}
+#win h2{margin:0;font:400 clamp(70px,15vw,180px)/.95 Bangers,Jua,sans-serif;letter-spacing:.03em;color:#ffe14a;-webkit-text-stroke:clamp(7px,1.2vw,14px) #1a0628;paint-order:stroke fill;animation:slam .4s cubic-bezier(.1,1.3,.3,1)}
+#gift{display:flex;gap:14px}#gift i{width:clamp(64px,11vw,96px);aspect-ratio:1;background:#ffffffee;border-radius:22px;padding:12px;animation:pop .4s backwards cubic-bezier(.2,1.7,.4,1)}#gift i:nth-child(2){animation-delay:.15s}#gift i:nth-child(3){animation-delay:.3s}
+.row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}.big-btn.alt{background:#3346a8;box-shadow:0 8px 0 #18225e}
+
+@media(orientation:portrait) and (max-width:900px){#dock{grid-template-columns:1fr;justify-items:center;gap:20px}#cards{grid-template-columns:1fr;width:100%;gap:9px}.card{min-height:62px;flex-direction:row;padding:6px 14px;font-size:clamp(20px,4.6vw,30px)}.card i{width:42px;height:42px}#mic{width:124px;height:124px;padding:32px}}
+@media(max-height:480px){.card{min-height:104px;padding:7px;font-size:19px}.card i{width:32px;height:32px}#mic{width:108px;height:108px;padding:28px}#dock.shout #mic{width:112px;height:112px;padding:30px}#dock.shout{gap:16px}#say{top:calc(var(--top) + 60px);font-size:27px}#hp{height:18px}h1{font-size:32px}#low{gap:8px}#who button{width:52px;padding:6px}#start,.big-btn{padding:12px 32px;font-size:25px}#note{font-size:14px}#win h2{font-size:80px}#gift i{width:56px;padding:8px}}
+@media(prefers-reduced-motion:reduce){#mic.go{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="bar" id="b1"></div><div class="bar" id="b2"></div>
+<a id="back" href="../index.html" aria-label="게임방으로">←</a>
+<div id="hud" hidden><b>KING CRUSHER</b><div id="hp" role="img" aria-label="보스 체력"><i></i><i></i></div></div>
+<div id="pops" aria-hidden="true"></div>
+<div id="name" hidden></div>
+<button id="say" hidden></button>
+<div id="dock" hidden><div id="cards"></div><button id="mic" aria-label="누르고 말하기"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V5a4 4 0 0 0-8 0v6a4 4 0 0 0 4 4zm7-4a1.2 1.2 0 0 0-2.4 0 4.6 4.6 0 0 1-9.2 0A1.2 1.2 0 0 0 5 11a7 7 0 0 0 5.8 6.9V20H8.5a1.2 1.2 0 0 0 0 2.4h7a1.2 1.2 0 0 0 0-2.4h-2.3v-2.1A7 7 0 0 0 19 11z"/></svg></button></div>
+<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="kit"></div><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p><p id="by">Voices: elevenlabs.io</p></div></main>
+<div id="win" hidden><h2>YOU WIN!</h2><div style="display:grid;gap:20px;justify-items:center"><div id="gift"></div><div class="row"><button class="big-btn" id="again">한 번 더!</button><button class="big-btn alt" id="swap">로봇 바꾸기</button></div></div></div>
+
+<script>const Q = '../robot-question/';</script>
+<script src="../robot-question/icons.js"></script><script src="../robot-question/data.js"></script>
+<script src="voice.js"></script><script src="battle3d.js"></script>
+<script>
+const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms)), pick = a => a[Math.random() * a.length | 0], icon = n => `<svg viewBox="0 0 32 32">${ICONS[n] || ''}</svg>`;
+const BOLT = '<svg viewBox="0 0 22 26"><path d="M13 0 1 15h8L7 26 21 10h-9z"/></svg>';
+const BOTS = [['car', 'racing-car', '자동차'], ['dino', 't-rex', '공룡'], ['tiger', 'tiger', '호랑이'], ['truck', 'fire-engine', '트럭'], ['rocket', 'rocket', '로켓']];
+/* 보스의 질문. 답은 짧은 것, 문장, 긴 문장 순서이고 길수록 세다. 늘리려면 여기와 tools/lines.json에 같은 문장을 넣고 tools/voice.py를 돌린다 */
+const DUEL = [
+  ['How are you?', ['thumbs-up', 'Good!'], ['grinning-face-with-big-eyes', "I'm good!"], ['flexed-biceps', "I'm good and strong!"]],
+  ['What do you want?', ['robot', 'A robot!'], ['robot', 'I want a robot!'], ['robot', 'I want a big red robot!']],
+  ['Do you like dinosaurs?', ['thumbs-up', 'Yes!'], ['thumbs-up', 'Yes, I do!'], ['t-rex', 'Yes, I like big dinosaurs!']],
+  ['What can you do?', ['kangaroo', 'Jump!'], ['kangaroo', 'I can jump!'], ['person-running', 'I can jump and run!']],
+  ['Who are you?', ['robot', 'A robot!'], ['robot', "I'm a robot!"], ['flexed-biceps', "I'm a super strong robot!"]],
+  ['Why are you so strong?', ['pizza', 'Pizza!'], ['pizza', 'I eat pizza!'], ['pizza', 'Because I eat a lot of pizza!']],
+  ['Where are you going?', ['house', 'Home!'], ['house', "I'm going home!"], ['pizza', "I'm going home to eat pizza!"]],
+  ['When do you sleep?', ['crescent-moon', 'At night!'], ['sleeping-face', 'I sleep at night!'], ['robot', 'I sleep at night with my robot!']],
+];
+const FINAL = 'Super robot, power up!', DMG = [14, 24, 38], NAMES = ['MEGA COMBO!', 'POWER SLASH!', 'ULTRA CRASH!'], SLOTS = ['off', 'arm', 'wing', 'pet'], WORDS = ['POW!', 'BAM!', 'WHAM!', 'BOOM!', 'SMASH!', 'BANG!'];
+
+/* 기록: 꾸민 로봇과 모은 상은 질문 게임과 함께 쓴다 */
+const KEY = 'robot-battle', save = { bot: 'car', wins: 0 }, read = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+Object.assign(save, read(KEY));
+const quiz = () => read('robot-questions'), TRY = Q[0] !== '.', TRYON = { car: { off: 'hex', arm: 'hammer', wing: 'jet', pet: 'drone' }, dino: { off: 'lionsh', arm: 'axe', wing: 'drag', pet: 'chick' }, tiger: { off: 'saw', arm: 'sword', wing: 'fire', pet: 'kitty' }, truck: { off: 'bubble', arm: 'minigun', wing: 'heli', pet: 'dog' }, rocket: { off: 'starsh', arm: 'gun', wing: 'pack', pet: 'ufo' } }, // 질문 게임과 기록이 이어지지 않는 곳에서는 장비를 다 써 볼 수 있게 한다
+  wearOf = k => TRY ? ((save.fits ||= {})[k] ||= { ...TRYON[k] }) : quiz().gear?.wear?.[k] || {}, goods = (s, id) => SHOP[s][1].find(g => g[0] === id), ownOf = s => SHOP[s][1].map(g => g[0]).filter(id => TRY || quiz().gear?.own?.includes(id)), moveOf = n => { const s = SLOTS[n - 1], g = goods(s, wearOf(save.bot)[s]); return g ? g[2].toUpperCase() + '!' : NAMES[n - 1]; }, lvOf = k => { const m = MISSIONS.find(m => m.hero === k), q = quiz(), l = (m?.units ? q.units?.[m.id] : [...Array(Math.min(+q.clear?.[m?.id] || 0, 14))].map((_, i) => i + 1)) || []; return Math.max(1, ...l); };
+function reward() { const q = quiz(), out = []; q.prizes ||= {}; for (let i = 0; i < 3; i++) { const p = pick(PRIZES.filter(p => !out.includes(p))); q.prizes[p] = (+q.prizes[p] || 0) + 1; out.push(p); } put('robot-questions', q); return out; }
+
+/* 소리 */
+let ac, voice, src, stopWait, hushed = 0, talkT; B3.ac = () => ac; const S = B3.snd;
+const voiceFile = fetch('voice.mp3').then(r => r.arrayBuffer()).catch(() => null);
+async function unlock() { try { if (navigator.audioSession) navigator.audioSession.type = micOk === false ? 'playback' : 'play-and-record'; } catch {} ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!voice) { const b = await voiceFile; if (b) voice ||= await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(b.slice(0)).catch(() => null); } }
+function hush() { if (src) { hushed = performance.now(); try { src.stop(); } catch {} src = null; } stopWait?.(); stopWait = null; }
+function speak(line) { // 끝나면 resolve
+  hush(); const v = VOICE[line], len = v ? v[1] : 1, boss = line.startsWith('boss:');
+  if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; const g = ac.createGain(); g.gain.value = boss ? 1.15 : 1; src.connect(g).connect(ac.destination); src.start(0, v[0], len + .1); }
+  if (boss) talkT = setInterval(() => B3.talk(true), 60); const quiet = () => { clearInterval(talkT); B3.talk(false); };
+  return new Promise(r => { const t = setTimeout(() => { src = null; hushed = performance.now(); quiet(); r(); }, len * 1000 + 150); stopWait = () => { clearTimeout(t); quiet(); r(); }; });
+}
+
+/* 마이크: 질문 게임과 같은 방식. 한 번 누르면 말이 끝날 때까지 듣는다. 저장도 전송도 하지 않는다 */
+let mic = null, micOk, rec = null, floor = .004, pre = [], beat = 0, blank = 0, reviving = false;
+async function openMic() {
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); } catch { return false; }
+  const from = ac.createMediaStreamSource(st); let tap;
+  try { await Promise.race([ac.audioWorklet.addModule(Q + 'tap.js'), wait(3000).then(() => { throw 0; })]); tap = new AudioWorkletNode(ac, 'tap'); tap.port.onmessage = e => hear(e.data); }
+  catch { tap = ac.createScriptProcessor(1024, 1, 1); tap.onaudioprocess = e => hear(new Float32Array(e.inputBuffer.getChannelData(0))); }
+  closeMic(); from.connect(tap); tap.connect(ac.destination); mic = { st, from, tap }; pre = []; beat = performance.now(); blank = 0; return true;
+}
+function closeMic() { if (!mic) return; if (mic.tap.port) mic.tap.port.onmessage = null; else mic.tap.onaudioprocess = null; mic.from.disconnect(); mic.tap.disconnect(); mic.st.getTracks().forEach(t => t.stop()); mic = null; }
+const micLive = () => mic && ac.state === 'running' && performance.now() - beat < 700 && blank < .4 && mic.st.getAudioTracks().every(t => t.readyState === 'live' && !t.muted);
+async function revive() { // 화면이 꺼졌다 켜지면 마이크가 끊긴다. 스스로 다시 잇는다
+  if (reviving || !mic) return; reviving = true;
+  for (let i = 0; i < 3 && mic && !micLive(); i++) { await Promise.race([ac.resume().catch(() => {}), wait(300)]); await wait(200); if (!mic || micLive()) break; if (i) { S.music(false); const old = ac; ac = new (window.AudioContext || window.webkitAudioContext)(); old.close().catch(() => {}); } await Promise.race([openMic(), wait(3000)]); await wait(250); }
+  reviving = false; if (rec) { const r = rec; if (micLive()) goLive(); else { rec = null; r.done(null); } }
+}
+setInterval(() => { if (mic && !document.hidden && !$('dock').hidden && !micLive()) revive(); }, 400);
+const loudAt = () => Math.max(.006, Math.min(.03, floor * 2.2)), rmsOf = x => { let e = 0; for (const v of x) e += v * v; return Math.sqrt(e / x.length); };
+function hear(x) {
+  const rms = rmsOf(x), sec = x.length / ac.sampleRate; beat = performance.now(); blank = rms ? 0 : blank + sec;
+  if (!rec) { if (src || $('dock').hidden) hushed = beat; if (beat - hushed < 200) { pre = []; return; } const n = Math.min(rms, .014); floor += (n - floor) * (n < floor ? .1 : .015); pre.push(x); while (pre.length * sec > .3) pre.shift(); return; }
+  if (blank > .1) return; if (!rec.live) goLive(); take(x, rms, sec);
+}
+function goLive() { rec.live = true; $('mic').className = 'rec'; for (const x of pre.splice(0)) take(x, rmsOf(x), x.length / ac.sampleRate); }
+function take(x, rms, sec) {
+  const r = rec; if (!r) return; r.parts.push(x); r.len += sec; if (r.voiced > .15) r.said += sec; if (rms > loudAt()) { r.voiced += sec; r.quiet = 0; r.loud = Math.max(r.loud, rms); } else r.quiet += sec;
+  const v = Math.min(1, Math.sqrt(rms) * 2.4); $('mic').style.setProperty('--v', v.toFixed(2)); B3.charge(Math.min(1, r.voiced / 1.6 * .75 + v * .35));
+  if (r.len > 11 || (r.voiced > .15 ? r.quiet > .9 || r.said > r.most : r.len > 5)) endRec();
+}
+function endRec() { const r = rec; rec = null; $('mic').className = ''; $('mic').style.setProperty('--v', 0); if (r.voiced < .12) return r.done(null); r.done({ buf: trim(r), voiced: r.voiced }); }
+function trim(r) { // 앞뒤 조용한 부분을 자르고 소리를 키운다
+  const n = r.parts[0].length, step = n / ac.sampleRate, all = new Float32Array(n * r.parts.length); r.parts.forEach((p, i) => all.set(p, i * n)); const lim = loudAt(), on = r.parts.map(p => rmsOf(p) > lim), a = Math.max(0, on.indexOf(true) - Math.ceil(.15 / step)) * n, b = Math.min(r.parts.length, on.lastIndexOf(true) + Math.ceil(.22 / step)) * n, cut = all.subarray(a, b);
+  let top = .01; for (const v of cut) top = Math.max(top, Math.abs(v)); const g = Math.min(12, .9 / top), buf = ac.createBuffer(1, cut.length, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < cut.length; i++) d[i] = cut[i] * g; return buf;
+}
+
+/* 단어 인식: robot-question의 것을 그대로 쓴다. 기기 안에서만 돌아간다 */
+let asr = null, asrReady = false, asrId = 0; const asrWait = new Map();
+function startAsr() {
+  if (asr) return; try { asr = new Worker(Q + 'asr.js'); } catch { return; }
+  const dead = () => { asr = null; asrReady = false; asrWait.forEach(f => f(null)); asrWait.clear(); loadNote('단어 인식을 준비하지 못했어. 말한 길이로 힘을 정할게.'); }; asr.onerror = dead;
+  asr.onmessage = ({ data: d }) => { if (d.progress !== undefined && !asrReady) loadNote(`단어 인식 준비 중 ${Math.round(d.progress * 100)}%`); if (d.ready) { asrReady = true; loadNote('단어 인식 준비 끝!'); } if (d.failed) { console.error(d.failed); asr.terminate(); dead(); } if (d.id) { asrWait.get(d.id)?.(d); asrWait.delete(d.id); } };
+}
+const loadNote = t => { if (!$('home').hidden) $('note').textContent = t; };
+const listen = (buf, want) => asrReady ? Promise.race([wait(6000), new Promise(ok => { const id = ++asrId; asrWait.set(id, ok); asr.postMessage({ id, pcm: buf.getChannelData(0).slice(), rate: buf.sampleRate, want, other: [], forks: want.map(w => [w]) }); })]) : Promise.resolve(null);
+/* 몇 단계 공격인가: 들린 문장과 낱말 수로 정하고, 애매하면 센 쪽 */
+function tierOf(v, r, lines) {
+  const count = s => s.trim().split(/\s+/).filter(Boolean).length;
+  if (v && !v.error) { const n = count(v.text || ''), by = n >= count(lines[2]) * .75 ? 3 : n >= count(lines[1]) * .75 && n > 1 ? 2 : 1; return Math.max(1, (v.branch ?? -1) + 1, by); }
+  const d = lines.map(l => VOICE['say:' + l][1] * .62); return r.voiced > d[2] * .8 ? 3 : r.voiced > d[1] * .8 ? 2 : 1;
+}
+
+/* 화면 */
+const tall = () => innerHeight > innerWidth;
+let hp = 100, dmg = 0, choose = null; const setHp = v => { hp = Math.max(0, v); for (const i of $('hp').children) i.style.transform = `scaleX(${hp / 100})`; };
+function pop(t, x, y, big) { if (big) $('pops').textContent = ''; const e = document.createElement('div'); e.textContent = t; e.className = big ? 'big' : ''; e.style.cssText = `left:${Math.min(84, Math.max(16, x * 100))}%;top:${Math.min(78, Math.max(18, y * 100))}%;--r:${(Math.random() * 24 - 12).toFixed(0)}deg`; $('pops').append(e); setTimeout(() => e.remove(), 760); while ($('pops').children.length > 6) $('pops').firstChild.remove(); }
+let left = 0; B3.onhit = h => { if (dmg) { const d = h.last ? left : Math.min(left, Math.round(dmg * h.share)); left -= d; setHp(Math.max(1, hp - d)); } if (h.word || h.power > 1 || Math.random() < .55) pop(h.word || pick(WORDS), h.x + (Math.random() - .5) * .14, h.y - .1, h.power > 2); };
+B3.onmiss = () => pop('MISS!', tall() ? .5 : .3, .35);
+B3.oncut = on => document.body.classList.toggle('cut', on);
+async function title(t, ms = 1100) { $('name').textContent = t; $('name').hidden = true; void $('name').offsetWidth; $('name').hidden = false; await wait(ms); $('name').hidden = true; }
+const bubble = t => { $('say').hidden = true; if (t) { void $('say').offsetWidth; $('say').textContent = t; $('say').hidden = false; } };
+function dock(cards) { $('dock').className = cards.length === 1 ? 'shout' : ''; $('cards').innerHTML = cards.map(([ic, s], i) => `<button class="card" data-i="${i}">${ic ? `<i>${icon(ic)}</i>` : ''}<span>${s}</span>${cards.length > 1 ? `<u>${BOLT.repeat(i + 1)}</u>` : ''}</button>`).join(''); $('mic').hidden = !micOk; $('mic').disabled = true; $('dock').hidden = false; }
+const micGo = on => { $('mic').disabled = !on; $('mic').className = on ? 'go' : ''; };
+
+/* 한 번 말하기. 말하면 {buf, voiced}, 조용하면 null, 마이크가 없으면 고른 카드 번호 */
+let line = null, askLine = '';
+function turn() { return new Promise(done => {
+  micGo(true); choose = { done, busy: false };
+}); }
+$('mic').onclick = () => { if (rec) { if (rec.voiced > .15) endRec(); return; } if (!choose) return; const c = choose; if (src) { hushed = performance.now(); pre = []; } hush(); S.level(0); ac.resume();
+  $('mic').className = 'wait'; rec = { parts: [], len: 0, voiced: 0, quiet: 0, said: 0, loud: 0, most: 8, live: false, done: r => { choose = null; micGo(false); c.done(r); } }; B3.charge(0); if (micLive()) goLive(); else revive(); };
+$('cards').onclick = async e => { const b = e.target.closest('.card'); if (!b || !choose || rec || choose.busy) return; const c = choose, i = +b.dataset.i, s = b.querySelector('span').textContent;
+  b.classList.add('hear'); if (micOk) { await speak('say:' + s); b.classList.remove('hear'); return; } // 마이크가 있으면 말하는 법을 들려준다
+  c.busy = true; choose = null; B3.charge(.4); await speak('say:' + s); c.done({ pick: i }); };
+$('say').onclick = () => { if (choose && !rec && !choose.busy && askLine) speak(askLine); };
+
+async function round([q, ...cards]) {
+  const lines = cards.map(c => c[1]); askLine = 'boss:' + q; S.level(.22); bubble(q); await Promise.all([B3.ask(), wait(350).then(() => speak(askLine))]);
+  dock(cards); S.level(0); B3.listen(tall() ? .2 : .1); if (!micOk || save.wins + rounds < 2) await speak('help:Your turn!');
+  let tier = 0, clip = null;
+  for (let n = 0; !tier; n++) {
+    const r = await turn();
+    if (r?.pick !== undefined) { tier = r.pick + 1; break; }
+    if (r) { B3.charge(.85); const v = await listen(r.buf, lines); clip = r.buf; if (!v || v.error || v.level > 1 || n) { tier = tierOf(v, r, lines); break; } }
+    // 막히면 힌트: 로봇은 다치지 않고, 따라 말할 문장을 들려준다
+    B3.charge(); if (n > 1) { tier = 1; await speak("help:That's okay!"); break; }
+    B3.hint(); await speak('help:You can say,'); const c = $('cards').children[Math.min(1, 1 - n)]; c.classList.add('hear'); await speak('say:' + lines[Math.min(1, 1 - n)]); c.classList.remove('hear');
+  }
+  $('dock').classList.add('dim'); $('cards').children[tier - 1].classList.add('hit'); S.play('up', .8); await speak('help:' + ['Nice!', 'Great power!', 'Super power!'][tier - 1]);
+  $('dock').hidden = true; bubble(); S.level(1); dmg = left = Math.min(DMG[tier - 1], hp - 1); const move = moveOf(tier); B3.charge(1); title(move, 1300); await speak('move:' + move); await B3.attack(tier, clip); dmg = 0; rounds++;
+}
+let rounds = 0;
+async function fight() {
+  $('home').hidden = $('win').hidden = true; $('hud').hidden = true; setHp(100); rounds = 0; S.music(true); S.level(.9);
+  const show = B3.start(); await show; $('hud').hidden = false; S.level(.25); bubble("I am King Crusher! Let's fight!"); await speak("boss:I am King Crusher! Let's fight!"); bubble();
+  let bag = [DUEL[0]];
+  while (hp > 1) {
+    if (!bag.length) { bag = [...DUEL].sort(() => Math.random() - .5); } await round(bag.shift()); if (rounds === 1) bag = DUEL.slice(1).sort(() => Math.random() - .5); if (hp <= 1) break;
+    S.level(.3); const cry = pick(['Ouch!', 'Oh no!', 'Wow! You are strong!']); bubble(cry); await speak('boss:' + cry); bubble();
+    bubble('Ha ha ha! Here I come!'); const said = speak('boss:Ha ha ha! Here I come!').then(() => bubble()); await wait(900); S.level(1); await B3.dodge(rounds - 1); await said; bubble('What? You are too fast!'); S.level(.3); await speak('boss:What? You are too fast!'); bubble();
+  }
+  // 마지막 필살기: 크게 외치기
+  S.level(.3); bubble('No! No! No!'); await Promise.all([B3.weak(), speak('boss:No! No! No!')]); bubble(); dock([[0, FINAL]]); askLine = ''; S.level(0); B3.listen(.1); await speak('help:Final attack! Shout!'); const c = $('cards').children[0]; c.classList.add('hear'); await speak('say:' + FINAL); c.classList.remove('hear');
+  let clip = null; for (let n = 0; n < 3; n++) { const r = await turn(); if (r) { clip = r.buf || null; break; } B3.charge(); if (n < 2) { await speak('help:One more time!'); await speak('say:' + FINAL); } }
+  $('dock').hidden = true; S.level(1); title('FINAL ATTACK!', 1500); await speak('move:FINAL ATTACK!'); await B3.finale(clip); setHp(0); S.music(false); $('hud').hidden = true;
+  save.wins++; put(KEY, save); $('gift').innerHTML = reward().map(p => `<i>${icon(p)}</i>`).join(''); $('win').hidden = false; $('again').disabled = $('swap').disabled = true; await wait(900); await speak('help:You win! Awesome!'); $('again').disabled = $('swap').disabled = false;
+}
+function choosing(k) { save.bot = k; put(KEY, save); $('who').innerHTML = BOTS.map(([id, ic, n]) => `<button data-k="${id}" class="${id === k ? 'on' : ''}" aria-label="${n}">${icon(ic)}</button>`).join(''); B3.pick(k, lvOf(k), wearOf(k)); kit(); }
+/* 장비 바꾸기: 산 것만 돌아가며 나온다. 질문 게임 상점과 같은 기록을 쓴다 */
+function kit() { const w = wearOf(save.bot), have = SLOTS.filter(s => ownOf(s).length); $('kit').innerHTML = have.map(s => `<button data-s="${s}" class="${w[s] ? 'on' : ''}"><small>${SHOP[s][0]}</small>${goods(s, w[s])?.[1] || '없음'}</button>`).join('') || '<p>질문 게임 상점에서 장비를 사면 그 장비로 필살기를 써!</p>'; }
+$('kit').onclick = e => { const b = e.target.closest('button'); if (!b) return; unlock(); const s = b.dataset.s, k = save.bot, w = { ...wearOf(k) }, l = [undefined, ...ownOf(s)]; w[s] = l[(l.indexOf(w[s]) + 1) % l.length]; if (!w[s]) delete w[s]; if (TRY) { save.fits[k] = w; put(KEY, save); } else { const q = quiz(); ((q.gear ||= { own: [], wear: {} }).wear ||= {})[k] = w; put('robot-questions', q); } choosing(k); };
+$('who').onclick = async e => { const b = e.target.closest('button'); if (!b) return; unlock(); choosing(b.dataset.k); };
+/* 출동: 마이크 답을 기다리느라 멈추지 않는다. 답이 없으면 카드로 먼저 시작하고, 늦게 허용되면 그때부터 말로 싸운다.
+   어떤 곳에서는 허용하면 화면이 새로 열려서, 돌아왔을 때 무엇을 할지 알려 준다 */
+const MIC_KEY = 'robot-battle-mic', asked = v => { try { if (v === undefined) return Date.now() - (+localStorage.getItem(MIC_KEY) || 0) < 60000; v ? localStorage.setItem(MIC_KEY, Date.now()) : localStorage.removeItem(MIC_KEY); } catch {} return false; };
+let asking = null;
+function askMic() {
+  asked(true); return asking ||= openMic().then(ok => {
+    asking = null; micOk = ok; if (!ok) { setTimeout(() => asked(false), 2500); return ok; }
+    asked(false); startAsr(); if (!$('dock').hidden) { $('mic').hidden = false; micGo(!!choose && !choose.busy); } return ok;
+  });
+}
+$('start').onclick = async () => {
+  if ($('start').disabled) return; $('start').disabled = true; $('note').textContent = '출동 준비 중!';
+  try {
+    if (micOk === undefined && !navigator.mediaDevices?.getUserMedia) micOk = false;
+    await Promise.race([unlock(), wait(4000)]); S.ready();
+    if (micOk === undefined && !$('home').hidden) {
+      $('note').textContent = '마이크 허용을 눌러줘. 화면이 새로 열리면 출동을 한 번 더!'; $('nomic').hidden = false;
+      const got = await Promise.race([askMic(), wait(12000), new Promise(r => { $('nomic').onclick = () => r('skip'); })]); $('nomic').hidden = true;
+      if (got === false) { $('note').textContent = '마이크를 못 써서 카드를 눌러 공격할게.'; await wait(1500); }
+    }
+    $('start').disabled = false; await fight();
+  } catch (e) {
+    console.error(e); S.music(false); $('nomic').hidden = $('dock').hidden = $('hud').hidden = $('win').hidden = true; $('home').hidden = false; $('start').disabled = false;
+    $('note').textContent = `앗, 문제가 생겼어. 다시 눌러줘. (${String(e?.message || e).slice(0, 80)})`;
+  }
+};
+$('again').onclick = () => { $('win').hidden = true; B3.pick(save.bot, lvOf(save.bot), wearOf(save.bot)); $('start').onclick(); };
+$('swap').onclick = () => { $('win').hidden = true; $('home').hidden = false; choosing(save.bot); };
+document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
+$('note').textContent = asked() ? '이제 출동을 한 번 더 눌러줘!' : '답이 길수록 공격이 세져. 마이크를 허용하면 말로 싸워.'; asked(false); B3.mount($('stage')); choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
+</script>
+</body>
+</html>

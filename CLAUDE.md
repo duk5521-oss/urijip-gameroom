@@ -39,3 +39,4 @@
 - `robot-question`의 `book`, `abc` 미션은 화상영어 교재의 과 순서에 맞춘 것이다. 저장소가 공개라서 교재 파일·그림·지문은 넣지 않는다.
 - `robot-question`의 로봇은 3D다(`robot3d.js`, three.js 포함 0.85MB). 소스는 `robot-question/tools/3d/src`, 다시 묶는 법과 상점 물건 늘리는 법은 `robot-question/tools/README.md`. 상점에서 사면 모은 상이 실제로 줄어든다.
 - `chess-teacher`는 Claude 아티팩트 "체스 선생님"을 옮긴 것이다. 두 곳이 자동으로 맞춰지지 않으니 고치면 양쪽에 반영한다. 게임방 쪽만 다른 점: `three.min.js`를 폴더 안에 둠, 홈 화면 앱용 meta, "게임방으로" 버튼. 목소리는 `voice.js`에 화면 문장 그대로를 열쇠로 넣어 두었으니, 안내 문장을 고치면 그 문장은 소리가 안 난다(다시 녹음 필요).
+- `robot-battle`(변신 로봇 보스전)은 `robot-question`의 `data.js`, `icons.js`, 마이크, 음성 인식 모델과 모은 상을 같이 쓴다. `robot-question` 쪽 파일을 옮기거나 이름을 바꾸면 여기도 깨진다. 3D는 `robot-battle/battle3d.js`(소스 `robot-battle/tools/3d/src`, 로봇 모양은 `robot-question/tools/3d/src`를 가져다 씀), 고치는 법은 `robot-battle/tools/README.md`. 아이 로봇은 맞지 않는다. 막히면 힌트를 주고 다시 기회를 준다. 질문 게임 상점에서 산 장비가 그대로 필살기가 된다(방패 1단계, 무기 2단계, 날개 3단계). 상점에 장비를 늘리면 여기 `tools/3d/src/arms.js`와 외침 녹음도 같이 늘린다.
