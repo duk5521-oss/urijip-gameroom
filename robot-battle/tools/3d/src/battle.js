@@ -177,8 +177,8 @@ const HAZARD = {
   ice: { up: q => { for (let i = 0; i < 4; i++) fx.add(q, '#c8f0ff', { v: V(-4 + R() * 3, 34, (R() - .5) * 8), t: STAR, s: .7, l: .5, b: 1.6 }); }, hit: q => { fx.spike(q, 5, 6.5, 2.6); fx.star(q, 6, '#c8f0ff', .16); fx.sparks(q, 30, '#d8f6ff', 26); fx.smoke(q, 6, '#cfeeff', 2.4, 6); fx.wave(q, 9, '#80d8ff', .4); fx.crack(q, 3.4, '#60c8ff'); snd.play('ting', .6, .8 + R() * .7); snd.play('clank', .6, 1.6); } },
 };
 /* 보스의 공격은 아이 로봇이 멋지게 피한다 */
-async function dodge(n) {
-  const hz = HAZARD[boss.b.B.haz], first = boss.b.id === 'king' ? 0 : 1, kind = (n + first) % 3;
+async function dodge(kind, rest = true) { // 0 내려치기를 옆으로 피하기, 1 쏟아지는 공격 사이로 달리기, 2 충격파 뛰어넘기
+  const hz = HAZARD[boss.b.B.haz];
   if (kind === 2) { // 땅을 타고 달려오는 충격파: 높이 뛰어 공중제비로 넘기
     boss.pose('up', .3); go([-22, 5.5, 14], [0, 7, 0], 50, .35, E.out); snd.play('roar', .7, boss.b.B.roar); boss.sh.aura = 1.2; await wait(.5); boss.pose('down', .1, E.in); await wait(.1); boss.sh.aura = 0; const s = V(boss.p.x - 6, .3, 0); stop = .08; shake(1); snd.play('heavy', 1.1, .8); fx.crack(s, 7, hot()); fx.wave(s, 20, hot(), .5); fx.boom(s, .6, hotFire());
     follow(() => [V(-20, 3.4, 15), V(-6, 5 + hero.p.y * .5, 0)], 54, -.05); let n3 = 0, up = 0; const x0 = hero.p.x;
@@ -194,7 +194,51 @@ async function dodge(n) {
     snd.play('morph', .8, 1.4); await tw(.3, k => { hero.k = 1 - k; }, E.lin); hero.k = 0; hero.speed = 1; snd.play('engine', 1, 1.1); hero.sh.on = true; follow(() => [V(hero.p.x - 7, 5.4, hero.p.z + 13), V(hero.p.x + 3, 3, hero.p.z * .6)], 58, .06); const x0 = hero.p.x, yaw = hero.root.rotation.y; let n2 = 0;
     await tw(1.5, k => { const a = k * 6.2832, x = x0 + 5 * (1 - Math.cos(a)) * .5 + 0, z = Math.sin(a) * 9; const dx = x - hero.p.x, dz = z - hero.p.z; if (Math.hypot(dx, dz) > .01) hero.root.rotation.y = Math.atan2(dx, dz); hero.p.x = x; hero.p.z = z; if (k * 9 > n2) { n2++; const q = V(x - dx * 9 + (R() - .5) * 7, .3, z - dz * 9 + (R() - .5) * 5); hz.hit(q); fx.wave(q, 9, hot(), .4); light(q, hot(), 150); shake(.6); } dust(hero.p.x, 1, hero.p.z); }, E.lin);
     B3.onmiss?.(); hero.sh.on = false; hero.speed = 0; hero.p.set(hero.home, 0, 0); hero.root.rotation.y = yaw; snd.play('morph', .8, 1.6); wide(.6); await tw(.36, k => { hero.k = k; hero.p.y = 10 * k * (1 - k); }, E.lin); hero.k = 1; land(hero, 7); hero.pose('guard', .2); }
-  await wide(.4); await settle();
+  if (rest) { await wide(.4); await settle(); }
+}
+/* 보스가 힘을 모으고 기다린다. 아이가 무엇을 할지 말하면 defend로 이어진다 */
+let orbAt = null, orbS = 0; const O0 = () => V(boss.p.x - 6.4, 9.6, .5);
+function orb(p, s) { // 보스가 던지는 기운 덩어리
+  const c = hot(), hz = boss.b.B.haz; fx.add(p, c, { s: s * 2.3, t: GLOW, l: .07, b: 2, fix: 1 }); fx.add(p, '#fff', { s: s * 1.05, t: GLOW, l: .07, b: 2.6, fix: 1 }); fx.add(p, c, { s: s * 1.5, t: hz === 'ice' || hz === 'bolt' ? STAR : FIRE, l: .1, b: 1.3, fix: 1, rot: R() * 6 });
+  if (R() < .5) fx.zap(p, p.clone().add(V((R() - .5) * s * 4, (R() - .5) * s * 4, (R() - .5) * s * 2)), c, .07, 6, 1); if (R() < .8) { const d = V(R() - .5, R() - .5, R() - .5).normalize().multiplyScalar(s * 3.4); fx.add(p.clone().add(d), c, { v: d.multiplyScalar(-2.4), t: STREAK, s: .1, st: .06, l: .36, b: 2 }); }
+}
+const menace = async (up = .1) => { L.charge = undefined; hero.pose('guard', .3); boss.pose('gather', .35); snd.play('roar', .7, boss.b.B.roar); snd.play('charge', .8, .7); boss.sh.aura = .9; pf.night = .7; orbAt = O0(); orbS = .1; tw(1.1, k => { if (orbAt) orbS = .1 + 1.7 * k; }); tw(.6, (a => k => { cam.lift = lerp(a, up, k); })(cam.lift)); shake(.4); await go([-23, 8, 18], [.6, 8.4, -1], 44, .7, E.out); };
+const toss = (to, d, f, h = 0) => { const a = orbAt || O0(), s = Math.max(1.6, orbS), q = V(); orbAt = null; boss.sh.aura = 0; boss.pose('beam', .06, E.snap); snd.play('whoosh', 1.4, .6); snd.play('laser', .7, .5); shake(.5); return tw(d, k => { q.lerpVectors(a, to, k); q.y += 4 * h * k * (1 - k); orb(q, s); f?.(k, q); }, E.lin); };
+/* 받아치기: 막은 다음 번개처럼 파고들어 한 방 */
+async function counter() {
+  const c = hero.b.pal.glow; hero.pose('crouch', .1); hero.sh.aura = 1; snd.play('ting', 1, 1.2); fx.star(hero.at('haL'), 6, '#fff', .2); go([-19, 4, 11], [-4, 6.5, 0], 44, .14, E.out, .06); await wait(.2); snd.play('whoosh', 1.4, 1.1); hero.sh.on = true; hero.pose('dash', .06); pf.lines = 1; dust(hero.p.x, 10); fx.wave(hero.p, 11, c, .4); const x0 = hero.p.x, z0 = hero.p.z;
+  follow(() => [V(hero.p.x - 6, 4.4, 12), V(hero.p.x + 7, 6.4, 0)], 54, .08); await tw(.2, k => { hero.p.x = lerp(x0, boss.p.x - 6.6, k); hero.p.z = z0 * (1 - k); }, E.in); pf.lines = 0; hero.pose('upper', .05, E.snap); go([-3, 3, 19], [6, 8, 0], 48, .1, E.out, -.08); await wait(.04); const p = V(boss.p.x - 2, 8.6, 2.2); smack(p, 2, { share: 1, vx: 15, last: true, word: 'COUNTER!' }); fx.arc(V(hero.p.x + 2.5, 7, 1), 0, 0, -.6, 1, c, .3); fx.wave(V(boss.p.x - 2, 0, 0), 17, c, .5); fx.crack(V(boss.p.x - 2, 0, 0), 5, c);
+  await wait(.42); hero.pose('tuck', .1); wide(.6); await leap(hero, hero.home, 6, .5, -1); hero.sh.on = false; land(hero, 7);
+}
+/* 되돌아간 덩어리가 보스를 맞힌다 */
+const back = async (a, s) => { const t = V(boss.p.x - 1.6, 8, 1), q = V(); snd.play('whoosh', 1.5, 1.3); pf.lines = .8; follow(() => [V(lerp(-14, -3, (q.x + 8) / 16), 5, 20), V(q.x * .6 + 3, 7.6, 0)], 50, -.06); await tw(.24, k => { q.lerpVectors(a, t, k); orb(q, s); }, E.in); pf.lines = 0; smack(t, 3, { share: 1, vx: 17, last: true, word: 'COUNTER!', c: hot() }); fx.boom(t, .9, hotFire()); HAZARD[boss.b.B.haz].hit(V(boss.p.x - 2, .3, 0)); fx.wave(V(boss.p.x, 0, 0), 24, hot(), .6); await wait(.5); };
+/* 튕겨 올라간 덩어리는 하늘에서 터진다 */
+const skyward = async (a, s) => { const t = V(6, 34, -22), q = V(); s *= .55; snd.play('whoosh', 1.2, 1.5); go([-20, 4, 17], [2, 17, -8], 58, .35, E.out); await tw(.4, k => { q.lerpVectors(a, t, k); orb(q, s); }, E.lin); fx.boom(t, 2, hotFire()); fx.sparks(t, 90, hot(), 40); fx.star(t, 18, '#fff', .24); light(t, hot(), 400); snd.play('boom', 1); shake(.5); await wait(.45); };
+const domeM = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: 2, side: 2, uniforms: { c: { value: new T.Color }, a: { value: 0 }, h: { value: 0 }, t: { value: 0 } }, vertexShader: 'varying vec3 q;varying float f;void main(){q=position;vec4 p=modelViewMatrix*vec4(position,1.);f=1.-abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz)));gl_Position=projectionMatrix*p;}',
+  fragmentShader: 'varying vec3 q;varying float f;uniform vec3 c;uniform float a,h,t;float hx(vec2 p){p=abs(fract(p)-.5);return smoothstep(.40,.5,max(p.x*.866+p.y*.5,p.y));}void main(){vec2 u=vec2(atan(q.y,q.z)*3.2,q.x*5.);float e=hx(u+vec2(floor(u.y)*.5,0.));float r=length(q.yz);float w=smoothstep(.12,0.,abs(r-fract(t*1.6)))*h;gl_FragColor=vec4(c*(pow(f,2.)*.9+e*.4+.08+h*exp(-r*r*7.)*1.6+w)*a,1.);}' });
+const dome = new T.Mesh(new T.SphereGeometry(1, 40, 20, 0, 6.2832, 0, 1.25).rotateZ(-Math.PI / 2), domeM); dome.visible = false; S.add(dome);
+/* act: jump, run, block, fly, kick. hit이면 막고 나서 반격까지 */
+async function defend(act, hit) {
+  const hz = HAZARD[boss.b.B.haz], hx = hero.p.x; L.charge = undefined; hero.sh.aura = .5; pf.night = 0; tw(.25, (a => k => { cam.lift = lerp(a, 0, k); })(cam.lift));
+  if (act === 'jump' || act === 'run') { orbAt = null; boss.sh.aura = 0; await dodge(act === 'jump' ? 2 : R() < .5 ? 0 : 1, !hit); if (hit) { hero.p.set(hero.home, 0, 0); await counter(); } }
+  else if (act === 'block') { // 빛나는 방패로 버티다가 밀어낸다
+    const g = hero.gear.find(e => e.slot === 'off') && hero.wearing?.off, c = g ? glowOf(g) : hero.b.pal.glow; hero.pose('beam', .1, E.snap); snd.play('up', 1, .7); domeM.uniforms.c.value.set(c); dome.visible = true; dome.position.set(hx + 1.2, 6, 0); tw(.18, k => { dome.scale.set(5.4 * k, 7.4 * k, 7.4 * k); domeM.uniforms.a.value = k * 1.2; }, E.back); go([-21, 5, 14], [-3, 7, 0], 48, .25, E.out, .05); await wait(.2); const p = V(hx + 7.6, 7, 0), s = Math.max(1.6, orbS); await toss(p, .3);
+    stop = .07; shake(1); snd.play('heavy', 1.2, .8); snd.play('clank', 1, .7); cut(c, .2); fx.star(p, 12, '#fff', .2); fx.wave(V(p.x, 0, 0), 22, c, .5); fx.crack(V(hx + 5, 0, 0), 6, hot()); light(p, hot(), 260); domeM.uniforms.h.value = 1; pf.lines = .6; snd.play('beam', .8, 1.2); go([-19, 4, 11], [-4, 7, 0], 42, .7, E.out, -.04);
+    await tw(.75, k => { const q = p.clone().add(V((R() - .5) * .5 - k * 1.6, (R() - .5) * .5, 0)); orb(q, s); hero.p.x = hx - 1.8 * k; dome.position.x = hero.p.x + 1.2; domeM.uniforms.t.value = k; fx.sparks(q.add(V(-1, 0, 0)), 5, R() < .5 ? c : hot(), 34, { dir: V(-.4, .5, 0) }); dust(hero.p.x - 2, 1); shake(.5); light(q, hot(), 200); if (R() < .2) fx.rubble(V(hero.p.x, .3, (R() - .5) * 7), 1, 12, .5); }, E.lin); pf.lines = 0; B3.onguard?.('BLOCK!');
+    const a = V(hero.p.x + 7.4, 7, 0); hero.pose('punchL', .05, E.snap); stop = .08; shake(.9); snd.play('hit', 1.2, .7); snd.play('boom', .6, 1.5); fx.star(a, 14, c, .2); fx.ring(a, 16, c, .35); tw(.3, k => { dome.scale.set(5.4 + k * 5, 7.4 + k * 6, 7.4 + k * 6); domeM.uniforms.a.value = 1.4 * (1 - k); }, E.out).then(() => { dome.visible = false; domeM.uniforms.h.value = 0; }); await (hit ? back : skyward)(a, s);
+  } else if (act === 'kick') { // 날아오는 덩어리를 뻥 찬다
+    hero.pose('windL', .16); go([-20, 4.4, 13], [-3, 7, 0], 46, .3, E.out, -.05); await wait(.22); const p = V(hx + 5.4, 6.8, 1), s = Math.max(1.6, orbS); let w = 0; await toss(p, .36, k => { if (k > .55 && !w) { w = 1; hero.sh.on = true; hero.pose('kick', .1, E.in); tw(.34, q => { hero.root.rotation.y = Math.PI / 2 - 6.2832 * (1 - q); }, E.out); } });
+    hero.root.rotation.y = Math.PI / 2; stop = .14; slow = .3; shake(1.1); snd.play('heavy', 1.3, 1); snd.play('hit', 1, .8); cut('#fff', .22); fx.star(p, 14, '#ffe08a', .22); fx.ring(p, 17, hot(), .35); fx.sparks(p, 70, hot(), 44, { dir: V(1, .4, 0) }); fx.wave(V(hx + 3, 0, 0), 17, hero.b.pal.glow, .5); light(p, '#ffe0a0', 330); await wait(.05); slow = 1; B3.onguard?.('KICK!'); await (hit ? back : skyward)(p, s); hero.sh.on = false;
+  } else { // fly: 솟구쳐 날아서 넘긴다
+    const c = hero.b.pal.glow, jets = () => { for (const n of ['anL', 'anR']) for (let i = 0; i < 2; i++) fx.add(hero.at(n, 0, -.6, 0), R() < .5 ? '#fff' : c, { v: V((R() - .5) * 4, -20 - R() * 10, (R() - .5) * 4), t: FIRE, s: 1, grow: 2.2, l: .3, b: 2 }); }; hero.pose('crouch', .12); go([-20, 3.4, 13], [-7, 6, 0], 48, .2, E.out); snd.play('charge', .5, 2.4); await wait(.2); hero.pose('up', .12); hero.sh.on = true; snd.play('whoosh', 1.5, 1.1); fx.wave(hero.p, 16, c, .5); fx.crack(hero.p, 5, c); dust(hx, 12); shake(.5); follow(() => [V(-22, 5 + hero.p.y * .4, 17), V(-3, 5 + hero.p.y * .75, 0)], 54, .07);
+    const up = tw(.5, k => { hero.p.y = 17 * k; jets(); }, E.out); await wait(.14); const e = V(hx - 1, .6, 0); await toss(e, .34); stop = .05; B3.onguard?.('MISS!'); hz.hit(V(hx - 1, .3, 0)); fx.boom(e, 1, hotFire()); fx.crack(e, 8, hot()); fx.wave(e, 26, hot(), .6); fx.rubble(e, 22, 22, 1); shake(1); light(e, hot(), 260); await up;
+    hero.pose('air', .15); let n = 0; const y0 = hero.p.y; await tw(1.15, k => { const a = k * 6.2832; hero.p.x = hx + 6 * (1 - Math.cos(a)) * .5; hero.p.y = y0 + Math.sin(a) * 4.5; hero.p.z = Math.sin(a) * -5; hero.piv.rotation.z = -Math.sin(a) * .5; hero.piv.rotation.x = Math.max(0, k - .55) / .45 * 6.2832; jets(); if (k * 5 > n) { n++; const q = V(hx - 5 + n * 3.4, .3, (R() - .5) * 9); hz.hit(q); shake(.4); } }, E.lin); hero.piv.rotation.set(0, 0, 0); hero.p.z = 0;
+    if (hit) { // 하늘에서 내리꽂는 발차기
+      snd.play('ting', 1); slow = .25; go([hero.p.x - 6, hero.p.y + 6, 13], [hero.p.x + 3, hero.p.y + 3, 0], 46, .08, E.out, -.1); fx.star(hero.at('anL'), 7, '#fff', .3); hero.pose('kick', .1); await wait(.1); slow = 1; pf.lines = 1; snd.play('whoosh', 1.5, .8); const x1 = hero.p.x, y1 = hero.p.y; follow(() => [V(-7, 4, 19), V(5, 6 + hero.p.y * .4, 0)], 52, -.08); await tw(.22, k => { hero.p.x = lerp(x1, boss.p.x - 5.6, k); hero.p.y = lerp(y1, 3, k); jets(); }, E.in); pf.lines = 0; const p = V(boss.p.x - 2, 8.6, 2); smack(p, 3, { share: 1, vx: 17, last: true, word: 'COUNTER!' }); fx.wave(V(boss.p.x - 2, 0, 0), 22, c, .5); fx.boom(p, .7); await wait(.4); hero.pose('tuck', .1); wide(.6); const x2 = hero.p.x, y2 = hero.p.y; await tw(.55, k => { hero.p.x = lerp(x2, hero.home, k); hero.p.y = y2 * (1 - k) + 26 * k * (1 - k); hero.piv.rotation.x = -6.2832 * k; }, E.lin); hero.piv.rotation.x = 0;
+    } else { const y1 = hero.p.y; await tw(.5, k => { hero.p.y = y1 * (1 - k); jets(); }, E.in); }
+    hero.p.y = 0; hero.sh.on = false; land(hero, 10, 1.3); hero.pose('crouch', .06); await wait(.12);
+  }
+  hero.sh.aura = 0; hero.sh.on = false; homeP(hero); await wide(.4); await settle();
 }
 /* 등장 */
 async function intro() {
@@ -213,7 +257,7 @@ function step(real) {
   real = Math.min(real, .05); if (stop > 0) { stop -= real; draw(real, 0); return; }
   const dt = real * slow; tm += dt; const list = jobs; jobs = []; for (const j of list) { j.t += dt; const k = j.d ? Math.min(1, j.t / j.d) : 1; try { j.f?.(j.e(k)); } catch (e) { console.error(e); } if (k >= 1) j.r(); else jobs.push(j); }
   if (hero) { hero.step(dt, tm); if (L.charge !== undefined) charging(dt); } if (boss) boss.step(dt, tm); if (smoke > 0) { smoke -= dt; if (R() < .4) fx.smoke(V(12 + R() * 8, 1, -6 + R() * 6), 1, '#3b3544', 6, 6, { l: 2.4 }); if (R() < .3) fx.fire(V(10 + R() * 12, .6, -5 + R() * 5), 1, 3, 4); }
-  map.step(dt, tm);
+  map.step(dt, tm); if (orbAt && boss) { orb(orbAt, orbS * (1 + Math.sin(tm * 9) * .06)); if (R() < .05) shake(.18); light(orbAt, hot(), 40 + orbS * 30); }
   fx.step(dt, tm); draw(real, dt);
 }
 function charging(dt) { const q = L.charge; hero.sh.aura = lerp(hero.sh.aura, .35 + q * 1.1, 1 - Math.exp(-9 * dt)); if (R() < .25 + q) { const a = R() * 6.28, p = V(hero.p.x + Math.cos(a) * 6, R() * 11, Math.sin(a) * 6); fx.add(p, hero.b.pal.glow, { v: hero.mid.sub(p).multiplyScalar(2.2), t: STREAK, s: .09, st: .08, l: .42, b: 3 }); } if (q > .35 && R() < q * .35) { fx.zap(hero.at('sh' + (R() < .5 ? 'L' : 'R')), hero.at('an' + (R() < .5 ? 'L' : 'R')), hero.b.pal.glow, .07, 7, 1.4); shake(.16 * q); } if (q > .6 && R() < .12) fx.rubble(V(hero.p.x + (R() - .5) * 7, .2, (R() - .5) * 7), 1, 7, .35); }
@@ -238,7 +282,7 @@ Object.assign(B3, {
   map: map.set,
   snd, mount(el) { L.el = el; el.append(cv); ro.observe(el); L.on = true; size(); tick0 = performance.now(); requestAnimationFrame(loop); },
   /* 로봇 고르기 화면 */
-  pick(kind, lv = 1, wear = {}) { hero?.drop(); boss?.drop(); boss = null; jobs = []; slow = 1; stop = 0; Object.assign(pf, { lines: 0, night: 0 }); fx.beam(V(), V(), 0); const b = build(kind), pal = palette(kind, lv, wear.color); b.pal = pal; tint(b.mt, pal, pal._?.metal); hero = new Fighter(b, 1, .5, -8.6, P.hero); hero.p.set(0, 0, 0); for (const s of ['wing', 'off', 'head']) if (wear[s]) hero.wear(s, wear[s], pal); const own = wear.arm && !GUNS.includes(wear.arm); if (wear.arm && !own) hero.wear('arm', wear.arm, pal); hero.wear('blade', own ? wear.arm : 'sword', pal, false, 1.25).forEach(g => { g.keep = g.on = !!own; }); if (wear.pet) hero.wear('pet', wear.pet, pal); hero.wearing = wear; hero.fx = FX[wear.fx]; L.charge = undefined;
+  pick(kind, lv = 1, wear = {}) { hero?.drop(); boss?.drop(); boss = null; jobs = []; orbAt = null; dome.visible = false; slow = 1; stop = 0; Object.assign(pf, { lines: 0, night: 0 }); fx.beam(V(), V(), 0); const b = build(kind), pal = palette(kind, lv, wear.color); b.pal = pal; tint(b.mt, pal, pal._?.metal); hero = new Fighter(b, 1, .5, -8.6, P.hero); hero.p.set(0, 0, 0); for (const s of ['wing', 'off', 'head']) if (wear[s]) hero.wear(s, wear[s], pal); const own = wear.arm && !GUNS.includes(wear.arm); if (wear.arm && !own) hero.wear('arm', wear.arm, pal); hero.wear('blade', own ? wear.arm : 'sword', pal, false, 1.25).forEach(g => { g.keep = g.on = !!own; }); if (wear.pet) hero.wear('pet', wear.pet, pal); hero.wearing = wear; hero.fx = FX[wear.fx]; L.charge = undefined;
     cam.lift = .1; go([-5, 4.4, 26], [0, 5.6, 0], 36); hero.k = 0; hero.speed = .1; kick(k => { hero.k = k; }, .9, E.lin); snd.play('morph', .7); hero.pose('hero', .3); wait(.9).then(() => { land(hero, 9); snd.play('clank', .8, .7); }); },
   async start(id = 'king') { const h = hero; h.root.rotation.y = Math.PI / 2; h.p.set(h.home, 0, 0); h.base = P.guard; boss?.drop(); boss = new Fighter(buildBoss(id), 1.32, -Math.PI / 2, 8.8, P.boss); boss.sh.color = boss.b.B.aura; cam.lift = 0; map.set(id); await intro(); },
   /* 보스가 묻는다 */
@@ -248,7 +292,7 @@ Object.assign(B3, {
   charge(v) { if (v === undefined) { L.charge = undefined; if (hero) hero.sh.aura = 0; return; } if (L.charge === undefined) { hero.pose('crouch', .3); L.charge = 0; } L.charge = cl(v); },
   talk(on) { if (boss && !boss.dead) boss.b.mt.glow.emissiveIntensity = on ? 1.7 + R() * 3 : 1.7; if (on) boss.shiver = Math.max(boss.shiver, .16); },
   async attack(n, voice) { L.charge = undefined; tw(.25, (a => k => { cam.lift = lerp(a, 0, k); })(cam.lift)); snd.shout(voice); await strike(n); },
-  async finale(voice) { L.charge = undefined; cam.lift = 0; snd.shout(voice, 1.3); await finale(); }, dodge,
+  async finale(voice) { L.charge = undefined; cam.lift = 0; snd.shout(voice, 1.3); await finale(); }, dodge, menace, defend, // 방어: menace로 기다리다가 말한 대로 defend
   async weak() { boss.pose('crouch', .5); boss.shiver = 1; for (let i = 0; i < 4; i++) { const p = boss.mid.add(V((R() - .5) * 5, (R() - .5) * 6, 2.5)); fx.boom(p, .25); snd.play('hit', .4, 1.2); await wait(.14); } B3.smoky = 1; await go([-24, 9.4, 19], [0.6, 8.8, -1], 43, .5); },
   frames(n, dt = 1 / 30) { for (let i = 0; i < n; i++) step(dt); }, dbg: { get hero() { return hero; }, get boss() { return boss; }, go, cam, S, C, G, fx, smack, P, wide, get jobs() { return jobs.length; }, info: () => G.info.render, get dpr() { return dpr; } },
 });

@@ -204,7 +204,7 @@ function startAsr() {
   asr.onmessage = ({ data: d }) => { if (d.progress !== undefined && !asrReady) loadNote(`단어 인식 준비 중 ${Math.round(d.progress * 100)}%`); if (d.ready) { asrReady = true; loadNote('단어 인식 준비 끝!'); } if (d.failed) { console.error(d.failed); asr.terminate(); dead(); } if (d.id) { asrWait.get(d.id)?.(d); asrWait.delete(d.id); } };
 }
 const loadNote = t => { if (!$('home').hidden) $('note').textContent = t; };
-const listen = (buf, want) => asrReady ? Promise.race([wait(6000), new Promise(ok => { const id = ++asrId; asrWait.set(id, ok); asr.postMessage({ id, pcm: buf.getChannelData(0).slice(), rate: buf.sampleRate, want, other: [], forks: want.map(w => [w]) }); })]) : Promise.resolve(null);
+const listen = (buf, want, forks = want.map(w => [w])) => asrReady ? Promise.race([wait(6000), new Promise(ok => { const id = ++asrId; asrWait.set(id, ok); asr.postMessage({ id, pcm: buf.getChannelData(0).slice(), rate: buf.sampleRate, want, other: [], forks }); })]) : Promise.resolve(null);
 /* 몇 단계 공격인가: 들린 문장과 낱말 수로 정하고, 애매하면 센 쪽 */
 function tierOf(v, r, lines) {
   const count = s => s.trim().split(/\s+/).filter(Boolean).length;
@@ -212,16 +212,22 @@ function tierOf(v, r, lines) {
   const d = lines.map(l => VOICE['say:' + l][1] * .62); return r.voiced > d[2] * .8 ? 3 : r.voiced > d[1] * .8 ? 2 : 1;
 }
 
+/* 방어: 말한 행동을 로봇이 한다. [이름, 그림, 문장, 비슷하게 들리는 말] */
+ICONS.guard = '<path d="M16 2 28 6v9c0 8-5 12.5-12 15C9 27.5 4 23 4 15V6z" fill="#2b7de0"/><path d="M16 5.2 25 8.2V15c0 6-3.6 9.6-9 11.800z" fill="#8fd0ff"/><path d="M16 5.2 7 8.2V15c0 6 3.6 9.6 9 11.800z" fill="#53a8f5"/><path d="m16 9 2 4.2 4.6.6-3.4 3.2.9 4.6L16 19.4l-4.100 2.2.9-4.6-3.4-3.2 4.6-.6z" fill="#ffd84a"/>';
+const ACTS = [['jump', 'kangaroo', 'I will jump!', /\b(jum|jamp|chum|champ|junk|dump)/], ['run', 'person-running', 'I will run!', /\b(run|ran|rum|rung|won|one|wrong|lun)/], ['block', 'guard', 'I will block!', /\b(blo|bla|black|brock|lock|plock|book)/], ['fly', 'bird', 'I will fly!', /\b(fl[iy]|fry|fri|fly|flight|ply|pry|fire)/], ['kick', 'soccer-ball', 'I will kick!', /\b(kic|kik|kee?p|key|quick|kit|king|pick|tick)/]];
+const heardAct = (v, set) => { if (!v || v.error) return null; const t = (v.text || '').toLowerCase(), hit = a => a.find(x => x[3].test(t)); return hit(set) || (v.branch >= 0 ? set[v.branch] : hit(ACTS)) || null; }; // 화면에 없는 행동을 말해도 해 준다
+
 /* 화면 */
 const tall = () => innerHeight > innerWidth;
 let hp = 100, dmg = 0, choose = null; const setHp = v => { hp = Math.max(0, v); for (const i of $('hp').children) i.style.transform = `scaleX(${hp / 100})`; };
 function pop(t, x, y, big) { if (big) $('pops').textContent = ''; const e = document.createElement('div'); e.textContent = t; e.className = big ? 'big' : ''; e.style.cssText = `left:${Math.min(84, Math.max(16, x * 100))}%;top:${Math.min(78, Math.max(18, y * 100))}%;--r:${(Math.random() * 24 - 12).toFixed(0)}deg`; $('pops').append(e); setTimeout(() => e.remove(), 760); while ($('pops').children.length > 6) $('pops').firstChild.remove(); }
 let left = 0; B3.onhit = h => { if (dmg) { const d = h.last ? left : Math.min(left, Math.round(dmg * h.share)); left -= d; setHp(Math.max(1, hp - d)); } if (h.word || h.power > 1 || Math.random() < .55) pop(h.word || pick(WORDS), h.x + (Math.random() - .5) * .14, h.y - .1, h.power > 2); };
+B3.onguard = t => pop(t, .45, .3, true);
 B3.onmiss = () => pop('MISS!', tall() ? .5 : .3, .35);
 B3.oncut = on => document.body.classList.toggle('cut', on);
 async function title(t, ms = 1100) { $('name').textContent = t; $('name').hidden = true; void $('name').offsetWidth; $('name').hidden = false; await wait(ms); $('name').hidden = true; }
 const bubble = t => { $('say').hidden = true; if (t) { void $('say').offsetWidth; $('say').textContent = t; $('say').hidden = false; } };
-function dock(cards) { $('dock').className = cards.length === 1 ? 'shout' : ''; $('cards').innerHTML = cards.map(([ic, s], i) => `<button class="card" data-i="${i}">${ic ? `<i>${icon(ic)}</i>` : ''}<span>${s}</span>${cards.length > 1 ? `<u>${BOLT.repeat(i + 1)}</u>` : ''}</button>`).join(''); $('mic').hidden = !micOk; $('mic').disabled = true; $('dock').hidden = false; }
+function dock(cards, power = cards.length > 1) { $('dock').className = cards.length === 1 && !cards[0][0] ? 'shout' : ''; $('cards').innerHTML = cards.map(([ic, s], i) => `<button class="card" data-i="${i}">${ic ? `<i>${icon(ic)}</i>` : ''}<span>${s}</span>${power ? `<u>${BOLT.repeat(i + 1)}</u>` : ''}</button>`).join(''); $('mic').hidden = !micOk; $('mic').disabled = true; $('dock').hidden = false; }
 const micGo = on => { $('mic').disabled = !on; $('mic').className = on ? 'go' : ''; };
 
 /* 한 번 말하기. 말하면 {buf, voiced}, 조용하면 null, 마이크가 없으면 고른 카드 번호 */
@@ -251,16 +257,35 @@ async function round([q, ...cards]) {
   $('dock').classList.add('dim'); $('cards').children[tier - 1].classList.add('hit'); S.play('up', .8); await speak('help:' + ['Nice!', 'Great power!', 'Super power!'][tier - 1]);
   $('dock').hidden = true; bubble(); S.level(1); dmg = left = Math.min(DMG[tier - 1], hp - 1); const move = moveOf(tier); B3.charge(1); title(move, 1300); await speak('move:' + move); await B3.attack(tier, clip); dmg = 0; rounds++;
 }
+/* 보스의 공격을 말로 막기. 낱말만 말해도 막고, 문장으로 말하면 반격까지 한다. 막혀도 로봇은 다치지 않는다 */
+let guards = 0;
+async function guard() {
+  const n = save.acts ||= {}, few = [...ACTS].sort((a, b) => (n[a[0]] || 0) - (n[b[0]] || 0) || Math.random() - .5), blind = micOk && !asrReady, set = few.slice(0, blind ? 1 : 3).sort(() => Math.random() - .5); // 단어 인식이 아직이면 하나만 보여 줘야 말과 움직임이 어긋나지 않는다
+  const q = GUARDQ[guards++ % GUARDQ.length], lines = set.map(a => a[2]); askLine = 'boss:' + q; S.level(.4); bubble(q); await Promise.all([B3.menace(tall() ? .2 : .1), wait(300).then(() => speak(askLine))]); dock(set.map(a => [a[1], a[2]]), false); S.level(0);
+  if (guards < 2 && save.wins < 2) { await speak('help:You can say,'); const c = $('cards').children[0]; c.classList.add('hear'); await speak('say:' + lines[0]); c.classList.remove('hear'); }
+  let act = null, full = false, clip = null;
+  for (let i = 0; !act; i++) {
+    const r = await turn(); if (r?.pick !== undefined) { act = set[r.pick]; full = true; break; }
+    if (r) { B3.charge(.85); const v = await listen(r.buf, lines, set.map(a => [a[2].slice(0, -1), a[0]])); clip = r.buf; act = v && !v.error ? heardAct(v, set) : set[0]; const words = (v?.text || '').trim().split(/\s+/).filter(Boolean).length; full = v && !v.error ? words > 1 : r.voiced > .55; if (act) break; }
+    B3.charge(); const k = i % set.length; if (i > 1) { act = set[k]; full = false; await speak("help:That's okay!"); break; }
+    await speak('help:You can say,'); const c = $('cards').children[k]; c.classList.add('hear'); await speak('say:' + lines[k]); c.classList.remove('hear');
+  }
+  n[act[0]] = (n[act[0]] || 0) + 1; put(KEY, save); B3.charge(); const i = set.indexOf(act); $('dock').classList.add('dim'); if (i >= 0) $('cards').children[i].classList.add('hit'); S.play('up', .8); await speak('help:' + (full ? 'Great power!' : 'Nice!'));
+  $('dock').hidden = true; bubble(); S.level(1); dmg = left = full ? Math.min(6, hp - 1) : 0; title(full ? 'COUNTER ATTACK!' : act[0].toUpperCase() + '!', 1200); if (full) speak('move:COUNTER ATTACK!'); else if (clip) S.shout(clip); await B3.defend(act[0], full && hp > 1); dmg = 0;
+  return act[0];
+}
+const GUARDQ = ['What will you do?', 'How will you stop me?', 'What are you going to do?'];
 let rounds = 0;
 async function fight() {
-  $('home').hidden = $('win').hidden = true; $('hud').hidden = true; setHp(100); rounds = 0; S.music(true); S.level(.9);
+  $('home').hidden = $('win').hidden = true; $('hud').hidden = true; setHp(100); rounds = guards = 0; S.music(true); S.level(.9);
   $('bname').textContent = foe[1].toUpperCase(); save.last = foe[0]; save.met[foe[0]] = (save.met[foe[0]] || 0) + 1; put(KEY, save);
   await B3.start(foe[0]); $('hud').hidden = false; S.level(.25); bubble(`I am ${foe[1]}! Let's fight!`); await speak(VOICE[`boss:I am ${foe[1]}! Let's fight!`] ? `boss:I am ${foe[1]}! Let's fight!` : "boss:Let's fight!"); bubble();
   const used = save.used ||= {}, next = () => { const least = Math.min(...DUEL.map(d => used[d[0]] || 0)), d = pick(DUEL.filter(d => (used[d[0]] || 0) === least)); used[d[0]] = least + 1; put(KEY, save); return d; }; // 덜 나온 질문부터. 모두 한 번씩 나온 뒤에야 다시 나온다
   while (hp > 1) {
     await round(next()); if (hp <= 1) break;
-    S.level(.3); const cry = pick(['Ouch!', 'Oh no!', 'Wow! You are strong!']); bubble(cry); await speak('boss:' + cry); bubble();
-    bubble('Ha ha ha! Here I come!'); const said = speak('boss:Ha ha ha! Here I come!').then(() => bubble()); await wait(900); S.level(1); await B3.dodge(rounds - 1); await said; bubble('What? You are too fast!'); S.level(.3); await speak('boss:What? You are too fast!'); bubble();
+    S.level(.3); const cry = pick(['Ouch!', 'Oh no!']); bubble(cry); await speak('boss:' + cry); bubble();
+    if (rounds === 1) { bubble('Ha ha ha! Here I come!'); await speak('boss:Ha ha ha! Here I come!'); bubble(); }
+    const act = await guard(), wow = act === 'block' || act === 'kick' ? 'Wow! You are strong!' : 'What? You are too fast!'; S.level(.3); bubble(wow); await speak('boss:' + wow); bubble();
   }
   // 마지막 필살기: 크게 외치기
   S.level(.3); bubble('No! No! No!'); await Promise.all([B3.weak(), speak('boss:No! No! No!')]); bubble(); dock([[0, FINAL]]); askLine = ''; S.level(0); B3.listen(.1); await speak('help:Final attack! Shout!'); const c = $('cards').children[0]; c.classList.add('hear'); await speak('say:' + FINAL); c.classList.remove('hear');
