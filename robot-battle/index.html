@@ -64,6 +64,7 @@ h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-heigh
 #low{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
 #who{display:flex;gap:10px;justify-content:center;width:100%}#who button{width:clamp(56px,11vw,86px);aspect-ratio:1;padding:9px;border-radius:18px;background:#1b2150e0;border:3px solid var(--line)}#who .on{background:#fff;border-color:var(--p2)}
 #kit{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}#kit button{min-height:58px;padding:7px 16px 8px;border-radius:16px;background:#1b2150e0;border:3px solid var(--line);font-size:clamp(17px,2.4vw,23px);line-height:1.15}#kit .on{border-color:var(--p2)}#kit small{display:block;font-size:15px;color:#ffd58a}#kit p{margin:0;font-size:18px;text-shadow:0 1px 3px #000}#kit button:active{transform:scale(.96)}
+#foe{margin:0;font-size:clamp(20px,3vw,28px);line-height:1;text-shadow:0 2px 4px #000}#foe b{font:400 1.25em/1 Bangers,Jua,sans-serif;letter-spacing:.05em;color:#ff7a6a}
 #by{margin:-8px 0 0;font:12px/1 sans-serif;color:#b9c0e6}
 #start,.big-btn{font-size:clamp(28px,4.4vw,42px);line-height:1;padding:18px 46px;border-radius:20px;background:var(--hot);box-shadow:0 8px 0 #7a0d1c}#start:active,.big-btn:active{transform:translateY(5px);box-shadow:0 3px 0 #7a0d1c}#start:disabled{opacity:.6}
 #note{margin:0;font:16px/1.45 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#dfe4ff;text-align:center;min-height:1.45em;text-shadow:0 1px 3px #000}
@@ -81,12 +82,12 @@ h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-heigh
 <div id="stage"></div>
 <div class="bar" id="b1"></div><div class="bar" id="b2"></div>
 <a id="back" href="../robot-question/index.html" aria-label="질문 게임으로">←</a>
-<div id="hud" hidden><b>KING CRUSHER</b><div id="hp" role="img" aria-label="보스 체력"><i></i><i></i></div></div>
+<div id="hud" hidden><b id="bname"></b><div id="hp" role="img" aria-label="보스 체력"><i></i><i></i></div></div>
 <div id="pops" aria-hidden="true"></div>
 <div id="name" hidden></div>
 <button id="say" hidden></button>
 <div id="dock" hidden><div id="cards"></div><button id="mic" aria-label="누르고 말하기"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V5a4 4 0 0 0-8 0v6a4 4 0 0 0 4 4zm7-4a1.2 1.2 0 0 0-2.4 0 4.6 4.6 0 0 1-9.2 0A1.2 1.2 0 0 0 5 11a7 7 0 0 0 5.8 6.9V20H8.5a1.2 1.2 0 0 0 0 2.4h7a1.2 1.2 0 0 0 0-2.4h-2.3v-2.1A7 7 0 0 0 19 11z"/></svg></button></div>
-<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><div id="kit"></div><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p><p id="by">Voices: elevenlabs.io</p></div></main>
+<main id="home"><h1>변신 로봇 보스전</h1><div id="low"><p id="foe"></p><div id="kit"></div><div id="who"></div><div class="row"><button id="start">출동!</button><button class="big-btn alt" id="nomic" hidden>마이크 없이 시작</button></div><p id="note" role="status"></p><p id="by">Voices: elevenlabs.io</p></div></main>
 <div id="win" hidden><h2>YOU WIN!</h2><div style="display:grid;gap:20px;justify-items:center"><div id="gift"></div><div class="row"><button class="big-btn" id="again">한 번 더!</button><button class="big-btn alt" id="swap">로봇 바꾸기</button><button class="big-btn" id="quiz" hidden>질문하러 가기</button></div></div></div>
 
 <script>const Q = '../robot-question/';</script>
@@ -96,6 +97,8 @@ h1{margin:4px 60px 0;font-weight:400;font-size:clamp(34px,6.6vw,70px);line-heigh
 const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms)), pick = a => a[Math.random() * a.length | 0], icon = n => `<svg viewBox="0 0 32 32">${ICONS[n] || ''}</svg>`;
 const BOLT = '<svg viewBox="0 0 22 26"><path d="M13 0 1 15h8L7 26 21 10h-9z"/></svg>';
 const BOTS = [['car', 'racing-car', '자동차'], ['dino', 't-rex', '공룡'], ['tiger', 'tiger', '호랑이'], ['truck', 'fire-engine', '트럭'], ['rocket', 'rocket', '로켓']];
+/* 보스 넷: 덜 만난 보스부터 나온다. v는 목소리 빠르기(낮으면 굵은 목소리). 모양은 tools/3d/src/boss.js */
+const BOSSES = [['king', 'King Crusher', 1], ['shark', 'Mega Shark', .92], ['dragon', 'Thunder Dragon', .86], ['scorpion', 'Ice Scorpion', 1.13]];
 /* 보스의 질문. 답은 짧은 것, 문장, 긴 문장 순서이고 길수록 세다. 늘리려면 여기와 tools/lines.json에 같은 문장을 넣고 tools/voice.py를 돌린다 */
 const DUEL = [
   ['How are you?', ['thumbs-up', 'Good!'], ['grinning-face-with-big-eyes', "I'm good!"], ['flexed-biceps', "I'm good and strong!"]],
@@ -106,6 +109,30 @@ const DUEL = [
   ['Why are you so strong?', ['pizza', 'Pizza!'], ['pizza', 'I eat pizza!'], ['pizza', 'Because I eat a lot of pizza!']],
   ['Where are you going?', ['house', 'Home!'], ['house', "I'm going home!"], ['pizza', "I'm going home to eat pizza!"]],
   ['When do you sleep?', ['crescent-moon', 'At night!'], ['sleeping-face', 'I sleep at night!'], ['robot', 'I sleep at night with my robot!']],
+  ['What do you like?', ['t-rex', 'Dinosaurs!'], ['t-rex', 'I like dinosaurs!'], ['t-rex', 'I like big green dinosaurs!']],
+  ['What is your favorite color?', ['red-heart', 'Red!'], ['red-heart', 'I like red!'], ['red-heart', 'My favorite color is red!']],
+  ['What is your favorite food?', ['pizza', 'Pizza!'], ['pizza', 'I like pizza!'], ['soft-ice-cream', 'I like pizza and ice cream!']],
+  ['Where do you live?', ['house', 'Korea!'], ['house', 'I live in Korea!'], ['house', 'I live in Korea with my family!']],
+  ['When do you play?', ['school', 'After school!'], ['school', 'I play after school!'], ['robot', 'I play with robots after school!']],
+  ['When do you eat breakfast?', ['sun', 'In the morning!'], ['sun', 'I eat in the morning!'], ['bread', 'I eat bread in the morning!']],
+  ['How do you go to school?', ['bus', 'By bus!'], ['bus', 'I go by bus!'], ['school', 'I go to school by bus!']],
+  ['Who do you love?', ['red-heart', 'Mommy!'], ['red-heart', 'I love Mommy!'], ['red-heart', 'I love Mommy and Daddy!']],
+  ['What can your robot do?', ['rocket', 'Fly!'], ['rocket', 'It can fly!'], ['flexed-biceps', 'It can fly and kick!']],
+  ['What do you have?', ['fire', 'A sword!'], ['fire', 'I have a sword!'], ['fire', 'I have a big fire sword!']],
+  ['Are you scared?', ['thumbs-down', 'No!'], ['thumbs-down', "No, I'm not!"], ['flexed-biceps', "No, I'm not scared of you!"]],
+  ['Can you run fast?', ['thumbs-up', 'Yes!'], ['thumbs-up', 'Yes, I can!'], ['person-running', 'Yes, I can run very fast!']],
+  ['Do you like monsters?', ['thumbs-down', 'No!'], ['thumbs-down', "No, I don't!"], ['angry-face', "No, I don't like bad monsters!"]],
+  ['What are you doing?', ['flexed-biceps', 'Fighting!'], ['flexed-biceps', "I'm fighting!"], ['robot', "I'm fighting a bad robot!"]],
+  ['What do you see?', ['angry-face', 'A monster!'], ['angry-face', 'I see a monster!'], ['angry-face', 'I see a big bad monster!']],
+  ['Why do you like robots?', ['robot', 'Cool!'], ['robot', 'They are cool!'], ['robot', 'Because they are big and cool!']],
+  ['What do you want to be?', ['star', 'A hero!'], ['star', 'I want to be a hero!'], ['star', 'I want to be a super strong hero!']],
+  ['Where is your robot?', ['robot', 'Here!'], ['robot', 'It is here!'], ['robot', 'My robot is right here!']],
+  ['How is the weather?', ['sun', 'Sunny!'], ['sun', 'It is sunny!'], ['sun', 'It is sunny and hot today!']],
+  ['Do you know me?', ['thumbs-up', 'Yes!'], ['thumbs-up', 'Yes, I do!'], ['crown', 'Yes, you are a bad robot!']],
+  ['Do you remember me?', ['thumbs-down', 'No!'], ['thumbs-down', "No, I don't!"], ['thinking-face', "No, I don't remember you!"]],
+  ['How do you feel?', ['grinning-face-with-big-eyes', 'Happy!'], ['grinning-face-with-big-eyes', 'I feel happy!'], ['flexed-biceps', 'I feel happy and strong!']],
+  ['Can you help me?', ['thumbs-down', 'No!'], ['thumbs-down', "No, I can't!"], ['thumbs-down', "No, I can't help a bad robot!"]],
+  ['What word starts with R?', ['robot', 'Robot!'], ['robot', 'R is for robot!'], ['red-heart', 'Robot and red start with R!']],
 ];
 const FINAL = 'Super robot, power up!', DMG = [14, 24, 38], NAMES = ['MEGA COMBO!', 'POWER SLASH!', 'ULTRA CRASH!'], SLOTS = ['off', 'arm', 'wing', 'pet'], WORDS = ['POW!', 'BAM!', 'WHAM!', 'BOOM!', 'SMASH!', 'BANG!'];
 
@@ -118,14 +145,18 @@ const quiz = () => read('robot-questions'), TRY = Q[0] !== '.', TRYON = { car: {
 const tickets = () => TRY ? 1 : quiz().tickets ?? 1, toQuiz = () => { location.href = Q + 'index.html'; };
 function reward() { const q = quiz(), out = []; q.tickets = Math.max(0, (q.tickets ?? 1) - 1); q.prizes ||= {}; for (let i = 0; i < 3; i++) { const p = pick(PRIZES.filter(p => !out.includes(p))); q.prizes[p] = (+q.prizes[p] || 0) + 1; out.push(p); } put('robot-questions', q); return out; }
 
+{ const [a, n] = VOICE["boss:I am King Crusher! Let's fight!"]; VOICE["boss:Let's fight!"] = [a + 1.86, n - 1.86]; } // 이름을 아직 녹음하지 않은 보스는 뒷말만 들려준다
+/* 다음 상대: 덜 만난 보스 가운데서 고르고, 방금 싸운 보스는 피한다 */
+let foe = BOSSES[0]; const nextFoe = () => { const met = save.met ||= {}, l = BOSSES.filter(b => b[0] !== save.last), n = b => met[b[0]] || 0, least = Math.min(...l.map(n)); foe = pick(l.filter(b => n(b) === least)); $('foe').innerHTML = `상대: <b>${foe[1].toUpperCase()}</b>`; };
+
 /* 소리 */
 let ac, voice, src, stopWait, hushed = 0, talkT; B3.ac = () => ac; const S = B3.snd;
 const voiceFile = fetch('voice.mp3').then(r => r.arrayBuffer()).catch(() => null);
 async function unlock() { try { if (navigator.audioSession) navigator.audioSession.type = micOk === false ? 'playback' : 'play-and-record'; } catch {} ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); if (!voice) { const b = await voiceFile; if (b) voice ||= await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000).decodeAudioData(b.slice(0)).catch(() => null); } }
 function hush() { if (src) { hushed = performance.now(); try { src.stop(); } catch {} src = null; } stopWait?.(); stopWait = null; }
 function speak(line) { // 끝나면 resolve
-  hush(); const v = VOICE[line], len = v ? v[1] : 1, boss = line.startsWith('boss:');
-  if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; const g = ac.createGain(); g.gain.value = boss ? 1.15 : 1; src.connect(g).connect(ac.destination); src.start(0, v[0], len + .1); }
+  hush(); const v = VOICE[line], boss = line.startsWith('boss:'), rate = boss ? foe[2] : 1, len = (v ? v[1] : 1) / rate;
+  if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; src.playbackRate.value = rate; const g = ac.createGain(); g.gain.value = boss ? 1.15 : 1; src.connect(g).connect(ac.destination); src.start(0, v[0], v[1] + .1); }
   if (boss) talkT = setInterval(() => B3.talk(true), 60); const quiet = () => { clearInterval(talkT); B3.talk(false); };
   return new Promise(r => { const t = setTimeout(() => { src = null; hushed = performance.now(); quiet(); r(); }, len * 1000 + 150); stopWait = () => { clearTimeout(t); quiet(); r(); }; });
 }
@@ -223,10 +254,11 @@ async function round([q, ...cards]) {
 let rounds = 0;
 async function fight() {
   $('home').hidden = $('win').hidden = true; $('hud').hidden = true; setHp(100); rounds = 0; S.music(true); S.level(.9);
-  const show = B3.start(); await show; $('hud').hidden = false; S.level(.25); bubble("I am King Crusher! Let's fight!"); await speak("boss:I am King Crusher! Let's fight!"); bubble();
-  let bag = [DUEL[0]];
+  $('bname').textContent = foe[1].toUpperCase(); save.last = foe[0]; save.met[foe[0]] = (save.met[foe[0]] || 0) + 1; put(KEY, save);
+  await B3.start(foe[0]); $('hud').hidden = false; S.level(.25); bubble(`I am ${foe[1]}! Let's fight!`); await speak(VOICE[`boss:I am ${foe[1]}! Let's fight!`] ? `boss:I am ${foe[1]}! Let's fight!` : "boss:Let's fight!"); bubble();
+  const used = save.used ||= {}, next = () => { const least = Math.min(...DUEL.map(d => used[d[0]] || 0)), d = pick(DUEL.filter(d => (used[d[0]] || 0) === least)); used[d[0]] = least + 1; put(KEY, save); return d; }; // 덜 나온 질문부터. 모두 한 번씩 나온 뒤에야 다시 나온다
   while (hp > 1) {
-    if (!bag.length) { bag = [...DUEL].sort(() => Math.random() - .5); } await round(bag.shift()); if (rounds === 1) bag = DUEL.slice(1).sort(() => Math.random() - .5); if (hp <= 1) break;
+    await round(next()); if (hp <= 1) break;
     S.level(.3); const cry = pick(['Ouch!', 'Oh no!', 'Wow! You are strong!']); bubble(cry); await speak('boss:' + cry); bubble();
     bubble('Ha ha ha! Here I come!'); const said = speak('boss:Ha ha ha! Here I come!').then(() => bubble()); await wait(900); S.level(1); await B3.dodge(rounds - 1); await said; bubble('What? You are too fast!'); S.level(.3); await speak('boss:What? You are too fast!'); bubble();
   }
@@ -234,7 +266,7 @@ async function fight() {
   S.level(.3); bubble('No! No! No!'); await Promise.all([B3.weak(), speak('boss:No! No! No!')]); bubble(); dock([[0, FINAL]]); askLine = ''; S.level(0); B3.listen(.1); await speak('help:Final attack! Shout!'); const c = $('cards').children[0]; c.classList.add('hear'); await speak('say:' + FINAL); c.classList.remove('hear');
   let clip = null; for (let n = 0; n < 3; n++) { const r = await turn(); if (r) { clip = r.buf || null; break; } B3.charge(); if (n < 2) { await speak('help:One more time!'); await speak('say:' + FINAL); } }
   $('dock').hidden = true; S.level(1); title('FINAL ATTACK!', 1500); await speak('move:FINAL ATTACK!'); await B3.finale(clip); setHp(0); S.music(false); $('hud').hidden = true;
-  save.wins++; put(KEY, save); $('gift').innerHTML = reward().map(p => `<i>${icon(p)}</i>`).join(''); $('again').hidden = $('swap').hidden = !tickets(); $('quiz').hidden = TRY; $('win').hidden = false; $('again').disabled = $('swap').disabled = true; await wait(900); await speak('help:You win! Awesome!'); $('again').disabled = $('swap').disabled = false;
+  save.wins++; put(KEY, save); $('gift').innerHTML = reward().map(p => `<i>${icon(p)}</i>`).join(''); $('again').hidden = $('swap').hidden = !tickets(); $('quiz').hidden = TRY; $('win').hidden = false; nextFoe(); $('again').disabled = $('swap').disabled = true; await wait(900); await speak('help:You win! Awesome!'); $('again').disabled = $('swap').disabled = false;
 }
 function choosing(k) { save.bot = k; put(KEY, save); $('who').innerHTML = BOTS.map(([id, ic, n]) => `<button data-k="${id}" class="${id === k ? 'on' : ''}" aria-label="${n}">${icon(ic)}</button>`).join(''); B3.pick(k, lvOf(k), wearOf(k)); kit(); }
 /* 장비 바꾸기: 산 것만 돌아가며 나온다. 질문 게임 상점과 같은 기록을 쓴다 */
@@ -272,7 +304,7 @@ $('quiz').onclick = toQuiz; $('swap').onclick = () => { $('win').hidden = true; 
 document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else ac.resume(); });
 $('note').textContent = asked() ? '이제 출동을 한 번 더 눌러줘!' : '답이 길수록 공격이 세져. 마이크를 허용하면 말로 싸워.'; asked(false); B3.mount($('stage')); const want = new URLSearchParams(location.search).get('bot'); if (BOTS.some(b => b[0] === want)) save.bot = want;
 if (!tickets()) { $('start').textContent = '질문하러 가기'; $('start').onclick = toQuiz; $('note').textContent = '질문 한 판을 끝내면 보스전이 열려!'; }
-choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
+nextFoe(); choosing(BOTS.some(b => b[0] === save.bot) ? save.bot : 'car');
 </script>
 </body>
 </html>

@@ -33,11 +33,11 @@ export function makeFx(S) {
   const dirs = (v, up = 0, flat = 1) => { const a = R() * 6.28, y = (R() * 2 - 1) * flat + up, h = Math.sqrt(Math.max(0, 1 - Math.min(1, y * y))); return V(Math.cos(a) * h, y, Math.sin(a) * h).multiplyScalar(v); };
   const sparks = (p, n, c, v = 30, o = {}) => { for (let i = 0; i < n; i++) { const d = dirs(v * (.25 + R() * .9), o.up ?? .15); if (o.dir) d.addScaledVector(o.dir, v * .7 * R()); add(p, R() < .35 ? '#fff' : c, { v: d, g: 38, drag: 1.4, s: .1 + R() * .13, st: .035, t: STREAK, l: .3 + R() * .65, b: 2.6, floor: 1, ...o.p }); } };
   const smoke = (p, n, c = '#6a6474', s = 2, v = 5, o = {}) => { for (let i = 0; i < n; i++) add(V(p.x + (R() - .5) * s, p.y + R() * s * .4, p.z + (R() - .5) * s), c, { v: dirs(v * (.4 + R()), .35, .6), drag: 2.2, g: -1.5, s: s * (.35 + R() * .4), grow: s * (.9 + R() * .8), t: SMOKE, l: .7 + R() * .9, a: .62, ...o }); };
-  const fire = (p, n, s = 2, v = 9, o = {}) => { for (let i = 0; i < n; i++) add(p, R() < .5 ? '#ff8a1e' : '#ff4a12', { v: dirs(v * (.2 + R()), .25), drag: 3, g: -5, s: s * (.4 + R() * .5), grow: s * (1 + R() * .7), t: FIRE, l: .3 + R() * .5, b: 1, a: .8, ...o }); };
+  const fire = (p, n, s = 2, v = 9, o = {}) => { for (let i = 0; i < n; i++) add(p, o.c || (R() < .5 ? '#ff8a1e' : '#ff4a12'), { v: dirs(v * (.2 + R()), .25), drag: 3, g: -5, s: s * (.4 + R() * .5), grow: s * (1 + R() * .7), t: FIRE, l: .3 + R() * .5, b: 1, a: .8, ...o }); };
   const star = (p, s, c = '#ffd76a', l = .16) => { add(p, c, { s: s * .4, grow: s * .72, t: STAR, l, b: 1.25 }); add(p, c, { s: s * .5, t: GLOW, l: l * 1.3, b: .5 }); };
   const ring = (p, s, c = '#fff', l = .35) => add(p, c, { s: s * .15, grow: s, t: RING, l, b: .8, a: .7, rot: 0 });
   const zap = (a, b, c = '#8fe6ff', w = .07, n = 9, j = 1) => { let u = a.clone(); for (let i = 1; i <= n; i++) { const q = a.clone().lerp(b, i / n); if (i < n) q.add(V((R() - .5) * j, (R() - .5) * j, (R() - .5) * j)); const d = q.clone().sub(u); add(u.clone().lerp(q, .5), c, { v: d, st: .5, s: w, t: 1, l: .09, b: 4, fix: 1 }); u = q; } };
-  const boom = (p, s = 1) => { star(p, 8 * s, '#ffb040', .16); ring(p, 12 * s, '#ffb870', .4); fire(p, Math.round(20 * s + 6), 3 * s, 15 * s); smoke(p, Math.round(12 * s + 4), '#4a4450', 3.6 * s, 10 * s, { l: 1.6 }); sparks(p, Math.round(50 * s), '#ffa53a', 38 * s); };
+  const boom = (p, s = 1, c) => { star(p, 8 * s, c || '#ffb040', .16); ring(p, 12 * s, c || '#ffb870', .4); fire(p, Math.round(20 * s + 6), 3 * s, 15 * s, { c }); smoke(p, Math.round(12 * s + 4), '#4a4450', 3.6 * s, 10 * s, { l: 1.6 }); sparks(p, Math.round(50 * s), c || '#ffa53a', 38 * s); };
 
   /* 바닥 고리 */
   const rings = [...Array(7)].map(() => { const e = new T.Mesh(new T.RingGeometry(.72, 1, 72, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ ...ADD, color: '#fff', side: 2 })); e.visible = false; e.position.y = .08; e.l = 0; S.add(e); return e; }); let ri = 0;
@@ -50,6 +50,10 @@ export function makeFx(S) {
   const DN = 110, dm = new T.InstancedMesh(new T.DodecahedronGeometry(.5, 0), new T.MeshStandardMaterial({ color: '#59607a', roughness: .85, metalness: .15, flatShading: true }), DN); dm.frustumCulled = false; dm.castShadow = true; S.add(dm);
   const D = [...Array(DN)].map(() => ({ l: 0, p: V(), v: V(), r: new T.Euler, w: V(), s: V(1, 1, 1) })); let di = 0; const M = new T.Matrix4, QQ = new T.Quaternion;
   const rubble = (p, n, v = 15, s = 1) => { for (let i = 0; i < n; i++) { const d = D[di++ % DN]; d.p.set(p.x + (R() - .5) * 2, Math.max(.3, p.y), p.z + (R() - .5) * 2); d.v.copy(dirs(v * (.3 + R()), .7, .4)); d.w.set(R() * 14 - 7, R() * 14 - 7, R() * 14 - 7); const k = s * (.25 + R() * R() * 1.5); d.s.set(k, k * (.5 + R() * .6), k * (.6 + R() * .6)); d.l = 2.2 + R(); } };
+  /* 얼음 기둥 */
+  const IN = 48, im = new T.InstancedMesh(new T.ConeGeometry(.5, 1, 6).translate(0, .5, 0), new T.MeshStandardMaterial({ color: '#bfe8ff', emissive: '#1a78d0', emissiveIntensity: .7, roughness: .12, metalness: .3, flatShading: true }), IN); im.frustumCulled = false; S.add(im);
+  const I = [...Array(IN)].map(() => ({ l: 0, p: V(), r: new T.Euler, h: 1, w: 1 })); let ii = 0;
+  const spike = (p, n, h = 5, w = 3) => { for (let i = 0; i < n; i++) { const d = I[ii++ % IN], a = R() * 6.28, k = i ? .5 + R() * .5 : 0; d.p.set(p.x + Math.cos(a) * w * k, 0, p.z + Math.sin(a) * w * k); d.r.set(Math.sin(a) * k * .7, 0, -Math.cos(a) * k * .7); d.h = h * (i ? .4 + R() * .5 : 1); d.w = .5 + h * .16; d.l = d.L = 1.3 + R() * .3; } };
   /* 광선 */
   const beamM = o => new T.ShaderMaterial({ ...ADD, side: 2, uniforms: { t: { value: 0 }, c: { value: new T.Color }, a: { value: 1 }, k: { value: o } }, vertexShader: 'varying vec2 u;varying float f;void main(){u=uv;vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);f=abs(dot(n,normalize(-p.xyz)));gl_Position=projectionMatrix*p;}',
     fragmentShader: `varying vec2 u;varying float f;uniform float t,a,k;uniform vec3 c;${NOISE}void main(){float n=ns(vec2(u.x*14.,u.y*9.-t*22.))*.6+ns(vec2(u.x*30.,u.y*22.-t*46.))*.4;float e=pow(f,k);gl_FragColor=vec4(mix(c,vec3(1.3),pow(e,2.5)*.75)*(e*(.25+n*1.0)),a);}` });
@@ -70,10 +74,11 @@ export function makeFx(S) {
     for (const e of cracks) if (e.visible) { e.l -= dt; e.a.material.opacity = Math.min(1, e.l) * .9; e.b.material.opacity = Math.max(0, (e.l - 5.2) / 1.8); if (e.l <= 0) e.visible = false; }
     for (const e of arcs) if (e.visible) { e.l -= dt; const u = 1 - e.l / e.L; e.rotation.z = e.rz - u * .9; e.scale.setScalar(e.s * (.9 + u * .35)); e.material.opacity = Math.max(0, 1 - u * u); if (e.l <= 0) e.visible = false; }
     for (let j = 0; j < DN; j++) { const d = D[j]; if (d.l > 0) { d.l -= dt; d.v.y -= 34 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < d.s.y * .4) { d.p.y = d.s.y * .4; if (d.v.y < -3) d.v.y *= -.38; else d.v.y = 0; d.v.x *= .72; d.v.z *= .72; d.w.multiplyScalar(.6); } d.r.x += d.w.x * dt; d.r.y += d.w.y * dt; d.r.z += d.w.z * dt; const k = Math.min(1, Math.max(0, d.l) * 2.5); M.compose(d.p, QQ.setFromEuler(d.r), sv.copy(d.s).multiplyScalar(k || 1e-4)); } else M.makeScale(0, 0, 0); dm.setMatrixAt(j, M); } dm.instanceMatrix.needsUpdate = true;
+    for (let j = 0; j < IN; j++) { const d = I[j]; if (d.l > 0) { d.l -= dt; const k = Math.min(1, (d.L - d.l) * 12) * Math.min(1, Math.max(0, d.l) * 4); M.compose(d.p, QQ.setFromEuler(d.r), sv.set(d.w, Math.max(1e-4, d.h * k), d.w)); } else M.makeScale(0, 0, 0); im.setMatrixAt(j, M); } im.instanceMatrix.needsUpdate = true;
     for (const q of [b1, b2]) q.material.uniforms.t.value = t;
   }
   const sv = V();
-  return { add, sparks, smoke, fire, star, ring, zap, boom, wave, crack, rubble, beam, arc, step };
+  return { add, sparks, smoke, fire, star, ring, zap, boom, wave, crack, rubble, spike, beam, arc, step };
 }
 
 /* 로봇 한 대를 통째로 다시 그리는 껍데기: 잔상과 기운에 쓴다 */
