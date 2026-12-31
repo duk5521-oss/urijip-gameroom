@@ -9,7 +9,7 @@ import { REGIONS } from '../regions.js';
 import { loadRegionArt } from '../worldart.js';
 import { loadPartImages } from '../robotview.js';
 import { fresh } from '../storage.js';
-import { _artStats } from '../worlddraw.js';
+import { _artStats, releaseWorldArt, renewWorldArt } from '../worlddraw.js';
 
 const MB = 1 << 20;
 // 숫자 기록(보고서용): 결과 목록에 한 줄 남긴다
@@ -154,3 +154,41 @@ test('그리기: 캔버스 메모리가 차서 그림 사본을 못 만들어도
   }
 });
 function eq0(list, msg) { ok(list.length === 0, `${msg}: ${list.slice(0, 3).join(' | ')}`); }
+
+// 화면 한 점씩 띄엄띄엄 읽어 그림으로 그린 화면끼리 견준다(도형 땅은 색이 크게 다르다)
+function look(W) {
+  const c = document.createElement('canvas'); c.width = 60; c.height = 44;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(W.canvas, 0, 0, 60, 44);
+  return g.getImageData(0, 0, 60, 44).data;
+}
+const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) n += Math.abs(a[i] - b[i]); return n / a.length; };
+
+test('그리기: 땅 조각이나 준비 캔버스를 못 만들어도 화성이 도형으로 바뀌지 않고, 메모리가 돌아오면 다시 조각으로 그린다', async () => {
+  const gc = HTMLCanvasElement.prototype.getContext, warn = console.warn, err = console.error, errs = [];
+  let full = false, W;
+  HTMLCanvasElement.prototype.getContext = function (...a) { return full && !this.isConnected ? null : gc.apply(this, a); };
+  console.warn = () => {}; console.error = (...a) => errs.push(String(a[0] && a[0].message || a[0]));
+  try {
+    W = await makeWorld({ body: 'core', move: 'wheel', left: null, right: 'claw' }, { dpr: 1, size: [1180, 820] });
+    W.step(30);
+    const good = look(W);
+    W.h.resize();
+    full = true; releaseWorldArt(); W.step(2); full = false;   // 조각을 새로 만들어야 하는 순간 메모리가 모자람
+    const poor = apart(good, look(W));
+    ok(poor < 8, `메모리가 모자라자 도형으로 바뀜(차이 ${poor.toFixed(1)})`);
+    const b0 = _artStats().chunkBuilds;
+    W.step(150);
+    ok(_artStats().chunkBuilds > b0 + 4, '메모리가 돌아와도 조각을 다시 안 만듦');
+    ok(apart(good, look(W)) < 6, '돌아온 화면이 다름');
+    // 돌아왔을 때(renew) 준비 단계에서 모자라도 곧 그림으로 돌아온다
+    full = true; renewWorldArt(); W.step(2); full = false;
+    W.step(300);
+    const back = apart(good, look(W));
+    ok(back < 6, `준비에 실패한 뒤 도형으로 굳음(차이 ${back.toFixed(1)})`);
+    note(`메모리 부족 화면 차이 ${poor.toFixed(1)}, 회복 ${back.toFixed(1)}`);
+  } finally {
+    HTMLCanvasElement.prototype.getContext = gc; console.warn = warn; console.error = err;
+    if (W) W.end();
+  }
+});

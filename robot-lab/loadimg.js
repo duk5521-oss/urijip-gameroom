@@ -5,16 +5,20 @@ const STALL = 6000;
 let stall = STALL, beat = 0;
 export function _setStall(ms = STALL) { stall = ms; }   // 테스트용
 
+const AGAIN = [300, 1200];   // 받다가 끊기면(onerror) 이만큼(ms) 쉬었다 다시 받는다. 다 써도 안 되면 없는 그림으로 본다
 const got = new Map(), coming = new Map();   // 주소 → 온 그림 / 오는 중인 약속(그림, 404면 null)
 function load(src) {
   if (got.has(src)) return Promise.resolve(got.get(src));
   if (!coming.has(src)) {
     const p = new Promise(res => {
-      const img = new Image();
-      // 오자마자 미리 풀기(decode)를 시작한다: 첫 프레임에 몰리지 않게. 풀기는 기다리지 않는다(헤드리스에서 안 끝나기도 함)
-      img.onload = () => { if (img.decode) img.decode().catch(() => {}); got.set(src, img); res(img); };
-      img.onerror = () => res(null);
-      img.src = src;
+      const ask = n => {
+        const img = new Image();
+        // 오자마자 미리 풀기(decode)를 시작한다: 첫 프레임에 몰리지 않게. 풀기는 기다리지 않는다(헤드리스에서 안 끝나기도 함)
+        img.onload = () => { if (img.decode) img.decode().catch(() => {}); got.set(src, img); res(img); };
+        img.onerror = () => { if (n < AGAIN.length) setTimeout(ask, AGAIN[n], n + 1); else res(null); };
+        img.src = src;
+      };
+      ask(0);
     }).then(img => { beat = performance.now(); if (coming.get(src) === p) coming.delete(src); return img; });
     coming.set(src, p);
   }

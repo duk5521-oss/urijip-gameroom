@@ -257,7 +257,7 @@ function buried(ctx, px, py, Z, now, noShadow) {
 
 // ── 지역 그림(worldart.js): 그림이 있는 지역은 땅 무늬를 깔고 물체를 그림으로 세운다 ──
 // 줄인 사본: 그림을 크게 줄여 그리면 거칠어져서(밉맵 없음) 절반씩 줄인 사본 중 알맞은 것을 쓴다
-const mips = new WeakMap();
+let mips = new WeakMap();
 export function sized(img, px) {
   let l = mips.get(img);
   if (!l) mips.set(img, l = [img]);
@@ -277,7 +277,7 @@ export function sized(img, px) {
     }
   }
 }
-const pats = new WeakMap();   // ctx → (그림 → 무늬)
+let pats = new WeakMap();   // ctx → (그림 → 무늬)
 function pattern(ctx, src) {
   let m = pats.get(ctx);
   if (!m) pats.set(ctx, m = new Map());
@@ -394,10 +394,12 @@ const softShadow = (ctx, cx, cy, rx, ry, a) => {
 
 // 지역마다 한 번: 칸별 땅 무늬(keys), 칸마다 바탕 무늬(base)와 겹칠 무늬(mix), 무늬별 부드러운 가림판(mask).
 // 만들다 실패하면 null(그 지역은 도형으로)
-const artCache = new WeakMap();
+const ART_RETRY = 120;   // 준비하다 실패하면(캔버스 메모리) 이만큼(프레임) 쉬었다 다시 해 본다. 실패할 때마다 두 배
+let artCache = new WeakMap();
 function artPrep(region, A) {
   const c = artCache.get(A);
-  if (c && c.region === region) return c.G;
+  if (c && c.region === region && (c.G || tick < c.again)) return c.G;
+  const wait = c && c.region === region ? Math.min(c.wait * 2, 3600) : ART_RETRY;
   let G = null;
   try {
     if (A.skins && !A.water) return (G = roomPrep(region, A));   // 방은 못 온 땅 무늬를 단색으로 채운다
@@ -421,7 +423,7 @@ function artPrep(region, A) {
     }
     if (town) for (const k of town.plan.deck.keys()) { const [x, y] = k.split(','); keys[y][x] = 'roof'; }
     G = { town, themes, decor: decorPlan(region, A, keys, town ? town.plan.shore : pits.holes), decals: (region.decals || []).filter(d => A.sprite[d.kind]), keys, ...blendPlan(gm), ...pits };
-  } catch (err) { console.error(err); } finally { artCache.set(A, { region, G }); }
+  } catch (err) { console.error(err); } finally { artCache.set(A, { region, G, wait, again: tick + wait }); }
   return G;
 }
 // 방(식당): 칸마다 무늬 하나. 벽·조리대 모양은 roomdraw.js
@@ -623,7 +625,9 @@ function prop(ctx, img, px, py, w, flip, dim) {
 // 날아올라 화면이 멀어질 때(zoom<1)만 조각을 줄여 붙인다.
 // 예산 56MB: 12.9형 아이패드 가로(칸 292px, 조각 585px = 1.37MB)에서 보이는 조각만 최대 30개 = 41MB라
 // 그보다 작게는 못 잡는다. 남는 15MB로 가는 쪽 둘레를 미리 만든다. iOS 사파리 캔버스 한도(224~384MB)의 1/4 아래
-const broken = new Set();   // 그림 땅을 그리다 실패한 지역(그 뒤로는 도형)
+const broken = new Set();   // 그림 땅을 그리다 실패한 지역(그 뒤로는 도형. 월드를 떠나면 잊고 다음에 다시 그림으로)
+// 땅 조각 캔버스를 못 만들면(iOS 캔버스 메모리) 조각 없이 화면에 바로 그리다가, until 프레임이 되면 다시 만들어 본다(실패할 때마다 두 배로 쉰다)
+const NO_CHUNK = 60, noChunk = { until: 0, wait: NO_CHUNK };
 const CH = 2, CHUNK_BUDGET = 56 * 1024 * 1024;
 let chunks = null;
 // 버린 조각 캔버스는 4개까지 다시 쓴다(새 캔버스를 자꾸 만들고 버리면 메모리 정리 때문에 가끔 크게 끊긴다).
@@ -632,6 +636,17 @@ const pool = [];
 const dropChunk = c => { if (pool.length < 4 && c.width) pool.push(c); else c.width = c.height = 0; };
 // 월드를 떠날 때(world.js stop) 조각과 섞기용 캔버스를 모두 돌려준다
 export function releaseWorldArt() {
+  freeCanvases();
+  broken.clear();
+  noChunk.until = 0; noChunk.wait = NO_CHUNK;
+}
+// 앱을 가렸다 돌아오면 iOS가 캔버스 속 그림을 지워 버렸을 수 있다: 만들어 둔 사본을 모두 버리고 원래 그림에서 다시 만든다
+export function renewWorldArt() {
+  releaseWorldArt();
+  mips = new WeakMap(); pats = new WeakMap(); artCache = new WeakMap();
+  glowArt = new WeakMap(); lights.clear();
+}
+function freeCanvases() {
   if (chunks) clearChunks(chunks, dropChunk);
   chunks = null;
   for (const c of pool) c.width = c.height = 0;
@@ -679,15 +694,25 @@ function groundArt(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr, zoom, vw, vh, water,
     : c => ctx.drawImage(c, X0 + c.px0 * zoom, Y0 + c.py0 * zoom, c.width * zoom, c.height * zoom);
   if (!cache.make) cache.make = (i, j) => makeChunk(cache, cache.s, cache.G, cache.A, i, j);
   cache.s = s; cache.A = A;
-  // 조각을 못 만들어도(메모리 부족 등) 변환은 꼭 되돌린다. 실패는 drawWorld가 받아 도형으로 바꾼다
-  ctx.save();
-  try {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    chunkFrame(cache, view, Math.ceil(W / CH), Math.ceil(H / CH), cache.make, dropChunk, cache.blit);
-    chunkSync += cache.sync;
-  } finally {
-    ctx.restore();
+  // 조각을 못 만들어도(메모리 부족 등) 변환은 꼭 되돌린다. 못 만들면 들고 있던 것을 모두 놓고 화면에 바로 그린다(느려도 그림은 그대로)
+  let direct = tick < noChunk.until;
+  if (!direct) {
+    if (noChunk.until) { noChunk.until = 0; if (scratch) { scratch.width = scratch.height = 0; scratch = null; } }   // 바로 그리며 커진 섞기 캔버스부터 돌려준다
+    ctx.save();
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      chunkFrame(cache, view, Math.ceil(W / CH), Math.ceil(H / CH), cache.make, dropChunk, cache.blit);
+      chunkSync += cache.sync;
+    } catch (err) {
+      console.warn(err);
+      direct = true;
+      noChunk.until = tick + noChunk.wait; noChunk.wait = Math.min(noChunk.wait * 2, 960);
+    } finally {
+      ctx.restore();
+    }
+    if (direct) freeCanvases();
   }
+  if (direct) groundLayer(ctx, s, G, A, r, sx, sy, Z, ox, oy, dpr);
   // 매 프레임 바뀌는 땅: 물결, 기름때(물로 닦으면 사라짐)
   if (G.town) townFlow(ctx, G.town, r, sx, sy, Z, now);
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
@@ -933,7 +958,7 @@ function toyArt(ctx, o, A, px, py, Z, now, age, dpr, state) {
 }
 
 // 어둠 속에서도 빛나는 부분만 남긴 그림(용암 틈의 주황빛). 그림마다 한 번 만들어 둔다. 못 만들면 빈 그림
-const glowArt = new WeakMap();
+let glowArt = new WeakMap();
 function glowOf(sp) {
   let g = glowArt.get(sp);
   if (g) return g;
@@ -1083,10 +1108,10 @@ export function drawWorld(ctx, s, v, images, now) {
   tick++;
   settled = v.settled !== false;   // 줌이 멈췄나(world.js). 움직이는 동안은 딱 맞는 크기 사본을 새로 만들지 않는다
 
-  // 1) 땅. 그림 땅을 못 그리면(캔버스 메모리 부족 등) 이 지역은 이번 프레임부터 도형으로 그린다
+  // 1) 땅. 조각도 바로 그리기도 안 되면 이 지역은 떠날 때까지 도형으로 그린다
   if (A) {
     try { groundArt(ctx, s, G, A, { x0, x1, y0, y1 }, sx, sy, Z, ox, oy, dpr, v.zoom || 1, v.w, v.h, water, now, v.T * dpr); }
-    catch (err) { console.error(err); broken.add(s.region.id); releaseWorldArt(); A = null; }
+    catch (err) { console.error(err); freeCanvases(); broken.add(s.region.id); A = null; }
   }
   if (!A) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     ground(ctx, s.town && s.tiles[y][x] === 'p' ? '.' : s.tiles[y][x], P.color[y][x], x, y, sx(x), sy(y), Z, water, now);

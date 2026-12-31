@@ -3,13 +3,13 @@ import { test, eq, ok } from './harness.js';
 import { loadImages, _setStall } from '../loadimg.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-// plan: 주소 → 몇 ms 뒤에 오나(없으면 영영 안 옴, -1이면 404). asked: 받으러 간 주소
+// plan: 주소 → 몇 ms 뒤에 오나(없으면 영영 안 옴, -1이면 404, 목록이면 받을 때마다 차례로). asked: 받으러 간 주소
 async function withFake(plan, stall, fn) {
   const Real = window.Image, asked = [];
   window.Image = class {
     set src(v) {
       this.url = v; asked.push(v);
-      const ms = plan[v];
+      const ms = Array.isArray(plan[v]) ? plan[v].shift() : plan[v];
       if (ms === -1) setTimeout(() => this.onerror(), 5);
       else if (ms != null) setTimeout(() => this.onload(), ms);
     }
@@ -19,13 +19,20 @@ async function withFake(plan, stall, fn) {
 }
 const took = async p => { const t0 = performance.now(), v = await p; return [v, performance.now() - t0]; };
 
-test('그림: 다 오면 바로 끝나고, 404는 기다리지 않는다', () => withFake({ a1: 10, b1: 20, c1: -1 }, 400, async () => {
+test('그림: 다 오면 바로 끝나고, 404는 두 번 더 받아 보고 그만둔다', () => withFake({ a1: 10, b1: 20, c1: -1 }, 4000, async asked => {
   const got = [];
   let [whole, ms] = await took(loadImages(['a1', 'b1'], (s, img) => got.push([s, img.url])).ready);
   ok(whole && ms < 200, `${whole} ${ms | 0}ms`);
   eq(got, [['a1', 'a1'], ['b1', 'b1']]);
   [whole, ms] = await took(loadImages(['a1', 'c1']).ready);
-  ok(!whole && ms < 200, `404를 기다림 ${ms | 0}ms`);
+  ok(!whole && ms < 2500, `404를 오래 기다림 ${ms | 0}ms`);
+  eq(asked.filter(s => s === 'c1').length, 3);
+}));
+
+test('그림: 받다가 한 번 끊겨도 다시 받아서 건네준다', () => withFake({ cut5: [-1, 10] }, 4000, async asked => {
+  const got = [];
+  ok(await loadImages(['cut5'], s => got.push(s)).ready, '끊긴 그림을 포기함');
+  eq([got, asked], [['cut5'], ['cut5', 'cut5']]);
 }));
 
 test('그림: 하나가 끝없이 안 오면 멈춘 시간만큼만 기다리고, 다음에 부르면 그것만 다시 받는다', () => withFake({ a2: 10 }, 150, async asked => {

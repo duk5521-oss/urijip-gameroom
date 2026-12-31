@@ -3,7 +3,7 @@
 import { step, useTool, goalParts, sight, tileAt } from './play.js';
 import { calm, frontCell } from './gridmove.js';
 import { initInput } from './input.js';
-import { drawWorld, releaseWorldArt } from './worlddraw.js';
+import { drawWorld, releaseWorldArt, renewWorldArt } from './worlddraw.js';
 import { PARTS } from './parts.js';
 import { sfx, stopSfx, setLoop, stopLoop, stopLoops, ambient } from './sound.js';
 import { createFx, fxEvent, reducedMotion, unveil, HIT } from './fx.js';
@@ -442,6 +442,10 @@ export function startWorld(canvas, state, images, hooks = {}) {
     nextFrame(frame);
   }
 
+  // 앱을 가리거나 떠나면 땅 조각 메모리를 돌려주고, 돌아오면 사본을 새로 만든다(iOS는 가린 동안 캔버스 속 그림을 지우기도 한다)
+  const veil = () => { if (document.hidden) releaseWorldArt(); else { renewWorldArt(); draw(); } };
+  document.addEventListener('visibilitychange', veil);
+  window.addEventListener('pagehide', releaseWorldArt);
   window.addEventListener('resize', resize);
   hud();
   resize();
@@ -467,6 +471,8 @@ export function startWorld(canvas, state, images, hooks = {}) {
       quiet();         // 바퀴·날개·회오리·믹서 소리를 0.12초 동안 줄이고 멈춘다
       ambient(null);
       releaseWorldArt();   // 땅 조각 캔버스 메모리를 돌려준다(아이패드)
+      document.removeEventListener('visibilitychange', veil);
+      window.removeEventListener('pagehide', releaseWorldArt);
       window.removeEventListener('resize', resize);
       input.destroy();
       back.remove();
