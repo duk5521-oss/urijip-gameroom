@@ -94,6 +94,8 @@ h1{margin:0;font-size:clamp(30px,6vw,52px);line-height:1.05;font-weight:400;colo
 
 /* 상점 */
 #mine{display:flex;gap:12px;flex:none;align-items:stretch}#mine #shelf{flex:1}#shopgo{flex:none;display:flex;align-items:center;gap:10px;background:var(--sun);border-radius:18px;box-shadow:0 5px 0 #c98f00;font-size:clamp(19px,2.8vw,26px);padding:6px 18px;min-height:60px}#shopgo i{width:40px;height:40px}#shopgo:active{transform:translateY(4px)}
+#bossgo{flex:none;display:flex;align-items:center;gap:10px;background:#d81e35;color:#fff;border-radius:18px;box-shadow:0 5px 0 #7a0d1c;font-size:clamp(19px,2.8vw,26px);line-height:1.1;padding:6px 18px;min-height:60px}#bossgo i{width:36px;height:40px}#bossgo b{font-weight:400;background:#fff;color:#d81e35;border-radius:99px;padding:3px 11px 2px;font-size:.8em}#bossgo:active{transform:translateY(4px)}#bossgo.shut{background:#5d6685;box-shadow:0 5px 0 #39405a}#bossgo.shut i{width:32px;height:32px}#bossgo.no{animation:no .35s}
+#toboss{background:#ff8412;color:var(--ink);font-size:24px;border-radius:99px;padding:13px 28px;box-shadow:0 7px 0 #a84f00}
 #shop{position:fixed;inset:0;max-width:none;padding:0;color:#fff;background:#0a0f2e radial-gradient(circle at 36% 42%,#4b62ff 0,#2434a8 26%,#101a5c 52%,#070b26 80%);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) min(430px,46vw)}
 #view{position:relative;overflow:hidden}#cage{position:absolute;inset:0}
 #who{position:absolute;left:82px;right:10px;top:12px;display:flex;gap:8px}#who button{flex:0 1 76px;aspect-ratio:1;background:#0b1547b0;border:3px solid #4a63d0;border-radius:18px;padding:3px}#who .on{background:#ffd21f;border-color:#fff}
@@ -119,7 +121,7 @@ h1{margin:0;font-size:clamp(30px,6vw,52px);line-height:1.05;font-weight:400;colo
 #win.d3{background:#0a0f2e radial-gradient(circle at 50% 46%,#5a72ff 0,#2434a8 30%,#101a5c 58%,#070b26 90%)}#win.d3 #rays{background:repeating-conic-gradient(#ffffff14 0 6deg,#0000 6deg 15deg)}#win.d3 #bots{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;display:block}
 #win.shake #bots{animation:no .18s infinite}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
-#done{position:absolute;bottom:4vh;display:flex;gap:16px;align-items:center}#toshop{background:var(--sun);color:var(--ink);font-size:24px;border-radius:99px;padding:13px 28px;box-shadow:0 7px 0 #c98f00}#next{background:var(--red);color:#fff;font-size:28px;border-radius:99px;padding:12px 42px;box-shadow:0 7px 0 #8d110c}
+#done{position:absolute;bottom:4vh;display:flex;flex-wrap:wrap;justify-content:center;gap:16px;align-items:center}#toshop{background:var(--sun);color:var(--ink);font-size:24px;border-radius:99px;padding:13px 28px;box-shadow:0 7px 0 #c98f00}#next{background:var(--red);color:#fff;font-size:28px;border-radius:99px;padding:12px 42px;box-shadow:0 7px 0 #8d110c}
 
 /* 부모님 */
 dialog{border:0;border-radius:24px;padding:22px;width:min(620px,calc(100vw - 24px));max-height:88vh;overflow:auto;color:var(--ink);background:#fff;font:16px/1.6 'Apple SD Gothic Neo','Noto Sans KR',sans-serif;user-select:text}
@@ -135,7 +137,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
 @keyframes hop{50%{transform:translateY(-9%)}}
 .hop{animation:hop .5s 2}
 @media(min-width:900px){#list{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:560px){#list{min-height:520px}#path{min-height:440px;gap:10px}.lv{padding:8px}.lv b{font-size:17px}#home header{flex-wrap:wrap}#shopgo{padding:6px 12px;font-size:18px}#shopgo i{width:30px;height:30px}#res{flex:none}#res button{min-width:64px;padding:8px}#talk{padding:12px;gap:10px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:6px}#screen{border-width:7px}#home{padding-inline:12px}}
+@media(max-width:560px){#list{min-height:520px}#path{min-height:440px;gap:10px}.lv{padding:8px}.lv b{font-size:17px}#home header{flex-wrap:wrap}#shopgo{padding:6px 12px;font-size:18px}#shopgo i{width:30px;height:30px}#res{flex:none}#res button{min-width:64px;padding:8px}#talk{padding:12px;gap:10px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:6px}#screen{border-width:7px}#home{padding-inline:12px}#mine{flex-wrap:wrap}#mine>button{flex:1;justify-content:center}#mine #shelf{flex:1 0 100%}#bossgo{padding:6px 12px;font-size:18px}#bossgo i{width:26px;height:30px}#done{gap:14px}#toboss,#toshop{font-size:20px;padding:11px 20px}}
 @media(max-height:560px){#low{min-height:140px}#stage{min-height:120px}#play{gap:8px;padding-block:8px}#help button{min-height:46px}#hold{width:128px}#list{grid-template-columns:repeat(3,minmax(0,1fr));min-height:300px}#path{grid-template-columns:repeat(5,minmax(0,1fr));min-height:240px}#play{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,1.15fr)}#bar,#help{grid-column:1/-1}#low,#stage{min-height:0}#say{font-size:18px}#hero{width:64px}#shelf{display:none}#res .won i.prize{width:44px}#res button{height:46px;min-width:58px}.card span{font-size:14px}#ans{flex-direction:column;justify-content:center;text-align:center;gap:4px;font-size:22px}#talk{padding:10px;gap:8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -152,7 +154,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <header><h1>변신 로봇 질문 게임</h1><div class="mics"><button class="pill" id="micset"></button><button class="pill" id="parent">부모님</button></div></header>
   <p id="note" role="status"></p><p id="load" role="status"></p>
   <div id="list"></div>
-  <div id="mine"><button id="shopgo" hidden></button><div id="shelf" aria-label="모은 상" hidden></div></div>
+  <div id="mine"><button id="bossgo" hidden></button><button id="shopgo" hidden></button><div id="shelf" aria-label="모은 상" hidden></div></div>
 </main>
 
 <main id="shop" hidden>
@@ -178,7 +180,7 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <div id="help"><button id="again"></button><button id="dunno"></button></div>
 </main>
 
-<div id="win" hidden><div id="rays"></div><div id="bots"></div><div id="flash"></div><div id="done"><button id="toshop">로봇 꾸미기</button><button id="next">OK!</button></div></div>
+<div id="win" hidden><div id="rays"></div><div id="bots"></div><div id="flash"></div><div id="done"><button id="toboss">보스전!</button><button id="toshop">로봇 꾸미기</button><button id="next">OK!</button></div></div>
 
 <dialog id="dlg">
   <h2>부모님 안내</h2>
@@ -195,6 +197,8 @@ dialog p,dialog ul{margin:0 0 6px}dialog ul{padding-left:20px}
   <p>자동차, 공룡, 호랑이는 8단계씩 있어. 6단계부터는 일상 회화야(인사에 대답하기, 부탁하기, 우리 집, 음식과 옷, 동네, 하루 일과). 한 단계를 끝내면 별을 받고 다음 단계와 새 로봇이 열려. 깬 단계를 다시 하면 앞 단계 질문이 조금 섞여 나와. <b>섞기</b>는 2단계까지 깨면 열리고, 자주 헷갈린 질문이 더 나와.</p>
   <h3>로봇 꾸미기 상점</h3>
   <p>모은 상으로 날개, 무기, 모자, 친구, 색깔, 무대 같은 걸 사서 로봇에 입혀. <b>사면 모은 상이 그만큼 줄어들어.</b> 물건을 누르면 먼저 입혀 보고, 초록 버튼을 눌러야 사져. 많이 모은 상부터 쓰고, 한 번 산 물건은 로봇 다섯이 같이 쓸 수 있어. 물건을 누르면 영어 이름도 들려줘.</p>
+  <h3>보스전</h3>
+  <p>질문 한 판을 끝낼 때마다 입장권이 한 장 생겨(최대 3장). 영어로 대답하면 내 로봇이 공격하고, 길게 말할수록 세져. 막히면 맞는 대신 힌트를 줘. 이기면 입장권 한 장을 쓰고 상을 3개 받아. 상점에서 산 장비가 그대로 필살기가 돼.</p>
   <h3>노란 버튼 두 개</h3>
   <p>"Again, please!"는 질문을 천천히 다시 들려주고, "I don't know!"는 힌트를 줘. 누르기 전에 아이가 직접 말하게 하면 수업에서 그대로 써먹을 수 있어.</p>
   <h3>자주 헷갈린 질문</h3>
@@ -210,7 +214,7 @@ const shuffle = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Ma
 const pick = a => a[Math.random() * a.length | 0];
 
 /* 저장: 나이, 별, 틀린 횟수 */
-const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false, clear: null, units: {}, seen: {}, gear: { own: [], wear: {} } };
+const KEY = 'robot-questions', save = { age: 6, stars: {}, miss: {}, prizes: {}, mic: false, clear: null, units: {}, seen: {}, tickets: 1, gear: { own: [], wear: {} } };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 if (!save.clear) save.clear = Object.fromEntries(MISSIONS.map(m => [m.id, save.stars[m.id] ? 1 : 0])); // 단계가 생기기 전 기록: 별이 있으면 1단계는 깬 것으로
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
@@ -618,10 +622,15 @@ function result(n) {
   if (n > 1 && !q.won) { prize = pick(PRIZES.filter(p => !save.prizes[p]).length ? PRIZES.filter(p => !save.prizes[p]) : PRIZES); save.prizes[prize] = (save.prizes[prize] || 0) + 1; store(); q.won = true; }
   $('ans').innerHTML = `<div id="res"><div class="won">${[1, 2, 3].map(i => `<i class="${i > n ? 'dim' : ''}">${icon('star')}</i>`).join('')}${prize ? `<i class="prize hop">${icon(prize)}</i>` : ''}</div><div class="acts"><button id="hearme" aria-label="내 목소리 다시 듣기">${icon('speaker-high-volume')}</button><button id="go" aria-label="다음">${icon('NEXT')}</button></div></div>`;
 }
+/* 보스전(../robot-battle)은 이 게임 안의 미니게임이다. 질문 한 판을 끝내면 입장권이 한 장 생기고(최대 3장), 보스를 이기면 저쪽에서 한 장을 뺀다 */
+const BOLT = '<svg viewBox="0 0 22 26"><path fill="#ffd21f" d="M13 0 1 15h8L7 26 21 10h-9z"/></svg>';
+const boss = k => { hush(); location.href = '../robot-battle/index.html' + (k ? '?bot=' + k : ''); };
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // 뒤로 가기로 돌아오면 보스전에서 바뀐 상과 입장권을 다시 읽는다
 function drawHome() {
   $('micset').textContent = save.mic ? '마이크 켜짐' : '마이크 켜기'; $('micset').classList.toggle('on', save.mic); $('micset').setAttribute('aria-pressed', save.mic);
   const p = Object.entries(save.prizes).filter(([k]) => PRIZES.includes(k)); $('shelf').hidden = !p.length;
-  $('shopgo').innerHTML = `<i>${icon('trophy')}</i>로봇 꾸미기`; r3.then(() => { $('shopgo').hidden = !R3; });
+  $('shopgo').innerHTML = `<i>${icon('trophy')}</i>로봇 꾸미기`; r3.then(() => { $('shopgo').hidden = $('bossgo').hidden = !R3; }); const n = save.tickets;
+  $('bossgo').className = n ? '' : 'shut'; $('bossgo').setAttribute('aria-label', n ? `보스전, 입장권 ${n}장` : '보스전 잠김'); $('bossgo').innerHTML = n ? `<i>${BOLT}</i>보스전<b>${n}</b>` : `<i>${icon('locked')}</i>보스전`;
   $('shelf').innerHTML = p.map(([k, n]) => `<i>${icon(k)}${n > 1 ? `<b>${+n}</b>` : ''}</i>`).join('');
 }
 async function toggleMic() {
@@ -681,11 +690,11 @@ async function dunno() {
 }
 async function win() {
   const my = ++run; state = 'busy'; const first = mis !== CALL && stage && !doneLv(mis).includes(stage);
-  save.stars[mis.id] = (save.stars[mis.id] || 0) + 1; if (mis !== CALL && stage) { if (mis.units) save.units[mis.id] = [...new Set([...doneLv(mis), stage])]; else save.clear[mis.id] = Math.max(save.clear[mis.id] || 0, stage); } store();
+  save.stars[mis.id] = (save.stars[mis.id] || 0) + 1; save.tickets = Math.min(3, save.tickets + 1); if (mis !== CALL && stage) { if (mis.units) save.units[mis.id] = [...new Set([...doneLv(mis), stage])]; else save.clear[mis.id] = Math.max(save.clear[mis.id] || 0, stage); } store();
   const who = mis === CALL ? ['car', 'dino', 'tiger'] : [mis.hero], call = mis === CALL;
   const form = k => { const m = MISSIONS.find(x => x.hero === k), top = Math.max(1, ...doneLv(m)); return call ? top : stage || top; };
   if (call) { scene([['woman-teacher', 50, 52, 84]]); $('say').textContent = 'Bye bye! See you!'; await speak('t:Bye bye! See you!'); if (my !== run) return; }
-  $('done').hidden = true; $('win').hidden = false; $('flash').style.opacity = 0; $('toshop').hidden = !R3 || bank() < 4;
+  $('done').hidden = true; $('win').hidden = false; $('flash').style.opacity = 0; $('toshop').hidden = !R3 || bank() < 4; $('toboss').hidden = !R3;
   $('win').classList.toggle('d3', !!R3); $('win').style.background = ''; $('rays').hidden = false;
   if (R3) return win3d(my, who.map(k => ({ kind: k, lv: form(k), wear: first ? { ...worn(k), color: undefined } : worn(k) }))); // 처음 깬 단계는 새 색을 보여 준다
   $('bots').innerHTML = who.map(k => `<div>${flat(k, 0, form(k))}</div>`).join('');
@@ -766,7 +775,8 @@ async function buy() {
     e.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: `translate(${(x + u) / 2 - 80 + Math.random() * 160}px,${(y + v) / 2 - 50}px) scale(1.5)`, offset: .5 }, { transform: `translate(${u}px,${v}px) scale(.3)`, opacity: .2 }], { duration: 800, delay: i * 45, fill: 'both', easing: 'ease-in-out' }).onfinish = () => e.remove(); });
   dressUp(); drawShop(); refreshWho(); R3.shine(); R3.act('pose'); SFX.full(); await wait(600); if (my === run) speak('t:' + pick(PRAISE));
 }
-$('out').innerHTML = icon('house'); $('out').onclick = () => { run++; hush(); back3(); }; $('shopgo').onclick = () => shop(); $('toshop').onclick = () => { const m = mis; shop(m === CALL ? null : m.hero, m === CALL ? home : () => levels(m)); };
+$('out').innerHTML = icon('house'); $('out').onclick = () => { run++; hush(); back3(); }; $('shopgo').onclick = () => shop(); $('toboss').onclick = () => boss(mis === CALL ? '' : mis.hero);
+$('bossgo').onclick = e => { const b = e.currentTarget; if (save.tickets) return boss(''); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); b.lastChild.textContent = '질문 한 판 먼저!'; setTimeout(drawHome, 2200); }; $('toshop').onclick = () => { const m = mis; shop(m === CALL ? null : m.hero, m === CALL ? home : () => levels(m)); };
 $('goods').onclick = e => { const b = e.target.closest('button'); if (b) tapGood(b); }; $('buy').onclick = buy;
 $('tabs').onclick = e => { const t = e.target.dataset.t; if (!t || R3.busy) return; tab = t; const was = trying; trying = null; if (was) dressUp(); $('goods').scrollTop = 0; drawShop(); };
 $('who').onclick = e => { const b = e.target.closest('button'); if (!b || R3.busy || b.dataset.k === bot) return; bot = b.dataset.k; trying = null; dressUp({ k: 1 }); R3.shine(); R3.act('pose'); drawShop(); };
