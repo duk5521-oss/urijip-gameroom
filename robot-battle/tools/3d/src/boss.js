@@ -1,13 +1,13 @@
-// 보스 로봇들. 보스를 늘리려면 BOSS에 색과 효과색을 적고 LOOK에 머리·가슴·어깨·손·등 조각을 붙인다. 공격은 battle.js의 HAZARD
+// 보스 로봇들. 보스를 늘리려면 BOSS에 색과 효과색을 적고 LOOK에 머리·가슴·어깨·손·등 조각을 붙인다. 공격은 battle.js의 HAZARD, 싸움터는 maps.js
 import * as T from '../../../../robot-question/tools/3d/src/three.js';
 import { box, plate, side, cyl, cone, ball, ring, piece, mir, at, mats, use, D } from '../../../../robot-question/tools/3d/src/kit.js';
 import { rig, frame } from '../../../../robot-question/tools/3d/src/robot.js';
-/* body: 몸통 뼈대를 빌려 올 로봇, hot: 폭발·충격파 색, sky: 하늘 물들이기, haz: 멀리서 하는 공격 */
+/* body: 몸통 뼈대를 빌려 올 로봇, hot: 폭발·충격파 색, haz: 멀리서 하는 공격 */
 export const BOSS = {
-  king: { body: 'truck', pal: { main: '#4a1c78', sub: '#14121f', trim: '#c41626', gold: '#a9b4cc', glow: '#ff0d06' }, hot: '#ff7040', aura: '#ff3018', sky: [1, 1, 1], haz: 'fire', roar: 1 },
-  shark: { body: 'car', pal: { main: '#0a6fb4', sub: '#0a1c34', trim: '#e9f3f8', gold: '#9db6c9', glow: '#10f0ff' }, hot: '#30c8ff', aura: '#10b8ff', sky: [.45, 1.05, 1.25], haz: 'water', roar: .8 },
-  dragon: { body: 'car', pal: { main: '#23262f', sub: '#6a0c12', trim: '#ffae10', gold: '#ffc93c', glow: '#ffd810' }, hot: '#ffd030', aura: '#ffc010', sky: [1.3, .95, .5], haz: 'bolt', roar: .7 },
-  scorpion: { body: 'car', pal: { main: '#b4dcf2', sub: '#14305e', trim: '#2f8dff', gold: '#bfe6ff', glow: '#30b4ff' }, hot: '#9fe4ff', aura: '#60c8ff', sky: [.75, .95, 1.5], haz: 'ice', roar: 1.5 },
+  king: { body: 'truck', pal: { main: '#4a1c78', sub: '#14121f', trim: '#c41626', gold: '#a9b4cc', glow: '#ff0d06' }, hot: '#ff7040', aura: '#ff3018', haz: 'fire', roar: 1 },
+  shark: { body: 'car', pal: { main: '#0a6fb4', sub: '#0a1c34', trim: '#e9f3f8', gold: '#9db6c9', glow: '#10f0ff' }, hot: '#30c8ff', aura: '#10b8ff', haz: 'water', roar: .8 },
+  dragon: { body: 'car', pal: { main: '#23262f', sub: '#6a0c12', trim: '#ffae10', gold: '#ffc93c', glow: '#ffd810' }, hot: '#ffd030', aura: '#ffc010', haz: 'bolt', roar: .7 },
+  scorpion: { body: 'car', pal: { main: '#b4dcf2', sub: '#14305e', trim: '#2f8dff', gold: '#bfe6ff', glow: '#30b4ff' }, hot: '#9fe4ff', aura: '#60c8ff', haz: 'ice', roar: 1.5 },
 };
 const TR = p => { const [x = 0, y = 0, z = 0, a = 0, b = 0, c = 0, s = 1] = p; return new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(a * D, b * D, c * D)), new T.Vector3(s, s, s)); };
 const SIDES = [[1, 'L'], [-1, 'R']];
