@@ -17,6 +17,6 @@ let film=0;if(process.env.SHOTS)(async()=>{while(1){await p.waitForTimeout(700);
 while(Date.now()-t0<240000){const st=await p.evaluate(()=>({win:!$('win').hidden,go:!!choose&&!rec&&!choose.busy,q:$('say').textContent,cards:[...document.querySelectorAll('.card span')].map(x=>x.textContent),hp}));
  if(st.win){await p.waitForTimeout(1500);await shot('win');console.log('WIN',log.join(' | '),((Date.now()-t0)/1000|0)+'s','errs',errs,await p.evaluate(()=>localStorage['robot-questions']));break}
  if(st.go){if(n===0||st.cards.length===1){await p.waitForTimeout(300);await shot(st.cards.length===1?'final':'ask')}const c=st.cards.length,i=c===1?0:n%3;log.push(st.hp+':'+st.cards[i]);
-  if(mode==='tap')await p.locator('.card').nth(i).click();else{await p.click('#mic',{force:true});if(mode==='mic'){await p.waitForTimeout(250);await p.evaluate(l=>{const[a,k]=VOICE['say:'+l];FAKE(voice,a,k)},st.cards[i]);if(n===0){await p.waitForTimeout(500);await shot('rec')}}}n++;await p.waitForTimeout(400)}
+  if(mode==='tap')await p.locator('.card').nth(i).click();else{await p.evaluate(()=>Promise.all($('dock').getAnimations().map(a=>a.finished)));await p.click('#mic',{force:true});if(mode==='mic'){await p.waitForTimeout(250);await p.evaluate(l=>{const[a,k]=VOICE['say:'+l];FAKE(voice,a,k)},st.cards[i]);if(n===0){await p.waitForTimeout(500);await shot('rec')}}}n++;await p.waitForTimeout(400)}
  await p.waitForTimeout(120)}
 if(Date.now()-t0>=240000)console.log('TIMEOUT',log.join(' | '),await p.evaluate(()=>[hp,rounds,$('dock').hidden,B3.dbg.jobs]));process.exit();
