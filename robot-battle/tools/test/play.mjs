@@ -1,0 +1,22 @@
+// 마이크를 흉내 내 한 판을 끝까지 한다. 사용: node play.mjs <모드 mic|tap|quiet|rec> <가로> <세로> <사진 폴더>
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
+const {chromium}=createRequire('/opt/node-tools/')('playwright');
+const [,,mode='mic',w='1180',h='820',dir='/tmp/t']=process.argv,P=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..'),TY={js:'text/javascript',mjs:'text/javascript',html:'text/html',json:'application/json'};
+const s=http.createServer((q,r)=>{try{const b=fs.readFileSync(P+q.url);r.setHeader('content-type',TY[q.url.split('.').pop()]||'application/octet-stream');r.end(b)}catch{r.statusCode=404;r.end()}}).listen(0);
+const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const p=await b.newPage({viewport:{width:+w,height:+h},colorScheme:'dark'});let errs=0;p.on('pageerror',e=>{errs++;console.log('ERR',e.message)});p.on('response',r=>r.status()>=400&&!/favicon/.test(r.url())&&console.log(r.status(),r.url()));p.on('console',m=>m.type()==='error'&&!/ERR_|fonts/.test(m.text())&&console.log('CON',m.text().slice(0,300)));
+await p.addInitScript(tap=>{let mc,out;window.FAKE=async(buf,at=0,l)=>{const s=mc.createBufferSource();s.buffer=buf;s.connect(out);s.start(0,at,l)};
+ Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{if(tap)throw Error('no');mc??=new AudioContext();await mc.resume();const d=mc.createMediaStreamDestination();if(!out){out=mc.createGain();const n=mc.createBuffer(1,mc.sampleRate,mc.sampleRate),x=n.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()-.5)*.004;const s=mc.createBufferSource();s.buffer=n;s.loop=true;s.connect(out);s.start()}out.connect(d);return d.stream}}})},mode==='tap');
+await p.goto(`http://localhost:${s.address().port}/robot-battle/index.html`);const shot=async n=>{await p.evaluate(()=>{B3.skip=0});await p.waitForTimeout(500);await p.screenshot({path:`${dir}/${mode}-${w}-${n}.png`});await p.evaluate(()=>{B3.skip=1})};
+await p.waitForTimeout(1500);await shot('home');
+if(mode==='rec'){console.log(await p.evaluate(async()=>{await unlock();startAsr();for(let i=0;i<300&&!asrReady;i++)await wait(200);const out=[],cnt={};const get=(l,kid)=>{const [a,n]=VOICE['say:'+l],x=voice.getChannelData(0).slice(a*24000,(a+n)*24000),m=ac.createBuffer(1,x.length,kid?31000:24000);const d=m.getChannelData(0);for(let i=0;i<x.length;i++)d[i]=x[i]*(kid?.6:1)+(kid?(Math.random()-.5)*.05:0);return m};
+ for(const [q,...c] of DUEL){const L=c.map(x=>x[1]);for(const kid of[0,1])for(let i=0;i<3;i++){const v=await listen(get(L[i],kid),L),t=tierOf(v,{voiced:1},L),k=(kid?'kid ':'clean ')+(v.level<2?'REJECT':t===i+1?'ok':t>i+1?'over':'under');cnt[k]=(cnt[k]||0)+1;if(!/ok/.test(k))out.push(`${k}: ${L[i]} -> ${t} lv${v.level} <${v.text}>`)}}
+ const t0=performance.now();await listen(get(DUEL[1][3][1],0),DUEL[1].slice(1).map(x=>x[1]));return JSON.stringify(cnt)+` ${(performance.now()-t0|0)}ms\n`+out.join('\n')}));process.exit()}
+await p.click('#start');const t0=Date.now();let n=0,log=[];let last='';
+let film=0;if(process.env.SHOTS)(async()=>{while(1){await p.waitForTimeout(700);await p.evaluate(()=>{B3.skip=0});await p.waitForTimeout(120);await p.screenshot({path:`${dir}/film-${String(film++).padStart(3,'0')}.jpg`,type:'jpeg',quality:70}).catch(()=>{})}})();
+while(Date.now()-t0<240000){const st=await p.evaluate(()=>({win:!$('win').hidden,go:!!choose&&!rec&&!choose.busy,q:$('say').textContent,cards:[...document.querySelectorAll('.card span')].map(x=>x.textContent),hp}));
+ if(st.win){await p.waitForTimeout(1500);await shot('win');console.log('WIN',log.join(' | '),((Date.now()-t0)/1000|0)+'s','errs',errs,await p.evaluate(()=>localStorage['robot-questions']));break}
+ if(st.go){if(n===0||st.cards.length===1){await p.waitForTimeout(300);await shot(st.cards.length===1?'final':'ask')}const c=st.cards.length,i=c===1?0:n%3;log.push(st.hp+':'+st.cards[i]);
+  if(mode==='tap')await p.locator('.card').nth(i).click();else{await p.click('#mic',{force:true});if(mode==='mic'){await p.waitForTimeout(250);await p.evaluate(l=>{const[a,k]=VOICE['say:'+l];FAKE(voice,a,k)},st.cards[i]);if(n===0){await p.waitForTimeout(500);await shot('rec')}}}n++;await p.waitForTimeout(400)}
+ await p.waitForTimeout(120)}
+if(Date.now()-t0>=240000)console.log('TIMEOUT',log.join(' | '),await p.evaluate(()=>[hp,rounds,$('dock').hidden,B3.dbg.jobs]));process.exit();
