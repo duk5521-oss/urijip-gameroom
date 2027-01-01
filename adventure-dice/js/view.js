@@ -2,6 +2,7 @@
 import { W, H, CELL, CELL_R, cellPos, boardRect, fanOffsets, grid } from './layout.js';
 import { LAST, LINKS, ITEMS, EVENTS, ZONES, isTrap } from './board.js';
 import { COLOR_HEX } from './game.js';
+import { iceLayer, drawIce } from './ice.js';
 
 // 판 배경: 옛 그림을 흐리게 깔고 구역마다 어두운 색으로 물들인다(아래 정글 → 위 하늘)
 const ZONE_BG = { jungle: '#0f2c18', cave: '#171238', volcano: '#2c0f0a', sky: '#10224a' };
@@ -37,7 +38,7 @@ export function tinted(img, hex) {
 
 export function createView(canvas, images, fx) {
   const ctx = canvas.getContext('2d');
-  let state = null, time = 0, sprites = [], turn = -1, mode = 'game';
+  let state = null, time = 0, sprites = [], ices = [], turn = -1, mode = 'game';
   const disp = [], shown = []; // 말 표시 위치 {x,y,z,sx,sy,rot,anim}
   let staticLayer = null, tileLayer = null, numLayer = null;
 
@@ -234,7 +235,10 @@ export function createView(canvas, images, fx) {
       ctx.fillStyle = '#fff59d'; ctx.beginPath(); ctx.arc(p.x, p.y, CELL_R, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       icon(it, p.x, p.y - 4, IS * 0.9, bob(+c));
     }
-    for (const [c, ev] of Object.entries(EVENTS)) { const p = cellPos(+c); icon(ev, p.x, p.y - 4, IS * 0.95, bob(+c)); }
+    for (const [c, ev] of Object.entries(EVENTS)) {
+      const p = cellPos(+c), on = ev === 'freeze' ? disp.reduce((m, d, i) => (shown[i] === +c && !d.anim ? Math.max(m, d.ice) : m), 0) : 0;
+      ctx.globalAlpha = 1 - 0.85 * on; icon(ev, p.x, p.y - 4, IS * 0.95, bob(+c)); ctx.globalAlpha = 1;   // 언 친구가 서 있으면 얼음끼리 묻히지 않게 흐리게
+    }
     // 아이콘에 가려진 칸 번호를 아래쪽 작은 배지로
     for (const c of [...Object.keys(LINKS), ...Object.keys(ITEMS), ...Object.keys(EVENTS)]) {
       const p = cellPos(+c);
@@ -257,7 +261,8 @@ export function createView(canvas, images, fx) {
     if (sync || !state || state.players.length !== s.players.length) { shown.length = 0; s.players.forEach((p, i) => { shown[i] = p.pos; }); disp.length = 0; }
     state = s;
     sprites = s.players.map(p => p.tint ? tinted(images['char-' + p.char], COLOR_HEX[p.color]) : images['char-' + p.char]);
-    s.players.forEach((p, i) => { if (!disp[i]) { const t = target(i); disp[i] = { x: t.x, y: t.y, z: 0, sx: 1, sy: 1, rot: 0, anim: null, pulse: 0 }; } });
+    ices = [];
+    s.players.forEach((p, i) => { if (!disp[i]) { const t = target(i); disp[i] = { x: t.x, y: t.y, z: 0, sx: 1, sy: 1, rot: 0, anim: null, pulse: 0, ice: p.frozen ? 1 : 0, iceOn: !!p.frozen, crack: 0 }; } });
     disp.length = s.players.length;
   }
   function target(i) {
@@ -320,7 +325,7 @@ export function createView(canvas, images, fx) {
         if (fx && Math.random() < 0.7) fx.burst(p.x, p.y - 40, { count: 4, colors: ['#18ffff', '#e040fb', '#fff'], shape: 'spark', speed: 160, life: 0.5, size: 5 });
       }, to);
     },
-    pulse(i, kind) { if (disp[i]) disp[i].pulse = 1; void kind; },
+    pulse(i, kind) { if (disp[i]) { const d = disp[i]; d.pulse = 1; if (kind === 'freeze') { d.iceOn = true; d.crack = 0; } if (kind === 'thaw' && d.iceOn) { d.iceOn = false; d.ice = 1; d.crack = 0.01; } } },
     onHop: null,
   };
 
@@ -336,6 +341,8 @@ export function createView(canvas, images, fx) {
         d.x += (tg.x - d.x) * k; d.y += (tg.y - d.y) * k; d.sx += (1 - d.sx) * k; d.sy += (1 - d.sy) * k;
       }
       d.pulse = Math.max(0, d.pulse - dt * 1.5);
+      if (d.iceOn) d.ice = Math.min(1, d.ice + dt * 1.6);               // 발에서 머리로 얼어붙음
+      else if (d.crack > 0 && (d.crack += dt * 1.3) >= 1) d.crack = d.ice = 0;   // 깨져서 흩어짐
     });
   }
 
@@ -365,22 +372,15 @@ export function createView(canvas, images, fx) {
         const w = img.width * s * d.sx, h = img.height * s * d.sy;
         ctx.save(); ctx.translate(d.x, d.y - d.z); ctx.rotate(d.rot);
         ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8;
-        ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
+        ctx.drawImage(img, -w / 2, -h, w, h);
+        if (d.ice > 0) { ctx.shadowColor = 'transparent'; drawIce(ctx, ices[i] ??= iceLayer(img, images.freeze), w, h, s, { grow: d.ice, crack: d.crack, time }); }
+        ctx.restore();
       }
       if (p.gold && !d.anim) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 + 0.25 * Math.sin(time * 7);
         const rg = ctx.createRadialGradient(d.x, d.y - PIECE_H / 2, 10, d.x, d.y - PIECE_H / 2, 70);
         rg.addColorStop(0, '#fff3b0'); rg.addColorStop(1, 'rgba(255,193,7,0)'); ctx.fillStyle = rg;
         ctx.beginPath(); ctx.arc(d.x, d.y - PIECE_H / 2, 70, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-      }
-      if (p.frozen && !d.anim) {
-        // 얼음 덩어리 안에 갇힌 모습
-        ctx.save(); const w = 74, h = PIECE_H + 16, x = d.x - w / 2, y = d.y - h + 6;
-        const ig = ctx.createLinearGradient(x, y, x + w, y + h); ig.addColorStop(0, 'rgba(225,245,254,0.55)'); ig.addColorStop(1, 'rgba(129,212,250,0.45)');
-        ctx.fillStyle = ig; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, 12) : ctx.rect(x, y, w, h); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.moveTo(x + 12, y + 14); ctx.lineTo(x + 26, y + 40); ctx.stroke();
-        ctx.restore();
       }
       if (p.shield) {
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + 0.2 * Math.sin(time * 6);
@@ -409,5 +409,5 @@ export function createView(canvas, images, fx) {
     const g = c.getContext('2d'); g.drawImage(staticLayer, 0, 0); g.drawImage(tileLayer, 0, 0); g.drawImage(numLayer, 0, 0);
     return c;
   }
-  return { update, draw, anim, setState, ctx, rebuild, setTurn: t => { turn = t; }, setMode: m => { mode = m; }, shownPos: i => shown[i] ?? 0, piece: i => (disp[i] ? { x: disp[i].x, y: disp[i].y } : null) };
+  return { update, draw, anim, setState, ctx, rebuild, setTurn: t => { turn = t; }, setMode: m => { mode = m; }, shownPos: i => shown[i] ?? 0, ice: i => (disp[i] ? disp[i].ice * (1 - disp[i].crack) : 0), piece: i => (disp[i] ? { x: disp[i].x, y: disp[i].y } : null) };
 }

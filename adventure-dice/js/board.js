@@ -6,7 +6,7 @@ export const LAST = 50;
 const TRAPS = ['lava', 'bridge', 'quicksand', 'pit'];
 export const isTrap = kind => TRAPS.includes(kind);
 
-// 함정 7, 탈것 6, 아이템 9(로켓, 방패, 번개 신발, 황금 주사위), 이벤트 12(지진, 무지개, 회오리, 자석, 순간이동 문, 얼음)
+// 함정 7, 탈것 6, 아이템 9(로켓, 방패, 번개 신발, 황금 주사위), 이벤트 11(지진, 무지개, 회오리, 자석, 순간이동 문, 얼음)
 export const LINKS = {
   // 함정
   12: { to: 5, kind: 'quicksand' },
@@ -33,7 +33,7 @@ export const ITEMS = {
 };
 export const EVENTS = {
   11: 'rainbow', 42: 'rainbow', 48: 'rainbow',
-  19: 'freeze', 22: 'freeze',
+  22: 'freeze',
   20: 'portal', 29: 'portal',
   21: 'magnet', 33: 'magnet',
   28: 'quake',

@@ -28,6 +28,7 @@ test('같은 그림은 두 칸 안에 붙지 않음', () => {
   const K = kindAt(), cells = Object.keys(K).map(Number);
   for (const a of cells) for (const b of cells) if (a < b && b - a <= 2) ok(K[a] !== K[b], `${a}·${b} 둘 다 ${K[a]}`);
 });
+test('얼음 칸은 판에 하나뿐', () => { eq(Object.values(EVENTS).filter(k => k === 'freeze').length, 1); });
 test('지역 컨셉에 맞는 함정·탈것·이벤트', () => {
   for (const [f, l] of Object.entries(LINKS)) ok(THEME[zoneOf(+f)].includes(l.kind), `${f}번 ${l.kind}`);
   for (const [c, k] of Object.entries(EVENTS)) ok(THEME[zoneOf(+c)].includes(k), `${c}번 ${k}`);

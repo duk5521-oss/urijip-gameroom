@@ -2,6 +2,8 @@ import { test, eq, ok } from './harness.js';
 import * as L from '../js/layout.js';
 import { createView, linkCurve } from '../js/view.js';
 import { LINKS, ICONS } from '../js/board.js';
+import { iceLayer, ICE_PAD } from '../js/ice.js';
+import { CHARS } from '../js/game.js';
 
 const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 let IMG = null;
@@ -53,4 +55,21 @@ test('rebuild 뒤 정적 캔버스 크기 = W×H', async () => {
   let c = v.rebuild(); eq([c.width, c.height], [1440, 1000]);
   use([412, 915]); c = v.rebuild(); eq([c.width, c.height], [L.W, L.H]);
   use([1180, 820]);
+});
+test('언 모습은 네모가 아니라 캐릭터 윤곽을 따르는 푸른 얼음', async () => {
+  const tex = await load('img/freeze.webp');
+  for (const ch of CHARS) {
+    const img = await load(`img/char-${ch.id ?? ch}.webp`), c = iceLayer(img, tex), P = ICE_PAD, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const q = o.getContext('2d'); q.drawImage(img, P, P); const s = q.getImageData(0, 0, c.width, c.height).data;
+    let body = 0, covered = 0, ice = 0, far = 0, R = 0, B = 0;
+    for (let i = 0; i < d.length; i += 16) { if (s[i + 3] > 200) { body++; if (d[i + 3] > 240) covered++; } if (d[i + 3] > 128) { ice++; R += d[i]; B += d[i + 2]; } else far++; }
+    eq(covered, body, '캐릭터가 모두 얼음에 덮임'); ok(far > d.length / 16 * 0.2, '빈 곳이 남아 윤곽이 보임'); ok(ice > body * 1.08, '몸보다 두툼함'); ok(B > R * 1.25, '푸른빛');
+  }
+});
+test('얼음: 얼리면 생기고, 녹이면 깨져서 사라진다', async () => {
+  const im = { ...(await images()), 'char-dino': await load('img/char-dino.webp') }; use([1180, 820]);
+  const v = createView(document.createElement('canvas'), im, fakeFx), P = f => ({ players: [{ char: 'dino', color: 'green', pos: 22, frozen: f }, { char: 'dino', color: 'blue', pos: 3 }], turn: 0, winner: null });
+  v.setState(P(true), true); eq(v.ice(0), 1, '이어 하기에서도 얼어 있음'); eq(v.ice(1), 0);
+  v.setState(P(false)); v.anim.pulse(0, 'thaw'); for (let k = 0; k < 60; k++) v.update(1 / 30); eq(v.ice(0), 0);
+  v.anim.pulse(1, 'freeze'); v.update(0.1); ok(v.ice(1) > 0 && v.ice(1) < 1); for (let k = 0; k < 30; k++) v.update(1 / 30); eq(v.ice(1), 1); v.draw();
 });
