@@ -171,13 +171,17 @@ export function createDirector({ fx, anim, sound, say, wait, banner = () => {} }
           }
           if (!moved.length) { await v; await say('magnet-none'); await zoomBack(); break; }
           const m = moved[0], q = at(m.to);
+          if (s.kind === 'portal') {
+            // 운명의 숫자가 문 위에서 돌다가 점점 느려져 멈춘다. 결과가 나올 때까지 카메라도 도착 칸도 미리 보여 주지 않는다
+            const show = (d, color, size, dur) => fx.text(p.x, labelY(p, 110, 80), d > 0 ? `+${d}` : `${d}`, { color, size, dur });
+            for (const [d, t] of [[-4, 0.14], [8, 0.14], [-2, 0.16], [5, 0.2], [-4, 0.26], [3, 0.34]]) { show(d, '#80deea', 60, t + 0.02); await wait(t); }
+            sound('sparkle'); show(m.to - m.from, '#ffe082', 110, 1.5);
+            fx.glowRing(p.x, p.y, '#ffe082', { r1: 200, width: 14, dur: 0.8 });
+            await wait(1.0);
+          }
           await frame(m.from, m.to); fx.beacon(q.x, q.y, e.color, 2.2); await wait(0.3);
           if (s.kind === 'magnet') await anim.fly(m.who, m.from, m.to, 1.0);
-          else {
-            // 운명의 숫자가 빙글빙글 돌다가 멈춘다
-            for (let k = 0; k < 6; k++) { const d = k < 5 ? [-4, 8, -2, 5, 3][k] : m.to - m.from; fx.text(p.x, labelY(p, 110, 80), d > 0 ? `+${d}` : `${d}`, { color: k < 5 ? '#80deea' : '#ffffff', size: k < 5 ? 56 : 80, dur: k < 5 ? 0.22 : 1.2 }); await wait(k < 5 ? 0.18 : 0.5); }
-            await anim.warp(m.who, m.from, m.to, 0.9);
-          }
+          else await anim.warp(m.who, m.from, m.to, 0.9);
           await v; await landed(m.to, e.color, m.to < m.from ? 'down' : 'up');
           await zoomBack(); break;
         }
