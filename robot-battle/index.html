@@ -156,8 +156,8 @@ async function unlock() { try { if (navigator.audioSession) navigator.audioSessi
 function hush() { if (src) { hushed = performance.now(); try { src.stop(); } catch {} src = null; } stopWait?.(); stopWait = null; }
 function speak(line) { // 끝나면 resolve
   hush(); const v = VOICE[line], boss = line.startsWith('boss:'), rate = boss ? foe[2] : 1, len = (v ? v[1] : 1) / rate;
-  if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; src.playbackRate.value = rate; const g = ac.createGain(); g.gain.value = boss ? 1.15 : 1; src.connect(g).connect(ac.destination); src.start(0, v[0], v[1] + .1); }
-  if (boss) talkT = setInterval(() => B3.talk(true), 60); const quiet = () => { clearInterval(talkT); B3.talk(false); };
+  if (voice && v) { src = ac.createBufferSource(); src.buffer = voice; src.playbackRate.value = rate; const g = ac.createGain(); g.gain.value = boss ? 1.15 : 1; src.connect(g).connect(S.voice()); S.talk(true); src.start(0, v[0], v[1] + .1); }
+  if (boss) talkT = setInterval(() => B3.talk(true), 60); const quiet = () => { S.talk(false); clearInterval(talkT); B3.talk(false); };
   return new Promise(r => { const t = setTimeout(() => { src = null; hushed = performance.now(); quiet(); r(); }, len * 1000 + 150); stopWait = () => { clearTimeout(t); quiet(); r(); }; });
 }
 
