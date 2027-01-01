@@ -1,0 +1,16 @@
+// 목소리, 음악, 효과음의 실제 크기를 잰다(dB, 300Hz 위만: 아이패드 스피커는 저음이 거의 안 난다). 사용: node loud.mjs [저장소 폴더]
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
+const {chromium}=createRequire('/opt/node-tools/')('playwright'),P=path.resolve(process.argv[2]||path.join(path.dirname(fileURLToPath(import.meta.url)),'../../..')),TY={js:'text/javascript',mjs:'text/javascript',html:'text/html',json:'application/json'};
+const s=http.createServer((q,r)=>{try{const b=fs.readFileSync(P+q.url);r.setHeader('content-type',TY[q.url.split('.').pop()]||'application/octet-stream');r.end(b)}catch{r.statusCode=404;r.end()}}).listen(0);
+const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:400,height:300}});p.on('pageerror',e=>console.log('ERR',e.message));
+await p.addInitScript(()=>{const A=window.AudioContext;window.AudioContext=class extends A{constructor(o){super({sampleRate:48000,...o});const real=super.destination,tap=this.createGain(),hp=this.createBiquadFilter(),n=this.createScriptProcessor(4096,2,1);hp.type='highpass';hp.frequency.value=300;tap.connect(real);tap.connect(hp).connect(n);const raw=this.createScriptProcessor(4096,1,1);tap.connect(raw);raw.connect(real);n.connect(real);window.REC=null;window.PEAK=0;n.onaudioprocess=e=>{if(window.REC)for(const c of[0])window.REC.push(...e.inputBuffer.getChannelData(c))};raw.onaudioprocess=e=>{if(window.REC)for(const x of e.inputBuffer.getChannelData(0))window.PEAK=Math.max(window.PEAK,Math.abs(x))};Object.defineProperty(this,'destination',{value:tap})}}});
+await p.goto(`http://localhost:${s.address().port}/robot-battle/index.html`);await p.waitForTimeout(1000);
+console.log(await p.evaluate(async()=>{B3.skip=1e9;B3.talk=()=>{};await unlock();S.ready();await wait(500);const out=[];
+ const rms=a=>{const f=[];for(let i=0;i+2400<=a.length;i+=2400){let e=0;for(let k=i;k<i+2400;k++)e+=a[k]*a[k];f.push(e/2400)}const m=Math.max(...f),g=f.filter(x=>x>m*.01);return 10*Math.log10(g.reduce((x,y)=>x+y,0)/g.length)};
+ const m=async(n,f)=>{window.PEAK=0;window.REC=[];await f();await wait(120);const r=window.REC;window.REC=null;out.push(n.padEnd(26)+rms(r).toFixed(1).padStart(7)+'  peak '+(20*Math.log10(window.PEAK)).toFixed(1));await wait(900)};
+ await m('boss voice',()=>speak('boss:What will you do?'));await m('say voice',()=>speak('say:I will jump!'));await m('help voice',()=>speak('help:Your turn!'));await m('move voice',()=>speak('move:COUNTER ATTACK!'));
+ S.music(true);S.level(1);await wait(3600);await m('music full',()=>wait(4000));S.level(.3);await wait(400);await m('music while boss talks',async()=>{S.talk?.(true);await wait(200);window.REC=[];await wait(3000);S.talk?.(false)});S.music(false);await wait(600);
+ for(const n of ['hit','heavy','boom','roar','beam','slash','charge','up','win'])await m('fx '+n,async()=>{S.play(n,1);await wait(700)});
+ await m('fx all at once',async()=>{for(const n of ['heavy','boom','beam','slash'])S.play(n,1);await wait(900)});
+ await m('boom over talk',async()=>{S.talk?.(true);await wait(150);S.play('boom',1);await wait(900);S.talk?.(false)});
+ return out.join('\n')}));process.exit();
